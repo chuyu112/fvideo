@@ -72,6 +72,8 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     }
 
     static let allCodexEfforts: [String] = ["low", "medium", "high", "xhigh", "max", "ultra"]
+    static let agyGeminiXHighEfforts: [String] = ["low", "medium", "high", "xhigh"]
+    static let agyHighEfforts: [String] = ["low", "medium", "high"]
 
     static let defaults: [LLMModelSpec] = [
         LLMModelSpec(id: "gpt-6.2-sol", provider: "codex", name: "GPT-6.2-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
@@ -80,8 +82,12 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
         LLMModelSpec(id: "gpt-6.1-sol", provider: "codex", name: "GPT-6.1-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6-sol", provider: "codex", name: "GPT-6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-5.6-sol", provider: "codex", name: "GPT-5.6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "gemini-4-neon-high", provider: "agy", name: "Gemini 4 Neon High (agy)", efforts: [], defaultEffort: "high"),
-        LLMModelSpec(id: "gemini-4-neon-medium", provider: "agy", name: "Gemini 4 Neon Medium (agy)", efforts: [], defaultEffort: "medium")
+        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon（推荐）", efforts: agyGeminiXHighEfforts, defaultEffort: "xhigh"),
+        LLMModelSpec(id: "agy:claude-opus-5-5", provider: "agy", name: "AG 反重力 · Claude Opus 5.5（活人口播强）", efforts: agyHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "agy:claude-sonnet-5-5", provider: "agy", name: "AG 反重力 · Claude Sonnet 5.5（快写）", efforts: agyHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "agy:gemini-4-hydrogen", provider: "agy", name: "AG 反重力 · Gemini 4 Hydrogen", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "agy:gemini-4-carbon", provider: "agy", name: "AG 反重力 · Gemini 4 Carbon", efforts: agyHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "agy:gemini-pro-orchestrator-neon", provider: "agy", name: "AG 反重力 · Orchestrator Neon", efforts: [], defaultEffort: "high")
     ]
 }
 
@@ -114,7 +120,7 @@ struct RegionOption: Identifiable, Codable, Hashable {
         RegionOption(id: "au", name: "澳大利亚", flag: "🇦🇺", scriptType: "简体中文", currency: "澳币", toneGuide: "澳洲华人阳光随和", localCues: "悉尼歌剧院/墨尔本 · 直发", defaultSelected: false),
         RegionOption(id: "us", name: "美国", flag: "🇺🇸", scriptType: "简体中文", currency: "美金", toneGuide: "北美华人爽快种草", localCues: "纽约/洛杉矶/湾区 · 省三分之二", defaultSelected: false),
         RegionOption(id: "uk", name: "英国", flag: "🇬🇧", scriptType: "简体中文", currency: "英镑", toneGuide: "英伦华人从容格调", localCues: "伦敦/曼城 · 全英包清关", defaultSelected: false),
-        RegionOption(id: "global", name: "全球华人", flag: "🌍", scriptType: "简体中文", currency: "专柜三分之一", toneGuide: "海外华人东方玉文化共鸣", localCues: "国际都市航拍 · 全球直发", defaultSelected: false)
+        RegionOption(id: "global", name: "全球华人", flag: "🌍", scriptType: "简体中文", currency: "专柜三分之一", toneGuide: "海外华人东方翡翠情结共鸣", localCues: "国际都市航拍 · 全球直发", defaultSelected: false)
     ]
 }
 

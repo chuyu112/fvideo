@@ -30,18 +30,38 @@ struct LLMModelPanel: View {
                     .clipShape(Capsule())
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("大模型（同步驱动 ADK 文案与右侧 Pi 助手）")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Picker("", selection: $vm.selectedLLMModel) {
-                    ForEach(vm.llmModels) { m in
-                        Text(m.name).tag(m.id)
+            // Engine quick toggle: Codex vs AG 反重力
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("大模型引擎")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { vm.activeLLMProvider },
+                        set: { vm.switchLLMProvider($0) }
+                    )) {
+                        Text("Codex").tag("codex")
+                        Text("AG 反重力").tag("agy")
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 175)
                 }
-                .labelsHidden()
-                .onChange(of: vm.selectedLLMModel) { _ in
-                    vm.syncReasoningEffortForSelectedLLM()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(vm.activeLLMProvider == "agy" ? "AG 反重力模型（同步驱动 ADK 文案与 Pi 助手）" : "Codex 模型（同步驱动 ADK 文案与 Pi 助手）")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $vm.selectedLLMModel) {
+                        ForEach(vm.llmModelsForActiveProvider) { m in
+                            Text(m.name).tag(m.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .onChange(of: vm.selectedLLMModel) { _ in
+                        vm.syncReasoningEffortForSelectedLLM()
+                    }
                 }
             }
 
@@ -64,12 +84,12 @@ struct LLMModelPanel: View {
                     .labelsHidden()
                 }
             } else {
-                Text("当前所选 agy 模型使用内置推理档位")
+                Text("当前所选 AG 反重力 Orchestrator 使用内置推理档位")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
 
-            Text("已启用：前 3 秒地区标识硬门禁 · 口播发音黑名单 · 3/4 要素自动兼容")
+            Text("已启用：活人口播防电报体门禁 · 前3秒地区标识 · 3/4 要素自动兼容")
                 .font(.caption2)
                 .foregroundColor(.secondary)
 

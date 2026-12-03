@@ -49,6 +49,93 @@ DEFAULT_LLM_MODEL = "gpt-6.2-sol"
 DEFAULT_REASONING_EFFORT = "xhigh"
 CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
+AGY_MODEL_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "agy:gemini-4-neon",
+        "family": "gemini-4-neon",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Neon（推荐）",
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "default_effort": "xhigh",
+    },
+    {
+        "id": "agy:claude-opus-5-5",
+        "family": "claude-opus-5-5",
+        "provider": "agy",
+        "name": "AG 反重力 · Claude Opus 5.5（活人口播强）",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:claude-sonnet-5-5",
+        "family": "claude-sonnet-5-5",
+        "provider": "agy",
+        "name": "AG 反重力 · Claude Sonnet 5.5（快写）",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-4-hydrogen",
+        "family": "gemini-4-hydrogen",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Hydrogen",
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-4-carbon",
+        "family": "gemini-4-carbon",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Carbon",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-pro-orchestrator-neon",
+        "family": "gemini-pro-orchestrator-neon",
+        "provider": "agy",
+        "name": "AG 反重力 · Orchestrator Neon",
+        "efforts": [],
+        "default_effort": "high",
+    },
+]
+
+AGY_FAMILY_EFFORTS: dict[str, list[str]] = {
+    entry["family"]: list(entry["efforts"]) for entry in AGY_MODEL_CATALOG if entry.get("efforts")
+}
+
+
+def is_agy_model(llm_model: str) -> bool:
+    slug = (llm_model or "").strip().lower()
+    return slug.startswith(("agy:", "gemini-", "claude-"))
+
+
+def resolve_agy_model(llm_model: str, reasoning_effort: str = DEFAULT_REASONING_EFFORT) -> str:
+    """Resolve UI model id (e.g. 'agy:gemini-4-neon' + 'xhigh') to exact `agy --model` slug."""
+    raw = (llm_model or "").strip()
+    if raw.lower().startswith("agy:"):
+        raw = raw[4:].strip()
+    if not raw or not is_agy_model(raw):
+        raw = "gemini-4-neon"
+
+    if raw in AGY_FAMILY_EFFORTS:
+        valid = AGY_FAMILY_EFFORTS[raw]
+        eff = (reasoning_effort or "high").strip().lower()
+        if eff not in valid:
+            # Map max/ultra down to highest supported tier for that agy family
+            if eff in ("max", "ultra", "xhigh"):
+                eff = valid[-1]
+            else:
+                eff = "high" if "high" in valid else valid[-1]
+        return f"{raw}-{eff}"
+    return raw
+
+
+def format_llm_display(llm_model: str, reasoning_effort: str) -> str:
+    if is_agy_model(llm_model):
+        return f"AG 反重力 · {resolve_agy_model(llm_model, reasoning_effort)}"
+    return f"Codex · {llm_model} ({reasoning_effort})"
+
 SPOKEN_FORBIDDEN_TERMS: tuple[str, ...] = (
     "中国台湾",
     "中國台灣",
@@ -75,6 +162,24 @@ SPOKEN_FORBIDDEN_TERMS: tuple[str, ...] = (
     "不仙圖",
 )
 
+# 翡翠与玉（和田玉）严格区分：口播绝不可把翡翠混称成「玉 / 爱玉 / 玉友 / 买玉 / 玉石」
+JADE_CONFUSION_TERMS: tuple[str, ...] = (
+    "爱玉",
+    "愛玉",
+    "玉友",
+    "买玉",
+    "買玉",
+    "挑好玉",
+    "好玉",
+    "美玉",
+    "戴玉",
+    "玉石",
+    "玉文化",
+    "和田玉",
+    "赏玉",
+    "賞玉",
+)
+
 PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
     "糯种",
     "糯種",
@@ -94,15 +199,15 @@ PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
 HOOK_ARCHETYPES: list[tuple[str, str]] = [
     (
         "地域羡慕/信息差型",
-        "开场直接制造强烈地域羡慕或信息差悬念（如「这下全都要羡慕<地区>的朋友了！」/「<地区>爱玉圈最近都传开了！」），绝不先自我介绍品牌。",
+        "开场直接制造强烈地域羡慕或信息差悬念（如「这下全都要羡慕<地区>的朋友了！」/「<地区>的翡翠圈最近都传开了！」），绝不先自我介绍品牌。",
     ),
     (
         "城市/年龄精准点名型",
-        "前3秒直接点名目标地区的代表城市/区域或三十五到六十五岁爱翡翠姐姐（如「不管你在<城市A>、<城市B>还是<城市C>，<地区>爱翡翠的姐妹看过来！」）。",
+        "前3秒直接点名目标地区的代表城市/区域或三十五到六十五岁爱翡翠姐姐（如「不管你在<城市A>、<城市B>还是<城市C>，<地区>喜欢天然翡翠的姐妹先别划走！」）。",
     ),
     (
         "价格锚点/跨境消虑反差型",
-        "前3秒直击当地专柜贵或海外买假痛点，用当地货币预算锚点或「不到当地专柜一半/三分之一价 + 包邮包清关」反转抓停。",
+        "前3秒直击当地专柜贵或海外买假痛点，用当地货币预算锚点或「在专柜买一件的预算，这里居然能挑好几件！」反转抓停。",
     ),
 ]
 
@@ -186,19 +291,13 @@ def list_llm_models() -> list[dict[str, Any]]:
 
     agy_models = [
         {
-            "id": "gemini-4-neon-high",
+            "id": entry["id"],
             "provider": "agy",
-            "name": "Gemini 4 Neon High (agy)",
-            "efforts": [],
-            "default_effort": "high",
-        },
-        {
-            "id": "gemini-4-neon-medium",
-            "provider": "agy",
-            "name": "Gemini 4 Neon Medium (agy)",
-            "efforts": [],
-            "default_effort": "medium",
-        },
+            "name": entry["name"],
+            "efforts": list(entry["efforts"]),
+            "default_effort": entry["default_effort"],
+        }
+        for entry in AGY_MODEL_CATALOG
     ]
     return codex_models + agy_models
 
@@ -231,10 +330,10 @@ def _count_spoken_chars(text: str) -> int:
 
 
 def _target_char_range(duration: int) -> tuple[int, int]:
-    """Reserve final 1.5-2.0s silent closed-lip smile freeze per SOP 2.1."""
+    """Calibrated against all 24 verified 2.1 viral master templates (avg 5.48 chars/s, 2s silent freeze)."""
     speak_sec = max(2.0, float(duration) - 2.0)
-    lo = max(10, int(round(speak_sec * 3.0)))
-    hi = max(lo + 12, int(round(speak_sec * 4.8)))
+    lo = max(12, int(round(speak_sec * 3.8)))
+    hi = max(lo + 18, int(round(speak_sec * 6.0)))
     return lo, hi
 
 
@@ -288,12 +387,37 @@ def validate_sop_item(
 
     # 2. Spoken length & speed check (leaving ~2s silent freeze at end)
     chars = _count_spoken_chars(copy)
-    if chars < lo_chars or chars > hi_chars + 8:
+    if chars < lo_chars or chars > hi_chars + 10:
         issues.append(
             f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧2秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
         )
 
-    # 3. Spoken blacklist & TTS pronunciation check
+    # 2b. Anti-telegraphic / living-human rhythm check (for clips >= 14s)
+    if duration >= 14:
+        sentence_breaks = len(re.findall(r"[。！？?!]", copy))
+        comma_count = len(re.findall(r"[，,]", copy))
+        if sentence_breaks < 3:
+            issues.append(
+                f"版本#{idx} 口播呈现「一逗到底电报清单体」（仅有 {sentence_breaks} 个句末标点），"
+                "必须改成 4–6 句有情绪起伏、有反问/惊叹/亲身分享感的完整真人聊天短句（使用 ？/！/。 分段）！"
+            )
+        longest_comma_run = max((len(re.findall(r"[，,]", seg)) for seg in re.split(r"[。！？?!]", copy)), default=0)
+        if longest_comma_run >= 7:
+            issues.append(
+                f"版本#{idx} 单个句子内连续出现 {longest_comma_run} 个逗号无句末停顿，明显像机械报菜名，请重写为自然流畅的口语聊天句子！"
+            )
+        avg_clause = chars / max(1, comma_count + sentence_breaks)
+        if comma_count >= 12 and avg_clause < 5.5:
+            issues.append(
+                f"版本#{idx} 口播逗号过密（{chars}字塞了{comma_count}个逗号，平均每小节仅{avg_clause:.1f}字），明显把自然口语剁成了4字电报词组，请改成自然流畅的真人聊天断句！"
+            )
+
+    # 3. Spoken blacklist, 翡翠 vs 玉 category discipline & TTS pronunciation check
+    bad_jade = [term for term in JADE_CONFUSION_TERMS if term in copy]
+    if bad_jade:
+        issues.append(
+            f"版本#{idx} 口播把翡翠和玉（和田玉）混为一谈，出现禁止词：{', '.join(bad_jade)}（翡翠是翡翠，玉通常是和田玉，两回事！一律改说「翡翠 / 天然翡翠 / 爱翡翠的姐妹 / 懂翡翠的朋友 / 翠友 / 挑好翡翠」）"
+        )
     bad_spoken = [term for term in SPOKEN_FORBIDDEN_TERMS if term in copy]
     if bad_spoken:
         issues.append(
@@ -382,13 +506,13 @@ def run_structured_llm_sync(
     llm_model: str = DEFAULT_LLM_MODEL,
     reasoning_effort: str = DEFAULT_REASONING_EFFORT,
 ) -> dict[str, Any]:
-    """Run local structured LLM with selected Codex model + reasoning effort (agy fallback)."""
+    """Run local structured LLM via selected Codex or AG 反重力 (agy) model + reasoning effort."""
     selected_model = (llm_model or DEFAULT_LLM_MODEL).strip()
     selected_effort = (reasoning_effort or DEFAULT_REASONING_EFFORT).strip().lower()
     if selected_effort not in CODEX_REASONING_EFFORTS:
         selected_effort = DEFAULT_REASONING_EFFORT
 
-    use_agy_first = selected_model.startswith("gemini-") or (
+    use_agy_first = is_agy_model(selected_model) or (
         str(os.environ.get("FVIDEO_LLM_BACKEND", "")).strip().lower() == "agy"
     )
     order = ["agy", "codex"] if use_agy_first else ["codex", "agy"]
@@ -400,7 +524,7 @@ def run_structured_llm_sync(
             if not codex_bin:
                 errors.append("codex: binary not found")
                 continue
-            codex_model = DEFAULT_LLM_MODEL if selected_model.startswith("gemini-") else selected_model
+            codex_model = DEFAULT_LLM_MODEL if is_agy_model(selected_model) else selected_model
             with tempfile.TemporaryDirectory(prefix="fvideo_codex_") as td:
                 schema_file = Path(td) / "schema.json"
                 out_file = Path(td) / "out.json"
@@ -455,7 +579,7 @@ def run_structured_llm_sync(
             if not agy_bin:
                 errors.append("agy: binary not found")
                 continue
-            agy_model = selected_model if selected_model.startswith("gemini-") else "gemini-4-neon-high"
+            agy_model = resolve_agy_model(selected_model, selected_effort)
             with tempfile.TemporaryDirectory(prefix="fvideo_agy_") as td:
                 schema_file = Path(td) / "schema.json"
                 schema_file.write_text(json.dumps(schema_dict, ensure_ascii=False), encoding="utf-8")
@@ -520,7 +644,7 @@ def _build_shot_timeline_guide(duration: int) -> str:
         return (
             f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
-            f"- 镜头2（{t1}–{t2}秒）：@图片2 拾花集旗舰大楼自然光进门 → @图片3 拱顶大展厅快推与人群融合赏玉；\n"
+            f"- 镜头2（{t1}–{t2}秒）：@图片2 拾花集旗舰大楼自然光进门 → @图片3 拱顶大展厅快推与人群融合赏翡翠；\n"
             f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（冰透飘花手镯长阵 + 浅米绒光滑无凹槽高冰平安扣/无隔断纯黑丝绒扁平观音笑佛蛋面，全部物理静止绝不自转）；\n"
             f"- 镜头4（{t3}–{duration}秒）：尾镜融合（翻开实体《拾花集珠寶》高清画册 → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
         )
@@ -537,7 +661,7 @@ def _build_shot_timeline_guide(duration: int) -> str:
     return (
         f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1.5–2 秒无台词闭唇微笑定格）：\n"
         f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：口播前16字内必须含目标地区/城市标识；\n"
-        f"- 镜头2（{t1}–{t2}秒｜@图片2 拾花集旗舰大楼斜角自然光进门 → @图片3 超大拱顶室内大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏玉）；\n"
+        f"- 镜头2（{t1}–{t2}秒｜@图片2 拾花集旗舰大楼斜角自然光进门 → @图片3 超大拱顶室内大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
         f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，所有翡翠完全静止绝不自转）：① 冰透白底飘阳绿/飘蓝花/淡春彩手镯长阵（绝不整盘假满绿）；② 浅米绒展盘高冰平安扣（表面绝对光滑如镜无同心凹槽、极小针孔、配18K钻扣头）；③ 平整无隔断纯黑丝绒大托盘上背面平整的扁平浅浮雕高冰净瓶观音、大肚笑佛公与五六十枚高鼓彩虹蛋面钻戒；\n"
         f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角绝不露正脸防抢口型）：① 仅左手腕单独试戴唯一一只飘花手镯（右手空腕）或柜台外与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角仅露顾问/鉴定师背影侧肩与双手，单手强光小手电动态打灯查验（手电稳握不消失、绝不叠戴头灯）或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
         f"- 镜头5（{t4}–{t5}秒｜尾镜A · 俯拍花花双手捧起翻开实体大开本《拾花集珠寶》高清翡翠画册利落翻页，页内仅干净高清珠宝美图无细碎乱码小字）；\n"
@@ -608,10 +732,10 @@ def _build_fallback_sop_items(
                 f"@图片3 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局、浅米白香槟金展柜与远端主墙标识；"
                 f"@音频1 严格锁定全片唯一说话人花花的真实音色、温和亲切自然生活聊天语调与从容节奏。全片始终由同一把声音（严格保持 @音频1 原声）连贯分享，全程无背景音乐（no music），确保全部台词在{speak_end}秒前自然说完，最后1.5至2秒以无台词闭唇微笑定格收尾。\n\n"
                 f"【真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
-                f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实爱玉顾客身份在柜台外侧逛展分享，与人群同画质同颗粒度同环境光融为一体绝无贴图感；室内发丝垂顺不乱飘、无室内打伞、男路人不背双肩包；仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，平安扣表面绝对光滑如镜无同心圆凹槽、极小针孔，观音佛公均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋与礼盒仅印极简金色莲花徽标绝无英文字母。\n\n"
+                f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同颗粒度同环境光融为一体绝无贴图感；室内发丝垂顺不乱飘、无室内打伞、男路人不背双肩包；仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，平安扣表面绝对光滑如镜无同心圆凹槽、极小针孔，观音佛公均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋与礼盒仅印极简金色莲花徽标绝无英文字母。\n\n"
                 f"镜头1（0-{t1}秒｜{profile.name}地标强动态抓停开场）：动态推进{profile.landmarks}，花花融入街景自然光快步回眸灿烂浅笑挥手。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s1}}}\n\n"
-                f"镜头2（{t1}-{t2}秒｜@图片2 斜角进门 → @图片3 拱顶大展厅快推）：微斜角自然光闪过 @图片2 拾花集珠宝旗舰大楼门头（玻璃门映出真实天空街景不假亮），利落快切入 @图片3 超大拱顶源头大展厅广角快推，花花在长柜外侧与便装顾客同画质融合赏玉。\n"
+                f"镜头2（{t1}-{t2}秒｜@图片2 斜角进门 → @图片3 拱顶大展厅快推）：微斜角自然光闪过 @图片2 拾花集珠宝旗舰大楼门头（玻璃门映出真实天空街景不假亮），利落快切入 @图片3 超大拱顶源头大展厅广角快推，花花在长柜外侧与便装顾客同画质融合赏翡翠。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s2}}}\n\n"
                 f"镜头3（{t2}-{t3}秒｜1.5秒/镜 起量满盘微距快切与左手单镯）：2段利落快切——① 几十只冰透白底飘阳绿/飘蓝花/浅晴水手镯长阵（绝不整盘假满绿）与浅米绒盘光滑无凹槽高冰平安扣；② 无隔断纯黑丝绒盘扁平浅浮雕高冰观音佛公与蛋面钻戒，花花仅左手腕单戴一只飘花手镯浅笑端详（右手空腕）。盘中翡翠完全静止绝不自转。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s3}}}\n\n"
@@ -661,15 +785,15 @@ def _build_fallback_sop_items(
                 f"@图片3 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局、浅米白香槟金展柜与远端主墙标识；"
                 f"@音频1 严格锁定全片唯一说话人花花的真实音色、温和亲切自然生活语调与干脆利落节奏。全片始终由同一把声音（严格保持 @音频1 原声）连贯分享，绝不切换音色，全程无背景音乐（no music），整体节奏明快紧凑，确保全部台词在{speak_end}秒前自然说完，最后1.5至2秒以无台词的自然闭唇微笑定格收尾。\n\n"
                 f"【真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
-                f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图，人物面部与双眼始终锐利对焦，自然皮肤纹理与真实生活呼吸感，严禁磨皮美颜滤镜、暗沉青橙电影调色与AI塑料感。花花全程以“真实爱玉顾客/姐妹分享者”身份在玻璃柜台外侧自然逛展、试戴与分享。镜头融合铁律：① 户外地标与门头镜头中花花与街景建筑地面同自然光色温三维融合，玻璃门映出真实天空街景、室内灯光自然克制不假亮；② 凡花花混在人群中走路、看货、举手机拍货时，花花必须与周围其他顾客保持完全一致的画质清晰度、镜头颗粒、色调滤镜与环境光照反射，自然融为一体绝无抠图贴图感（绝无门前假排队、绝无男路人成片背双肩包）；③ 凡花花站在前景独立收口时，背景保持纯净场景完全无人（或仅极远景保留一两个强虚化模糊人影）。室内展厅发丝自然垂顺不无故飘起、绝无室内撑伞穿帮；未试戴时手腕干净无杂饰连戏一致，试戴时仅左手腕单独佩戴唯一一只贴合飘花手镯（右手腕完全空腕）；全片所有翡翠起量密集铺满整屏、严禁孤零零单件，按真实手腕（内径约6厘米）与指尖（约1厘米戒面、2.5至3厘米表面绝对光滑如镜无同心圆凹槽极小针孔平安扣、8至10毫米珠串）物理比例呈现；所有观音佛公均为背面平整的扁平浅浮雕玉牌吊坠，完全平躺于平整无隔断的纯黑丝绒托盘上（配18K白金小钻扣头，绝不跨格压边框、绝不翘头变3D摆件）；所有手提袋与礼盒仅饰有极简金色莲花徽标，绝不印制任何英文字母或杂乱小字；满屏无黑边、无字幕、无花字、无水印。\n\n"
+                f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图，人物面部与双眼始终锐利对焦，自然皮肤纹理与真实生活呼吸感，严禁磨皮美颜滤镜、暗沉青橙电影调色与AI塑料感。花花全程以“真实喜欢翡翠的顾客/姐妹分享者”身份在玻璃柜台外侧自然逛展、试戴与分享。镜头融合铁律：① 户外地标与门头镜头中花花与街景建筑地面同自然光色温三维融合，玻璃门映出真实天空街景、室内灯光自然克制不假亮；② 凡花花混在人群中走路、看货、举手机拍货时，花花必须与周围其他顾客保持完全一致的画质清晰度、镜头颗粒、色调滤镜与环境光照反射，自然融为一体绝无抠图贴图感（绝无门前假排队、绝无男路人成片背双肩包）；③ 凡花花站在前景独立收口时，背景保持纯净场景完全无人（或仅极远景保留一两个强虚化模糊人影）。室内展厅发丝自然垂顺不无故飘起、绝无室内撑伞穿帮；未试戴时手腕干净无杂饰连戏一致，试戴时仅左手腕单独佩戴唯一一只贴合飘花手镯（右手腕完全空腕）；全片所有翡翠起量密集铺满整屏、严禁孤零零单件，按真实手腕（内径约6厘米）与指尖（约1厘米戒面、2.5至3厘米表面绝对光滑如镜无同心圆凹槽极小针孔平安扣、8至10毫米珠串）物理比例呈现；所有观音佛公均为背面平整的扁平浅浮雕吊坠，完全平躺于平整无隔断的纯黑丝绒托盘上（配18K白金小钻扣头，绝不跨格压边框、绝不翘头变3D摆件）；所有手提袋与礼盒仅饰有极简金色莲花徽标，绝不印制任何英文字母或杂乱小字；满屏无黑边、无字幕、无花字、无水印。\n\n"
                 f"镜头1（0-{t1}秒｜{profile.name}标志性地标强动态抓停开场）：动态手持推进{profile.landmarks}，花花与街景自然光完全融为一体，迈着轻快步伐前行随即干脆转身回眸，展露灿烂浅笑自然挥手招客，微单35mm动态跟拍。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s1}}}\n\n"
-                f"镜头2（{t1}-{t2}秒｜@图片2 广东源头旗舰大楼斜角推进 → @图片3 拱顶大展厅快推与7类生态群像）：微斜角切至 @图片2 拾花集珠宝旗舰大楼门前，柔和自然天光下玻璃门反射真实街景，花花快步步入；1.2秒后利落快切入 @图片3 超大拱顶源头大展厅广角快推，全场错落呈现7类真实逛展顾客生态（俯身看柜、小手电打灯、举手机拍货、家人低语、闲逛、听顾问示意、远侧刷卡买单），花花在玻璃长柜外侧与身旁顾客同画质同光影融为一体惊喜赏玉。\n"
+                f"镜头2（{t1}-{t2}秒｜@图片2 广东源头旗舰大楼斜角推进 → @图片3 拱顶大展厅快推与7类生态群像）：微斜角切至 @图片2 拾花集珠宝旗舰大楼门前，柔和自然天光下玻璃门反射真实街景，花花快步步入；1.2秒后利落快切入 @图片3 超大拱顶源头大展厅广角快推，全场错落呈现7类真实逛展顾客生态（俯身看柜、小手电打灯、举手机拍货、家人低语、闲逛、听顾问示意、远侧刷卡买单），花花在玻璃长柜外侧与身旁顾客同画质同光影融为一体惊喜赏翡翠。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s2}}}\n\n"
                 f"镜头3（{t2}-{t3}秒｜1.5秒/镜 3连起量满盘高能微距快切 · 物理静止）：节奏极爽的3段1.5至1.8秒微距跳切——① 冰透白底飘阳绿花、飘蓝花、浅晴水与淡春彩手镯长阵（几十只密集竖插、每只飘花各不同、绝不整盘假满绿）；② 浅米绒展盘十几二十枚高冰平安扣（表面绝对光滑饱满如镜无同心圆凹槽、正中极小穿绳针孔、彼此留优雅间距、配18K白金小钻扣头）；③ 整张平整无隔断纯黑丝绒大托盘上几十件背面平整的扁平浅浮雕高冰阳绿净瓶观音、大肚笑佛公与五六十枚高鼓彩虹蛋面钻戒（背景保留柔和虚化的展厅灯光与人群）。盘中所有翡翠饰品完全静止不动、稳稳平放托盘中（绝不自行旋转或漂浮），仅微距镜头干脆平稳移动。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内无人物对白】：{{{s3}}}\n\n"
                 f"镜头4（{t3}-{t4}秒｜核心信任与高光交互快切 · 配角绝不露正脸）：2段利落衔接——① 花花在柜台外仅左手腕单独佩戴唯一一只贴合冰透飘阳绿正圈手镯（右手空腕、保持 @图片1 满绿颈坠与干净领口），与多位便装女顾客并排举手机俯拍满盘翡翠（同画质同光影融合）；② 过肩侧后视角仅露专业鉴定师背影侧肩与双手（绝不露正脸防抢口型），单手稳握细长强光小手电近照高冰翡翠查验清透水头（光束连续不消失、绝不戴头灯），花花白皙双手缓缓打开无字深绿丝绒礼盒盖展露精品。全画面人物安静专注无交谈。\n"
-                f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物全程安静赏玉无对白】：{{{s4}}}\n\n"
+                f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物全程安静欣赏翡翠无对白】：{{{s4}}}\n\n"
                 f"镜头5（{t4}-{t5}秒｜尾镜A · 翻开《拾花集珠寶》高清翡翠画册具象化种草）：中近景俯拍温暖展厅柜面，花花白皙细腻的双手稳稳捧着一本打开的实体大开本高清翡翠画册利落翻页，内页清晰印满高冰飘花手镯、扁平大肚笑佛与光滑平安扣高清大图（页内仅干净珠宝美图，无细碎乱码小字）。\n"
                 f"【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{{s5}}}\n\n"
                 f"镜头6（{t5}-{duration}秒｜尾镜B · 指向屏幕下方明确引导动作 + 闭唇微笑定格）：回到 @图片3 明亮拱顶大展厅玻璃展柜外侧，背景为纯净柔和虚化的展厅空间（完全无人，或仅极远景隐约一两个强虚化模糊人影）。花花保持与 @图片1 完全一致的淡雅妆容、干净无麦领口与满绿翡翠吊坠，一手轻提米金色无字金色莲花手提袋，另一只手自然清晰做出食指轻点下方、指向屏幕下方留言区的明确引导动作，随即温和收手，最后1.5至2秒保持温婉闭唇浅笑点头定格。微单50mm自然手持中景。\n"
@@ -770,59 +894,98 @@ def _draft_region_sync(
         for i in range(1, variants + 1)
     )
     overseas_guard = (
-        f"【防穿帮铁律·海外直发口径】目标市场为【{profile.name}】，严禁硬编{profile.name}当地有拾花集实体门店！@图片2 与 @图片3 明确呈现广东源头实体大展厅实景直连/直发{profile.name}（自然光实拍现挑、件件权威证书、包邮包清关送到{profile.name}家门）。"
+        f"【防穿帮铁律·海外直发口径】目标市场为【{profile.name}】，严禁硬编{profile.name}当地有拾花集实体门店！展厅画面明确呈现广东源头实体大展厅实景直连/直发{profile.name}（自然光实拍现挑、包邮包清关送到{profile.name}家门）。"
         if profile.is_overseas_direct_ship
-        else "【台湾本地化展厅口径】可直称拾花集珠寶產地源頭直營大展廳（超過三百坪）、自然光實拍挑水頭、省去專櫃中間差價、帶權威證書。"
+        else "【台湾本地化展厅口径】可自然说出拾花集珠寶產地源頭直營展廳、省去專櫃中間差價、比專櫃划算一大截（按本條主題挑選 1–2 個亮點講透，絕不把面積、證書、價格全塞成說明書）。"
     )
     slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     timeline_guide = _build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
 
-    prompt_text = f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与本地化编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
+    if profile.script_type == "繁體中文":
+        good_examples_block = """【正面爆款口播標杆（全篇自然口語聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
+- 標杆1（反差八卦型，21秒｜108字，只打「專櫃買一件這裡買好幾件」，不硬塞面積和證書）：
+  「台灣的富人圈最近都傳開了，在台灣買源頭翡翠到底有多划算？懂翡翠的姊妹早就不去專櫃買了，直接找拾花集珠寶就好！上萬件源頭翡翠隨便挑，在專櫃買一件的預算，來這裡居然可以挑好幾件！划算到超乎想像，想看這批新貨我免費發你畫冊！想知道在哪裡，底下留言九，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆2（走心共鳴型，22秒｜118字，全篇打「對自己好一點」情感共鳴）：
+  「台灣的姐姐們，每天辛苦賺錢，連自己喜歡的翡翠都不捨得買，那賺錢到底有什麼意義呢？真的別太糾結預算，來拾花集珠寶產地源頭展，價格親民到你想不到！想挑一件能戴一輩子的天然真翡翠，手鐲、掛件、蛋面通通都有。萬物都在漲，唯有歲月在走，對自己好一點又何妨呢？底下留言加一，發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆3（閨蜜實探安利型，22秒｜118字，第一人稱「我親自逛了一圈、忍不住挑了好幾件」活人感爆棚）：
+  「這幾天整個台灣翡翠圈都在傳一個寶藏地方，懂行的人都叫它翡翠界蜜雪冰城！我親自來逛了一圈，就在拾花集珠寶，上萬件源頭翡翠水頭都超讚！源頭工坊直出、產地批發價卻是專櫃高品質，我剛才都忍不住挑了好幾件！比專櫃足足省了一大截，想看最新款式我發你畫冊！想知道在哪裡，底下留言加一，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆4（真實痛點好奇型，22秒｜109字，用「開車兩小時也要逛」拉滿好奇心）：
+  「這就是台灣很多人寧願開車兩小時，也要專程來逛的理由！就在拾花集珠寶，超過三百坪源頭展廳，款式多到挑花眼，而且全是產地直營批發價！現場隨便試戴，還有專家免費鑑定，自戴送人都超體面放心！想省錢挑好翡翠，我免費發你最新畫冊！想知道位置，底下留言翡翠，拾花集珠寶，拾花集裡，拾美好。」"""
+    else:
+        good_examples_block = """【正面爆款口播标杆（全篇自然口语聊天、零四字电报切块、100%只讲「翡翠」不混称「玉」！）】
+- 标杆1（反差八卦型，21秒｜110字，只打「专柜买一件这里买好几件」，不硬塞面积和证书）：
+  「新加坡的翡翠圈最近都传开了，同样预算买天然翡翠到底能省多少？懂行的姐妹早就不去乌节路专柜买了，直接找拾花集珠宝源头直发！上万件天然真翡翠自然光现挑，在专柜买一件的预算，这里居然能挑好几件！包邮包清关送到家，想看带价画册我免费发你！底下留言加一，拾花集珠宝，拾花集里，拾美好。」
+- 标杆2（走心共鸣型，22秒｜118字，打「辛苦赚钱对自己好一点」情感共鸣）：
+  「新加坡的姐姐们，每天辛苦赚钱，连自己喜欢的翡翠都不舍得买，那赚钱到底有什么意义呢？真的别再被专柜高价吓退了，来找拾花集珠宝广东源头大展厅，价格亲民到你想不到！想挑一件能戴一辈子的天然真翡翠，飘花手镯、平安扣、蛋面通通都有。万物都在涨，唯有岁月在走，对自己好一点又何妨呢？底下留言加一，发你最新画册，拾花集珠宝，拾花集里，拾美好。」
+- 标杆3（闺蜜实探安利型，22秒｜116字，第一人称「我亲自逛了一圈、忍不住挑了好几件」活人感爆棚）：
+  「这几天海外翡翠圈都在传一个宝藏地方，懂行的人都叫它翡翠界蜜雪冰城！我亲自帮你们逛了一圈，就在拾花集珠宝广东源头大展厅，上万件天然翡翠水头都超赞！少了专柜中间差价，我刚才都忍不住挑了好几件！包邮包清关直达家门，想看这批新货我发你画册！底下留言翡翠，拾花集珠宝，拾花集里，拾美好。」"""
 
-请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条爆款拆解标准，专门针对【{profile.name}】市场，一次性输出 {variants} 条可直接送入 {model_name}（全能参考 mixed2video）的高转化口播文案与完整电影级纪实分镜视频提示词。
-
-================ 一、项目核心定位与 4 份锁定参考素材 ================
-- 品牌与主营：**拾花集珠宝**（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅（**严禁写成普通商场探店/餐厅冷气打卡！必须是天然翡翠源头大展厅！**）
-- 主角人设：**花花**，永远以「真实来逛展的爱玉顾客 / 姐妹分享者」身份在玻璃柜台外侧自然逛展、试戴、拎袋分享，绝不站柜台内当销售，绝不戴领夹麦，**提示词严禁写死花花具体衣服款式**（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
-- 4 份锁定参考绑定（每条 `video_prompt` 开头必须完整写清并按此编号贯穿分镜）：
+    ref_section = (
+        """- 极简 3 素材参考绑定（本母版/模式仅使用 3 份素材，请按以下精确编号贯穿全片）：
+  * `@图片1`：女性主角花花高清参考图（严格锁定五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容色温）
+  * `@图片2`：拾花集珠宝超大拱顶室内大展厅的空间格局、浅米白香槟金展柜与远端主墙标识
+  * `@音频3`：全片唯一说话人花花的纯净原声干声（始终由同一把声音连贯分享，绝不切换音色）"""
+        if (master_tpl is not None and master_tpl["ref_mode"] == 3)
+        else """- 4 份锁定参考绑定（每条 `video_prompt` 开头写清并按此编号贯穿分镜；若用户仅需 3 素材则自动兼容）：
   * `@图片1`：女性主角花花高清参考图（严格锁定五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容色温）
   * `@图片2`：拾花集珠宝旗舰大楼外观与门头招牌
   * `@图片3`：拾花集珠宝超大拱顶室内大展厅的空间格局、浅米白香槟金展柜与远端主墙标识
-  * `@音频1`：全片唯一说话人花花的纯净原声干声（始终由同一把声音连贯分享，绝不切换音色）
+  * `@音频1`：全片唯一说话人花花的纯净原声干声（始终由同一把声音连贯分享，绝不切换音色）"""
+    )
 
-================ 二、目标地区【{profile.name}】本土化矩阵 ================
+    prompt_text = f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
+
+请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，一次性输出 {variants} 条可直接送入 {model_name}（全能参考 mixed2video）的**高活人感爆款口播文案**与**完整电影级纪实分镜视频提示词**。
+
+================ 一、项目核心定位与参考素材 ================
+- 品牌与主营：**拾花集珠宝**（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅（**严禁写成普通商场探店/餐厅冷气打卡！必须是天然翡翠源头大展厅！**）
+- 主角人设：**花花**，永远以「真实来逛展的爱翡翠姐姐 / 闺蜜分享者」身份在玻璃柜台外侧自然逛展、试戴、拎袋分享，绝不站柜台内当销售，绝不戴领夹麦，**提示词严禁写死花花具体衣服款式**（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
+{ref_section}
+
+================ 二、目标地区【{profile.name}】本土化素材池（⚠️按需挑选，切勿全部硬塞！） ================
 - 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
 - 前 3 秒视觉地标：{profile.landmarks}
 - 货币与预算锚点：{profile.currency}
 - 面积单位：{profile.area_unit}
 - 城市/区域点名池：{profile.cities}
 - 语气口吻：{profile.tone_guide}
-- 当地痛点与防穿帮口径：{profile.pain_points_and_angle}
+- 当地痛点素材池：{profile.pain_points_and_angle}
 - {overseas_guard}
 - 当地 CTA 习惯：{profile.cta_style}
 - {extra_brief}
 
-================ 三、前 3 秒地区标识 & 口播避坑硬铁律（代码自动拦截，违反必打回） ================
-1. **【最高优先级】前 3 秒必须有明确地区标识**：
+================ 三、爆款口播「活人感」灵魂法则（决定文案好坏的最核心一关！） ================
+1. **【绝对禁止电报体/报菜名清单！看清正反例！】**
+   - ❌ **极差反例（严禁写出这种垃圾文案！）**：
+     `「台灣愛玉姊妹，專櫃先等等，廣東源頭直營，超過三百坪，天然翡翠，水頭超清亮，一件也算，產地批發價，幾千塊新台幣，就挑得到，附權威證書，留言寫翡翠，免費傳妳，最新畫冊跟報價，拾花集珠寶，拾花集裡，拾美好。」`
+   - **为什么极差**：① 全篇一逗到底只有末尾 1 个句号，把自然说话剁成 4 字标签硬凑，完全不像真人在说话；② 贪心想在 20 秒里把面积、产地、水头、批发价、新台币、证书、画册全塞进去，活像在背商品参数表；③ 零悬念、零反问、零情绪起伏、零第一人称逛展故事感；④ **犯了行业大忌把「翡翠」和「玉（和田玉）」混为一谈**（翡翠是翡翠，玉通常指和田玉，完全是两回事！台湾语境喊「愛玉」甚至会让人联想到甜品爱玉冰！）。
+   - ✅ **正确爆款写法（像真姐妹聊天 + 大胆做减法 + 完整情绪句）**：
+     - **像真正爱翡翠的姐妹面对面聊天一样写完整口语长短句**——自然用反问、惊叹、连接词（「居然 / 其實 / 真的 / 早就不去…了 / 我剛才都忍不住…」），**严禁为了凑短句把正常一句话每 4 个字硬切一个逗号！** 逗号只打在人说话真正自然换气的地方！
+     - **每条视频只聚焦 1 个最锋利的核心主题/情绪钩子 + 最多 2–3 个支撑卖点**，其余卖点大胆舍弃！
+     - **全篇必须写成 4～6 句完整有血有肉的真人说话句子**（用 `？` / `！` / `。` 拉出起承转合的情绪起伏！严禁一逗到底超过 6 个逗号没有句末标点！）；
+     - **【品类名绝对铁律】翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈！** 全片口播只能讲「翡翠 / 天然翡翠 / 天然真翡翠 / 爱翡翠的朋友 / 懂翡翠的姐妹 / 翠友 / 翡翠圈 / 挑好翡翠」，**严禁出现 `爱玉 / 玉友 / 买玉 / 挑好玉 / 好玉 / 美玉 / 戴玉 / 玉石 / 和田玉`！**
+
+{good_examples_block}
+
+2. **【最高优先级】前 3 秒必须有明确地区标识**：
    - 每条 `copywriting` 的**开头前 16 个发声字内（第一句）**以及 `hook` 字段，**必须显式包含【{profile.name}】地区或代表城市标识**（可用词：{marker_examples}）！
-   - 严禁开场不提地区，严禁开场自我介绍品牌！
-2. **多版本差异化钩子**：
+   - 严禁开场自我介绍品牌，严禁干巴巴喊「XX姊妹，专柜先等等」！
+3. **多版本差异化钩子**：
 {variant_hooks_guide}
-3. **口播字数与结尾静音缓冲**：
+4. **口播字数与结尾静音缓冲**：
    - 成片时长：{duration} 秒，画幅比例：{ratio}；
-   - 全部口播台词必须在结束前 2 秒自然说完（预留最后 1.5–2 秒无台词闭唇微笑定格），`copywriting` 纯发声字数必须严格落在 **{lo_chars}～{hi_chars} 字**之间；
-   - 所有口播台词必须按 **4～7 字短意群用逗号隔开**，品牌名「拾花集珠宝」前后必须带逗号；
+   - 全部口播台词必须在结束前 2 秒自然说完（预留最后 1.5–2 秒无台词闭唇微笑定格），`copywriting` 纯发声字数必须落在 **{lo_chars}～{hi_chars} 字**之间（21–22 秒黄金区间约 95–120 字，字数充裕，务必写饱满、说人话！）；
    - 结尾必须以正式 Slogan 收口：**`{slogan_target}`**（时长 >= 12 秒必带）。
-4. **口播禁用词 & 发音避坑黑名单（出现任一个即刻打回）**：
+5. **口播禁用词 & 发音避坑黑名单（出现任一个即刻打回）**：
    - ❌ 严禁：`中国台湾`、`四会/四會`（改说`广东源头`或`源头`）、`图册/圖冊`（改说`画册`或`款式目录`）、`A货/A貨`（改说`天然翡翠`或`天然真翡翠`）、`溢价`（改说`中间差价`或`专柜差价`）、`评论区扣`（改说`底下留言`或`私信`）、`千平`、`工厂价`、`家人们`、`买到就是赚到`、`不仙图`；
    - ❌ **口播 `copywriting` 与 `{{}}` 台词中严禁出现任何阿拉伯数字 `0-9`**！所有数字一律写中文汉字（✅ `六六六`、`八八八`、`加一`、`三百坪`、`三十五到六十五岁`、`五百新币`、`三分之一`）。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
 每条 `video_prompt` 必须写成**完整、精细、可直接送入 {model_name} 的高密度导演脚本（{duration}秒建议 1600～2800 字，绝不写 200 字笼统概括！）**，严格包含以下三大结构段：
 
-**【第 1 段｜开头锁定 4 参考资产与声音总控】**
-`@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅一致的妆容色温（完全遵循 @图片1 原貌，不做服装或饰品改动）；@图片2 严格锁定拾花集珠宝旗舰大楼外观与门头招牌；@图片3 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局、浅米白香槟金展柜与远端主墙标识；@音频1 严格锁定全片唯一说话人花花的真实音色、温和亲切自然生活语调与干脆利落节奏。全片始终由同一把声音（严格保持 @音频1 原声）连贯分享，绝不切换音色，全程无背景音乐（no music），确保全部台词在结束前2秒自然说完，最后1.5至2秒以无台词的自然闭唇微笑定格收尾。`
+**【第 1 段｜开头锁定参考资产与声音总控】**
+按上方选定的 3 素材或 4 素材参考编号锁定花花原貌（绝不写死服装）、展厅/门头与花花纯净原声；明确全片唯一说话人、全程无背景音乐（no music）、结束前 2 秒说完台词并留 1.5–2 秒闭唇微笑定格。
 
 **【第 2 段｜`【真实顾客探店纪实与 2.1 快切零穿帮规范】`】**
 写明轻便微单 35mm-50mm 真实手持随拍纪实质感、{ratio} 满屏构图（无黑边、无字幕、无花字、无水印）、严禁磨皮美颜滤镜与AI塑料感；写清三大光学融合铁律（户外/门头同色温自然光玻璃门映真实天空街景不假亮、人群同框同画质颗粒度同反光无贴图感且无门前假排队无男路人成片背双肩包、前景独立收口背景纯净无人或仅极远景虚化人影）；写清物理器型铁律：
@@ -836,7 +999,7 @@ def _draft_region_sync(
 {timeline_guide}
 - 每个镜头都必须写出具体的景别、焦段/运镜、光线、人物融合动作与翡翠货盘质感描写；
 - 每个镜头结尾都必须显式附上纯画外音台词行：
-  `【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{该镜头对应的短句口播}}`（若为 3 素材母版裂变则统一写 `@音频3原声`）
+  `【纯画外音旁白｜说话人：主播花花（@音频1原声），画面内所有人物均无对白】：{{该镜头对应的完整有情绪口播句}}`（若为 3 素材架构则统一写 `@音频3原声`）
 - 所有镜头 `{{...}}` 中的口播按顺序拼接起来，必须与 `copywriting` 字段完全一致！
 {template_block}{feedback_block}
 请严格按 JSON Schema 输出 `items`（长度为 {variants}，variant 从 1 到 {variants}）。"""
@@ -941,11 +1104,12 @@ class RegionCopywriterAgent(BaseAgent):
         direct_load_tw = bool(cfg.get("direct_load_taiwan_template", True))
         tpl_hint = f"（母版 {template_id}）" if template_id else ""
         round_hint = "（第 2 轮 SOP 质检精修）" if feedback else ""
+        llm_label = format_llm_display(llm_model, reasoning_effort)
         self.emit_fn(
             "adk_stage",
             batch_id=batch_id,
             agent=self.name,
-            message=f"ADK 正在用 {llm_model} ({reasoning_effort}) 按拾花集 2.1 SOP{tpl_hint} 为【{profile.name}】生成文案与精细分镜提示词{round_hint}…",
+            message=f"ADK 正在用 {llm_label} 按拾花集 2.1 SOP{tpl_hint} 为【{profile.name}】生成活人口播与精细分镜提示词{round_hint}…",
         )
         items = await asyncio.to_thread(
             _draft_region_sync,
@@ -1036,6 +1200,7 @@ class BatchAssemblyAgent(BaseAgent):
         plan_only = bool(cfg.get("plan_only", False))
         llm_model = str(cfg.get("llm_model") or DEFAULT_LLM_MODEL)
         reasoning_effort = str(cfg.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
+        llm_label = format_llm_display(llm_model, reasoning_effort)
 
         jobs: list[dict[str, Any]] = []
         idx = 0
@@ -1057,7 +1222,7 @@ class BatchAssemblyAgent(BaseAgent):
                         "status": "planned" if plan_only else "pending",
                         "progress": 0,
                         "cached": False,
-                        "detail": f"拾花集 2.1 SOP 文案与分镜已就绪（{llm_model} / {reasoning_effort}）" if plan_only else "等待 ADK 量产队列提交 LibTV…",
+                        "detail": f"拾花集 2.1 SOP 文案与分镜已就绪（{llm_label}）" if plan_only else "等待 ADK 量产队列提交 LibTV…",
                         "output_path": None,
                         "task_id": None,
                         "error": None,
@@ -1073,7 +1238,7 @@ class BatchAssemblyAgent(BaseAgent):
             "name": cfg.get("batch_name") or f"拾花集2.1_{'·'.join(regions[:3])}",
             "created_at": utc_now(),
             "status": "planned" if plan_only else "running",
-            "adk_pipeline": f"google-adk {adk_version()} · {llm_model} ({reasoning_effort}) · 拾花集2.1 SOP",
+            "adk_pipeline": f"google-adk {adk_version()} · {llm_label} · 拾花集2.1 SOP",
             "llm_model": llm_model,
             "reasoning_effort": reasoning_effort,
             "model_id": model_id,

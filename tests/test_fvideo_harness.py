@@ -15,7 +15,15 @@ BACKEND_DIR = PROJECT_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from adk_production_workflow import adk_version, detect_prompt_ref_slots, run_adk_production_async, validate_sop_item
+from adk_production_workflow import (
+    adk_version,
+    detect_prompt_ref_slots,
+    is_agy_model,
+    list_llm_models,
+    resolve_agy_model,
+    run_adk_production_async,
+    validate_sop_item,
+)
 from cache_guard import MAX_RETRIES, ManifestStore, make_key
 from libtv_client import build_video_node_args
 from master_templates import get_master_template, list_master_template_summaries
@@ -153,6 +161,27 @@ class TestFVideoHarness(unittest.TestCase):
         self.assertIn("图片2", joined)
         self.assertIn("no music", joined)
         self.assertIsNotNone(find_codex_bin())
+
+        # Anti-telegraphic & 翡翠 vs 玉 (和田玉) hard gate
+        tw = get_region_profile("台湾")
+        choppy_item = {
+            "hook": "台灣愛玉姊妹，專櫃先等等",
+            "copywriting": "台灣愛玉姊妹，專櫃先等等，廣東源頭直營，超過三百坪，天然翡翠，水頭超清亮，一件也算，產地批發價，幾千塊新台幣，就挑得到，附權威證書，留言寫翡翠，免費傳妳，最新畫冊跟報價，拾花集珠寶，拾花集裡，拾美好。",
+            "video_prompt": "@图片1 花花；@图片2 拱顶大展厅；@音频3 干声。全程 no music。镜头1：" + ("精细描写" * 220),
+        }
+        choppy_issues = "\n".join(validate_sop_item(choppy_item, 1, tw, 21))
+        self.assertIn("电报清单体", choppy_issues)
+        self.assertIn("混为一谈", choppy_issues)
+        self.assertIn("愛玉", choppy_issues)
+
+        # AG 反重力 (agy) model catalog & effort resolution
+        llms = list_llm_models()
+        agy_ids = {m["id"] for m in llms if m["provider"] == "agy"}
+        self.assertIn("agy:gemini-4-neon", agy_ids)
+        self.assertIn("agy:claude-opus-5-5", agy_ids)
+        self.assertTrue(is_agy_model("agy:claude-opus-5-5"))
+        self.assertEqual(resolve_agy_model("agy:gemini-4-neon", "xhigh"), "gemini-4-neon-xhigh")
+        self.assertEqual(resolve_agy_model("agy:claude-opus-5-5", "xhigh"), "claude-opus-5-5-high")
 
         # Flexible 3-ref vs 4-ref prompt detection
         prompt_3ref = "@图片1 花花；@图片2 拱顶大展厅；@音频3 干声。全程 no music。"

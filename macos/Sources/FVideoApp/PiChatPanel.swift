@@ -4,9 +4,9 @@ struct PiChatPanel: View {
     @ObservedObject var vm: AppViewModel
 
     private let quickPrompts = [
+        "把大模型切到 AG 反重力 Claude Opus 5.5，重新生成台湾 21 秒活人口播文案",
         "用 Z05 掀黑绒布母版裂变新加坡和加拿大 22 秒文案先看效果",
         "把视频模型切到 MAGI-2，直接载入 P04 台湾终版母版",
-        "把当前新加坡文案前 3 秒改成点名乌节路和武吉知马",
         "检查当前批次的状态和失败原因"
     ]
 

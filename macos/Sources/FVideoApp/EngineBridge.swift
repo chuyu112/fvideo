@@ -145,6 +145,23 @@ final class AppViewModel: ObservableObject {
         llmModels.first(where: { $0.id == selectedLLMModel }) ?? LLMModelSpec.defaults[0]
     }
 
+    var activeLLMProvider: String {
+        currentLLMModelSpec.provider
+    }
+
+    var llmModelsForActiveProvider: [LLMModelSpec] {
+        let filtered = llmModels.filter { $0.provider == activeLLMProvider }
+        return filtered.isEmpty ? llmModels : filtered
+    }
+
+    func switchLLMProvider(_ provider: String) {
+        guard activeLLMProvider != provider else { return }
+        if let first = llmModels.first(where: { $0.provider == provider }) {
+            selectedLLMModel = first.id
+            reasoningEffort = first.defaultEffort
+        }
+    }
+
     var selectedTemplate: MasterTemplateSummary? {
         guard !selectedTemplateId.isEmpty else { return nil }
         return masterTemplates.first(where: { $0.id == selectedTemplateId })
@@ -163,7 +180,11 @@ final class AppViewModel: ObservableObject {
         if spec.provider == "codex" {
             return "Codex · \(selectedLLMModel) (\(reasoningEffort))"
         }
-        return "agy · \(selectedLLMModel)"
+        let cleanId = spec.id.replacingOccurrences(of: "agy:", with: "")
+        if spec.efforts.isEmpty {
+            return "AG 反重力 · \(cleanId)"
+        }
+        return "AG 反重力 · \(cleanId) (\(reasoningEffort))"
     }
 
     func syncVideoParamsForSelectedModel() {
@@ -863,12 +884,21 @@ final class AppViewModel: ObservableObject {
                     selectMasterTemplate(norm)
                 }
             }
-            if let llm = payload["llm_model"] as? String, llmModels.contains(where: { $0.id == llm }) {
-                selectedLLMModel = llm
-                syncReasoningEffortForSelectedLLM()
+            if let llmRaw = payload["llm_model"] as? String {
+                let norm = llmRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let matched = llmModels.first(where: {
+                    $0.id == norm || $0.id == "agy:\(norm)" || $0.id.replacingOccurrences(of: "agy:", with: "") == norm
+                }) {
+                    selectedLLMModel = matched.id
+                    syncReasoningEffortForSelectedLLM()
+                }
             }
-            if let eff = payload["reasoning_effort"] as? String, LLMModelSpec.allCodexEfforts.contains(eff.lowercased()) {
-                reasoningEffort = eff.lowercased()
+            if let eff = payload["reasoning_effort"] as? String {
+                let low = eff.lowercased()
+                if currentLLMModelSpec.efforts.contains(low) || LLMModelSpec.allCodexEfforts.contains(low) {
+                    reasoningEffort = low
+                    syncReasoningEffortForSelectedLLM()
+                }
             }
             if let mid = payload["model_id"] as? String, models.contains(where: { $0.id == mid }) {
                 selectedModelId = mid

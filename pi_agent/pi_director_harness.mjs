@@ -61,6 +61,37 @@ function findAgyBinary() {
 const DEFAULT_LLM_MODEL = 'gpt-6.2-sol';
 const DEFAULT_REASONING_EFFORT = 'xhigh';
 const VALID_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+const AGY_FAMILY_EFFORTS = {
+  'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'],
+  'gemini-4-hydrogen': ['low', 'medium', 'high', 'xhigh'],
+  'gemini-4-carbon': ['low', 'medium', 'high'],
+  'claude-opus-5-5': ['low', 'medium', 'high'],
+  'claude-sonnet-5-5': ['low', 'medium', 'high'],
+};
+
+function isAgyModel(llmModel) {
+  const s = String(llmModel || '').trim().toLowerCase();
+  return s.startsWith('agy:') || s.startsWith('gemini-') || s.startsWith('claude-');
+}
+
+function resolveAgyModel(llmModel, reasoningEffort = DEFAULT_REASONING_EFFORT) {
+  let raw = String(llmModel || '').trim();
+  if (raw.toLowerCase().startsWith('agy:')) {
+    raw = raw.slice(4).trim();
+  }
+  if (!raw || !isAgyModel(raw)) {
+    raw = 'gemini-4-neon';
+  }
+  const valid = AGY_FAMILY_EFFORTS[raw];
+  if (valid) {
+    let eff = String(reasoningEffort || 'high').trim().toLowerCase();
+    if (!valid.includes(eff)) {
+      eff = ['max', 'ultra', 'xhigh'].includes(eff) ? valid[valid.length - 1] : (valid.includes('high') ? 'high' : valid[valid.length - 1]);
+    }
+    return `${raw}-${eff}`;
+  }
+  return raw;
+}
 
 function findCodexBinary() {
   const preferred = [
@@ -235,7 +266,7 @@ function callCodexStructured(promptText, llmModel = DEFAULT_LLM_MODEL, reasoning
       reject(new Error('未找到本机 codex CLI'));
       return;
     }
-    const model = String(llmModel || DEFAULT_LLM_MODEL).startsWith('gemini-')
+    const model = isAgyModel(llmModel)
       ? DEFAULT_LLM_MODEL
       : String(llmModel || DEFAULT_LLM_MODEL);
     const effort = VALID_EFFORTS.has(String(reasoningEffort || '').toLowerCase())
@@ -325,10 +356,10 @@ function callCodexStructured(promptText, llmModel = DEFAULT_LLM_MODEL, reasoning
   });
 }
 
-function callAgyStructured(promptText, llmModel = 'gemini-4-neon-high') {
+function callAgyStructured(promptText, llmModel = 'agy:gemini-4-neon', reasoningEffort = DEFAULT_REASONING_EFFORT) {
   return new Promise((resolve, reject) => {
     const agyBin = findAgyBinary();
-    const agyModel = String(llmModel || '').startsWith('gemini-') ? llmModel : 'gemini-4-neon-high';
+    const agyModel = resolveAgyModel(llmModel, reasoningEffort);
     const args = [
       '-p',
       promptText,
@@ -339,7 +370,7 @@ function callAgyStructured(promptText, llmModel = 'gemini-4-neon-high') {
       '--json-schema',
       JSON.stringify(TURN_JSON_SCHEMA),
       '--print-timeout',
-      '180s',
+      '240s',
       '--disable-slash-commands',
     ];
     const child = spawn(agyBin, args, {
@@ -354,7 +385,7 @@ function callAgyStructured(promptText, llmModel = 'gemini-4-neon-high') {
     child.on('error', (err) => reject(err));
     child.on('close', (code) => {
       if (code !== 0) {
-        reject(new Error(`agy -p 退出码 ${code}：${stderr.slice(-400)}`));
+        reject(new Error(`agy(${agyModel}) 退出码 ${code}：${stderr.slice(-400)}`));
         return;
       }
       try {
@@ -381,16 +412,16 @@ function callAgyStructured(promptText, llmModel = 'gemini-4-neon-high') {
 }
 
 async function callStructuredLlm(promptText, llmModel = DEFAULT_LLM_MODEL, reasoningEffort = DEFAULT_REASONING_EFFORT) {
-  const preferAgy = String(llmModel || '').startsWith('gemini-')
+  const preferAgy = isAgyModel(llmModel)
     || String(process.env.FVIDEO_LLM_BACKEND || '').toLowerCase() === 'agy';
   const order = preferAgy
     ? [
-        ['agy', () => callAgyStructured(promptText, llmModel)],
+        ['agy', () => callAgyStructured(promptText, llmModel, reasoningEffort)],
         ['codex', () => callCodexStructured(promptText, llmModel, reasoningEffort)],
       ]
     : [
         ['codex', () => callCodexStructured(promptText, llmModel, reasoningEffort)],
-        ['agy', () => callAgyStructured(promptText, llmModel)],
+        ['agy', () => callAgyStructured(promptText, llmModel, reasoningEffort)],
       ];
   const errors = [];
   for (const [name, fn] of order) {
@@ -490,7 +521,7 @@ function buildPiTools(workspaceContext, emittedActions) {
     {
       name: 'update_workspace_settings',
       label: '更新工作台地区、母版、大模型、视频模型与规格',
-      description: '更新 FVideo 左侧工作台的补充卖点(brand_brief)、目标地区(regions)、24条终版母版ID(template_id如P01..P12或Z01..Z12，空字符串表示原创)、导演大模型(llm_model如gpt-6.2-sol)、推理深度(reasoning_effort如xhigh)、LibTV视频模型(model_id如seedance_2_5/seedance_2_5_flash/seedance_2_5_draft/magi_2/wan_3_0)、画幅(ratio)、清晰度(resolution)、时长(duration 4~30)、生成音频(enable_sound)、生成数量(count 1/2/4)或每地区条数(variants_per_region)。',
+      description: '更新 FVideo 左侧工作台的补充卖点(brand_brief)、目标地区(regions)、24条终版母版ID(template_id如P01..P12或Z01..Z12，空字符串表示原创)、导演大模型(llm_model支持Codex如gpt-6.2-sol以及AG反重力如agy:gemini-4-neon/agy:claude-opus-5-5/agy:claude-sonnet-5-5/agy:gemini-4-hydrogen)、推理深度(reasoning_effort如low/medium/high/xhigh)、LibTV视频模型(model_id如seedance_2_5/seedance_2_5_flash/seedance_2_5_draft/magi_2/wan_3_0)、画幅(ratio)、清晰度(resolution)、时长(duration 4~30)、生成音频(enable_sound)、生成数量(count 1/2/4)或每地区条数(variants_per_region)。',
       parameters: obj({
         brand_brief: opt(str()),
         regions: opt(arr(str())),
@@ -582,14 +613,14 @@ function buildPiTools(workspaceContext, emittedActions) {
 
 function buildSystemPrompt(workspaceContext, llmModel = DEFAULT_LLM_MODEL, reasoningEffort = DEFAULT_REASONING_EFFORT) {
   const manifestSummary = readLatestManifestSummary();
-  const engineDesc = String(llmModel).startsWith('gemini-')
-    ? `${llmModel}（via agy CLI）`
+  const engineDesc = isAgyModel(llmModel)
+    ? `AG 反重力 · ${resolveAgyModel(llmModel, reasoningEffort)}（via agy CLI，推理深度=${reasoningEffort}）`
     : `${llmModel}（Codex CLI，推理深度 reasoning_effort=${reasoningEffort}）`;
   return `你是 FVideo Mac App（拾花集珠宝 × 主播花花出海翡翠内容工厂）的专属 **Pi Agent 导演助手**。
 【当前底层大模型】${engineDesc}（当用户询问当前模型或推理深度时，直接如实告知此信息，切勿误报旧型号）。
 
 【拾花集 2.1 SOP 核心业务规范】
-- 品牌与主营：拾花集珠宝（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅（飘花手镯、光滑无凹槽高冰平安扣、扁平浅浮雕净瓶观音/大肚笑佛、彩虹蛋面钻戒）；主角花花是「真实爱玉顾客/姐妹分享者」视角（柜台外侧，绝不写死服装、绝不戴领夹麦）。
+- 品牌与主营：拾花集珠宝（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅（飘花手镯、光滑无凹槽高冰平安扣、扁平浅浮雕净瓶观音/大肚笑佛、彩虹蛋面钻戒）；主角花花是「真实喜欢翡翠的顾客/姐妹分享者」视角（柜台外侧，绝不写死服装、绝不戴领夹麦）。**品类铁律：翡翠是翡翠，玉通常指和田玉，两回事严禁混为一谈，口播绝不可出现「爱玉/玉友/买玉/挑好玉/玉石」**！
 - 前 3 秒硬铁律：口播前 3 秒（前 16 字内）必须包含明确的目标地区/城市标识，画面配当地地标+强动态动作，严禁普通商场探店套话或开场品牌自报。
 - 口播禁用词黑名单：严禁「中国台湾、四会、图册、A货、溢价、评论区扣、千平、工厂价、家人们」及任何阿拉伯数字（全部写中文汉字，如六六六、加一、三百坪）；结尾必须带「拾花集珠宝，拾花集里，拾美好」。
 - 视觉零穿帮：全程无背景音乐（no music）、纯画外音旁白、最后留 1.5–2s 闭唇微笑定格、仅左手腕单戴一只飘花手镯右手空腕、配角过肩不露正脸、翡翠满盘静止不自转、尾镜翻实体《拾花集珠寶》高清画册 + 指向屏幕下方留言区。
