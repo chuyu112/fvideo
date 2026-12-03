@@ -1,0 +1,107 @@
+# 声明式能力路由、限流与备用降级链配置（严禁在此文件写入任何明文 API Key，一律通过 *_env 读取环境变量）
+# 修改后调用 POST /api/v1/plugins/reload 即可原子热重载，不中断在途任务
+
+providers:
+  # --- OpenAI-Compatible 大模型（环境变量未配置前默认 enabled: false 预留；填入 .env 后改为 true 并 reload）---
+  kimi.k2:
+    type: openai_compat
+    enabled: false
+    model: kimi-k2-0905-preview
+    base_url: https://api.moonshot.cn/v1
+    api_key_env: KIMI_API_KEY
+    input_cost_per_1m: 0.60
+    output_cost_per_1m: 2.50
+
+  glm.4:
+    type: openai_compat
+    enabled: false
+    model: glm-4-plus
+    base_url: https://open.bigmodel.cn/api/paas/v4
+    api_key_env: GLM_API_KEY
+    input_cost_per_1m: 0.50
+    output_cost_per_1m: 0.50
+
+  grok.3:
+    type: openai_compat
+    enabled: false
+    model: grok-3
+    base_url: https://api.x.ai/v1
+    api_key_env: GROK_API_KEY
+    input_cost_per_1m: 3.00
+    output_cost_per_1m: 15.00
+
+  # --- 本地官方 CLI 插件（合规子进程调用，不提取凭证）---
+  codex.local:
+    type: cli
+    enabled: true
+    preset: codex_exec
+    binary: codex
+    ignore_user_config: true
+    timeout_sec: 300
+
+  agy.neon4:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-4-neon-medium
+    timeout_sec: 300
+
+  # --- 自定义薄适配器插件（由 plugins/custom/*.py 自动发现挂载）---
+  jimeng.seed_audio_15:
+    type: custom
+    enabled: true
+
+  libtv.seedream:
+    type: custom
+    enabled: true
+
+  libtv.seedance25:
+    type: custom
+    enabled: true
+
+  libtv.magi2:
+    type: custom
+    enabled: true
+
+  # --- 本地确定性 FFmpeg 并发计算池 ---
+  local.ffmpeg_pool:
+    type: media_pool
+    enabled: true
+    max_workers: 4
+
+routes:
+  llm.structured:
+    - codex.local
+    - agy.neon4
+    - kimi.k2
+    - glm.4
+  llm.chat:
+    - codex.local
+    - kimi.k2
+    - grok.3
+  vision.analyze:
+    - agy.neon4
+  image.generate:
+    - libtv.seedream
+  video.generate:
+    - libtv.seedance25
+    - libtv.magi2
+  audio.generate:
+    - jimeng.seed_audio_15
+  audio.dub:
+    - jimeng.seed_audio_15
+  media.process:
+    - local.ffmpeg_pool
+
+concurrency_limits:
+  codex.local: 4
+  agy.neon4: 4
+  kimi.k2: 20
+  glm.4: 20
+  grok.3: 15
+  jimeng.seed_audio_15: 8
+  libtv.seedream: 10
+  libtv.seedance25: 5
+  libtv.magi2: 3
+  local.ffmpeg_pool: 4

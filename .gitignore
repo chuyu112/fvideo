@@ -1,0 +1,33 @@
+# Virtual environments
+.venv/
+.venv-platform/
+
+# Python caches & build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & local runtime databases
+.env
+.env.local
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/memory/
+
+# Node & Swift build artifacts / macOS app bundle
+pi_agent/node_modules/
+macos/.build/
+macos/.swiftpm/
+FVideo.app/
+
+# Runtime workspaces & large raw media archives
+workspace/
+归档/
+
+# Temp & OS files
+output.txt
+.DS_Store

@@ -1,0 +1,370 @@
+import Foundation
+
+enum ReferenceSlot: String, CaseIterable, Identifiable, Codable {
+    case protagonist
+    case storefront
+    case lobby
+    case referenceAudio = "reference_audio"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .protagonist: return "主人公 · 花花"
+        case .storefront: return "门头"
+        case .lobby: return "大厅"
+        case .referenceAudio: return "参考音频"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .protagonist: return "图1 · 锁定花花五官服装吊坠"
+        case .storefront: return "图2 · 锁定拾花集旗舰大楼门头"
+        case .lobby: return "图3 · 锁定3000㎡拱顶大展厅"
+        case .referenceAudio: return "音频1 · 锁定花花干声（2–30s）"
+        }
+    }
+
+    var isAudio: Bool { self == .referenceAudio }
+
+    var sfSymbol: String {
+        switch self {
+        case .protagonist: return "person.crop.rectangle.fill"
+        case .storefront: return "storefront.fill"
+        case .lobby: return "building.2.fill"
+        case .referenceAudio: return "waveform.circle.fill"
+        }
+    }
+}
+
+struct LockedReference: Codable, Equatable {
+    var path: String
+    var filename: String
+    var durationSec: Double?
+    var warning: String?
+}
+
+struct MasterTemplateSummary: Identifiable, Codable, Hashable {
+    let id: String
+    let series: String
+    let title: String
+    let duration: Int
+    let refMode: Int
+    let hook: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, series, title, duration, hook
+        case refMode = "ref_mode"
+    }
+}
+
+struct LLMModelSpec: Identifiable, Codable, Hashable {
+    let id: String
+    let provider: String
+    let name: String
+    let efforts: [String]
+    let defaultEffort: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, provider, name, efforts
+        case defaultEffort = "default_effort"
+    }
+
+    static let allCodexEfforts: [String] = ["low", "medium", "high", "xhigh", "max", "ultra"]
+
+    static let defaults: [LLMModelSpec] = [
+        LLMModelSpec(id: "gpt-6.2-sol", provider: "codex", name: "GPT-6.2-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
+        LLMModelSpec(id: "gpt-6.2-astra", provider: "codex", name: "GPT-6.2-Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
+        LLMModelSpec(id: "gpt-6.1-terra", provider: "codex", name: "GPT-6.1 Terra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "gpt-6.1-sol", provider: "codex", name: "GPT-6.1-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "gpt-6-sol", provider: "codex", name: "GPT-6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "gpt-5.6-sol", provider: "codex", name: "GPT-5.6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "gemini-4-neon-high", provider: "agy", name: "Gemini 4 Neon High (agy)", efforts: [], defaultEffort: "high"),
+        LLMModelSpec(id: "gemini-4-neon-medium", provider: "agy", name: "Gemini 4 Neon Medium (agy)", efforts: [], defaultEffort: "medium")
+    ]
+}
+
+struct RegionOption: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let flag: String
+    let scriptType: String
+    let currency: String
+    let toneGuide: String
+    let localCues: String
+    let defaultSelected: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, flag, currency
+        case scriptType = "script_type"
+        case toneGuide = "tone_guide"
+        case localCues = "local_cues"
+        case defaultSelected = "default_selected"
+    }
+
+    static let fallbackPresets: [RegionOption] = [
+        RegionOption(id: "tw", name: "台湾", flag: "🇹🇼", scriptType: "繁體中文", currency: "新台幣", toneGuide: "台灣親切自然生活口語", localCues: "台北101/騎樓 · 三百坪展廳", defaultSelected: true),
+        RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: true),
+        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "港式精煉高質口感", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: true),
+        RegionOption(id: "my", name: "马来西亚", flag: "🇲🇾", scriptType: "简体中文", currency: "马币", toneGuide: "大马华人热情接地气", localCues: "吉隆坡双峰塔/槟城 · 包清关", defaultSelected: false),
+        RegionOption(id: "vn", name: "越南", flag: "🇻🇳", scriptType: "简体中文", currency: "美金锚点", toneGuide: "直击假货痛点强调真货", localCues: "胡志明市/河内 · 权威证书", defaultSelected: false),
+        RegionOption(id: "th", name: "泰国", flag: "🇹🇭", scriptType: "简体中文", currency: "泰铢", toneGuide: "温和真诚重护身寓意", localCues: "曼谷暹罗/湄南河 · 观音佛公", defaultSelected: false),
+        RegionOption(id: "ca", name: "加拿大", flag: "🇨🇦", scriptType: "简体中文", currency: "加币", toneGuide: "北美华人轻松真诚", localCues: "温哥华/多伦多 · 包邮包清关", defaultSelected: false),
+        RegionOption(id: "au", name: "澳大利亚", flag: "🇦🇺", scriptType: "简体中文", currency: "澳币", toneGuide: "澳洲华人阳光随和", localCues: "悉尼歌剧院/墨尔本 · 直发", defaultSelected: false),
+        RegionOption(id: "us", name: "美国", flag: "🇺🇸", scriptType: "简体中文", currency: "美金", toneGuide: "北美华人爽快种草", localCues: "纽约/洛杉矶/湾区 · 省三分之二", defaultSelected: false),
+        RegionOption(id: "uk", name: "英国", flag: "🇬🇧", scriptType: "简体中文", currency: "英镑", toneGuide: "英伦华人从容格调", localCues: "伦敦/曼城 · 全英包清关", defaultSelected: false),
+        RegionOption(id: "global", name: "全球华人", flag: "🌍", scriptType: "简体中文", currency: "专柜三分之一", toneGuide: "海外华人东方玉文化共鸣", localCues: "国际都市航拍 · 全球直发", defaultSelected: false)
+    ]
+}
+
+struct VideoModelSpec: Identifiable, Codable, Hashable {
+    let id: String
+    let key: String
+    let name: String
+    let label: String
+    let resolutions: [String]
+    let defaultResolution: String
+    let minDuration: Int
+    let maxDuration: Int
+    let ratios: [String]
+    let counts: [Int]
+    let supportsSoundToggle: Bool
+    let supportsPortraitCheck: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, name, label, resolutions, ratios, counts
+        case defaultResolution = "default_resolution"
+        case minDuration = "min_duration"
+        case maxDuration = "max_duration"
+        case supportsSoundToggle = "supports_sound_toggle"
+        case supportsPortraitCheck = "supports_portrait_check"
+    }
+
+    init(
+        id: String,
+        key: String,
+        name: String,
+        label: String,
+        resolutions: [String],
+        defaultResolution: String,
+        minDuration: Int,
+        maxDuration: Int,
+        ratios: [String],
+        counts: [Int],
+        supportsSoundToggle: Bool,
+        supportsPortraitCheck: Bool
+    ) {
+        self.id = id
+        self.key = key
+        self.name = name
+        self.label = label
+        self.resolutions = resolutions
+        self.defaultResolution = defaultResolution
+        self.minDuration = minDuration
+        self.maxDuration = maxDuration
+        self.ratios = ratios
+        self.counts = counts
+        self.supportsSoundToggle = supportsSoundToggle
+        self.supportsPortraitCheck = supportsPortraitCheck
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        key = try c.decode(String.self, forKey: .key)
+        name = try c.decode(String.self, forKey: .name)
+        label = try c.decode(String.self, forKey: .label)
+        resolutions = try c.decode([String].self, forKey: .resolutions)
+        defaultResolution = try c.decode(String.self, forKey: .defaultResolution)
+        minDuration = try c.decode(Int.self, forKey: .minDuration)
+        maxDuration = try c.decode(Int.self, forKey: .maxDuration)
+        ratios = (try? c.decode([String].self, forKey: .ratios)) ?? ["9:16", "16:9"]
+        counts = (try? c.decode([Int].self, forKey: .counts)) ?? [1, 2, 4]
+        supportsSoundToggle = (try? c.decode(Bool.self, forKey: .supportsSoundToggle)) ?? true
+        supportsPortraitCheck = (try? c.decode(Bool.self, forKey: .supportsPortraitCheck)) ?? false
+    }
+
+    static let defaults: [VideoModelSpec] = [
+        VideoModelSpec(
+            id: "seedance_2_5",
+            key: "star-video2.5",
+            name: "Seedance 2.5",
+            label: "Seedance 2.5（全能参考 · 推荐）",
+            resolutions: ["480p", "720p", "1080p", "4k"],
+            defaultResolution: "720p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: true
+        ),
+        VideoModelSpec(
+            id: "seedance_2_5_flash",
+            key: "star-video2.5-flash",
+            name: "Seedance 2.5 Flash",
+            label: "Seedance 2.5 Flash（高性价比）",
+            resolutions: ["480p", "720p"],
+            defaultResolution: "720p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: true
+        ),
+        VideoModelSpec(
+            id: "seedance_2_5_draft",
+            key: "star-video2.5-draft",
+            name: "Seedance 2.5（样片模式）",
+            label: "Seedance 2.5 样片模式（480P试片）",
+            resolutions: ["480p"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: true
+        ),
+        VideoModelSpec(
+            id: "magi_2",
+            key: "magi-2",
+            name: "MAGI-2",
+            label: "MAGI-2（1080P · 稳控多角色手拿翡翠）",
+            resolutions: ["1080p"],
+            defaultResolution: "1080p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "wan_3_0",
+            key: "wanx3.0",
+            name: "Wan 3.0",
+            label: "Wan 3.0（长提示词 · 全能参考）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "720P",
+            minDuration: 2,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        )
+    ]
+}
+
+struct GateCheckResult: Codable, Equatable {
+    let passed: Bool
+    let issues: [String]
+    let warnings: [String]
+    let durationSec: Double?
+    let width: Int?
+    let height: Int?
+    let fps: Double?
+    let integratedLufs: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case passed, issues, warnings, width, height, fps
+        case durationSec = "duration_sec"
+        case integratedLufs = "integrated_lufs"
+    }
+}
+
+struct BatchJob: Identifiable, Codable, Equatable {
+    let id: String
+    let index: Int
+    let region: String
+    let variant: Int
+    var title: String
+    var hook: String
+    var copywriting: String
+    var videoPrompt: String
+    var status: String
+    var progress: Int
+    var cached: Bool
+    var detail: String
+    var outputPath: String?
+    var taskId: String?
+    var error: String?
+    var gateCheck: GateCheckResult?
+    var adkStage: String?
+    var qualityNotes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, index, region, variant, title, hook, copywriting, status, progress, cached, detail, error
+        case videoPrompt = "video_prompt"
+        case outputPath = "output_path"
+        case taskId = "task_id"
+        case gateCheck = "gate_check"
+        case adkStage = "adk_stage"
+        case qualityNotes = "quality_notes"
+    }
+}
+
+struct BatchRecord: Identifiable, Codable, Equatable {
+    let id: String
+    var name: String
+    let createdAt: String
+    var status: String
+    var modelId: String
+    var modelName: String
+    var ratio: String
+    var duration: Int
+    var resolution: String
+    var concurrency: Int
+    var brandBrief: String
+    var adkPipeline: String?
+    var llmModel: String?
+    var reasoningEffort: String?
+    var enableSound: Bool?
+    var count: Int?
+    var enablePortraitCheck: Bool?
+    var jobs: [BatchJob]
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, status, ratio, duration, resolution, concurrency, jobs, count
+        case createdAt = "created_at"
+        case modelId = "model_id"
+        case modelName = "model_name"
+        case brandBrief = "brand_brief"
+        case adkPipeline = "adk_pipeline"
+        case llmModel = "llm_model"
+        case reasoningEffort = "reasoning_effort"
+        case enableSound = "enable_sound"
+        case enablePortraitCheck = "enable_portrait_check"
+    }
+}
+
+struct ToolHealth: Equatable {
+    var adkReady: Bool = false
+    var adkVersion: String = ""
+    var piReady: Bool = false
+    var codexReady: Bool = false
+    var agyReady: Bool = false
+    var ffmpegReady: Bool = false
+    var libtvInstalled: Bool = false
+    var libtvLoggedIn: Bool = false
+    var libtvDetail: String = "检查中…"
+    var outputsDir: String = ""
+}
+
+struct PiChatMessage: Identifiable, Codable, Equatable {
+    let id: String
+    let role: String // "user" | "assistant" | "system"
+    var text: String
+    let timestamp: String
+    var toolCalls: [String] = []
+}
+
+struct ADKStageEvent: Identifiable, Equatable {
+    let id = UUID()
+    let agent: String
+    let message: String
+    let timestamp: String
+}

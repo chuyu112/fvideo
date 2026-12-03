@@ -1,0 +1,458 @@
+import SwiftUI
+
+struct LLMModelPanel: View {
+    @ObservedObject var vm: AppViewModel
+
+    private func effortDisplayName(_ effort: String) -> String {
+        switch effort {
+        case "low": return "Low · 极速"
+        case "medium": return "Medium · 均衡"
+        case "high": return "High · 深度"
+        case "xhigh": return "xhigh · 超高（推荐）"
+        case "max": return "Max · 极限"
+        case "ultra": return "Ultra · 终极"
+        default: return effort
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("文案导演模型 & 推理深度", systemImage: "brain.head.profile")
+                    .font(.headline)
+                Spacer()
+                Text("拾花集 2.1 SOP")
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.purple.opacity(0.14))
+                    .foregroundColor(.purple)
+                    .clipShape(Capsule())
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("大模型（同步驱动 ADK 文案与右侧 Pi 助手）")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Picker("", selection: $vm.selectedLLMModel) {
+                    ForEach(vm.llmModels) { m in
+                        Text(m.name).tag(m.id)
+                    }
+                }
+                .labelsHidden()
+                .onChange(of: vm.selectedLLMModel) { _ in
+                    vm.syncReasoningEffortForSelectedLLM()
+                }
+            }
+
+            if !vm.currentLLMModelSpec.efforts.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("推理深度（Reasoning Effort）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text(vm.reasoningEffort)
+                            .font(.caption2.bold().monospaced())
+                            .foregroundColor(.accentColor)
+                    }
+                    Picker("", selection: $vm.reasoningEffort) {
+                        ForEach(vm.currentLLMModelSpec.efforts, id: \.self) { effort in
+                            Text(effortDisplayName(effort)).tag(effort)
+                        }
+                    }
+                    .labelsHidden()
+                }
+            } else {
+                Text("当前所选 agy 模型使用内置推理档位")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            Text("已启用：前 3 秒地区标识硬门禁 · 口播发音黑名单 · 3/4 要素自动兼容")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+
+            Divider()
+
+            // 24 Verified Master Templates Picker (P01-P12 + Z01-Z12)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("24 套终版母版库（老彭12 + 张圆圆12）")
+                        .font(.caption.bold())
+                        .foregroundColor(.primary)
+                    Spacer()
+                    if let tpl = vm.selectedTemplate {
+                        Text("\(tpl.refMode)要素 · \(tpl.duration)s")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.15))
+                            .foregroundColor(.green)
+                            .clipShape(Capsule())
+                    }
+                }
+
+                Picker("", selection: Binding(
+                    get: { vm.selectedTemplateId },
+                    set: { vm.selectMasterTemplate($0) }
+                )) {
+                    Text("✨ 原创 2.1 SOP 生成（不指定母版）").tag("")
+                    ForEach(vm.masterTemplates) { tpl in
+                        Text("\(tpl.id)｜\(tpl.duration)s｜\(tpl.title)").tag(tpl.id)
+                    }
+                }
+                .labelsHidden()
+
+                if let tpl = vm.selectedTemplate {
+                    Text("开场钩子：\(tpl.hook)")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                    Text("选「台湾」0 秒直载终版；选其他 10 国自动按此母版做跨国本土化裂变")
+                        .font(.system(size: 10))
+                        .foregroundColor(.purple)
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(NSColor.controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+}
+
+struct ControlPanel: View {
+    @ObservedObject var vm: AppViewModel
+
+    private let regionColumns = [
+        GridItem(.adaptive(minimum: 84), spacing: 6)
+    ]
+
+    private let ratioColumns = [
+        GridItem(.adaptive(minimum: 56), spacing: 6)
+    ]
+
+    private func ratioDisplayName(_ val: String) -> String {
+        val == "adaptive" ? "Auto" : val
+    }
+
+    private func resolutionDisplayName(_ val: String) -> String {
+        val.uppercased()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // 1. Region Selection
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("目标地区（多选批量 · 前3秒强标识）", systemImage: "globe.asia.australia.fill")
+                        .font(.headline)
+                    Spacer()
+                    Button("全选") {
+                        vm.selectedRegions = Set(vm.presetRegions.map(\.name) + vm.customRegions)
+                    }
+                    .font(.caption)
+                    .buttonStyle(.link)
+                    Button("清空") {
+                        vm.selectedRegions.removeAll()
+                    }
+                    .font(.caption)
+                    .buttonStyle(.link)
+                }
+
+                LazyVGrid(columns: regionColumns, spacing: 6) {
+                    ForEach(vm.presetRegions) { region in
+                        RegionChip(
+                            flag: region.flag,
+                            name: region.name,
+                            isSelected: vm.selectedRegions.contains(region.name)
+                        ) {
+                            vm.toggleRegion(region.name)
+                        }
+                    }
+                    ForEach(vm.customRegions, id: \.self) { name in
+                        RegionChip(
+                            flag: "🌏",
+                            name: name,
+                            isSelected: vm.selectedRegions.contains(name)
+                        ) {
+                            vm.toggleRegion(name)
+                        }
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    TextField("添加其他地区（如：日本、新西兰）", text: $vm.customRegionInput)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
+                        .onSubmit { vm.addCustomRegion() }
+                    Button("添加") { vm.addCustomRegion() }
+                        .controlSize(.small)
+                }
+            }
+            .padding(12)
+            .background(Color(NSColor.controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+
+            // 2. LibTV Video Model & Exact LibTV Settings + Brief
+            VStack(alignment: .leading, spacing: 10) {
+                Label("LibTV 视频模型 & 成片设置", systemImage: "slider.horizontal.3")
+                    .font(.headline)
+
+                // Video Model Selector (includes Seedance 2.5 / Flash / Draft / MAGI-2 / Wan 3.0)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("视频模型（同步 LibTV 全能参考）").font(.caption).foregroundColor(.secondary)
+                    Picker("", selection: $vm.selectedModelId) {
+                        ForEach(vm.models) { model in
+                            Text(model.label).tag(model.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .onChange(of: vm.selectedModelId) { _ in
+                        vm.syncVideoParamsForSelectedModel()
+                    }
+                }
+
+                // Aspect Ratio Grid (mirrors LibTV Auto / 16:9 / 9:16 / 4:3 / 1:1 / 3:4 / 21:9)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("比例").font(.caption).foregroundColor(.secondary)
+                    LazyVGrid(columns: ratioColumns, spacing: 6) {
+                        ForEach(vm.currentModelSpec.ratios, id: \.self) { item in
+                            SettingTileButton(
+                                title: ratioDisplayName(item),
+                                isSelected: vm.ratio == item
+                            ) {
+                                vm.ratio = item
+                            }
+                        }
+                    }
+                }
+
+                // Resolution Buttons (mirrors LibTV per-model resolutions: 480P / 720P / 1080P / 4K)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("清晰度").font(.caption).foregroundColor(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(vm.currentModelSpec.resolutions, id: \.self) { res in
+                            SettingTileButton(
+                                title: resolutionDisplayName(res),
+                                isSelected: vm.resolution == res
+                            ) {
+                                vm.resolution = res
+                            }
+                        }
+                    }
+                }
+
+                // Linear Duration Slider (4-30s, step 1s; SOP golden default 21s)
+                VStack(alignment: .leading, spacing: 5) {
+                    let minD = vm.currentModelSpec.minDuration
+                    let maxD = vm.currentModelSpec.maxDuration
+                    HStack {
+                        Text("视频时长（\(minD)–\(maxD)s 线性）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("\(vm.duration)s")
+                            .font(.caption.bold().monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14))
+                            .foregroundColor(.accentColor)
+                            .clipShape(Capsule())
+                        Stepper("", value: $vm.duration, in: minD...maxD, step: 1)
+                            .labelsHidden()
+                            .controlSize(.small)
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(vm.duration) },
+                            set: { vm.duration = min(maxD, max(minD, Int($0.rounded()))) }
+                        ),
+                        in: Double(minD)...Double(maxD),
+                        step: 1
+                    )
+
+                    HStack {
+                        ForEach([4, 10, 15, 21, 24, 30], id: \.self) { sec in
+                            if sec >= minD && sec <= maxD {
+                                Button("\(sec)s") {
+                                    vm.duration = sec
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: vm.duration == sec ? .bold : .regular))
+                                .foregroundColor(vm.duration == sec ? .accentColor : .secondary)
+                                if sec != 30 { Spacer() }
+                            }
+                        }
+                    }
+                }
+
+                // Enable Sound (mirrors LibTV 开启 / 关闭 when supported)
+                if vm.currentModelSpec.supportsSoundToggle {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("生成音频").font(.caption).foregroundColor(.secondary)
+                        HStack(spacing: 6) {
+                            SettingTileButton(title: "开启", isSelected: vm.enableSound) {
+                                vm.enableSound = true
+                            }
+                            SettingTileButton(title: "关闭", isSelected: !vm.enableSound) {
+                                vm.enableSound = false
+                            }
+                        }
+                    }
+                }
+
+                // Generate Count (mirrors LibTV 1个 / 2个 / 4个)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("单任务生成数量").font(.caption).foregroundColor(.secondary)
+                    HStack(spacing: 6) {
+                        ForEach(vm.currentModelSpec.counts, id: \.self) { cnt in
+                            SettingTileButton(title: "\(cnt)个", isSelected: vm.generateCount == cnt) {
+                                vm.generateCount = cnt
+                            }
+                        }
+                    }
+                }
+
+                // Seedance Portrait Compliance Check (mirrors LibTV switch)
+                if vm.currentModelSpec.supportsPortraitCheck {
+                    Toggle("Seedance 真人自动审核", isOn: $vm.enablePortraitCheck)
+                        .font(.caption)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+
+                Divider()
+
+                HStack(spacing: 12) {
+                    Stepper("每地区 \(vm.variantsPerRegion) 套文案", value: $vm.variantsPerRegion, in: 1...3)
+                        .font(.caption)
+                    Spacer()
+                    Stepper("并发 \(vm.concurrency) 路", value: $vm.concurrency, in: 1...4)
+                        .font(.caption)
+                }
+
+                Toggle("FFmpeg 自动标准化响度（-14 LUFS）", isOn: $vm.normalizeLoudness)
+                    .font(.caption)
+                    .toggleStyle(.checkbox)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("补充卖点 / 主推翡翠品类（可选；留空默认按拾花集 2.1 SOP 全品类直出）")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    TextEditor(text: $vm.brandBrief)
+                        .font(.callout)
+                        .frame(height: 62)
+                        .padding(4)
+                        .background(Color(NSColor.textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                }
+
+                // Primary One-Click Action
+                let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion
+                VStack(spacing: 8) {
+                    if vm.isRunningADK {
+                        Button(action: { vm.stopRunningADK() }) {
+                            HStack {
+                                ProgressView().controlSize(.small)
+                                Text("Google ADK 运行中…（点击停止）")
+                                    .font(.headline)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                    } else {
+                        Button(action: { vm.launchADKProduction(planOnly: true) }) {
+                            HStack {
+                                Image(systemName: "doc.text.magnifyingglass")
+                                Text("先看文案：生成 SOP 2.1 文案与分镜（共 \(totalCount) 条 · 不扣费）")
+                                    .font(.caption.bold())
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.purple)
+                        .disabled(totalCount == 0)
+
+                        Button(action: { vm.launchADKProduction(planOnly: false) }) {
+                            HStack {
+                                Image(systemName: "sparkles.tv.fill")
+                                Text("一键批量导演 & 生视频（共 \(totalCount) 条）")
+                                    .font(.subheadline.bold())
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(!vm.coreThreeReferencesLocked || totalCount == 0)
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color(NSColor.controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+        }
+    }
+}
+
+private struct SettingTileButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.bold())
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .padding(.horizontal, 6)
+                .background(isSelected ? Color.accentColor : Color(NSColor.windowBackgroundColor))
+                .foregroundColor(isSelected ? .white : .primary)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7)
+                        .stroke(isSelected ? Color.accentColor : Color.primary.opacity(0.14), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct RegionChip: View {
+    let flag: String
+    let name: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(flag)
+                Text(name)
+                    .font(.caption.bold())
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 6)
+            .background(isSelected ? Color.accentColor : Color(NSColor.windowBackgroundColor))
+            .foregroundColor(isSelected ? .white : .primary)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(isSelected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}

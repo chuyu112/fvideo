@@ -1,0 +1,136 @@
+import SwiftUI
+
+struct ContentView: View {
+    @StateObject private var vm = AppViewModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top Studio Status Bar
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "film.stack.fill")
+                        .font(.title2)
+                        .foregroundColor(.accentColor)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("FVideo Studio")
+                            .font(.headline.bold())
+                        Text("Pi Agent 对话上下文 × Google ADK 量产工作流")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                Spacer()
+
+                StatusPill(
+                    title: (vm.health.codexReady || vm.health.agyReady) ? vm.activeLLMBadgeText : "LLM 未就绪",
+                    ok: vm.health.codexReady || vm.health.agyReady
+                )
+                StatusPill(
+                    title: vm.health.adkReady ? "ADK \(vm.health.adkVersion)" : "ADK 未就绪",
+                    ok: vm.health.adkReady
+                )
+                StatusPill(title: "Pi Agent", ok: vm.health.piReady)
+                StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
+
+                if vm.health.libtvLoggedIn {
+                    StatusPill(title: "LibTV 已登录", ok: true)
+                } else {
+                    Button(action: { vm.triggerLibTVLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInLibTV {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "person.badge.key.fill")
+                            }
+                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录 LibTV")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .controlSize(.small)
+                }
+
+                Button(action: { vm.openOutputsInFinder() }) {
+                    Label("输出目录", systemImage: "folder.fill")
+                        .font(.caption)
+                }
+                .controlSize(.small)
+
+                Button(action: { Task { await vm.refreshEnvironment() } }) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption)
+                }
+                .help("刷新工具与 LibTV 登录状态")
+                .controlSize(.small)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color(NSColor.windowBackgroundColor))
+
+            if let notice = vm.bannerNotice {
+                HStack(spacing: 8) {
+                    Image(systemName: vm.bannerIsError ? "exclamationmark.triangle.fill" : "info.circle.fill")
+                    Text(notice)
+                        .font(.caption)
+                        .lineLimit(2)
+                    Spacer()
+                    Button("关闭") { vm.bannerNotice = nil }
+                        .font(.caption2)
+                        .buttonStyle(.link)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(vm.bannerIsError ? Color.red.opacity(0.14) : Color.accentColor.opacity(0.12))
+                .foregroundColor(vm.bannerIsError ? .red : .primary)
+            }
+
+            Divider()
+
+            // Main 3-Column Studio Workbench
+            HStack(alignment: .top, spacing: 12) {
+                // Left: LLM Director Selector + 4 Locked References + Region & LibTV Controls
+                ScrollView {
+                    VStack(spacing: 12) {
+                        LLMModelPanel(vm: vm)
+                        ReferencePanel(vm: vm)
+                        ControlPanel(vm: vm)
+                    }
+                    .padding(.vertical, 2)
+                }
+                .frame(width: 355)
+
+                // Middle: Google ADK Batch Queue & Video Player
+                BatchQueueView(vm: vm)
+                    .frame(minWidth: 420, maxWidth: .infinity)
+
+                // Right: Pi Agent Conversation & Context Panel
+                PiChatPanel(vm: vm)
+                    .frame(width: 340)
+            }
+            .padding(12)
+        }
+        .frame(minWidth: 1180, minHeight: 740)
+    }
+}
+
+private struct StatusPill: View {
+    let title: String
+    let ok: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(ok ? Color.green : Color.orange)
+                .frame(width: 7, height: 7)
+            Text(title)
+                .font(.caption2.bold())
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color(NSColor.controlBackgroundColor))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
+    }
+}

@@ -1,0 +1,319 @@
+import AVKit
+import AppKit
+import SwiftUI
+
+struct BatchQueueView: View {
+    @ObservedObject var vm: AppViewModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            // Header + Batch selector
+            HStack(spacing: 10) {
+                Label("Google ADK 量产队列", systemImage: "square.stack.3d.up.fill")
+                    .font(.headline)
+
+                if !vm.batches.isEmpty {
+                    Picker("历史批次", selection: Binding(
+                        get: { vm.currentBatch?.id ?? "" },
+                        set: { newId in
+                            if let found = vm.batches.first(where: { $0.id == newId }) {
+                                vm.currentBatch = found
+                                vm.previewVideoPath = found.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                            }
+                        }
+                    )) {
+                        ForEach(vm.batches) { b in
+                            Text("\(b.name) (\(b.jobs.count)条)").tag(b.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 230)
+                }
+
+                Spacer()
+
+                if let batch = vm.currentBatch, !vm.isRunningADK {
+                    let hasUnfinished = batch.jobs.contains { $0.status != "done" }
+                    if hasUnfinished {
+                        Button(action: { vm.runCurrentBatchVideos() }) {
+                            Label(batch.status == "planned" ? "一键批量生视频" : "续跑/重试未完成项", systemImage: "play.fill")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+
+            // Live ADK Stage Trace strip
+            if !vm.adkStageLog.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let last = vm.adkStageLog.last {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cpu.fill")
+                                .foregroundColor(.purple)
+                                .font(.caption)
+                            Text("[\(last.agent)]")
+                                .font(.caption.monospaced().bold())
+                                .foregroundColor(.purple)
+                            Text(last.message)
+                                .font(.caption)
+                                .lineLimit(2)
+                            Spacer()
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color.purple.opacity(0.09))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // Embedded Native Video Player Preview
+            if let videoPath = vm.previewVideoPath, FileManager.default.fileExists(atPath: videoPath) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Label("成片预览：\(URL(fileURLWithPath: videoPath).lastPathComponent)", systemImage: "film.fill")
+                            .font(.caption.bold())
+                            .lineLimit(1)
+                        Spacer()
+                        Button("在 Finder 中显示") { vm.revealInFinder(path: videoPath) }
+                            .font(.caption)
+                            .buttonStyle(.link)
+                        Button("收起") { vm.previewVideoPath = nil }
+                            .font(.caption)
+                            .buttonStyle(.link)
+                    }
+                    VideoPlayer(player: AVPlayer(url: URL(fileURLWithPath: videoPath)))
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .padding(10)
+                .background(Color(NSColor.controlBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+            }
+
+            // Job Cards List
+            if let batch = vm.currentBatch, !batch.jobs.isEmpty {
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        HStack {
+                            Text("流水线：\(batch.adkPipeline ?? "Google ADK")")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("\(batch.modelName) · \(batch.ratio) · \(batch.duration)s · \(batch.resolution)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 2)
+
+                        ForEach(batch.jobs.indices, id: \.self) { index in
+                            let job = batch.jobs[index]
+                            JobCardView(
+                                job: Binding(
+                                    get: { vm.currentBatch?.jobs[index] ?? job },
+                                    set: { updated in
+                                        if var b = vm.currentBatch, index < b.jobs.count {
+                                            b.jobs[index] = updated
+                                            vm.currentBatch = b
+                                        }
+                                    }
+                                ),
+                                isExpanded: vm.expandedJobIds.contains(job.id),
+                                isBusy: vm.isRunningADK,
+                                onToggleExpand: {
+                                    if vm.expandedJobIds.contains(job.id) {
+                                        vm.expandedJobIds.remove(job.id)
+                                    } else {
+                                        vm.expandedJobIds.insert(job.id)
+                                    }
+                                },
+                                onPlay: { path in vm.previewVideoPath = path },
+                                onReveal: { path in vm.revealInFinder(path: path) },
+                                onRetrySingle: { vm.runCurrentBatchVideos(onlyJobId: job.id) }
+                            )
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            } else {
+                Spacer()
+                VStack(spacing: 12) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 42))
+                        .foregroundColor(.secondary.opacity(0.6))
+                    Text("上传左侧 4 份参考并锁定后，选择目标地区点击「一键批量导演 & 生视频」")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                    Text("Google ADK 工作流将自动并行生成各地区口播文案、做语速与四参考质检，并通过 LibTV 批量出片（内置 SHA-256 防重缓存与 FFmpeg 交付体检）。")
+                        .font(.caption)
+                        .foregroundColor(.secondary.opacity(0.85))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                }
+                .padding(24)
+                Spacer()
+            }
+        }
+    }
+}
+
+private struct JobCardView: View {
+    @Binding var job: BatchJob
+    let isExpanded: Bool
+    let isBusy: Bool
+    let onToggleExpand: () -> Void
+    let onPlay: (String) -> Void
+    let onReveal: (String) -> Void
+    let onRetrySingle: () -> Void
+
+    private var statusColor: Color {
+        switch job.status {
+        case "done": return .green
+        case "running", "pending": return .blue
+        case "planned": return .purple
+        case "escalated", "failed": return .red
+        default: return .secondary
+        }
+    }
+
+    private var statusLabel: String {
+        switch job.status {
+        case "done": return job.cached ? "已命中缓存" : "已完成"
+        case "running": return "生成中 \(job.progress)%"
+        case "pending": return "排队中"
+        case "planned": return "文案就绪"
+        case "escalated": return "已达重试上限"
+        case "failed": return "失败"
+        default: return job.status
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("#\(job.index)")
+                    .font(.caption.monospacedDigit().bold())
+                    .foregroundColor(.secondary)
+                Text(job.region)
+                    .font(.caption.bold())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor.opacity(0.15))
+                    .foregroundColor(.accentColor)
+                    .clipShape(Capsule())
+                Text(job.title)
+                    .font(.subheadline.bold())
+                    .lineLimit(1)
+                Spacer()
+                Text(statusLabel)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(statusColor.opacity(0.16))
+                    .foregroundColor(statusColor)
+                    .clipShape(Capsule())
+            }
+
+            if job.status == "running" {
+                ProgressView(value: Double(job.progress), total: 100)
+                    .progressViewStyle(.linear)
+            }
+
+            Text(job.copywriting)
+                .font(.callout)
+                .foregroundColor(.primary)
+                .lineLimit(isExpanded ? nil : 2)
+
+            HStack(spacing: 8) {
+                Text(job.detail)
+                    .font(.caption)
+                    .foregroundColor(job.error != nil ? .red : .secondary)
+                    .lineLimit(2)
+                Spacer()
+                if let gate = job.gateCheck {
+                    Label(
+                        gate.passed ? "体检通过" : "体检警告",
+                        systemImage: gate.passed ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
+                    )
+                    .font(.caption2)
+                    .foregroundColor(gate.passed ? .green : .orange)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button(isExpanded ? "收起文案与提示词" : "查看/编辑文案与提示词") {
+                    onToggleExpand()
+                }
+                .font(.caption)
+                .buttonStyle(.link)
+
+                Button("复制提示词") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(job.videoPrompt, forType: .string)
+                }
+                .font(.caption)
+                .buttonStyle(.link)
+
+                Spacer()
+
+                if let out = job.outputPath, FileManager.default.fileExists(atPath: out) {
+                    Button(action: { onPlay(out) }) {
+                        Label("播放", systemImage: "play.circle.fill")
+                            .font(.caption.bold())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+
+                    Button("Finder") { onReveal(out) }
+                        .controlSize(.small)
+                } else if !isBusy && ["planned", "failed", "pending"].contains(job.status) {
+                    Button(job.status == "planned" ? "生成此条" : "重试/核对") {
+                        onRetrySingle()
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            if isExpanded {
+                Divider()
+                VStack(alignment: .leading, spacing: 6) {
+                    if let q = job.qualityNotes, !q.isEmpty {
+                        Text("ADK 质检：\(q)")
+                            .font(.caption2)
+                            .foregroundColor(.purple)
+                    }
+                    Text("地区口播文案（可直接微调）")
+                        .font(.caption.bold())
+                        .foregroundColor(.secondary)
+                    TextEditor(text: $job.copywriting)
+                        .font(.callout)
+                        .frame(height: 58)
+                        .padding(4)
+                        .background(Color(NSColor.textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    Text("全能参考视频提示词（\(job.videoPrompt.count) 字 · 拾花集 2.1 SOP，已绑定 @图片1花花 / @图片2门头 / @图片3展厅 / @音频1声线）")
+                        .font(.caption.bold())
+                        .foregroundColor(.secondary)
+                    TextEditor(text: $job.videoPrompt)
+                        .font(.caption.monospaced())
+                        .frame(height: 220)
+                        .padding(4)
+                        .background(Color(NSColor.textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(NSColor.controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(job.status == "done" ? Color.green.opacity(0.3) : Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+}
