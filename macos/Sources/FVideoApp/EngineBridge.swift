@@ -5,7 +5,7 @@ import SwiftUI
 
 @MainActor
 final class AppViewModel: ObservableObject {
-    // 4 locked references
+    // 4 locked references (3-ref & 4-ref prompts both auto-compatible)
     @Published var lockedRefs: [ReferenceSlot: LockedReference] = [:]
 
     // Region & video config
@@ -14,7 +14,7 @@ final class AppViewModel: ObservableObject {
     @Published var selectedRegions: Set<String> = ["台湾", "新加坡", "香港"]
     @Published var customRegionInput: String = ""
 
-    // LLM Director model & reasoning depth
+    // Microkernel hot-swappable LLM model & reasoning effort
     @Published var llmModels: [LLMModelSpec] = LLMModelSpec.defaults
     @Published var selectedLLMModel: String = "gpt-6.2-sol" {
         didSet { UserDefaults.standard.set(selectedLLMModel, forKey: "fvideo.selectedLLMModel") }
@@ -42,7 +42,7 @@ final class AppViewModel: ObservableObject {
     @Published var normalizeLoudness: Bool = false
     @Published var brandBrief: String = ""
 
-    // ADK production state
+    // Microkernel production state
     @Published var health = ToolHealth()
     @Published var batches: [BatchRecord] = []
     @Published var currentBatch: BatchRecord?
@@ -53,29 +53,49 @@ final class AppViewModel: ObservableObject {
     @Published var bannerIsError: Bool = false
     @Published var previewVideoPath: String?
 
-    // Pi Agent chat state
+    // Microkernel Director Chat state (ContextCompiler + Bounded Memory)
     @Published var piMessages: [PiChatMessage] = []
     @Published var piInput: String = ""
     @Published var isPiThinking: Bool = false
 
-    // UI transient state (stored on ObservableObject for CommandLineTools SDK compatibility)
+    // UI transient state
     @Published var expandedJobIds: Set<String> = []
     @Published var targetedSlot: ReferenceSlot? = nil
 
     // Audio preview
     @Published var isPlayingRefAudio: Bool = false
     private var audioPlayer: AVAudioPlayer?
-    private var activeADKProcess: Process?
 
+    // Microkernel Control Plane HTTP/SSE connection
     let projectRoot: URL
     let workspaceDir: URL
+    let serverBaseURL: URL
     private let lockedRefsFile: URL
+    private var managedServerProcess: Process?
+    private var sseTask: Task<Void, Never>?
+    private var activeRunId: String?
+    private var activeRunPollTask: Task<Void, Never>?
+
+    private lazy var apiSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 300
+        cfg.timeoutIntervalForResource = 900
+        return URLSession(configuration: cfg)
+    }()
 
     init() {
         let root = Self.discoverProjectRoot()
         self.projectRoot = root
         self.workspaceDir = root.appendingPathComponent("workspace/fvideo_app", isDirectory: true)
         self.lockedRefsFile = workspaceDir.appendingPathComponent("locked_refs.json")
+        let envURL = ProcessInfo.processInfo.environment["FVIDEO_SERVER_URL"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let raw = envURL, !raw.isEmpty, let parsed = URL(string: raw) {
+            self.serverBaseURL = parsed
+        } else {
+            self.serverBaseURL = URL(string: "http://127.0.0.1:18765")!
+        }
+
         try? FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
         if let savedModel = UserDefaults.standard.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
             self.selectedLLMModel = savedModel
@@ -84,32 +104,58 @@ final class AppViewModel: ObservableObject {
             self.reasoningEffort = savedEffort
         }
         loadLockedReferences()
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.shutdownManagedServer()
+            }
+        }
+
         Task {
+            await ensureMicrokernelServerRunning()
             await refreshEnvironment()
             await loadBatches()
             await loadPiHistory()
+            startEventStream()
         }
     }
 
     static func discoverProjectRoot() -> URL {
         let fm = FileManager.default
         if let envRoot = ProcessInfo.processInfo.environment["FVIDEO_ROOT"],
-           fm.fileExists(atPath: envRoot + "/backend/fvideo_engine.py") {
+           fm.fileExists(atPath: envRoot + "/server/app.py") {
             return URL(fileURLWithPath: envRoot, isDirectory: true)
         }
         var dir = Bundle.main.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent()
         for _ in 0..<6 {
-            if fm.fileExists(atPath: dir.appendingPathComponent("backend/fvideo_engine.py").path) {
+            if fm.fileExists(atPath: dir.appendingPathComponent("server/app.py").path) {
                 return dir
             }
             dir.deleteLastPathComponent()
         }
         let cwd = URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
-        if fm.fileExists(atPath: cwd.appendingPathComponent("backend/fvideo_engine.py").path) {
+        if fm.fileExists(atPath: cwd.appendingPathComponent("server/app.py").path) {
             return cwd
         }
         return fm.homeDirectoryForCurrentUser.appendingPathComponent("Documents/fvideo", isDirectory: true)
     }
+
+    private func shutdownManagedServer() {
+        sseTask?.cancel()
+        sseTask = nil
+        activeRunPollTask?.cancel()
+        activeRunPollTask = nil
+        if let proc = managedServerProcess, proc.isRunning {
+            proc.terminate()
+        }
+        managedServerProcess = nil
+    }
+
+    // MARK: - Computed Properties & Sync Helpers
 
     var allFourReferencesLocked: Bool {
         ReferenceSlot.allCases.allSatisfy { slot in
@@ -313,7 +359,7 @@ final class AppViewModel: ObservableObject {
         customRegionInput = ""
     }
 
-    // MARK: - Subprocess Helpers
+    // MARK: - Microkernel Control Plane Lifecycle & HTTP Helpers
 
     private func enrichedEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
@@ -324,113 +370,295 @@ final class AppViewModel: ObservableObject {
         return env
     }
 
-    private func pythonExecutable() -> String {
+    private func platformPythonExecutable() -> String {
         let fm = FileManager.default
         let candidates = [
-            projectRoot.appendingPathComponent(".venv/bin/python").path,
             projectRoot.appendingPathComponent(".venv-platform/bin/python").path,
             "/opt/homebrew/bin/python3.12",
             "/opt/homebrew/bin/python3",
             "/usr/local/bin/python3",
             "/usr/bin/python3"
         ]
-        for c in candidates {
-            if fm.isExecutableFile(atPath: c) {
-                return c
-            }
+        for c in candidates where fm.isExecutableFile(atPath: c) {
+            return c
         }
         return "/usr/bin/python3"
     }
 
-    private func nodeExecutable() -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for c in ["\(home)/.local/bin/node", "/opt/homebrew/bin/node", "/usr/local/bin/node"] {
-            if FileManager.default.isExecutableFile(atPath: c) { return c }
+    private func pingServerHealth() async -> Bool {
+        var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
+        req.timeoutInterval = 2.0
+        do {
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, http.statusCode == 200 {
+                return true
+            }
+        } catch {
+            // not running yet
         }
-        return "/usr/local/bin/node"
+        return false
     }
 
-    private func streamProcess(
-        executable: String,
-        arguments: [String],
-        registerAsADK: Bool = false,
-        onLine: @escaping @MainActor (String) -> Void
-    ) async -> Int32 {
-        await withCheckedContinuation { continuation in
+    func ensureMicrokernelServerRunning() async {
+        if await pingServerHealth() {
+            return
+        }
+        guard serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost" else {
+            showNotice("无法连接远程微内核控制面：\(serverBaseURL.absoluteString)", isError: true)
+            return
+        }
+        if managedServerProcess == nil || !(managedServerProcess?.isRunning ?? false) {
+            let port = serverBaseURL.port ?? 18765
             let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: executable)
-            proc.arguments = arguments
+            proc.executableURL = URL(fileURLWithPath: platformPythonExecutable())
+            proc.arguments = [
+                "-m", "uvicorn", "server.app:app",
+                "--host", "127.0.0.1",
+                "--port", "\(port)",
+                "--log-level", "warning"
+            ]
             proc.currentDirectoryURL = projectRoot
             proc.environment = enrichedEnvironment()
-
-            let stdoutPipe = Pipe()
-            let stderrPipe = Pipe()
-            proc.standardOutput = stdoutPipe
-            proc.standardError = stderrPipe
-
-            if registerAsADK {
-                Task { @MainActor in self.activeADKProcess = proc }
+            let logFile = workspaceDir.appendingPathComponent("microkernel_server.log")
+            FileManager.default.createFile(atPath: logFile.path, contents: nil)
+            if let handle = try? FileHandle(forWritingTo: logFile) {
+                handle.seekToEndOfFile()
+                proc.standardOutput = handle
+                proc.standardError = handle
             }
-
-            let bufferQueue = DispatchQueue(label: "fvideo.ndjson.reader")
-            var buffer = Data()
-
-            stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
-                let chunk = handle.availableData
-                guard !chunk.isEmpty else { return }
-                bufferQueue.async {
-                    buffer.append(chunk)
-                    while let range = buffer.firstRange(of: Data([0x0A])) {
-                        let lineData = buffer.subdata(in: 0..<range.lowerBound)
-                        buffer.removeSubrange(0...range.lowerBound)
-                        if let line = String(data: lineData, encoding: .utf8), !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                            Task { @MainActor in onLine(line) }
-                        }
-                    }
-                }
-            }
-
-            proc.terminationHandler = { process in
-                stdoutPipe.fileHandleForReading.readabilityHandler = nil
-                let remaining = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-                bufferQueue.sync {
-                    if !remaining.isEmpty { buffer.append(remaining) }
-                    if !buffer.isEmpty, let rest = String(data: buffer, encoding: .utf8) {
-                        for line in rest.components(separatedBy: .newlines) where !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                            Task { @MainActor in onLine(line) }
-                        }
-                    }
-                }
-                if registerAsADK {
-                    Task { @MainActor in self.activeADKProcess = nil }
-                }
-                continuation.resume(returning: process.terminationStatus)
-            }
-
             do {
                 try proc.run()
+                managedServerProcess = proc
             } catch {
-                Task { @MainActor in
-                    self.showNotice("启动底层引擎失败：\(error.localizedDescription)", isError: true)
+                showNotice("启动本地微内核服务失败：\(error.localizedDescription)", isError: true)
+                return
+            }
+        }
+
+        for _ in 0..<40 {
+            if await pingServerHealth() {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        showNotice("本地微内核控制面启动超时，请查看 workspace/fvideo_app/microkernel_server.log", isError: true)
+    }
+
+    private func apiRequest(
+        method: String,
+        path: String,
+        body: [String: Any]? = nil
+    ) async throws -> [String: Any] {
+        let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let url = serverBaseURL.appendingPathComponent(cleanPath)
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, resp) = try await apiSession.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        let parsed = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        if !(200...299).contains(http.statusCode) {
+            let detail = (parsed["detail"] as? String)
+                ?? (parsed["error"] as? String)
+                ?? String(data: data, encoding: .utf8)
+                ?? "HTTP \(http.statusCode)"
+            throw NSError(domain: "FVideoMicrokernel", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: detail])
+        }
+        return parsed
+    }
+
+    // MARK: - Live SSE Event Stream (/api/v1/events/stream)
+
+    private func startEventStream() {
+        sseTask?.cancel()
+        sseTask = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                do {
+                    var req = URLRequest(url: self.serverBaseURL.appendingPathComponent("api/v1/events/stream"))
+                    req.timeoutInterval = 3600
+                    let (bytes, resp) = try await self.apiSession.bytes(for: req)
+                    guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                        try? await Task.sleep(nanoseconds: 2_000_000_000)
+                        continue
+                    }
+                    for try await line in bytes.lines {
+                        if Task.isCancelled { break }
+                        guard line.hasPrefix("data:") else { continue }
+                        let jsonStr = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                        if !jsonStr.isEmpty {
+                            await self.handleSSETrace(jsonStr)
+                        }
+                    }
+                } catch {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }
-                continuation.resume(returning: -1)
             }
         }
     }
 
-    // MARK: - Environment & Audio Probe
+    private func handleSSETrace(_ jsonStr: String) async {
+        guard let data = jsonStr.data(using: .utf8),
+              let ev = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let eventType = ev["event_type"] as? String else { return }
+
+        let runId = (ev["run_id"] as? String) ?? ""
+        let nodeName = (ev["node_name"] as? String) ?? "kernel"
+        let ts = (ev["ts"] as? String) ?? ""
+        let detail = (ev["detail"] as? [String: Any]) ?? [:]
+
+        switch eventType {
+        case "studio_stage":
+            if let msg = detail["message"] as? String {
+                adkStageLog.append(ADKStageEvent(agent: nodeName, message: msg, timestamp: ts))
+                if adkStageLog.count > 40 { adkStageLog.removeFirst(adkStageLog.count - 40) }
+            }
+
+        case "job_update":
+            if let rawJob = detail["job"],
+               let jData = try? JSONSerialization.data(withJSONObject: rawJob),
+               let decodedJob = try? JSONDecoder().decode(BatchJob.self, from: jData) {
+                if var batch = currentBatch, batch.id == runId,
+                   let idx = batch.jobs.firstIndex(where: { $0.id == decodedJob.id }) {
+                    batch.jobs[idx] = decodedJob
+                    currentBatch = batch
+                    upsertBatch(batch)
+                    if let path = decodedJob.outputPath, previewVideoPath == nil {
+                        previewVideoPath = path
+                    }
+                }
+            }
+
+        case "plan_ready":
+            if runId == activeRunId || currentBatch?.id == runId {
+                await refreshBatch(runId: runId, expandPlanned: true)
+            }
+
+        case "run_completed", "run_escalated":
+            if runId == activeRunId || currentBatch?.id == runId {
+                await refreshBatch(runId: runId, expandPlanned: true)
+                if runId == activeRunId {
+                    activeRunId = nil
+                    isRunningADK = false
+                    activeRunPollTask?.cancel()
+                    activeRunPollTask = nil
+                    if eventType == "run_escalated" {
+                        let errMsg = (detail["error"] as? String) ?? "微内核运行失败，请查看任务卡片提示"
+                        showNotice(errMsg, isError: true)
+                    } else if let batch = currentBatch {
+                        notifyBatchCompletion(batch)
+                    }
+                }
+                await loadBatches()
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func notifyBatchCompletion(_ decoded: BatchRecord) {
+        let doneCount = decoded.jobs.filter { $0.status == "done" }.count
+        if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath {
+            previewVideoPath = firstVideo
+        }
+        if decoded.status == "planned" {
+            for job in decoded.jobs.prefix(4) {
+                expandedJobIds.insert(job.id)
+            }
+            showNotice("微内核已生成 \(decoded.jobs.count) 条地区文案与分镜（未扣费），满意后点「一键批量生视频」", isError: false)
+        } else if doneCount == decoded.jobs.count && !decoded.jobs.isEmpty {
+            showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过微内核体检", isError: false)
+        } else if !decoded.jobs.isEmpty {
+            showNotice("批次结束：成功 \(doneCount)/\(decoded.jobs.count) 条，失败项可单独重试", isError: doneCount == 0)
+        }
+    }
+
+    // MARK: - Environment, Audio Probe & LibTV Auth
 
     func refreshEnvironment() async {
-        let engine = projectRoot.appendingPathComponent("backend/fvideo_engine.py").path
-        _ = await streamProcess(executable: pythonExecutable(), arguments: [engine, "env-check"]) { [weak self] line in
-            self?.handleEngineLine(line)
+        await ensureMicrokernelServerRunning()
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/bootstrap")
+            if let tools = obj["tools"] as? [String: Any] {
+                if let mk = tools["microkernel"] as? [String: Any] {
+                    health.adkReady = (mk["ok"] as? Bool) ?? false
+                    health.adkVersion = (mk["version"] as? String) ?? "v1"
+                }
+                if let chat = tools["memory_chat"] as? [String: Any] {
+                    health.piReady = (chat["ok"] as? Bool) ?? false
+                }
+                if let cx = tools["codex"] as? [String: Any] {
+                    health.codexReady = (cx["ok"] as? Bool) ?? false
+                }
+                if let agy = tools["agy"] as? [String: Any] {
+                    health.agyReady = (agy["ok"] as? Bool) ?? false
+                }
+                if let ff = tools["ffmpeg"] as? [String: Any] {
+                    health.ffmpegReady = (ff["ok"] as? Bool) ?? false
+                }
+                if let libtv = tools["libtv"] as? [String: Any] {
+                    health.libtvInstalled = (libtv["installed"] as? Bool) ?? false
+                    health.libtvLoggedIn = (libtv["logged_in"] as? Bool) ?? false
+                    health.libtvDetail = (libtv["detail"] as? String) ?? ""
+                }
+            }
+            if let outDir = obj["outputs_dir"] as? String {
+                health.outputsDir = outDir
+            }
+            if let rawRegions = obj["regions"],
+               let rData = try? JSONSerialization.data(withJSONObject: rawRegions),
+               let decoded = try? JSONDecoder().decode([RegionOption].self, from: rData),
+               !decoded.isEmpty {
+                presetRegions = decoded
+            }
+            if let rawLLM = obj["llm_models"],
+               let lData = try? JSONSerialization.data(withJSONObject: rawLLM),
+               let decoded = try? JSONDecoder().decode([LLMModelSpec].self, from: lData),
+               !decoded.isEmpty {
+                llmModels = decoded
+                if !decoded.contains(where: { $0.id == selectedLLMModel }) {
+                    selectedLLMModel = decoded[0].id
+                }
+                syncReasoningEffortForSelectedLLM()
+            }
+            if let rawTemplates = obj["master_templates"],
+               let tData = try? JSONSerialization.data(withJSONObject: rawTemplates),
+               let decoded = try? JSONDecoder().decode([MasterTemplateSummary].self, from: tData) {
+                masterTemplates = decoded
+            }
+            if let rawModels = obj["models"],
+               let mData = try? JSONSerialization.data(withJSONObject: rawModels),
+               let decoded = try? JSONDecoder().decode([VideoModelSpec].self, from: mData),
+               !decoded.isEmpty {
+                models = decoded
+                syncVideoParamsForSelectedModel()
+            }
+        } catch {
+            health.adkReady = false
+            showNotice("连接微内核控制面失败：\(error.localizedDescription)", isError: true)
         }
     }
 
     func probeReferenceAudio(path: String) async {
-        let engine = projectRoot.appendingPathComponent("backend/fvideo_engine.py").path
-        _ = await streamProcess(executable: pythonExecutable(), arguments: [engine, "probe-audio", "--path", path]) { [weak self] line in
-            self?.handleEngineLine(line)
+        do {
+            let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/probe-audio", body: ["path": path])
+            if let meta = obj["meta"] as? [String: Any],
+               let dur = meta["duration_sec"] as? Double,
+               var ref = lockedRefs[.referenceAudio] {
+                ref.durationSec = dur
+                ref.warning = obj["warning"] as? String
+                lockedRefs[.referenceAudio] = ref
+                saveLockedReferences()
+            }
+        } catch {
+            showNotice("音频检测失败：\(error.localizedDescription)", isError: true)
         }
     }
 
@@ -439,28 +667,89 @@ final class AppViewModel: ObservableObject {
         isLoggingInLibTV = true
         showNotice("正在打开 LibTV 浏览器登录页，请在浏览器完成授权…", isError: false)
         Task {
-            let engine = projectRoot.appendingPathComponent("backend/fvideo_engine.py").path
-            _ = await streamProcess(executable: pythonExecutable(), arguments: [engine, "libtv-login"]) { [weak self] line in
-                self?.handleEngineLine(line)
+            defer { self.isLoggingInLibTV = false }
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/libtv/login")
+                let ok = (obj["ok"] as? Bool) ?? false
+                showNotice(ok ? "LibTV 登录成功，可一键批量生视频！" : "LibTV 登录未完成，请重试", isError: !ok)
+            } catch {
+                showNotice("LibTV 登录出错：\(error.localizedDescription)", isError: true)
             }
-            self.isLoggingInLibTV = false
             await self.refreshEnvironment()
         }
     }
 
+    // MARK: - Microkernel Batch Production
+
     func loadBatches() async {
-        let engine = projectRoot.appendingPathComponent("backend/fvideo_engine.py").path
-        _ = await streamProcess(executable: pythonExecutable(), arguments: [engine, "list-batches"]) { [weak self] line in
-            self?.handleEngineLine(line)
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches")
+            if let rawBatches = obj["batches"],
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatches),
+               let decoded = try? JSONDecoder().decode([BatchRecord].self, from: bData) {
+                batches = decoded
+                if let currentId = currentBatch?.id, let refreshed = decoded.first(where: { $0.id == currentId }) {
+                    currentBatch = refreshed
+                } else if currentBatch == nil {
+                    currentBatch = decoded.first
+                }
+            }
+        } catch {
+            // Keep existing batches on transient error
         }
     }
 
-    // MARK: - Google ADK Production Actions
+    private func refreshBatch(runId: String, expandPlanned: Bool = false) async {
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches/\(runId)")
+            if let rawBatch = obj["batch"],
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                currentBatch = decoded
+                upsertBatch(decoded)
+                if expandPlanned && decoded.status == "planned" {
+                    for job in decoded.jobs.prefix(4) {
+                        expandedJobIds.insert(job.id)
+                    }
+                }
+                if let runStatus = (rawBatch as? [String: Any])?["run_status"] as? String,
+                   ["DONE", "ESCALATED", "CANCELLED"].contains(runStatus),
+                   runId == activeRunId {
+                    activeRunId = nil
+                    isRunningADK = false
+                    activeRunPollTask?.cancel()
+                    activeRunPollTask = nil
+                    if runStatus == "ESCALATED" {
+                        let errDict = (rawBatch as? [String: Any])?["last_error"] as? [String: Any]
+                        let msg = (errDict?["error"] as? String) ?? "微内核任务执行异常"
+                        showNotice(msg, isError: true)
+                    } else {
+                        notifyBatchCompletion(decoded)
+                    }
+                }
+            }
+        } catch {
+            // ignore transient refresh error
+        }
+    }
+
+    private func monitorActiveRun(_ runId: String) {
+        activeRunId = runId
+        activeRunPollTask?.cancel()
+        activeRunPollTask = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled && self.activeRunId == runId {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled || self.activeRunId != runId { break }
+                await self.refreshBatch(runId: runId, expandPlanned: true)
+            }
+        }
+    }
 
     func launchADKProduction(planOnly: Bool = false) {
         guard !isRunningADK else { return }
         if !planOnly && !coreThreeReferencesLocked {
-            showNotice("请至少上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词再补门头）；如需先看文案，请点紫色「先看文案」按钮", isError: true)
+            showNotice("请至少上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头）；如需先看文案，请点紫色「先看文案」按钮", isError: true)
             return
         }
         let regions = orderedSelectedRegions
@@ -476,7 +765,7 @@ final class AppViewModel: ObservableObject {
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
         ]
 
-        let cfg: [String: Any] = [
+        let body: [String: Any] = [
             "references": refsMap,
             "regions": regions,
             "variants_per_region": variantsPerRegion,
@@ -497,32 +786,32 @@ final class AppViewModel: ObservableObject {
             "plan_only": planOnly
         ]
 
-        let cfgFile = workspaceDir.appendingPathComponent("last_run_config.json")
-        guard let data = try? JSONSerialization.data(withJSONObject: cfg, options: [.prettyPrinted]) else { return }
-        try? data.write(to: cfgFile, options: .atomic)
-
         isRunningADK = true
         adkStageLog = []
         showNotice(
             planOnly
-                ? "Google ADK 工作流已启动：正在为 \(regions.count) 个地区并发生成文案与提示词…"
-                : "Google ADK 量产工作流已启动：\(regions.count) 个地区一键导演 → 批量生视频…",
+                ? "微内核调度已启动（\(activeLLMBadgeText)）：正在为 \(regions.count) 个地区并发创作活人口播与分镜…"
+                : "微内核量产已启动（\(activeLLMBadgeText)）：\(regions.count) 个地区一键导演 → 批量生视频…",
             isError: false
         )
 
         Task {
-            let engine = projectRoot.appendingPathComponent("backend/fvideo_engine.py").path
-            let code = await streamProcess(
-                executable: pythonExecutable(),
-                arguments: [engine, "plan-and-run", "--config", cfgFile.path],
-                registerAsADK: true
-            ) { [weak self] line in
-                self?.handleEngineLine(line)
-            }
-            self.isRunningADK = false
-            await self.loadBatches()
-            if code != 0 && !(self.bannerIsError) {
-                self.showNotice("Google ADK 批次未完全成功，请查看任务卡片提示", isError: true)
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/batches", body: body)
+                if let runId = obj["run_id"] as? String {
+                    if let rawBatch = obj["batch"],
+                       let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+                       let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                        currentBatch = decoded
+                        upsertBatch(decoded)
+                    }
+                    monitorActiveRun(runId)
+                } else {
+                    isRunningADK = false
+                }
+            } catch {
+                isRunningADK = false
+                showNotice("提交微内核批次失败：\(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -535,7 +824,6 @@ final class AppViewModel: ObservableObject {
         }
         isRunningADK = true
 
-        // Save any manual script/prompt edits before executing
         var edits: [String: [String: String]] = [:]
         for job in batch.jobs {
             edits[job.id] = [
@@ -543,70 +831,67 @@ final class AppViewModel: ObservableObject {
                 "video_prompt": job.videoPrompt
             ]
         }
-        let editsFile = workspaceDir.appendingPathComponent("batch_edits_\(batch.id).json")
-        if let data = try? JSONSerialization.data(withJSONObject: edits) {
-            try? data.write(to: editsFile, options: .atomic)
-        }
-
         let refsMap: [String: String] = [
             "protagonist": lockedRefs[.protagonist]?.path ?? "",
             "storefront": lockedRefs[.storefront]?.path ?? "",
             "lobby": lockedRefs[.lobby]?.path ?? "",
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
         ]
-        let refsFile = workspaceDir.appendingPathComponent("batch_refs_\(batch.id).json")
-        if let rData = try? JSONSerialization.data(withJSONObject: refsMap) {
-            try? rData.write(to: refsFile, options: .atomic)
-        }
-
-        var args = [
-            projectRoot.appendingPathComponent("backend/fvideo_engine.py").path,
-            "run-existing",
-            "--batch-id",
-            batch.id,
-            "--edits",
-            editsFile.path,
-            "--refs",
-            refsFile.path
+        var body: [String: Any] = [
+            "edits": edits,
+            "references": refsMap
         ]
         if let jid = onlyJobId {
-            args.append(contentsOf: ["--job-id", jid])
+            body["only_job_id"] = jid
         }
 
-        showNotice("正在通过 Google ADK 引擎提交/恢复 LibTV 批量生视频（含防重缓存）…", isError: false)
+        showNotice("正在通过微内核调度提交 LibTV 批量生视频（含 SHA-256 防重缓存）…", isError: false)
         Task {
-            _ = await streamProcess(executable: pythonExecutable(), arguments: args, registerAsADK: true) { [weak self] line in
-                self?.handleEngineLine(line)
+            do {
+                _ = try await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(batch.id)/produce", body: body)
+                monitorActiveRun(batch.id)
+            } catch {
+                isRunningADK = false
+                showNotice("提交批量生视频失败：\(error.localizedDescription)", isError: true)
             }
-            self.isRunningADK = false
-            await self.loadBatches()
         }
     }
 
     func stopRunningADK() {
-        activeADKProcess?.terminate()
-        activeADKProcess = nil
+        let targetId = activeRunId ?? currentBatch?.id
+        activeRunPollTask?.cancel()
+        activeRunPollTask = nil
+        activeRunId = nil
         isRunningADK = false
-        showNotice("已停止本地任务流（已提交到 LibTV 的任务可通过「恢复核对」继续下载，不会重复扣费）", isError: false)
+        if let runId = targetId {
+            Task {
+                _ = try? await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(runId)/cancel")
+                await loadBatches()
+            }
+        }
+        showNotice("已停止当前微内核批次任务（已命中缓存或生成的素材不会重复扣费）", isError: false)
     }
 
-    // MARK: - Pi Agent Conversation Harness
+    // MARK: - Microkernel Director Chat (ContextCompiler + Bounded Memory)
 
     func loadPiHistory() async {
-        let harness = projectRoot.appendingPathComponent("pi_agent/pi_director_harness.mjs").path
-        _ = await streamProcess(executable: nodeExecutable(), arguments: [harness, "history"]) { [weak self] line in
-            self?.handlePiLine(line)
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/chat/default")
+            if let raw = obj["messages"],
+               let mData = try? JSONSerialization.data(withJSONObject: raw),
+               let decoded = try? JSONDecoder().decode([PiChatMessage].self, from: mData) {
+                piMessages = decoded
+            }
+        } catch {
+            // ignore on startup
         }
     }
 
     func resetPiContext() {
         Task {
-            let harness = projectRoot.appendingPathComponent("pi_agent/pi_director_harness.mjs").path
-            _ = await streamProcess(executable: nodeExecutable(), arguments: [harness, "reset"]) { [weak self] line in
-                self?.handlePiLine(line)
-            }
+            _ = try? await apiRequest(method: "DELETE", path: "/api/v1/studio/chat/default")
             self.piMessages = []
-            self.showNotice("已清空 Pi Agent 对话上下文", isError: false)
+            self.showNotice("已清空当前导演对话上下文（历史消息仍保留在微内核数据库中可检索）", isError: false)
         }
     }
 
@@ -648,219 +933,41 @@ final class AppViewModel: ObservableObject {
             "libtv_logged_in": health.libtvLoggedIn
         ]
 
-        let payload: [String: Any] = [
+        let body: [String: Any] = [
             "message": text,
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
-            "workspace_context": contextDict
+            "workspace_context": contextDict,
+            "distill_memory": true
         ]
-        let payloadFile = workspaceDir.appendingPathComponent("pi_chat_payload.json")
-        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) else {
-            isPiThinking = false
-            return
-        }
-        try? data.write(to: payloadFile, options: .atomic)
 
         Task {
-            let harness = projectRoot.appendingPathComponent("pi_agent/pi_director_harness.mjs").path
-            _ = await streamProcess(
-                executable: nodeExecutable(),
-                arguments: [harness, "chat", "--payload", payloadFile.path]
-            ) { [weak self] line in
-                self?.handlePiLine(line)
-            }
-            self.isPiThinking = false
-        }
-    }
-
-    // MARK: - Event Parsers
-
-    private func handleEngineLine(_ line: String) {
-        guard let data = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let event = obj["event"] as? String else { return }
-
-        switch event {
-        case "env_check":
-            if let tools = obj["tools"] as? [String: Any] {
-                if let adk = tools["adk"] as? [String: Any] {
-                    health.adkReady = (adk["available"] as? Bool) ?? false
-                    health.adkVersion = (adk["version"] as? String) ?? ""
-                }
-                if let pi = tools["pi"] as? [String: Any] {
-                    health.piReady = (pi["available"] as? Bool) ?? false
-                }
-                if let codex = tools["codex"] as? [String: Any] {
-                    health.codexReady = (codex["available"] as? Bool) ?? false
-                }
-                if let agy = tools["agy"] as? [String: Any] {
-                    health.agyReady = (agy["available"] as? Bool) ?? false
-                }
-                if let ff = tools["ffmpeg"] as? [String: Any] {
-                    health.ffmpegReady = (ff["available"] as? Bool) ?? false
-                }
-                if let libtv = tools["libtv"] as? [String: Any] {
-                    health.libtvInstalled = (libtv["installed"] as? Bool) ?? false
-                    health.libtvLoggedIn = (libtv["logged_in"] as? Bool) ?? false
-                    health.libtvDetail = (libtv["detail"] as? String) ?? ""
-                }
-            }
-            if let outDir = obj["outputs_dir"] as? String {
-                health.outputsDir = outDir
-            }
-            if let rawRegions = obj["regions"],
-               let rData = try? JSONSerialization.data(withJSONObject: rawRegions),
-               let decoded = try? JSONDecoder().decode([RegionOption].self, from: rData),
-               !decoded.isEmpty {
-                presetRegions = decoded
-            }
-            if let rawLLM = obj["llm_models"],
-               let lData = try? JSONSerialization.data(withJSONObject: rawLLM),
-               let decoded = try? JSONDecoder().decode([LLMModelSpec].self, from: lData),
-               !decoded.isEmpty {
-                llmModels = decoded
-                if !decoded.contains(where: { $0.id == selectedLLMModel }) {
-                    selectedLLMModel = decoded[0].id
-                }
-                syncReasoningEffortForSelectedLLM()
-            }
-            if let rawTemplates = obj["master_templates"],
-               let tData = try? JSONSerialization.data(withJSONObject: rawTemplates),
-               let decoded = try? JSONDecoder().decode([MasterTemplateSummary].self, from: tData) {
-                masterTemplates = decoded
-            }
-            if let rawModels = obj["models"],
-               let mData = try? JSONSerialization.data(withJSONObject: rawModels),
-               let decoded = try? JSONDecoder().decode([VideoModelSpec].self, from: mData),
-               !decoded.isEmpty {
-                models = decoded
-                syncVideoParamsForSelectedModel()
-            }
-
-        case "audio_probe":
-            if let meta = obj["meta"] as? [String: Any],
-               let dur = meta["duration_sec"] as? Double,
-               var ref = lockedRefs[.referenceAudio] {
-                ref.durationSec = dur
-                ref.warning = obj["warning"] as? String
-                lockedRefs[.referenceAudio] = ref
-                saveLockedReferences()
-            }
-
-        case "libtv_login_result":
-            let ok = (obj["ok"] as? Bool) ?? false
-            showNotice(ok ? "LibTV 登录成功，可一键批量生视频！" : "LibTV 登录未完成，请重试", isError: !ok)
-
-        case "adk_stage":
-            let agent = (obj["agent"] as? String) ?? "ADK"
-            let msg = (obj["message"] as? String) ?? ""
-            let ts = (obj["ts"] as? String) ?? ""
-            adkStageLog.append(ADKStageEvent(agent: agent, message: msg, timestamp: ts))
-            if adkStageLog.count > 40 { adkStageLog.removeFirst(adkStageLog.count - 40) }
-
-        case "status":
-            if let msg = obj["message"] as? String {
-                adkStageLog.append(ADKStageEvent(agent: "LibtvBatch", message: msg, timestamp: (obj["ts"] as? String) ?? ""))
-            }
-
-        case "plan_ready", "batch_done":
-            if let rawBatch = obj["batch"],
-               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
-               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                currentBatch = decoded
-                upsertBatch(decoded)
-                if event == "batch_done" {
-                    let doneCount = decoded.jobs.filter { $0.status == "done" }.count
-                    if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath {
-                        previewVideoPath = firstVideo
-                    }
-                    if decoded.status == "planned" {
-                        for job in decoded.jobs.prefix(4) {
-                            expandedJobIds.insert(job.id)
-                        }
-                        showNotice("已生成 \(decoded.jobs.count) 条地区文案与提示词（未扣费），可在中间直接查看与微调，满意后点「一键批量生视频」", isError: false)
-                    } else if doneCount == decoded.jobs.count {
-                        showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过交付体检", isError: false)
-                    } else {
-                        showNotice("批次结束：成功 \(doneCount)/\(decoded.jobs.count) 条，失败项可单独重试或核对", isError: doneCount == 0)
+            defer { self.isPiThinking = false }
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/chat/default", body: body)
+                if let actions = obj["actions"] as? [[String: Any]] {
+                    for act in actions {
+                        applyPiAction(act)
                     }
                 }
-            }
-
-        case "job_update":
-            if let rawJob = obj["job"],
-               let jData = try? JSONSerialization.data(withJSONObject: rawJob),
-               let decodedJob = try? JSONDecoder().decode(BatchJob.self, from: jData) {
-                if var batch = currentBatch, let idx = batch.jobs.firstIndex(where: { $0.id == decodedJob.id }) {
-                    batch.jobs[idx] = decodedJob
-                    currentBatch = batch
-                    upsertBatch(batch)
-                    if let path = decodedJob.outputPath, previewVideoPath == nil {
-                        previewVideoPath = path
-                    }
+                if let rawMsg = obj["message"],
+                   let mData = try? JSONSerialization.data(withJSONObject: rawMsg),
+                   let decoded = try? JSONDecoder().decode(PiChatMessage.self, from: mData) {
+                    piMessages.append(decoded)
                 }
-            }
-
-        case "batches":
-            if let rawBatches = obj["batches"],
-               let bData = try? JSONSerialization.data(withJSONObject: rawBatches),
-               let decoded = try? JSONDecoder().decode([BatchRecord].self, from: bData) {
-                batches = decoded
-                if let currentId = currentBatch?.id, let refreshed = decoded.first(where: { $0.id == currentId }) {
-                    currentBatch = refreshed
-                } else if currentBatch == nil {
-                    currentBatch = decoded.first
-                }
-            }
-
-        case "error":
-            if let msg = obj["message"] as? String {
+            } catch {
+                let msg = error.localizedDescription
+                piMessages.append(
+                    PiChatMessage(
+                        id: "err_\(UUID().uuidString)",
+                        role: "system",
+                        text: "错误：\(msg)",
+                        timestamp: ISO8601DateFormatter().string(from: Date()),
+                        toolCalls: []
+                    )
+                )
                 showNotice(msg, isError: true)
             }
-
-        default:
-            break
-        }
-    }
-
-    private func handlePiLine(_ line: String) {
-        guard let data = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let event = obj["event"] as? String else { return }
-
-        switch event {
-        case "history":
-            if let raw = obj["messages"],
-               let mData = try? JSONSerialization.data(withJSONObject: raw),
-               let decoded = try? JSONDecoder().decode([PiChatMessage].self, from: mData) {
-                piMessages = decoded
-            }
-
-        case "ui_action":
-            applyPiAction(obj)
-
-        case "assistant_reply":
-            if let rawMsg = obj["message"],
-               let mData = try? JSONSerialization.data(withJSONObject: rawMsg),
-               let decoded = try? JSONDecoder().decode(PiChatMessage.self, from: mData) {
-                piMessages.append(decoded)
-            }
-
-        case "error":
-            let msg = (obj["message"] as? String) ?? "Pi Agent 对话失败"
-            piMessages.append(
-                PiChatMessage(
-                    id: "err_\(UUID().uuidString)",
-                    role: "system",
-                    text: "错误：\(msg)",
-                    timestamp: ISO8601DateFormatter().string(from: Date()),
-                    toolCalls: []
-                )
-            )
-            showNotice(msg, isError: true)
-
-        default:
-            break
         }
     }
 
@@ -929,21 +1036,16 @@ final class AppViewModel: ObservableObject {
             if let v = payload["variants_per_region"] as? Int, (1...3).contains(v) {
                 variantsPerRegion = v
             }
-            showNotice("Pi Agent 已同步更新工作台模型、地区与配置", isError: false)
+            showNotice("微内核导演助手已同步更新工作台设置", isError: false)
 
         case "update_job_script":
-            if let jobId = payload["job_id"] as? String,
-               var batch = currentBatch,
-               let idx = batch.jobs.firstIndex(where: { $0.id == jobId }) {
-                if let copy = payload["copywriting"] as? String {
-                    batch.jobs[idx].copywriting = copy
-                }
-                if let prompt = payload["video_prompt"] as? String {
-                    batch.jobs[idx].videoPrompt = prompt
-                }
+            if let jid = payload["job_id"] as? String, var batch = currentBatch,
+               let idx = batch.jobs.firstIndex(where: { $0.id == jid }) {
+                if let c = payload["copywriting"] as? String { batch.jobs[idx].copywriting = c }
+                if let p = payload["video_prompt"] as? String { batch.jobs[idx].videoPrompt = p }
                 currentBatch = batch
                 upsertBatch(batch)
-                showNotice("Pi Agent 已更新「\(batch.jobs[idx].region)」文案与提示词", isError: false)
+                showNotice("微内核导演助手已精修任务 \(batch.jobs[idx].region) 的文案/提示词", isError: false)
             }
 
         case "launch_adk":
@@ -952,8 +1054,11 @@ final class AppViewModel: ObservableObject {
             }
             if let regions = payload["regions"] as? [String], !regions.isEmpty {
                 selectedRegions = Set(regions)
+                for r in regions where !presetRegions.contains(where: { $0.name == r }) && !customRegions.contains(r) {
+                    customRegions.append(r)
+                }
             }
-            let planOnly = (payload["plan_only"] as? Bool) ?? false
+            let planOnly = (payload["plan_only"] as? Bool) ?? true
             launchADKProduction(planOnly: planOnly)
 
         default:
@@ -969,20 +1074,22 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func showNotice(_ text: String, isError: Bool) {
-        bannerNotice = text
-        bannerIsError = isError
-    }
+    // MARK: - Finder & Notices
 
     func openOutputsInFinder() {
         let dir = health.outputsDir.isEmpty
-            ? workspaceDir.appendingPathComponent("outputs").path
-            : health.outputsDir
-        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        NSWorkspace.shared.open(URL(fileURLWithPath: dir))
+            ? workspaceDir.appendingPathComponent("outputs", isDirectory: true)
+            : URL(fileURLWithPath: health.outputsDir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
     }
 
     func revealInFinder(path: String) {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
+
+    func showNotice(_ text: String, isError: Bool) {
+        bannerNotice = text
+        bannerIsError = isError
     }
 }

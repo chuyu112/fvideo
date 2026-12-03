@@ -82,7 +82,7 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
         LLMModelSpec(id: "gpt-6.1-sol", provider: "codex", name: "GPT-6.1-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6-sol", provider: "codex", name: "GPT-6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-5.6-sol", provider: "codex", name: "GPT-5.6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon（推荐）", efforts: agyGeminiXHighEfforts, defaultEffort: "xhigh"),
+        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon（推荐）", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-opus-5-5", provider: "agy", name: "AG 反重力 · Claude Opus 5.5（活人口播强）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-sonnet-5-5", provider: "agy", name: "AG 反重力 · Claude Sonnet 5.5（快写）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-hydrogen", provider: "agy", name: "AG 反重力 · Gemini 4 Hydrogen", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
@@ -276,9 +276,35 @@ struct GateCheckResult: Codable, Equatable {
     let integratedLufs: Double?
 
     enum CodingKeys: String, CodingKey {
-        case passed, issues, warnings, width, height, fps
+        case passed, issues, warnings, failures, width, height, fps
         case durationSec = "duration_sec"
         case integratedLufs = "integrated_lufs"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        passed = (try? c.decode(Bool.self, forKey: .passed)) ?? true
+        let decodedIssues = (try? c.decode([String].self, forKey: .issues)) ?? []
+        let decodedFailures = (try? c.decode([String].self, forKey: .failures)) ?? []
+        issues = decodedIssues.isEmpty ? decodedFailures : decodedIssues
+        warnings = (try? c.decode([String].self, forKey: .warnings)) ?? []
+        durationSec = try? c.decode(Double.self, forKey: .durationSec)
+        width = try? c.decode(Int.self, forKey: .width)
+        height = try? c.decode(Int.self, forKey: .height)
+        fps = try? c.decode(Double.self, forKey: .fps)
+        integratedLufs = try? c.decode(Double.self, forKey: .integratedLufs)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(passed, forKey: .passed)
+        try c.encode(issues, forKey: .issues)
+        try c.encode(warnings, forKey: .warnings)
+        try c.encodeIfPresent(durationSec, forKey: .durationSec)
+        try c.encodeIfPresent(width, forKey: .width)
+        try c.encodeIfPresent(height, forKey: .height)
+        try c.encodeIfPresent(fps, forKey: .fps)
+        try c.encodeIfPresent(integratedLufs, forKey: .integratedLufs)
     }
 }
 

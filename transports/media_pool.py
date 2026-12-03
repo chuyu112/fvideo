@@ -750,6 +750,86 @@ class MediaProcessPool:
         }
 
 
+    async def prepare_reference_audio(
+        self,
+        audio_path: str | Path,
+        out_dir: str | Path,
+        *,
+        max_sec: float = 29.0,
+    ) -> dict[str, Any]:
+        """Ensure reference audio is within 2..30s for mixed2video; trim cleanly to max_sec if longer."""
+        src = Path(audio_path)
+        meta = await self.probe(src)
+        dur = float(meta.get("duration_sec") or 0.0)
+        if dur < 1.5:
+            raise NonRetryableTransportError(f"参考音频时长过短（{dur:.1f}s），至少需要 2 秒")
+        if dur <= 30.0:
+            return {"output_path": str(src), "trimmed": False, "duration_sec": dur}
+        out_root = Path(out_dir)
+        out_root.mkdir(parents=True, exist_ok=True)
+        out_file = out_root / f"{src.stem}_trimmed_{int(max_sec)}s.mp3"
+        cmd = [
+            resolve_media_binary("ffmpeg"),
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-t",
+            f"{max_sec:.2f}",
+            "-vn",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+            str(out_file),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=120.0)
+        if code != 0 or not out_file.is_file() or out_file.stat().st_size == 0:
+            raise NonRetryableTransportError(f"prepare_reference_audio failed: {stderr.strip()[:300]}")
+        trimmed_meta = await self.probe(out_file)
+        return {
+            "output_path": str(out_file),
+            "trimmed": True,
+            "duration_sec": float(trimmed_meta.get("duration_sec") or max_sec),
+        }
+
+    async def normalize_video_loudness(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        target_lufs: float = -14.0,
+        true_peak: float = -1.5,
+    ) -> dict[str, Any]:
+        """Copy video stream and normalize audio track to EBU R128 target loudness."""
+        src = Path(video_path)
+        out = Path(out_mp4)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            resolve_media_binary("ffmpeg"),
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-c:v",
+            "copy",
+            "-af",
+            f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(out),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not out.is_file() or out.stat().st_size == 0:
+            raise NonRetryableTransportError(f"normalize_video_loudness failed: {stderr.strip()[:300]}")
+        meta = await self.probe(out)
+        return {"output_path": str(out), "duration_sec": meta.get("duration_sec", 0.0)}
+
+
 class MediaPoolProvider(BaseProvider):
     """Capability provider wrapper exposing MediaProcessPool under `media.process`."""
 
@@ -828,6 +908,19 @@ class MediaPoolProvider(BaseProvider):
                 req.payload["output_path"],
                 srt_path=req.payload.get("srt_path"),
                 mask_bottom_ratio=float(req.payload.get("mask_bottom_ratio", 0.0)),
+            )
+        elif op == "prepare_reference_audio":
+            data = await self.pool.prepare_reference_audio(
+                file_path,
+                req.payload["output_dir"],
+                max_sec=float(req.payload.get("max_sec", 29.0)),
+            )
+        elif op == "normalize_video_loudness":
+            data = await self.pool.normalize_video_loudness(
+                file_path,
+                req.payload["output_path"],
+                target_lufs=float(req.payload.get("target_lufs", -14.0)),
+                true_peak=float(req.payload.get("true_peak", -1.5)),
             )
         else:
             raise NonRetryableTransportError(f"Unsupported media operation: {op}")

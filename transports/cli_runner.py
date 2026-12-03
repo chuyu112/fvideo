@@ -25,6 +25,15 @@ def resolve_cli_binary(binary: str) -> str:
     """Resolve a CLI binary across PATH and standard macOS user/homebrew bin directories."""
     if os.path.sep in binary:
         return binary
+    if binary == "codex":
+        preferred = [
+            os.environ.get("FVIDEO_CODEX_BIN"),
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+        ]
+        for p in preferred:
+            if p and Path(p).is_file() and os.access(p, os.X_OK):
+                return p
     found = shutil.which(binary)
     if found:
         return found
@@ -36,6 +45,26 @@ def resolve_cli_binary(binary: str) -> str:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return str(candidate)
     return binary
+
+
+def _render_messages_to_prompt(payload: dict[str, Any]) -> str:
+    """Compile CanonicalMessage/OpenAI-style message lists into a single CLI prompt when needed."""
+    raw_prompt = payload.get("prompt")
+    messages = payload.get("messages")
+    if isinstance(messages, list) and messages:
+        parts: list[str] = []
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            role = str(msg.get("role") or "user").upper()
+            content = str(msg.get("content") or "").strip()
+            if content:
+                parts.append(f"[{role}]\n{content}")
+        if raw_prompt and str(raw_prompt).strip() and str(raw_prompt).strip() not in parts[-1]:
+            parts.append(f"[USER]\n{str(raw_prompt).strip()}")
+        if parts:
+            return "\n\n".join(parts)
+    return str(raw_prompt or "")
 
 
 @dataclass(frozen=True)
@@ -211,6 +240,7 @@ class CliSubprocessProvider(BaseProvider):
         *,
         binary: str = "codex",
         model: str | None = None,
+        reasoning_effort: str | None = None,
         ignore_user_config: bool = True,
         timeout_sec: float = 300.0,
     ) -> CliSubprocessProvider:
@@ -226,6 +256,8 @@ class CliSubprocessProvider(BaseProvider):
             cmd.append("--ignore-user-config")
         if model:
             cmd.extend(["-m", model])
+        if reasoning_effort:
+            cmd.extend(["-c", f'model_reasoning_effort="{reasoning_effort}"'])
         cmd.extend(
             [
                 "-s",
@@ -257,16 +289,56 @@ class CliSubprocessProvider(BaseProvider):
             return await self._invoke_edge(req)
         return await self._invoke_local(req)
 
+    def _apply_runtime_overrides(self, cmd: list[str], req: CapabilityRequest) -> list[str]:
+        """Support optional per-request model / reasoning_effort overrides for Codex and AG CLI."""
+        out = list(cmd)
+        override_model = str(req.payload.get("model") or "").strip()
+        override_effort = str(req.payload.get("reasoning_effort") or "").strip().lower()
+
+        if self.parser_name == "agy_print" and override_model:
+            if "--model" in out:
+                idx = out.index("--model")
+                if idx + 1 < len(out):
+                    out[idx + 1] = override_model
+            else:
+                out.extend(["--model", override_model])
+
+        if self.parser_name == "codex_exec":
+            if override_model:
+                if "-m" in out:
+                    idx = out.index("-m")
+                    if idx + 1 < len(out):
+                        out[idx + 1] = override_model
+                elif "exec" in out:
+                    idx = out.index("exec") + 1
+                    out[idx:idx] = ["-m", override_model]
+            if override_effort:
+                cfg_val = f'model_reasoning_effort="{override_effort}"'
+                replaced_cfg = False
+                for i in range(len(out) - 1):
+                    if out[i] == "-c" and out[i + 1].startswith("model_reasoning_effort="):
+                        out[i + 1] = cfg_val
+                        replaced_cfg = True
+                        break
+                if not replaced_cfg and "exec" in out:
+                    idx = out.index("exec") + 1
+                    out[idx:idx] = ["-c", cfg_val]
+        return out
+
     async def _invoke_local(self, req: CapabilityRequest) -> CapabilityResult:
         timeout = float(req.timeout_sec or self.timeout_sec)
         schema_json = json.dumps(req.output_schema or {"type": "object"}, ensure_ascii=False)
+        rendered_prompt = _render_messages_to_prompt(req.payload)
 
         stdin_bytes: bytes | None = None
         if self.stdin_field == "__json__":
             stdin_bytes = json.dumps(req.payload, ensure_ascii=False).encode("utf-8")
-        elif self.stdin_field and self.stdin_field in req.payload:
-            val = req.payload[self.stdin_field]
-            stdin_bytes = (val if isinstance(val, str) else json.dumps(val, ensure_ascii=False)).encode("utf-8")
+        elif self.stdin_field:
+            if self.stdin_field == "prompt" and rendered_prompt:
+                stdin_bytes = rendered_prompt.encode("utf-8")
+            elif self.stdin_field in req.payload:
+                val = req.payload[self.stdin_field]
+                stdin_bytes = (val if isinstance(val, str) else json.dumps(val, ensure_ascii=False)).encode("utf-8")
 
         tmp_output_path: Path | None = None
         if self.use_output_file or any("{output_file}" in part for part in self.command):
@@ -282,8 +354,9 @@ class CliSubprocessProvider(BaseProvider):
             tmp_schema_path.write_text(schema_json, encoding="utf-8")
 
         try:
+            base_cmd = self._apply_runtime_overrides(self.command, req)
             rendered_cmd: list[str] = []
-            for idx, token in enumerate(self.command):
+            for idx, token in enumerate(base_cmd):
                 if idx == 0:
                     token = resolve_cli_binary(token)
                 replaced = token.replace("{schema_json}", schema_json)
@@ -292,7 +365,7 @@ class CliSubprocessProvider(BaseProvider):
                 if tmp_schema_path is not None:
                     replaced = replaced.replace("{schema_file}", str(tmp_schema_path))
                 if "{prompt}" in replaced:
-                    replaced = replaced.replace("{prompt}", str(req.payload.get("prompt", "")))
+                    replaced = replaced.replace("{prompt}", rendered_prompt)
                 rendered_cmd.append(replaced)
 
             proc = await asyncio.create_subprocess_exec(

@@ -21,6 +21,7 @@ from kernel.memory import AsyncMemoryDistiller, CuratedMemoryManager
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
+from server.studio_api import build_studio_router
 from server.worker import default_poll_checker, webhook_alert_hook
 from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
@@ -412,6 +413,7 @@ def create_control_plane_app(
 
         return StreamingResponse(event_gen(), media_type="text/event-stream")
 
+    api.include_router(build_studio_router())
     return api
 
 

@@ -9,7 +9,7 @@ struct BatchQueueView: View {
         VStack(spacing: 10) {
             // Header + Batch selector
             HStack(spacing: 10) {
-                Label("Google ADK 量产队列", systemImage: "square.stack.3d.up.fill")
+                Label("微内核量产队列", systemImage: "square.stack.3d.up.fill")
                     .font(.headline)
 
                 if !vm.batches.isEmpty {
@@ -99,7 +99,7 @@ struct BatchQueueView: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         HStack {
-                            Text("流水线：\(batch.adkPipeline ?? "Google ADK")")
+                            Text("流水线：\(batch.adkPipeline ?? "自研微内核")")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             Spacer()
@@ -148,7 +148,7 @@ struct BatchQueueView: View {
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
-                    Text("Google ADK 工作流将自动并行生成各地区口播文案、做语速与四参考质检，并通过 LibTV 批量出片（内置 SHA-256 防重缓存与 FFmpeg 交付体检）。")
+                    Text("自研多模态微内核将并行生成各地区活人口播与分镜、执行 2.1 SOP 硬门控，并通过热切路由批量出片（内置 SHA-256 防重缓存、熔断降级与 FFmpeg 交付体检）。")
                         .font(.caption)
                         .foregroundColor(.secondary.opacity(0.85))
                         .multilineTextAlignment(.center)

@@ -50,7 +50,7 @@ struct LLMModelPanel: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(vm.activeLLMProvider == "agy" ? "AG 反重力模型（同步驱动 ADK 文案与 Pi 助手）" : "Codex 模型（同步驱动 ADK 文案与 Pi 助手）")
+                    Text(vm.activeLLMProvider == "agy" ? "AG 反重力模型（微内核热切换路由）" : "Codex 模型（微内核热切换路由）")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Picker("", selection: $vm.selectedLLMModel) {
@@ -379,7 +379,7 @@ struct ControlPanel: View {
                         Button(action: { vm.stopRunningADK() }) {
                             HStack {
                                 ProgressView().controlSize(.small)
-                                Text("Google ADK 运行中…（点击停止）")
+                                Text("微内核运行中…（点击停止）")
                                     .font(.headline)
                             }
                             .frame(maxWidth: .infinity)

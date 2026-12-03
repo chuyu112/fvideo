@@ -36,16 +36,66 @@ providers:
     enabled: true
     preset: codex_exec
     binary: codex
+    model: gpt-6.2-sol
+    reasoning_effort: xhigh
     ignore_user_config: true
-    timeout_sec: 300
+    timeout_sec: 360
 
   agy.neon4:
     type: cli
     enabled: true
     preset: agy_print
     binary: agy
-    model: gemini-4-neon-medium
-    timeout_sec: 300
+    model: gemini-4-neon-high
+    timeout_sec: 360
+
+  agy.neon4_xhigh:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-4-neon-xhigh
+    timeout_sec: 420
+
+  agy.claude_opus:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: claude-opus-5-5-high
+    timeout_sec: 360
+
+  agy.claude_sonnet:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: claude-sonnet-5-5-high
+    timeout_sec: 240
+
+  agy.hydrogen:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-4-hydrogen-high
+    timeout_sec: 360
+
+  agy.carbon:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-4-carbon-high
+    timeout_sec: 240
+
+  agy.orchestrator:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-pro-orchestrator-neon
+    timeout_sec: 360
 
   # --- 自定义薄适配器插件（由 plugins/custom/*.py 自动发现挂载）---
   jimeng.seed_audio_15:
@@ -64,6 +114,10 @@ providers:
     type: custom
     enabled: true
 
+  libtv.cli:
+    type: custom
+    enabled: true
+
   # --- 本地确定性 FFmpeg 并发计算池 ---
   local.ffmpeg_pool:
     type: media_pool
@@ -73,11 +127,14 @@ providers:
 routes:
   llm.structured:
     - codex.local
+    - agy.claude_opus
     - agy.neon4
     - kimi.k2
     - glm.4
   llm.chat:
     - codex.local
+    - agy.claude_opus
+    - agy.neon4
     - kimi.k2
     - grok.3
   vision.analyze:
@@ -97,6 +154,12 @@ routes:
 concurrency_limits:
   codex.local: 4
   agy.neon4: 4
+  agy.neon4_xhigh: 3
+  agy.claude_opus: 4
+  agy.claude_sonnet: 6
+  agy.hydrogen: 4
+  agy.carbon: 4
+  agy.orchestrator: 3
   kimi.k2: 20
   glm.4: 20
   grok.3: 15
@@ -104,4 +167,5 @@ concurrency_limits:
   libtv.seedream: 10
   libtv.seedance25: 5
   libtv.magi2: 3
+  libtv.cli: 4
   local.ffmpeg_pool: 4

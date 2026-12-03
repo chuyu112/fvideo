@@ -14,7 +14,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("FVideo Studio")
                             .font(.headline.bold())
-                        Text("Pi Agent 对话上下文 × Google ADK 量产工作流")
+                        Text("自研多模态微内核平台 × ContextCompiler 长期记忆")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -27,10 +27,10 @@ struct ContentView: View {
                     ok: vm.health.codexReady || vm.health.agyReady
                 )
                 StatusPill(
-                    title: vm.health.adkReady ? "ADK \(vm.health.adkVersion)" : "ADK 未就绪",
+                    title: vm.health.adkReady ? "微内核 \(vm.health.adkVersion)" : "微内核未连接",
                     ok: vm.health.adkReady
                 )
-                StatusPill(title: "Pi Agent", ok: vm.health.piReady)
+                StatusPill(title: "记忆对话", ok: vm.health.piReady)
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {

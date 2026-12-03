@@ -74,6 +74,7 @@ def instantiate_provider_from_spec(name: str, spec: dict[str, Any]) -> BaseProvi
                 name=name,
                 binary=str(spec.get("binary", "codex")),
                 model=spec.get("model"),
+                reasoning_effort=spec.get("reasoning_effort"),
                 ignore_user_config=bool(spec.get("ignore_user_config", True)),
                 timeout_sec=float(spec.get("timeout_sec", 300.0)),
             )

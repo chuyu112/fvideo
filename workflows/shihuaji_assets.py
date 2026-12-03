@@ -1,0 +1,1033 @@
+# ruff: noqa: E501
+"""Domain assets, 11-market presets, 24 master templates, LLM routing catalog & 2.1 SOP gates for shihuaji workflow."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+# =============================================================================
+# 1. 11-Market Localization Matrix (拾花集 2.1 SOP Chapter 6.3)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class RegionProfile:
+    id: str
+    name: str
+    flag: str
+    script_type: str  # 繁體中文 / 简体中文
+    currency: str
+    tone_guide: str
+    local_cues: str
+    default_selected: bool = False
+    landmarks: str = ""
+    area_unit: str = "平米"
+    cities: str = ""
+    pain_points_and_angle: str = ""
+    cta_style: str = "底下留言"
+    region_markers: tuple[str, ...] = ()
+    is_overseas_direct_ship: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["region_markers"] = list(self.region_markers)
+        return data
+
+
+PRESET_REGIONS: list[RegionProfile] = [
+    RegionProfile(
+        id="tw",
+        name="台湾",
+        flag="🇹🇼",
+        script_type="繁體中文",
+        currency="新台幣（口播用「幾千塊 / 幾萬塊新台幣」，嚴禁阿拉伯數字）",
+        tone_guide=(
+            "台灣親切自然生活口語，像真正愛翡翠的台灣姊妹私下推坑分享，有情緒起伏、反問與口語連接詞"
+            "（如『喔、呢、啦、真的、超誇張、居然』），絕不喊「台灣愛玉姊妹」（翡翠是翡翠，玉是和田玉，"
+            "且台灣語境愛玉是甜品愛玉冰），徹底去大陸播音腔與電報式賣點堆砌。"
+        ),
+        local_cues="台北/新北/桃園/台中/台南/高雄生活圈，怕買處理貨、嫌百貨專櫃貴；按本條主題挑 1–2 個切入點講透。",
+        default_selected=True,
+        landmarks="台北101晴空或璀璨夜景、台灣單向林蔭騎樓步道、小黃計程車遠景（周邊招牌自然虛化無亂碼）",
+        area_unit="坪（超過三百坪源頭大展廳，按需提及、不必每條硬塞）",
+        cities="台北、新北、桃園、台中、台南、高雄、基隆",
+        pain_points_and_angle=(
+            "怕買到處理假貨、嫌百貨專櫃中間差價高；【素材池·每條只需挑 1 個核心爽點講透，嚴禁全塞成說明書】："
+            "專櫃買一件這裡能挑好幾件 / 超過三百坪展廳逛兩小時逛不完 / 幾千塊新台幣就能入手天然真翡翠 / 現場自由試戴+專家免費鑑定。"
+        ),
+        cta_style="底下留言「六六六 / 八八八 / 加一 / 翡翠」或私訊我，免費發最新款式畫冊與報價目錄",
+        region_markers=(
+            "台湾", "台灣", "台北", "臺北", "新北", "桃园", "桃園", "台中", "臺中",
+            "台南", "臺南", "高雄", "基隆", "台币", "台幣", "宝岛", "寶島",
+        ),
+        is_overseas_direct_ship=False,
+    ),
+    RegionProfile(
+        id="sg",
+        name="新加坡",
+        flag="🇸🇬",
+        script_type="简体中文",
+        currency="新币（口播用「几百新币 / 五百新币起」，严禁阿拉伯数字）",
+        tone_guide="新加坡华语自然亲切口吻，干脆利落、真诚实在，像闺蜜分享真货源，绝不夸大叫卖。",
+        local_cues="乌节路/武吉知马/实龙岗/裕廊/淡滨尼/榜鹅华人圈，嫌乌节路商场铺租贵、看重效率与天然真货。",
+        default_selected=True,
+        landmarks="滨海湾金沙天际线、鱼尾狮晴空或夜景、乌节路繁华绿荫街景（周边店招自然虚化无乱码）",
+        area_unit="平方尺（几千尺源头实体大展厅）",
+        cities="新加坡、狮城、乌节路、武吉知马、实龙岗、裕廊、淡滨尼、榜鹅",
+        pain_points_and_angle=(
+            "新加坡店租人工贵导致乌节路专柜价格翻倍、怕买假货；【严禁硬编新加坡本地实体店】，"
+            "必须讲「广东源头几千尺实体大展厅实景直连新加坡，自然光实拍所见即所得、比乌节路专柜省一半以上、带权威证书、包邮包清关送到新加坡家里」。"
+        ),
+        cta_style="底下留言「六六六 / 加一 / 翡翠」或直接私信（PM），免费发最新款式画册和报价目录",
+        region_markers=(
+            "新加坡", "狮城", "獅城", "乌节路", "烏節路", "滨海湾", "濱海灣",
+            "武吉知马", "实龙岗", "裕廊", "淡滨尼", "榜鹅", "新币",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="hk",
+        name="香港",
+        flag="🇭🇰",
+        script_type="繁體中文",
+        currency="港幣（口播用「幾千港幣起 / 平過金行一半」，嚴禁阿拉伯數字）",
+        tone_guide="香港自然親切書面口語（普通話配音但貼近港人精煉俐落審美），注重質感、種水與性價比。",
+        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價致差價翻倍，與廣東源頭一關之隔。",
+        default_selected=True,
+        landmarks="維多利亞港天際線、中環或尖沙咀現代街景、雙層紅的士與叮叮車遠景（招牌自然虛化無亂碼）",
+        area_unit="平方呎（幾千呎源頭實體大展廳）",
+        cities="香港、港島、九龍、新界、中環、尖沙咀、銅鑼灣、沙田",
+        pain_points_and_angle=(
+            "香港舖租天價導致金行珠寶行價高；主打「與廣東源頭一關之隔，拾花集珠寶幾千呎源頭實體大展廳直發香港極速直達，"
+            "比香港珠寶行省一半以上、自然光實拍、帶權威證書」。"
+        ),
+        cta_style="底下留言「加一 / 六六六」或私訊我，免費發最新款式畫冊與一手報價",
+        region_markers=(
+            "香港", "港岛", "港島", "九龙", "九龍", "新界", "中环", "中環",
+            "尖沙咀", "铜锣湾", "銅鑼灣", "沙田", "维港", "維港", "港币", "港幣",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="my",
+        name="马来西亚",
+        flag="🇲🇾",
+        script_type="简体中文",
+        currency="马币/令吉（口播用「几百马币起」，严禁阿拉伯数字）",
+        tone_guide="马来西亚华人亲切热情口吻，真诚接地气、重人情味与翡翠护身送礼寓意（严禁混称玉/玉石）。",
+        local_cues="吉隆坡/槟城/新山/怡保/马六甲/沙巴华人圈，极爱戴翡翠与贺寿送礼，但本地高水头少且贵。",
+        default_selected=False,
+        landmarks="吉隆坡双峰塔（KLCC）晴空或夜景、武吉免登街景、槟城南洋骑楼步道",
+        area_unit="方尺（几千方尺源头实体大展厅）",
+        cities="马来西亚、大马、吉隆坡、槟城、新山、怡保、马六甲、沙巴",
+        pain_points_and_angle=(
+            "大马本地高冰好料稀缺且贵；【不硬编本地实体店】，主打「广东源头几千方尺实体大展厅一手直发全马，"
+            "几百马币起就能挑高冰飘花手镯、光滑平安扣、观音佛公，自然光实拍、带权威证书、全马包邮包清关送上门」。"
+        ),
+        cta_style="底下留言「六六六 / 加一」或私信我，发最新款式画册和报价目录",
+        region_markers=(
+            "马来西亚", "馬來西亞", "大马", "大馬", "吉隆坡", "槟城", "檳城",
+            "新山", "怡保", "马六甲", "沙巴", "马币", "令吉",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="vn",
+        name="越南",
+        flag="🇻🇳",
+        script_type="简体中文",
+        currency="不念几千万越南盾（防绕口），用「不到当地商场一半 / 百来美金起」",
+        tone_guide="面向在越华人的干脆真诚口吻，直击假货痛点、强调天然真翡翠与权威鉴定。",
+        local_cues="胡志明市（西贡）/河内/海防/岘港/平阳华人圈，极爱戴翡翠手镯但当地酸洗注胶染色假货泛滥。",
+        default_selected=False,
+        landmarks="胡志明市第一郡金融塔都市街景、河内法式林荫大道与现代天际线",
+        area_unit="平米（三千平米源头实体大展厅）",
+        cities="越南、胡志明市、西贡、河内、海防、岘港、平阳",
+        pain_points_and_angle=(
+            "越南当地酸洗注胶染色假货泛滥；【不硬编本地店】，直击痛点：「在越南怕买到处理假货？"
+            "广东源头三千平米实体大展厅天然真翡翠，自然光实拍、件件带权威证书、不到当地商场一半价、包邮包清关送到越南家里」。"
+        ),
+        cta_style="底下留言「六六六 / 翡翠」，发最新款式画册和详细报价",
+        region_markers=("越南", "胡志明", "西贡", "西貢", "河内", "河內", "海防", "岘港", "峴港", "平阳"),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="th",
+        name="泰国",
+        flag="🇹🇭",
+        script_type="简体中文",
+        currency="泰铢（口播用「几千泰铢起 / 不到专柜一半」，严禁阿拉伯数字）",
+        tone_guide="面向在泰华人的温和真诚口吻，重翡翠护身、观音笑佛吉祥寓意与源头安心品质（严禁混称玉/玉石）。",
+        local_cues="曼谷/清迈/芭提雅/普吉/合艾华人圈，当地盛产彩宝但优质天然翡翠稀缺偏贵，看重佛公观音寓意。",
+        default_selected=False,
+        landmarks="曼谷暹罗商圈与湄南河璀璨夜景、现代都会天际线（近景招牌自然虚化）",
+        area_unit="平米（三千平米源头实体大展厅）",
+        cities="泰国、曼谷、清迈、芭提雅、普吉、合艾",
+        pain_points_and_angle=(
+            "泰国彩宝多但优质天然翡翠稀缺偏贵、极看重护身寓意；【不硬编本地店】，主打「广东源头实体大展厅直发泰国，"
+            "正宗净瓶观音、大肚笑佛、冰透飘花手镯，一件批发价、带权威证书、包清关送全泰」。"
+        ),
+        cta_style="底下留言「六六六 / 翡翠」，免费发最新款式画册和报价目录",
+        region_markers=("泰国", "泰國", "曼谷", "清迈", "清邁", "芭提雅", "普吉", "合艾", "泰铢"),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="ca",
+        name="加拿大",
+        flag="🇨🇦",
+        script_type="简体中文",
+        currency="加币（口播用「几百加币起 / 不到商场三分之一价」，严禁阿拉伯数字）",
+        tone_guide="北美华人轻松真诚分享口吻，温暖坦率，像跟温哥华/多伦多闺蜜分享省心直邮源头。",
+        local_cues="温哥华/列治文/本拿比/多伦多/万锦/卡加利/蒙特利尔，本地好翡翠极少且翻倍贵、怕被税难退换。",
+        default_selected=False,
+        landmarks="温哥华雪山海景、多伦多 CN Tower 天际线、北美秋日枫叶林荫街景",
+        area_unit="几千尺（源头几千尺实体大展厅）",
+        cities="加拿大、温哥华、列治文、本拿比、多伦多、万锦、卡加利、蒙特利尔",
+        pain_points_and_angle=(
+            "加拿大本地好翡翠极少且贵、最怕买假被税；【不硬编加拿大本地独栋店】，主打「广东源头几千尺实体大展厅开通加拿大直发专线，"
+            "自然光视频现挑、件件权威证书、全加拿大包邮包清关送到家门口」。"
+        ),
+        cta_style="底下留言「加一 / 六六六」或留城市名，发最新款式画册与报价目录",
+        region_markers=(
+            "加拿大", "温哥华", "溫哥華", "列治文", "本拿比", "多伦多", "多倫多",
+            "万锦", "萬錦", "卡加利", "蒙特利尔", "北美", "加币",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="au",
+        name="澳大利亚",
+        flag="🇦🇺",
+        script_type="简体中文",
+        currency="澳币（口播用「几百澳币起 / 比本地专柜省一半」，严禁阿拉伯数字）",
+        tone_guide="澳洲华人轻松阳光口吻，随和真实、节奏明快，戳中不用等回国才能买好翡翠的痛点。",
+        local_cues="悉尼/墨尔本/布里斯班/珀斯/阿德莱德/堪培拉，南半球难买到正宗高冰翡翠、等回国带太麻烦。",
+        default_selected=False,
+        landmarks="悉尼歌剧院与海港大桥晴空航拍、墨尔本现代林荫街景与电车远景",
+        area_unit="平米（三千平米源头实体大展厅）",
+        cities="澳大利亚、澳洲、悉尼、墨尔本、布里斯班、珀斯、阿德莱德、堪培拉",
+        pain_points_and_angle=(
+            "南半球极难买到正宗好翡翠、不用再等回国带；【不硬编澳洲本地实体店】，主打「不用等回国才能挑翡翠！"
+            "广东源头实体大展厅直连澳洲，几百澳币起挑高冰飘花好料，自然光实拍带权威证书，全澳包邮包清关直达悉尼墨尔本」。"
+        ),
+        cta_style="底下留言「六六六 / 加一」，免费领最新款式画册和报价目录",
+        region_markers=(
+            "澳大利亚", "澳大利亞", "澳洲", "悉尼", "墨尔本", "墨爾本",
+            "布里斯班", "珀斯", "阿德莱德", "堪培拉", "澳币",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="us",
+        name="美国",
+        flag="🇺🇸",
+        script_type="简体中文",
+        currency="美元/美金（口播用「几百美金起 / 不到当地珠宝店三分之一价」，严禁阿拉伯数字）",
+        tone_guide="北美华人直接爽快种草口吻，前 3 秒高张力信息差抓人、消除买假与关税顾虑。",
+        local_cues="纽约/洛杉矶/旧金山/湾区/西雅图/休斯顿/波士顿，商场少好翡翠、华埠老店款老价高。",
+        default_selected=False,
+        landmarks="纽约曼哈顿璀璨天际线、洛杉矶棕榈树林荫大道、旧金山金门大桥晴空",
+        area_unit="几千尺（源头几千尺实体大展厅）",
+        cities="美国、北美、纽约、洛杉矶、旧金山、湾区、西雅图、休斯顿、波士顿",
+        pain_points_and_angle=(
+            "美国商场少好翡翠、唐人街老店款式老且价高；【不硬编美国本地店】，主打「在美国买天然翡翠不用再飞回国！"
+            "广东源头几千尺实体大展厅自然光视频选货，不到当地珠宝店三分之一价，带权威证书、全美包邮包清关直送家门」。"
+        ),
+        cta_style="底下留言「加一 / 六六六」或留城市，免费发最新款式画册与报价目录",
+        region_markers=(
+            "美国", "美國", "北美", "纽约", "紐約", "洛杉矶", "洛杉磯",
+            "旧金山", "舊金山", "湾区", "灣區", "西雅图", "休斯顿", "波士顿", "美金", "美元",
+        ),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="uk",
+        name="英国",
+        flag="🇬🇧",
+        script_type="简体中文",
+        currency="英镑（口播用「几百英镑起 / 不到专柜三分之一价」，严禁阿拉伯数字）",
+        tone_guide="在英华人优雅从容分享口吻，注重种水格调与细节透明，克制有说服力。",
+        local_cues="伦敦/曼城/伯明翰/爱丁堡/剑桥华人圈，欧洲当地优质翡翠极稀缺，看重权威证书与包清关安心体验。",
+        default_selected=False,
+        landmarks="伦敦泰晤士河与塔桥晴空、现代英伦林荫街景（周边招牌自然虚化）",
+        area_unit="几千尺（源头几千尺实体大展厅）",
+        cities="英国、伦敦、曼城、伯明翰、爱丁堡、剑桥",
+        pain_points_and_angle=(
+            "英国几乎找不到正宗高冰翡翠、怕被税；【不硬编伦敦实体店】，主打「在英国爱翡翠的姐妹不用再等回国！"
+            "广东源头实体大展厅自然光实拍现挑，不到当地专柜三分之一价，带权威证书、全英包邮包清关送到家」。"
+        ),
+        cta_style="底下留言「六六六 / 加一」，发最新款式画册与报价目录",
+        region_markers=("英国", "英國", "伦敦", "倫敦", "曼城", "伯明翰", "爱丁堡", "剑桥", "英镑"),
+        is_overseas_direct_ship=True,
+    ),
+    RegionProfile(
+        id="global",
+        name="全球华人",
+        flag="🌍",
+        script_type="简体中文",
+        currency="不报单一外币，统一讲「不到当地专柜一半 / 三分之一、源头一手批发价」",
+        tone_guide="面向全球海外华人的温润共鸣口吻，唤起东方天然翡翠文化情结，直击海外买翡翠难痛点（严禁混称玉）。",
+        local_cues="海外各地华人生活圈，评论区引导用户「留下你的国家或城市」，天然筛出高意向地区线索。",
+        default_selected=False,
+        landmarks="国际大都市璀璨航拍夜景或国际航班云海窗景，干脆切入拾花集源头大展厅",
+        area_unit="三千平米（源头实体大展厅）",
+        cities="海外华人、全球华人、世界各地",
+        pain_points_and_angle=(
+            "海外各地买翡翠难、怕假货怕被税；主打「无论你在全球哪座城市，广东源头实体大展厅全球直发，"
+            "自然光所见即所得，带权威证书、包邮包清关送到家门口」。"
+        ),
+        cta_style="底下留下你的国家或城市，免费发你最新款式画册和源头报价",
+        region_markers=("海外", "全球", "华人", "華人", "国外", "國外", "世界各地"),
+        is_overseas_direct_ship=True,
+    ),
+]
+
+
+def get_region_profile(region_id_or_name: str) -> RegionProfile:
+    key = region_id_or_name.strip()
+    lowered = key.lower()
+    for profile in PRESET_REGIONS:
+        if profile.id == lowered or profile.name == key:
+            return profile
+    return RegionProfile(
+        id=f"custom_{abs(hash(key)) % 100000}",
+        name=key,
+        flag="🌏",
+        script_type="简体中文",
+        currency="当地货币（口播不用阿拉伯数字，强调比当地专柜省一半以上）",
+        tone_guide=f"面向{key}当地华人的自然亲切口播语气，像爱翡翠的姐妹真诚分享，杜绝大陆播音腔、电报体和把翡翠混称为玉。",
+        local_cues=f"结合{key}本地华人生活圈，直击海外难买正宗天然翡翠、怕买假货痛点，强调广东源头直发包邮包清关。",
+        default_selected=False,
+        landmarks=f"{key}标志性都市地标天际线或林荫街景（周边店招自然虚化无乱码）",
+        area_unit="三千平米（源头实体大展厅）",
+        cities=key,
+        pain_points_and_angle=(
+            f"【不硬编{key}本地实体店】，主打「广东源头实体大展厅直发{key}，自然光实拍现挑、带权威证书、一件批发价包邮包清关送到家」。"
+        ),
+        cta_style="底下留言「六六六 / 加一」，免费发最新款式画册与报价目录",
+        region_markers=(key,),
+        is_overseas_direct_ship=True,
+    )
+
+
+def list_preset_regions() -> list[dict[str, Any]]:
+    return [r.to_dict() for r in PRESET_REGIONS]
+
+
+# =============================================================================
+# 2. 24 Master Templates Parser (P01-P12 老彭 + Z01-Z12 张圆圆)
+# =============================================================================
+
+DEFAULT_TEMPLATES_MD = Path(__file__).resolve().parent.parent / "docs" / "拾花集24条终版提示词合集_老彭12条+张圆圆12条.md"
+_TEMPLATE_CACHE: dict[str, Any] = {"mtime": None, "items": []}
+
+
+def _extract_copywriting_from_prompt(prompt: str) -> str:
+    matches = re.findall(r"：\s*\{([^{}]+)\}", prompt)
+    if not matches:
+        matches = re.findall(r"\{([^{}]{6,})\}", prompt)
+    return "".join(m.strip() for m in matches if m.strip())
+
+
+def _extract_hook_from_copy(copywriting: str) -> str:
+    m = re.split(r"[！？。?!]", copywriting.strip(), maxsplit=1)
+    first = m[0].strip() if m else copywriting[:24]
+    if len(first) < len(copywriting.strip()):
+        end_char = copywriting.strip()[len(first)]
+        return first + end_char
+    return first
+
+
+def load_master_templates(md_path: Path | None = None) -> list[dict[str, Any]]:
+    path = md_path or DEFAULT_TEMPLATES_MD
+    if not path.is_file():
+        return []
+    mtime = path.stat().st_mtime
+    if _TEMPLATE_CACHE["mtime"] == mtime and _TEMPLATE_CACHE["items"]:
+        return list(_TEMPLATE_CACHE["items"])
+
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(
+        r"^##\s+((?:P|Z)\d{2})｜(.+?)\n(.*?)```text\n(.*?)\n```",
+        re.MULTILINE | re.DOTALL,
+    )
+    templates: list[dict[str, Any]] = []
+    for match in pattern.finditer(text):
+        tid = match.group(1).strip()
+        title = match.group(2).strip()
+        meta_block = match.group(3)
+        prompt_body = match.group(4).strip()
+
+        dur_m = re.search(r"\*\*`?(\d+)s`?\*\*", meta_block)
+        duration = int(dur_m.group(1)) if dur_m else 21
+        ref_mode = 4 if ("图片3" in prompt_body or "音频4" in prompt_body) else 3
+        series = "老彭系列" if tid.startswith("P") else "张圆圆系列"
+        copywriting = _extract_copywriting_from_prompt(prompt_body)
+        hook = _extract_hook_from_copy(copywriting)
+
+        templates.append(
+            {
+                "id": tid,
+                "series": series,
+                "title": title,
+                "duration": duration,
+                "ref_mode": ref_mode,
+                "hook": hook,
+                "copywriting": copywriting,
+                "video_prompt": prompt_body,
+            }
+        )
+
+    _TEMPLATE_CACHE["mtime"] = mtime
+    _TEMPLATE_CACHE["items"] = templates
+    return list(templates)
+
+
+def list_master_template_summaries(md_path: Path | None = None) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": t["id"],
+            "series": t["series"],
+            "title": t["title"],
+            "duration": t["duration"],
+            "ref_mode": t["ref_mode"],
+            "hook": t["hook"],
+        }
+        for t in load_master_templates(md_path)
+    ]
+
+
+def get_master_template(template_id: str, md_path: Path | None = None) -> dict[str, Any] | None:
+    key = template_id.strip().upper()
+    if not key:
+        return None
+    for t in load_master_templates(md_path):
+        if t["id"] == key:
+            return dict(t)
+    return None
+
+
+# =============================================================================
+# 3. Unified LLM Model Catalog (Codex + AG 反重力 + Active Microkernel Providers)
+# =============================================================================
+
+DEFAULT_LLM_MODEL = "gpt-6.2-sol"
+DEFAULT_REASONING_EFFORT = "xhigh"
+CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
+
+AGY_MODEL_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "agy:gemini-4-neon",
+        "family": "gemini-4-neon",
+        "provider_key": "agy.neon4",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Neon（推荐）",
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:claude-opus-5-5",
+        "family": "claude-opus-5-5",
+        "provider_key": "agy.claude_opus",
+        "provider": "agy",
+        "name": "AG 反重力 · Claude Opus 5.5（活人口播强）",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:claude-sonnet-5-5",
+        "family": "claude-sonnet-5-5",
+        "provider_key": "agy.claude_sonnet",
+        "provider": "agy",
+        "name": "AG 反重力 · Claude Sonnet 5.5（快写）",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-4-hydrogen",
+        "family": "gemini-4-hydrogen",
+        "provider_key": "agy.hydrogen",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Hydrogen",
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-4-carbon",
+        "family": "gemini-4-carbon",
+        "provider_key": "agy.carbon",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini 4 Carbon",
+        "efforts": ["low", "medium", "high"],
+        "default_effort": "high",
+    },
+    {
+        "id": "agy:gemini-pro-orchestrator-neon",
+        "family": "gemini-pro-orchestrator-neon",
+        "provider_key": "agy.orchestrator",
+        "provider": "agy",
+        "name": "AG 反重力 · Orchestrator Neon",
+        "efforts": [],
+        "default_effort": "high",
+    },
+]
+
+AGY_FAMILY_META: dict[str, dict[str, Any]] = {entry["family"]: entry for entry in AGY_MODEL_CATALOG}
+
+
+def is_agy_model(llm_model: str) -> bool:
+    slug = (llm_model or "").strip().lower()
+    return slug.startswith(("agy:", "agy.", "gemini-", "claude-"))
+
+
+def resolve_agy_model(llm_model: str, reasoning_effort: str = DEFAULT_REASONING_EFFORT) -> str:
+    raw = (llm_model or "").strip()
+    if raw.lower().startswith("agy:"):
+        raw = raw[4:].strip()
+    elif raw.lower().startswith("agy."):
+        for entry in AGY_MODEL_CATALOG:
+            if entry["provider_key"] == raw:
+                raw = entry["family"]
+                break
+    if not raw or not is_agy_model(raw):
+        raw = "gemini-4-neon"
+    meta = AGY_FAMILY_META.get(raw)
+    if meta and meta.get("efforts"):
+        valid: list[str] = list(meta["efforts"])
+        eff = (reasoning_effort or "high").strip().lower()
+        if eff not in valid:
+            eff = valid[-1] if eff in ("max", "ultra", "xhigh") else ("high" if "high" in valid else valid[-1])
+        return f"{raw}-{eff}"
+    return raw
+
+
+def resolve_llm_route(
+    llm_model: str = DEFAULT_LLM_MODEL,
+    reasoning_effort: str = DEFAULT_REASONING_EFFORT,
+) -> tuple[str, str | None, str | None, str]:
+    """
+    Map UI/user LLM selection to microkernel router `(preferred_provider, runtime_model, runtime_effort, display_label)`.
+    Enables hot routing across `codex.local`, `agy.*`, and optional OpenAI-compat providers (`kimi.k2`, `glm.4`, `grok.3`).
+    """
+    raw = (llm_model or DEFAULT_LLM_MODEL).strip()
+    eff = (reasoning_effort or DEFAULT_REASONING_EFFORT).strip().lower()
+    if eff not in CODEX_REASONING_EFFORTS:
+        eff = DEFAULT_REASONING_EFFORT
+
+    if raw in ("kimi.k2", "glm.4", "grok.3") or raw.startswith("openai:"):
+        prov = raw.removeprefix("openai:")
+        return prov, None, None, f"Cloud · {prov}"
+
+    if is_agy_model(raw):
+        resolved_slug = resolve_agy_model(raw, eff)
+        provider_key = "agy.neon4"
+        for entry in AGY_MODEL_CATALOG:
+            fam = entry["family"]
+            if resolved_slug == fam or resolved_slug.startswith(f"{fam}-"):
+                provider_key = entry["provider_key"]
+                break
+        return provider_key, resolved_slug, eff, f"AG 反重力 · {resolved_slug}"
+
+    codex_slug = raw.removeprefix("codex:") or DEFAULT_LLM_MODEL
+    return "codex.local", codex_slug, eff, f"Codex · {codex_slug} ({eff})"
+
+
+def list_llm_models(active_router_providers: set[str] | None = None) -> list[dict[str, Any]]:
+    codex_models: list[dict[str, Any]] = []
+    cache_path = Path.home() / ".codex" / "models_cache.json"
+    if cache_path.is_file():
+        try:
+            raw = json.loads(cache_path.read_text(encoding="utf-8"))
+            items = raw.get("models") if isinstance(raw, dict) else raw
+            for item in items or []:
+                if not isinstance(item, dict) or item.get("visibility") == "hide":
+                    continue
+                slug = str(item.get("slug") or "").strip()
+                if not slug:
+                    continue
+                display = str(item.get("display_name") or slug).strip()
+                efforts = [
+                    str(e.get("effort"))
+                    for e in (item.get("supported_reasoning_levels") or [])
+                    if isinstance(e, dict) and e.get("effort")
+                ] or list(CODEX_REASONING_EFFORTS)
+                codex_models.append(
+                    {
+                        "id": slug,
+                        "provider": "codex",
+                        "name": f"{display} (Codex)",
+                        "efforts": efforts,
+                        "default_effort": "xhigh" if "xhigh" in efforts else efforts[-1],
+                    }
+                )
+        except Exception:
+            pass
+
+    if not codex_models:
+        codex_models = [
+            {
+                "id": "gpt-6.2-sol",
+                "provider": "codex",
+                "name": "GPT-6.2-Sol (Codex)",
+                "efforts": list(CODEX_REASONING_EFFORTS),
+                "default_effort": "xhigh",
+            },
+            {
+                "id": "gpt-6.2-astra",
+                "provider": "codex",
+                "name": "GPT-6.2-Astra (Codex)",
+                "efforts": list(CODEX_REASONING_EFFORTS),
+                "default_effort": "xhigh",
+            },
+            {
+                "id": "gpt-6.1-sol",
+                "provider": "codex",
+                "name": "GPT-6.1-Sol (Codex)",
+                "efforts": list(CODEX_REASONING_EFFORTS),
+                "default_effort": "high",
+            },
+        ]
+
+    agy_models = [
+        {
+            "id": entry["id"],
+            "provider": "agy",
+            "name": entry["name"],
+            "efforts": list(entry["efforts"]),
+            "default_effort": entry["default_effort"],
+        }
+        for entry in AGY_MODEL_CATALOG
+    ]
+
+    cloud_models: list[dict[str, Any]] = []
+    if active_router_providers:
+        for cid, cname in (
+            ("kimi.k2", "Kimi K2 (Cloud OpenAI)"),
+            ("glm.4", "GLM-4 Plus (Cloud OpenAI)"),
+            ("grok.3", "Grok-3 (Cloud OpenAI)"),
+        ):
+            if cid in active_router_providers:
+                cloud_models.append(
+                    {
+                        "id": cid,
+                        "provider": "cloud",
+                        "name": cname,
+                        "efforts": [],
+                        "default_effort": "high",
+                    }
+                )
+    return codex_models + agy_models + cloud_models
+
+
+# =============================================================================
+# 4. 拾花集 2.1 SOP Deterministic Quality Gates & Prompt Builder
+# =============================================================================
+
+SPOKEN_FORBIDDEN_TERMS: tuple[str, ...] = (
+    "中国台湾", "中國台灣", "四会", "四會", "图册", "圖冊",
+    "A货", "A貨", "a货", "a貨", "溢价", "溢價",
+    "评论区扣", "評論區扣", "千平", "工厂价", "工廠價",
+    "家人们", "家人們", "买到就是赚到", "買到就是賺到", "不仙图", "不仙圖",
+)
+
+# 翡翠与玉（和田玉）严格隔离：绝不可把翡翠混称为玉/爱玉/玉友/买玉/玉石
+JADE_CONFUSION_TERMS: tuple[str, ...] = (
+    "爱玉", "愛玉", "玉友", "买玉", "買玉", "挑好玉",
+    "好玉", "美玉", "戴玉", "玉石", "玉文化", "和田玉", "赏玉", "賞玉",
+)
+
+PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
+    "糯种", "糯種", "细糯", "細糯", "通货", "通貨",
+    "底子不必那么纯", "底子不必那麼純", "绝不张大嘴", "絕不張大嘴",
+    "不噘嘴", "下巴不动", "下巴不動",
+)
+
+HOOK_ARCHETYPES: list[tuple[str, str]] = [
+    (
+        "地域羡慕/信息差型",
+        "开场直接制造强烈地域羡慕或信息差悬念（如「这下全都要羡慕<地区>的朋友了！」/「<地区>的翡翠圈最近都传开了！」），绝不先自我介绍品牌。",
+    ),
+    (
+        "城市/年龄精准点名型",
+        "前3秒直接点名目标地区的代表城市/区域或三十五到六十五岁爱翡翠姐姐（如「不管你在<城市A>、<城市B>还是<城市C>，<地区>喜欢天然翡翠的姐妹先别划走！」）。",
+    ),
+    (
+        "价格锚点/跨境消虑反差型",
+        "前3秒直击当地专柜贵或海外买假痛点，用当地货币预算锚点或「在专柜买一件的预算，这里居然能挑好几件！」反转抓停。",
+    ),
+]
+
+SINGLE_REGION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["items"],
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["variant", "title", "hook", "copywriting", "video_prompt"],
+                "properties": {
+                    "variant": {"type": "integer"},
+                    "title": {"type": "string"},
+                    "hook": {"type": "string"},
+                    "copywriting": {"type": "string"},
+                    "video_prompt": {"type": "string"},
+                },
+            },
+        }
+    },
+}
+
+
+def _spoken_only(text: str) -> str:
+    return "".join(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", text))
+
+
+def _count_spoken_chars(text: str) -> int:
+    return len(_spoken_only(text))
+
+
+def _target_char_range(duration: int) -> tuple[int, int]:
+    speak_sec = max(2.0, float(duration) - 2.0)
+    lo = max(12, round(speak_sec * 3.8))
+    hi = max(lo + 18, round(speak_sec * 6.0))
+    return lo, hi
+
+
+def _has_first_3s_region_marker(copywriting: str, hook: str, profile: RegionProfile) -> bool:
+    markers = profile.region_markers or (profile.name,)
+    opening_3s = _spoken_only(copywriting)[:16]
+    in_opening = any(m in opening_3s for m in markers)
+    if not hook.strip():
+        return in_opening
+    return in_opening and any(m in hook for m in markers)
+
+
+def detect_prompt_ref_slots(video_prompt: str) -> list[str]:
+    """Flexibly detect whether a prompt binds 4 refs (花花+门头+大厅+音频) or 3 refs (花花+大厅+音频)."""
+    uses_four = any(tok in video_prompt for tok in ("图片3", "圖片3", "音频4", "音頻4"))
+    if uses_four:
+        return ["protagonist", "storefront", "lobby", "reference_audio"]
+    return ["protagonist", "lobby", "reference_audio"]
+
+
+def validate_sop_item(
+    item: dict[str, Any],
+    idx: int,
+    profile: RegionProfile,
+    duration: int,
+) -> list[str]:
+    """Deterministic 拾花集 2.1 SOP quality gate (supports 3-ref and 4-ref)."""
+    issues: list[str] = []
+    copy = str(item.get("copywriting") or "")
+    hook = str(item.get("hook") or "")
+    prompt = str(item.get("video_prompt") or "")
+    lo_chars, hi_chars = _target_char_range(duration)
+
+    if item.get("template_id") and profile.id == "tw" and len(prompt) >= 1200:
+        needed_slots = detect_prompt_ref_slots(prompt)
+        if "图片1" not in prompt or "图片2" not in prompt:
+            issues.append(f"版本#{idx} 母版缺少核心图片参考绑定")
+        if len(needed_slots) == 4 and "图片3" not in prompt:
+            issues.append(f"版本#{idx} 4素材母版缺少图片3绑定")
+        return issues
+
+    if not _has_first_3s_region_marker(copy, hook, profile):
+        sample_markers = " / ".join((profile.region_markers or (profile.name,))[:5])
+        issues.append(
+            f"版本#{idx} 前3秒（口播前16字内及hook）缺少【{profile.name}】地区标识，"
+            f"必须在开头第一句明确带出地区或代表城市（如：{sample_markers}）"
+        )
+
+    chars = _count_spoken_chars(copy)
+    if chars < lo_chars or chars > hi_chars + 10:
+        issues.append(
+            f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧2秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
+        )
+
+    if duration >= 14:
+        sentence_breaks = len(re.findall(r"[。！？?!]", copy))
+        comma_count = len(re.findall(r"[，,]", copy))
+        if sentence_breaks < 3:
+            issues.append(
+                f"版本#{idx} 口播呈现「一逗到底电报清单体」（仅有 {sentence_breaks} 个句末标点），"
+                "必须改成 4–6 句有情绪起伏、有反问/惊叹/亲身分享感的完整真人聊天短句（使用 ？/！/。 分段）！"
+            )
+        longest_comma_run = max((len(re.findall(r"[，,]", seg)) for seg in re.split(r"[。！？?!]", copy)), default=0)
+        if longest_comma_run >= 7:
+            issues.append(
+                f"版本#{idx} 单个句子内连续出现 {longest_comma_run} 个逗号无句末停顿，明显像机械报菜名，请重写为自然流畅的口语聊天句子！"
+            )
+        avg_clause = chars / max(1, comma_count + sentence_breaks)
+        if comma_count >= 12 and avg_clause < 5.5:
+            issues.append(
+                f"版本#{idx} 口播逗号过密（{chars}字塞了{comma_count}个逗号，平均每小节仅{avg_clause:.1f}字），明显把自然口语剁成了4字电报词组！"
+            )
+
+    bad_jade = [term for term in JADE_CONFUSION_TERMS if term in copy]
+    if bad_jade:
+        issues.append(
+            f"版本#{idx} 口播把翡翠和玉（和田玉）混为一谈，出现禁止词：{', '.join(bad_jade)}"
+            "（翡翠是翡翠，玉通常是和田玉，两回事！一律改说「翡翠 / 天然翡翠 / 爱翡翠的姐妹 / 懂翡翠的朋友 / 翠友 / 挑好翡翠」）"
+        )
+    bad_spoken = [term for term in SPOKEN_FORBIDDEN_TERMS if term in copy]
+    if bad_spoken:
+        issues.append(
+            f"版本#{idx} 口播含 SOP 禁用/易错读词：{', '.join(bad_spoken)}（须改用天然翡翠/画册/广东源头/底下留言/中间差价）"
+        )
+    if re.search(r"[0-9]", copy):
+        issues.append(
+            f"版本#{idx} 口播文案含阿拉伯数字，TTS 易误读，必须全部改为中文汉字数字（如六六六、八八八、加一、三百坪）"
+        )
+
+    if duration >= 12 and "拾花集" not in copy:
+        issues.append(f"版本#{idx} 口播缺少品牌收尾「拾花集珠宝，拾花集里，拾美好」")
+
+    needed_slots = detect_prompt_ref_slots(prompt)
+    missing_refs: list[str] = []
+    if "图片1" not in prompt and "圖片1" not in prompt:
+        missing_refs.append("图片1")
+    if "图片2" not in prompt and "圖片2" not in prompt:
+        missing_refs.append("图片2")
+    if len(needed_slots) == 4:
+        if "图片3" not in prompt and "圖片3" not in prompt:
+            missing_refs.append("图片3")
+        if not any(tok in prompt for tok in ("音频1", "音頻1", "音频4", "音頻4")):
+            missing_refs.append("音频1/音频4")
+    else:
+        if not any(tok in prompt for tok in ("音频1", "音頻1", "音频3", "音頻3")):
+            missing_refs.append("音频1/音频3")
+    if missing_refs:
+        issues.append(f"版本#{idx} video_prompt 缺少锁定参考绑定：{', '.join(missing_refs)}")
+
+    bad_visual = [term for term in PROMPT_FORBIDDEN_TERMS if term in prompt]
+    if bad_visual:
+        issues.append(f"版本#{idx} video_prompt 含禁写降质词或嘴部否定词：{', '.join(bad_visual)}")
+
+    if "no music" not in prompt.lower() and "无背景音乐" not in prompt and "無背景音樂" not in prompt:
+        issues.append(f"版本#{idx} video_prompt 缺少「全程无背景音乐（no music）」声明")
+    if "镜头1" not in prompt and "鏡頭1" not in prompt:
+        issues.append(f"版本#{idx} video_prompt 缺少逐秒分镜结构（镜头1…镜头N）")
+    if duration >= 14 and len(prompt) < 750:
+        issues.append(
+            f"版本#{idx} video_prompt 过于简略（仅 {len(prompt)} 字），必须按 拾花集 2.1 SOP 输出完整精细分镜、光学融合与翡翠器型描写（建议 1600–2800 字）"
+        )
+
+    return issues
+
+
+def build_shot_timeline_guide(duration: int) -> str:
+    speak_end = max(2.0, round(duration - 2.0, 1))
+    if duration <= 7:
+        t1 = round(min(2.5, duration * 0.45), 1)
+        return (
+            f"总时长 {duration} 秒（超短抓停版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
+            f"- 镜头1（0–{t1}秒）：目标地区地标强动态开场 + 前3秒带地区标识强钩子；\n"
+            f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅满盘飘花手镯快扫 + 花花拎无字莲花袋指向下方留言区闭唇定格。"
+        )
+    if duration <= 13:
+        t1 = 2.8
+        t2 = round(duration * 0.48, 1)
+        t3 = round(duration * 0.74, 1)
+        return (
+            f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
+            f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
+            f"- 镜头2（{t1}–{t2}秒）：切入拱顶大展厅快推与人群融合赏翡翠；\n"
+            f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（冰透飘花手镯长阵 + 光滑无凹槽高冰平安扣/无隔断纯黑丝绒扁平观音笑佛蛋面，全部物理静止绝不自转）；\n"
+            f"- 镜头4（{t3}–{duration}秒）：尾镜融合（翻开实体《拾花集珠寶》高清画册 → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
+        )
+    t1 = round(min(3.0, max(2.5, duration * 0.13)), 1)
+    t2 = round(min(6.5, t1 + max(2.8, duration * 0.15)), 1)
+    t3 = round(t2 + max(4.0, duration * 0.26), 1)
+    tail_b = round(min(3.8, max(2.8, duration * 0.16)), 1)
+    tail_a = round(min(2.8, max(2.2, duration * 0.12)), 1)
+    t5 = round(duration - tail_b, 1)
+    t4 = round(t5 - tail_a, 1)
+    if t4 <= t3 + 1.5:
+        t3 = round(t2 + (t4 - t2) * 0.58, 1)
+    return (
+        f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1.5–2 秒无台词闭唇微笑定格）：\n"
+        f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：口播前16字内必须含目标地区/城市标识；\n"
+        f"- 镜头2（{t1}–{t2}秒｜源头大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
+        f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，所有翡翠完全静止绝不自转）：① 冰透白底飘阳绿/飘蓝花/淡春彩手镯长阵；② 浅米绒展盘光滑无凹槽高冰平安扣；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公与五六十枚高鼓彩虹蛋面钻戒；\n"
+        f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角绝不露正脸防抢口型）：① 仅左手腕单独试戴唯一一只飘花手镯（右手空腕）或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
+        f"- 镜头5（{t4}–{t5}秒｜尾镜A · 俯拍花花双手捧起翻开实体大开本《拾花集珠寶》高清翡翠画册利落翻页，页内仅干净高清珠宝美图无细碎乱码小字）；\n"
+        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan，最后 1.5–2 秒闭唇微笑点头定格）。"
+    )
+
+
+def build_shihuaji_director_prompt(
+    *,
+    profile: RegionProfile,
+    variants: int,
+    duration: int,
+    ratio: str,
+    brand_brief: str,
+    model_name: str,
+    master_tpl: dict[str, Any] | None,
+    revision_feedback: str,
+    skill_doc: str = "",
+) -> str:
+    lo_chars, hi_chars = _target_char_range(duration)
+    feedback_block = (
+        f"\n【上一轮微内核 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
+        if revision_feedback
+        else ""
+    )
+    extra_brief = (
+        f"用户本批补充重点卖点/活动要求（在不违背 拾花集 2.1 SOP 铁律的前提下重点融入）：\n{brand_brief.strip()}"
+        if brand_brief.strip()
+        else "用户本批补充卖点：未额外指定，默认按拾花集 2.1 SOP 全品类精品天然翡翠直出。"
+    )
+    template_block = ""
+    if master_tpl is not None:
+        ref_desc = (
+            "本母版为【极简 3 素材架构】（@图片1=花花、@图片2=3000㎡拱顶室内大展厅、@音频3=花花纯净干声，绝不强行加入门头镜头），裂变时请保留 3 素材绑定结构！"
+            if master_tpl["ref_mode"] == 3
+            else "本母版为【4 素材架构】（@图片1=花花、@图片2=门头、@图片3=拱顶大展厅、@音频1=花花纯净干声），裂变时请保持完整 4 素材绑定。"
+        )
+        template_block = (
+            f"\n================ 【核心母版跨国本土化裂变基准：{master_tpl['id']}｜{master_tpl['series']}】 ================\n"
+            f"母版标题：{master_tpl['title']}\n"
+            f"参考结构要求：{ref_desc}\n"
+            f"请 100% 继承下方爆款母版的抓停心理钩子、快切节奏、翡翠器型描写与尾镜翻画册+指向下方引导动作，"
+            f"并将其中的地标画面、前3秒地域标识、简繁文字、面积单位、当地货币锚点、CTA 口令精准本土化为【{profile.name}】版本：\n"
+            f"--- 母版终版提示词全文 ---\n{master_tpl['video_prompt']}\n--- 母版结束 ---\n"
+        )
+
+    variant_hooks_guide = "\n".join(
+        f"- variant {i} 必选钩子母版【{HOOK_ARCHETYPES[(i - 1) % len(HOOK_ARCHETYPES)][0]}】：{HOOK_ARCHETYPES[(i - 1) % len(HOOK_ARCHETYPES)][1]}"
+        for i in range(1, variants + 1)
+    )
+    overseas_guard = (
+        f"【防穿帮铁律·海外直发口径】目标市场为【{profile.name}】，严禁硬编{profile.name}当地有拾花集实体门店！展厅画面明确呈现广东源头实体大展厅实景直连/直发{profile.name}（自然光实拍现挑、包邮包清关送到{profile.name}家门）。"
+        if profile.is_overseas_direct_ship
+        else "【台湾本地化展厅口径】可自然说出拾花集珠寶產地源頭直營展廳、省去專櫃中間差價、比專櫃划算一大截（按本條主題挑選 1–2 個亮點講透，絕不把面積、證書、價格全塞成說明書）。"
+    )
+    slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
+    timeline_guide = build_shot_timeline_guide(duration)
+    marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
+
+    if profile.script_type == "繁體中文":
+        good_examples_block = """【正面爆款口播標杆（全篇自然口語聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
+- 標杆1（反差八卦型，21秒｜108字，只打「專櫃買一件這裡買好幾件」）：
+  「台灣的富人圈最近都傳開了，在台灣買源頭翡翠到底有多划算？懂翡翠的姊妹早就不去專櫃買了，直接找拾花集珠寶就好！上萬件源頭翡翠隨便挑，在專櫃買一件的預算，來這裡居然可以挑好幾件！划算到超乎想像，想看這批新貨我免費發你畫冊！想知道在哪裡，底下留言九，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆2（走心共鳴型，22秒｜118字）：
+  「台灣的姐姐們，每天辛苦賺錢，連自己喜歡的翡翠都不捨得買，那賺錢到底有什麼意義呢？真的別太糾結預算，來拾花集珠寶產地源頭展，價格親民到你想不到！想挑一件能戴一輩子的天然真翡翠，手鐲、掛件、蛋面通通都有。萬物都在漲，唯有歲月在走，對自己好一點又何妨呢？底下留言加一，發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆3（閨蜜實探安利型，22秒｜118字）：
+  「這幾天整個台灣翡翠圈都在傳一個寶藏地方，懂行的人都叫它翡翠界蜜雪冰城！我親自來逛了一圈，就在拾花集珠寶，上萬件源頭翡翠水頭都超讚！源頭工坊直出、產地批發價卻是專櫃高品質，我剛才都忍不住挑了好幾件！比專櫃足足省了一大截，想看最新款式我發你畫冊！想知道在哪裡，底下留言加一，拾花集珠寶，拾花集裡，拾美好。」"""
+    else:
+        good_examples_block = """【正面爆款口播标杆（全篇自然口语聊天、零四字电报切块、100%只讲「翡翠」不混称「玉」！）】
+- 标杆1（反差八卦型，21秒｜110字）：
+  「新加坡的翡翠圈最近都传开了，同样预算买天然翡翠到底能省多少？懂行的姐妹早就不去乌节路专柜买了，直接找拾花集珠宝源头直发！上万件天然真翡翠自然光现挑，在专柜买一件的预算，这里居然能挑好几件！包邮包清关送到家，想看带价画册我免费发你！底下留言加一，拾花集珠宝，拾花集里，拾美好。」
+- 标杆2（走心共鸣型，22秒｜118字）：
+  「新加坡的姐姐们，每天辛苦赚钱，连自己喜欢的翡翠都不舍得买，那赚钱到底有什么意义呢？真的别再被专柜高价吓退了，来找拾花集珠宝广东源头大展厅，价格亲民到你想不到！想挑一件能戴一辈子的天然真翡翠，飘花手镯、平安扣、蛋面通通都有。万物都在涨，唯有岁月在走，对自己好一点又何妨呢？底下留言加一，发你最新画册，拾花集珠宝，拾花集里，拾美好。」"""
+
+    ref_section = (
+        "- 极简 3 素材参考绑定（@图片1=花花、@图片2=3000㎡拱顶大展厅、@音频3=花花纯净干声）"
+        if (master_tpl is not None and master_tpl["ref_mode"] == 3)
+        else "- 4 份锁定参考绑定（@图片1=花花、@图片2=拾花集旗舰大楼门头、@图片3=3000㎡拱顶大展厅、@音频1=花花纯净干声；3素材母版自动兼容）"
+    )
+    skill_section = f"\n<loaded_skill>\n{skill_doc.strip()}\n</loaded_skill>\n" if skill_doc.strip() else ""
+
+    return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
+{skill_section}
+请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，一次性输出 {variants} 条可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词。
+
+================ 一、项目核心定位与参考素材 ================
+- 品牌与主营：**拾花集珠宝**（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅。
+- 主角人设：**花花**，永远以「真实来逛展的爱翡翠姐姐 / 闺蜜分享者」身份在玻璃柜台外侧自然逛展，绝不写死花花具体衣服款式（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
+{ref_section}
+
+================ 二、目标地区【{profile.name}】本土化素材池（⚠️按需挑选，切勿全部硬塞！） ================
+- 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
+- 前 3 秒视觉地标：{profile.landmarks}
+- 货币与预算锚点：{profile.currency}
+- 面积单位：{profile.area_unit}
+- 城市/区域点名池：{profile.cities}
+- 语气口吻：{profile.tone_guide}
+- 当地痛点素材池：{profile.pain_points_and_angle}
+- {overseas_guard}
+- 当地 CTA 习惯：{profile.cta_style}
+- {extra_brief}
+
+================ 三、爆款口播「活人感」灵魂法则 ================
+1. **绝对禁止电报体/报菜名清单 & 严禁混称「翡翠」和「玉（和田玉）」！**
+   - ❌ 极差反例：`台灣愛玉姊妹，專櫃先等等，廣東源頭直營，超過三百坪，天然翡翠，水頭超清亮，一件也算，產地批發價，幾千塊新台幣，就挑得到，附權威證書，留言寫翡翠，免費傳妳，最新畫冊跟報價，拾花集珠寶，拾花集裡，拾美好。`
+   - ✅ 正确爆款写法：像真正爱翡翠的姐妹面对面聊天，每条只聚焦 **1 个核心情绪钩子 + 最多 2–3 个支撑卖点**，写 **4～6 句完整情绪句（带 `？/！/。`）**，严禁四字切逗号！
+   - **品类铁律**：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈！严禁出现 `爱玉 / 愛玉 / 玉友 / 买玉 / 挑好玉 / 好玉 / 美玉 / 戴玉 / 玉石 / 和田玉`。
+
+{good_examples_block}
+
+2. **前 3 秒必须有明确地区标识**：每条 `copywriting` 开头前 16 个发声字内及 `hook` 必须含【{profile.name}】地区或城市标识（可用词：{marker_examples}）。
+3. **多版本差异化钩子**：
+{variant_hooks_guide}
+4. **字数与结尾**：成片 {duration} 秒，画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**（留最后 1.5–2 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。
+5. **口播黑名单**：严禁 `中国台湾/四会/图册/A货/溢价/评论区扣/千平/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。
+
+================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
+每条 `video_prompt` 写成高密度导演脚本（{duration}秒建议 1600–2800 字），严格包含：① 参考资产与声音总控（全程 `no music`）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转、光滑无凹槽平安扣、无隔断黑绒盘扁平观音笑佛、仅左手单镯、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1` ~ `镜头N`：
+{timeline_guide}
+每个镜头末尾必须附纯画外音台词行，拼接后与 `copywriting` 完全一致！
+{template_block}{feedback_block}
+请严格按 JSON Schema 输出 `items`（长度为 {variants}，variant 从 1 到 {variants}）。"""
+
+
+def build_fallback_sop_items(
+    profile: RegionProfile,
+    variants: int,
+    duration: int,
+    ratio: str,
+) -> list[dict[str, Any]]:
+    """Deterministic offline-safe 2.1 SOP fallback items (100% gate compliant)."""
+    speak_end = max(2.0, round(duration - 2.0, 1))
+    is_trad = profile.script_type == "繁體中文"
+    slogan = "拾花集珠寶，拾花集裡，拾美好。" if is_trad else "拾花集珠宝，拾花集里，拾美好。"
+    cta_pool = ["六六六", "八八八", "加一"]
+    out: list[dict[str, Any]] = []
+
+    for v in range(1, variants + 1):
+        cta = cta_pool[(v - 1) % len(cta_pool)]
+        if is_trad:
+            s1 = "這下全台灣懂翡翠的姊妹都要羨慕啦！" if profile.id == "tw" else f"這下{profile.name}懂翡翠的姊妹都要羨慕啦！"
+            s2 = "我親自逛了一圈拾花集珠寶源頭大展廳，滿滿天然真翡翠水頭都超清亮！"
+            s3 = "專櫃買一件的預算，在這裡居然可以挑好幾件，我剛試戴完都忍不住心動了！"
+            s4 = f"想看這批新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
+        else:
+            s1 = f"这下{profile.name}懂翡翠的姐妹都要羡慕啦！"
+            s2 = "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
+            s3 = "专柜买一件的预算，在这里居然可以挑好几件，包邮包清关直接送到家！"
+            s4 = f"想看这批新款高清画册，底下留言{cta}我免费发你！{slogan}"
+        copy = f"{s1}{s2}{s3}{s4}"
+        prompt = (
+            f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
+            f"@图片2 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局与浅米白香槟金展柜；"
+            f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
+            f"【真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
+            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞、仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，观音佛公均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
+            f"镜头1（0-3.0秒｜{profile.landmarks}强动态抓停开场）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
+            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s1}}}\n\n"
+            f"镜头2（3.0-8.0秒｜@图片2 拱顶大展厅快推与人群融合）：广角快推 @图片2 拱顶大展厅，花花在长柜外与便装顾客同画质融合欣赏天然翡翠。\n"
+            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s2}}}\n\n"
+            f"镜头3（8.0-14.5秒｜1.5秒/镜 3连起量满盘微距快切与左手单镯）：冰透白底飘阳绿/飘蓝花手镯长阵、浅米绒光滑无凹槽高冰平安扣、无隔断纯黑丝绒扁平浅浮雕观音笑佛与彩虹蛋面钻戒（盘中翡翠全部静止绝不自转）；花花仅左手腕单戴一只飘花手镯欣喜端详。\n"
+            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s3}}}\n\n"
+            f"镜头4（14.5-{duration}秒｜翻开高清画册 + 纯净背景指向下方定格）：俯拍花花双手翻开实体大开本《拾花集珠寶》高清翡翠画册，切回 @图片2 纯净虚化展厅背景，花花一手轻提无字金色莲花手提袋、一手清晰指向屏幕下方留言区，最后2秒闭唇浅笑定格。\n"
+            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内人物仅做手势与微笑无对白】：{{{s4}}}"
+        )
+        out.append(
+            {
+                "region": profile.name,
+                "variant": v,
+                "title": f"{profile.name}·拾花集2.1 SOP版 #{v}",
+                "hook": s1,
+                "copywriting": copy,
+                "video_prompt": prompt,
+            }
+        )
+    return out
