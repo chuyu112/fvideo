@@ -313,6 +313,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     let index: Int
     let region: String
     let variant: Int
+    var duration: Int?
     var title: String
     var hook: String
     var copywriting: String
@@ -330,7 +331,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var qualityNotes: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, index, region, variant, title, hook, copywriting, status, progress, cached, detail, error
+        case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
         case outputPaths = "output_paths"
@@ -350,6 +351,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var modelName: String
     var ratio: String
     var duration: Int
+    var autoDuration: Bool?
     var resolution: String
     var concurrency: Int
     var brandBrief: String
@@ -366,6 +368,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"
+        case autoDuration = "auto_duration"
         case brandBrief = "brand_brief"
         case adkPipeline = "adk_pipeline"
         case llmModel = "llm_model"

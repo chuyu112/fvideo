@@ -265,16 +265,16 @@ struct ControlPanel: View {
                     }
                 }
 
-                // Linear Duration Slider (4-30s, step 1s; SOP golden default 21s)
+                // Linear Duration Slider (Auto by copywriting with ceiling by default, or fixed duration)
                 VStack(alignment: .leading, spacing: 5) {
                     let minD = vm.currentModelSpec.minDuration
                     let maxD = vm.currentModelSpec.maxDuration
                     HStack {
-                        Text("视频时长（\(minD)–\(maxD)s 线性）")
+                        Text(vm.autoDuration ? "单条时长上限（\(minD)–\(maxD)s 线性）" : "固定视频时长（\(minD)–\(maxD)s 线性）")
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Spacer()
-                        Text("\(vm.duration)s")
+                        Text(vm.autoDuration ? "≤\(vm.duration)s" : "\(vm.duration)s")
                             .font(.caption.bold().monospacedDigit())
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
@@ -308,6 +308,11 @@ struct ControlPanel: View {
                             }
                         }
                     }
+
+                    Toggle("随文案自动定秒（不硬跑满上限，具体秒数写入提示词）", isOn: $vm.autoDuration)
+                        .font(.system(size: 10.5))
+                        .toggleStyle(.checkbox)
+                        .foregroundColor(.secondary)
                 }
 
                 // Enable Sound (mirrors LibTV 开启 / 关闭 when supported)

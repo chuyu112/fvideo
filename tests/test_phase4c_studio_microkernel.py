@@ -19,14 +19,17 @@ from workflows.shihuaji_assets import (
     VALUE_CODENAMES,
     build_fallback_sop_items,
     detect_prompt_ref_slots,
+    estimate_copywriting_duration_sec,
     get_master_template,
     get_region_codenames,
     get_region_profile,
     is_agy_model,
     list_llm_models,
     list_master_template_summaries,
+    load_master_templates,
     resolve_agy_model,
     resolve_llm_route,
+    sync_prompt_duration_spec,
     validate_sop_item,
 )
 
@@ -108,6 +111,8 @@ class _MockLibTvCliProvider(BaseProvider):
         self.upload_calls = 0
         self.video_calls = 0
         self.recorded_ref_counts: list[int] = []
+        self.recorded_durations: list[int] = []
+        self.recorded_prompts: list[str] = []
 
     async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
         action = str(req.payload.get("action") or "").lower()
@@ -124,6 +129,8 @@ class _MockLibTvCliProvider(BaseProvider):
         self.video_calls += 1
         ref_keys = list(req.payload.get("ref_node_keys") or [])
         self.recorded_ref_counts.append(len(ref_keys))
+        self.recorded_durations.append(int(req.payload.get("duration") or 0))
+        self.recorded_prompts.append(str(req.payload.get("prompt") or ""))
         out_mp4 = Path(str(req.payload["output_path"]))
         _make_mp4(out_mp4, seconds=3.0)
         return CapabilityResult(
@@ -173,17 +180,29 @@ class _MockDirectorLLMProvider(BaseProvider):
                 "items": [
                     {
                         "variant": v,
+                        "duration": 25 if v % 2 == 0 else 21,
                         "title": f"新加坡天然翡翠源头直发 独立版#{v}",
                         "hook": f"这下新加坡懂翡翠的第{cn_nums[v % 10]}批姐妹都要羡慕啦！",
                         "copywriting": (
-                            f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
-                            "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
-                            "专柜买一件的预算，在这里居然能挑好几件，包邮包清关直接送到家！"
-                            "想看新款画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
+                            (
+                                f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
+                                "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
+                                "专柜买一件的预算，在这里居然能挑好几件，现场自然光实拍还有权威证书，包邮包清关直接送到家！"
+                                "想看最新带价画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
+                            )
+                            if v % 2 == 0
+                            else (
+                                f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个角度来了！"
+                                "我逛了一圈拾花集珠宝广东源头展厅，天然真翡翠水头超赞！"
+                                "专柜买一件预算这里挑好几件，包邮包清关送到家！"
+                                "想看新款画册底下留言加一！拾花集珠宝，拾花集里，拾美好。"
+                            )
                         ),
                         "video_prompt": (
+                            f"【本条视频总时长：{25 if v % 2 == 0 else 21}秒｜"
+                            f"全部口播台词在{23 if v % 2 == 0 else 19}.0秒前自然说完，最后1.5至2秒闭唇微笑定格】\n"
                             "@图片1 锁定花花原貌；@图片2 锁定拾花集珠宝拱顶大展厅；"
-                            f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。镜头1："
+                            f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。镜头1（0-3.0秒）："
                             + ("精细电影级纪实分镜与光学融合描写。" * 55)
                         ),
                     }
@@ -270,14 +289,28 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
     assert "翡翠界全联" not in us_codes
 
+    # 24 real master templates calibrate within ±2s under deterministic duration estimator
+    for tpl in load_master_templates():
+        est = estimate_copywriting_duration_sec(tpl["copywriting"], min_duration=4, max_duration=30)
+        assert abs(est - int(tpl["duration"])) <= 2
+
+    # Prompt duration header sync is explicit & idempotent
+    p1 = sync_prompt_duration_spec("@图片1 花花 镜头1（0-3.0秒）", 25)
+    assert p1.startswith("【本条视频总时长：25秒｜全部口播台词在23.0秒前自然说完")
+    p2 = sync_prompt_duration_spec(p1, 21)
+    assert p2.startswith("【本条视频总时长：21秒｜全部口播台词在19.0秒前自然说完")
+    assert p2.count("【本条视频总时长：") == 1
+
     # 20 distinct viral hook archetypes + 1..20 fallback items all pass 2.1 SOP gates
     assert len(HOOK_ARCHETYPES) == 20
-    tw_items_20 = build_fallback_sop_items(tw, 20, 21, "9:16")
+    tw_items_20 = build_fallback_sop_items(tw, 20, 30, "9:16", auto_duration=True)
     assert len(tw_items_20) == 20
     assert len({it["title"] for it in tw_items_20}) == 20
     assert len({it["hook"] for it in tw_items_20}) >= 18
     for idx, it in enumerate(tw_items_20, start=1):
-        assert validate_sop_item(it, idx, tw, 21) == []
+        assert 16 <= int(it["duration"]) < 30  # Never forced to pad to 30s cap!
+        assert f"【本条视频总时长：{it['duration']}秒" in it["video_prompt"]
+        assert validate_sop_item(it, idx, tw, int(it["duration"]), auto_duration=True, max_duration=30) == []
 
     # LibTV chunk decomposition helper stays exact for 1..20
     for total in range(1, 21):
@@ -428,27 +461,55 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert client.delete("/api/v1/studio/chat/default").status_code == 200
         assert client.get("/api/v1/studio/chat/default").json()["messages"] == []
 
-        # 8. Linear 1-20 distinct scripts per region: 5 variants chunks cleanly into 3 LLM calls (2+2+1)
+        # 8. Linear 1-20 distinct scripts + auto_duration under 30s ceiling (21s & 25s in prompt)
         prev_llm_calls = mock_llm.calls
         multi_resp = client.post(
             "/api/v1/studio/batches",
             json={
+                "references": {
+                    "protagonist": str(huahua),
+                    "storefront": str(storefront),
+                    "lobby": str(lobby),
+                    "reference_audio": str(long_audio),
+                },
                 "regions": ["新加坡"],
                 "variants_per_region": 5,
                 "llm_model": "agy:claude-opus-5-5",
                 "reasoning_effort": "high",
-                "duration": 21,
+                "duration": 30,
+                "auto_duration": True,
                 "plan_only": True,
             },
         )
         assert multi_resp.status_code == 200
-        multi_batch = _wait_run(multi_resp.json()["run_id"])
+        multi_run_id = multi_resp.json()["run_id"]
+        multi_batch = _wait_run(multi_run_id)
         assert multi_batch["status"] == "planned"
+        assert multi_batch["auto_duration"] is True
         assert multi_batch["variants_per_region"] == 5
         assert len(multi_batch["jobs"]) == 5
         assert [j["variant"] for j in multi_batch["jobs"]] == [1, 2, 3, 4, 5]
         assert len({j["title"] for j in multi_batch["jobs"]}) == 5
+        durs = [int(j["duration"]) for j in multi_batch["jobs"]]
+        assert all(18 <= d < 30 for d in durs)
+        assert len(set(durs)) >= 2  # Distinct durations per script (e.g. 21s & 25s)!
+        for j in multi_batch["jobs"]:
+            assert f"【本条视频总时长：{j['duration']}秒" in j["video_prompt"]
         assert mock_llm.calls - prev_llm_calls == 3
+
+        # Produce just job #2 (25s) and verify LibTV receives 25s (NOT 30s cap!) and prompt states 25秒
+        job2 = multi_batch["jobs"][1]
+        prev_durs_len = len(mock_libtv.recorded_durations)
+        p2 = client.post(
+            f"/api/v1/studio/batches/{multi_run_id}/produce",
+            json={"only_job_id": job2["id"], "edits": {}, "references": {}},
+        )
+        assert p2.status_code == 200
+        _wait_run(multi_run_id)
+        assert len(mock_libtv.recorded_durations) == prev_durs_len + 1
+        assert mock_libtv.recorded_durations[-1] == job2["duration"]
+        assert mock_libtv.recorded_durations[-1] < 30
+        assert f"【本条视频总时长：{job2['duration']}秒" in mock_libtv.recorded_prompts[-1]
 
         # 9. Clamping upper bound at 20 (each video gets its own unique copywriting)
         max_resp = client.post(

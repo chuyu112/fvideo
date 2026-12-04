@@ -32,7 +32,8 @@ final class AppViewModel: ObservableObject {
     @Published var models: [VideoModelSpec] = VideoModelSpec.defaults
     @Published var selectedModelId: String = "seedance_2_5"
     @Published var ratio: String = "9:16"
-    @Published var duration: Int = 21
+    @Published var duration: Int = 30
+    @Published var autoDuration: Bool = true
     @Published var resolution: String = "720p"
     @Published var enableSound: Bool = true
     @Published var generateCount: Int = 1
@@ -217,7 +218,9 @@ final class AppViewModel: ObservableObject {
         selectedTemplateId = templateId
         if let tpl = selectedTemplate {
             let clamped = min(currentModelSpec.maxDuration, max(currentModelSpec.minDuration, tpl.duration))
-            duration = clamped
+            if !autoDuration || duration < clamped {
+                duration = clamped
+            }
         }
     }
 
@@ -773,6 +776,7 @@ final class AppViewModel: ObservableObject {
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
             "duration": duration,
+            "auto_duration": autoDuration,
             "ratio": ratio,
             "model_id": selectedModelId,
             "resolution": resolution,
@@ -823,12 +827,16 @@ final class AppViewModel: ObservableObject {
         }
         isRunningADK = true
 
-        var edits: [String: [String: String]] = [:]
+        var edits: [String: [String: Any]] = [:]
         for job in batch.jobs {
-            edits[job.id] = [
+            var patch: [String: Any] = [
                 "copywriting": job.copywriting,
                 "video_prompt": job.videoPrompt
             ]
+            if let jobDur = job.duration {
+                patch["duration"] = jobDur
+            }
+            edits[job.id] = patch
         }
         let refsMap: [String: String] = [
             "protagonist": lockedRefs[.protagonist]?.path ?? "",
@@ -922,6 +930,7 @@ final class AppViewModel: ObservableObject {
             "reasoning_effort": reasoningEffort,
             "ratio": ratio,
             "duration": duration,
+            "auto_duration": autoDuration,
             "model_id": selectedModelId,
             "resolution": resolution,
             "enable_sound": enableSound,
@@ -1017,6 +1026,9 @@ final class AppViewModel: ObservableObject {
             if let res = payload["resolution"] as? String,
                let matched = currentModelSpec.resolutions.first(where: { $0.lowercased() == res.lowercased() }) {
                 resolution = matched
+            }
+            if let ad = payload["auto_duration"] as? Bool {
+                autoDuration = ad
             }
             if let d = payload["duration"] as? Int, (currentModelSpec.minDuration...currentModelSpec.maxDuration).contains(d) {
                 duration = d

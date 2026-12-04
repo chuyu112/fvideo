@@ -38,10 +38,12 @@ from workflows.shihuaji_assets import (
     DEFAULT_REASONING_EFFORT,
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
+    estimate_copywriting_duration_sec,
     list_llm_models,
     list_master_template_summaries,
     list_preset_regions,
     resolve_llm_route,
+    sync_prompt_duration_spec,
 )
 
 if TYPE_CHECKING:
@@ -98,7 +100,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "model_id": model_id,
         "model_name": model_name,
         "ratio": str(state.get("ratio") or "9:16"),
-        "duration": int(state.get("duration", 21)),
+        "duration": int(state.get("duration", 30)),
+        "auto_duration": bool(state.get("auto_duration", True)),
         "resolution": str(state.get("resolution") or "720p"),
         "enable_sound": bool(state.get("enable_sound", True)),
         "count": int(state.get("count", 1)),
@@ -156,7 +159,8 @@ class CreateBatchReq(BaseModel):
     direct_load_taiwan_template: bool = True
     llm_model: str = DEFAULT_LLM_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
-    duration: int = 21
+    duration: int = 30
+    auto_duration: bool = True
     ratio: str = "9:16"
     model_id: str = "seedance_2_5"
     resolution: str = "720p"
@@ -174,7 +178,7 @@ class CreateBatchReq(BaseModel):
 
 
 class ProduceBatchReq(BaseModel):
-    edits: dict[str, dict[str, str]] = Field(default_factory=dict)
+    edits: dict[str, dict[str, Any]] = Field(default_factory=dict)
     references: dict[str, str] = Field(default_factory=dict)
     only_job_id: str | None = None
     video_provider: str | None = None
@@ -322,6 +326,7 @@ def build_studio_router() -> APIRouter:
             "llm_model": req.llm_model,
             "reasoning_effort": req.reasoning_effort,
             "duration": req.duration,
+            "auto_duration": req.auto_duration,
             "ratio": ratio,
             "model_id": model_id,
             "resolution": resolution,
@@ -359,14 +364,38 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="run_id 不存在")
 
         state = dict(rec["state"])
+        model_id = str(state.get("model_id") or "seedance_2_5")
+        spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS["seedance_2_5"])
+        min_dur = int(spec["min_duration"])
+        max_dur = int(spec["max_duration"])
+        auto_dur = bool(state.get("auto_duration", True))
+        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", 30))))
+
         jobs = list(state.get("jobs") or [])
         for job in jobs:
             patch = req.edits.get(job["id"])
             if patch:
-                if "copywriting" in patch:
-                    job["copywriting"] = patch["copywriting"]
-                if "video_prompt" in patch:
-                    job["video_prompt"] = patch["video_prompt"]
+                orig_copy = str(job.get("copywriting") or "")
+                if "copywriting" in patch and patch["copywriting"] is not None:
+                    job["copywriting"] = str(patch["copywriting"])
+                if "video_prompt" in patch and patch["video_prompt"] is not None:
+                    job["video_prompt"] = str(patch["video_prompt"])
+                if "duration" in patch and patch["duration"] is not None:
+                    try:
+                        job["duration"] = max(min_dur, min(max_dur, int(patch["duration"])))
+                    except (TypeError, ValueError):
+                        pass
+                elif auto_dur and str(job.get("copywriting") or "") != orig_copy:
+                    job["duration"] = estimate_copywriting_duration_sec(
+                        str(job.get("copywriting") or ""),
+                        min_duration=min_dur,
+                        max_duration=cap_dur,
+                    )
+                if job.get("duration") and job.get("video_prompt"):
+                    job["video_prompt"] = sync_prompt_duration_spec(
+                        str(job["video_prompt"]),
+                        int(job["duration"]),
+                    )
             if (req.only_job_id is None or job["id"] == req.only_job_id) and job.get("status") in {"planned", "failed"}:
                 job["status"] = "pending"
                 job["error"] = None
@@ -549,7 +578,8 @@ def build_studio_router() -> APIRouter:
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
-                "reasoning_effort, model_id, ratio, resolution, duration(4-30), enable_sound, "
+                "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
+                "duration(4-30，自动模式下为单条时长上限，固定模式下为固定秒数), enable_sound, "
                 "variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量)。\n"
                 "2. update_job_script：payload_json 含 job_id, copywriting, video_prompt。\n"
                 "3. launch_adk：payload_json 含 plan_only(bool，true=只出文案不扣费，false=生视频), "

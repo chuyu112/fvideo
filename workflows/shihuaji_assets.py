@@ -939,9 +939,13 @@ SINGLE_REGION_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["variant", "title", "hook", "copywriting", "video_prompt"],
+                "required": ["variant", "duration", "title", "hook", "copywriting", "video_prompt"],
                 "properties": {
                     "variant": {"type": "integer"},
+                    "duration": {
+                        "type": "integer",
+                        "description": "本条视频按口播文案自然语速+尾帧2秒定格规划的实际整数秒数（如 20、22、25，不得超过上限）。",
+                    },
                     "title": {"type": "string"},
                     "hook": {"type": "string"},
                     "copywriting": {"type": "string"},
@@ -959,6 +963,39 @@ def _spoken_only(text: str) -> str:
 
 def _count_spoken_chars(text: str) -> int:
     return len(_spoken_only(text))
+
+
+def estimate_copywriting_duration_sec(
+    copywriting: str,
+    *,
+    min_duration: int = 4,
+    max_duration: int = 30,
+) -> int:
+    """
+    Deterministic per-video duration calculator calibrated on all 24 verified master templates
+    (~5.4 spoken chars/sec + 2.0s silent smile tail freeze). Never forces a crisp 21s/25s
+    script to pad out to 30s.
+    """
+    chars = _count_spoken_chars(copywriting)
+    if chars <= 0:
+        return max(min_duration, min(max_duration, 21))
+    est = (chars / 5.6) + 2.0
+    return max(min_duration, min(max_duration, round(est)))
+
+
+_DURATION_HEADER_RE = re.compile(r"^【本条视频总时长：[^\n]*?】\s*")
+
+
+def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
+    """Ensure the exact per-video duration and speaking cutoff are stated explicitly at the top of `video_prompt`."""
+    speak_end = max(2.0, round(float(duration) - 2.0, 1))
+    header = f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.5至2秒闭唇微笑定格】"
+    stripped = (video_prompt or "").strip()
+    if not stripped:
+        return header
+    if _DURATION_HEADER_RE.match(stripped):
+        return _DURATION_HEADER_RE.sub(header + "\n", stripped, count=1)
+    return f"{header}\n{stripped}"
 
 
 def _target_char_range(duration: int) -> tuple[int, int]:
@@ -990,13 +1027,22 @@ def validate_sop_item(
     idx: int,
     profile: RegionProfile,
     duration: int,
+    *,
+    auto_duration: bool = False,
+    min_duration: int = 4,
+    max_duration: int = 30,
 ) -> list[str]:
-    """Deterministic 拾花集 2.1 SOP quality gate (supports 3-ref and 4-ref)."""
+    """Deterministic 拾花集 2.1 SOP quality gate (supports 3-ref/4-ref and per-item auto duration)."""
     issues: list[str] = []
     copy = str(item.get("copywriting") or "")
     hook = str(item.get("hook") or "")
     prompt = str(item.get("video_prompt") or "")
-    lo_chars, hi_chars = _target_char_range(duration)
+
+    eff_duration = duration
+    if auto_duration:
+        est_dur = estimate_copywriting_duration_sec(copy, min_duration=min_duration, max_duration=max_duration)
+        eff_duration = est_dur
+    lo_chars, hi_chars = _target_char_range(eff_duration)
 
     if item.get("template_id") and profile.id == "tw" and len(prompt) >= 1200:
         needed_slots = detect_prompt_ref_slots(prompt)
@@ -1014,12 +1060,24 @@ def validate_sop_item(
         )
 
     chars = _count_spoken_chars(copy)
-    if chars < lo_chars or chars > hi_chars + 10:
+    if auto_duration:
+        _, cap_hi = _target_char_range(max_duration)
+        min_natural_dur = min(max_duration, max(min_duration, 16 if max_duration >= 18 else min_duration))
+        min_natural_chars, _ = _target_char_range(min_natural_dur)
+        if chars > cap_hi + 10:
+            issues.append(
+                f"版本#{idx} 口播纯发声字数 {chars} 字超过上限 {max_duration} 秒容量（最多约 {cap_hi} 字），请精简避免超时截断"
+            )
+        elif chars < min_natural_chars:
+            issues.append(
+                f"版本#{idx} 口播纯发声字数仅 {chars} 字过短，请自然写满 4–6 句完整活人口播（建议至少 {min_natural_chars} 字）"
+            )
+    elif chars < lo_chars or chars > hi_chars + 10:
         issues.append(
             f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧2秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
         )
 
-    if duration >= 14:
+    if eff_duration >= 14:
         sentence_breaks = len(re.findall(r"[。！？?!]", copy))
         comma_count = len(re.findall(r"[，,]", copy))
         if sentence_breaks < 3:
@@ -1054,7 +1112,7 @@ def validate_sop_item(
             f"版本#{idx} 口播文案含阿拉伯数字，TTS 易误读，必须全部改为中文汉字数字（如六六六、八八八、加一、三百坪）"
         )
 
-    if duration >= 12 and "拾花集" not in copy:
+    if eff_duration >= 12 and "拾花集" not in copy:
         issues.append(f"版本#{idx} 口播缺少品牌收尾「拾花集珠宝，拾花集里，拾美好」")
 
     needed_slots = detect_prompt_ref_slots(prompt)
@@ -1082,7 +1140,9 @@ def validate_sop_item(
         issues.append(f"版本#{idx} video_prompt 缺少「全程无背景音乐（no music）」声明")
     if "镜头1" not in prompt and "鏡頭1" not in prompt:
         issues.append(f"版本#{idx} video_prompt 缺少逐秒分镜结构（镜头1…镜头N）")
-    if duration >= 14 and len(prompt) < 750:
+    if not re.search(r"\d+(?:\.\d+)?\s*(?:秒|s\b)", prompt, flags=re.IGNORECASE):
+        issues.append(f"版本#{idx} video_prompt 未写明具体时长与逐秒分镜时间戳（如「本条视频总时长：25秒」「0-3.0秒」）")
+    if eff_duration >= 14 and len(prompt) < 750:
         issues.append(
             f"版本#{idx} video_prompt 过于简略（仅 {len(prompt)} 字），必须按 拾花集 2.1 SOP 输出完整精细分镜、光学融合与翡翠器型描写（建议 1600–2800 字）"
         )
@@ -1142,6 +1202,8 @@ def build_shihuaji_director_prompt(
     revision_feedback: str,
     skill_doc: str = "",
     variant_numbers: list[int] | None = None,
+    auto_duration: bool = True,
+    min_duration: int = 4,
 ) -> str:
     lo_chars, hi_chars = _target_char_range(duration)
     target_variants = list(variant_numbers) if variant_numbers else list(range(1, variants + 1))
@@ -1221,6 +1283,25 @@ def build_shihuaji_director_prompt(
     )
     skill_section = f"\n<loaded_skill>\n{skill_doc.strip()}\n</loaded_skill>\n" if skill_doc.strip() else ""
 
+    if auto_duration:
+        natural_lo = min(duration, max(min_duration, 19 if duration >= 22 else max(min_duration, duration - 4)))
+        nat_lo_chars, _ = _target_char_range(natural_lo)
+        duration_rule_text = (
+            f"画幅 {ratio}；**采用「随文案自动定秒」模式（单条上限 {duration} 秒，严禁为了凑满 {duration} 秒而注水拖沓！）**："
+            f"请按每条钩子与故事节奏自然写完（通常在 **{natural_lo}～{duration} 秒** 之间自由浮动，有的紧促 20–22 秒、有的细讲 24–27 秒均可），"
+            f"口播纯发声字数落在 **{nat_lo_chars}～{hi_chars} 字**（按约 5.4 字/秒 + 尾帧 2 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 逐秒分镜总时长必须严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
+        )
+        timeline_header = (
+            f"（⚠️ 自动定秒模式：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数，不必每条都跑满 {duration}s！）\n"
+            + timeline_guide
+        )
+    else:
+        duration_rule_text = (
+            f"成片固定 {duration} 秒（`duration` 字段填 {duration}），画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**"
+            f"（留最后 1.5–2 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
+        )
+        timeline_header = timeline_guide
+
     return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
 {skill_section}
 请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，输出以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。
@@ -1255,12 +1336,12 @@ def build_shihuaji_director_prompt(
    - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/省一半”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
-4. **字数与结尾**：成片 {duration} 秒，画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**（留最后 1.5–2 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。
+4. **时长、字数与结尾**：{duration_rule_text}
 5. **口播黑名单**：严禁 `中国台湾/四会/图册/A货/溢价/评论区扣/千平/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（{duration}秒建议 1600–2800 字），严格包含：① 参考资产与声音总控（全程 `no music`）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转、光滑无凹槽平安扣、无隔断黑绒盘扁平观音笑佛、仅左手单镯、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1` ~ `镜头N`：
-{timeline_guide}
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转、光滑无凹槽平安扣、无隔断黑绒盘扁平观音笑佛、仅左手单镯、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+{timeline_header}
 每个镜头末尾必须附纯画外音台词行，拼接后与 `copywriting` 完全一致！
 {template_block}{feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
@@ -1271,9 +1352,11 @@ def build_fallback_sop_items(
     variants: int,
     duration: int,
     ratio: str,
+    *,
+    auto_duration: bool = True,
+    min_duration: int = 4,
 ) -> list[dict[str, Any]]:
     """Deterministic offline-safe 2.1 SOP fallback items (100% gate compliant)."""
-    speak_end = max(2.0, round(duration - 2.0, 1))
     is_trad = profile.script_type == "繁體中文"
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if is_trad else "拾花集珠宝，拾花集里，拾美好。"
     cta_pool = ["六六六", "八八八", "加一"]
@@ -1324,7 +1407,14 @@ def build_fallback_sop_items(
             s3 = "专柜买一件的预算，这里居然能挑好几件，包邮包清关直接送到家！"
             s4 = f"想看新款高清画册，底下留言{cta}我免费发你！{slogan}"
         copy = f"{s1}{s2}{s3}{s4}"
+        item_dur = (
+            estimate_copywriting_duration_sec(copy, min_duration=min_duration, max_duration=duration)
+            if auto_duration
+            else duration
+        )
+        speak_end = max(2.0, round(item_dur - 2.0, 1))
         prompt = (
+            f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.5至2秒闭唇微笑定格】\n"
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
             f"@图片2 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局与浅米白香槟金展柜；"
             f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
@@ -1336,13 +1426,14 @@ def build_fallback_sop_items(
             f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s2}}}\n\n"
             f"镜头3（8.0-14.5秒｜1.5秒/镜 3连起量满盘微距快切与左手单镯）：冰透白底飘阳绿/飘蓝花手镯长阵、浅米绒光滑无凹槽高冰平安扣、无隔断纯黑丝绒扁平浅浮雕观音笑佛与彩虹蛋面钻戒（盘中翡翠全部静止绝不自转）；花花仅左手腕单戴一只飘花手镯欣喜端详。\n"
             f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s3}}}\n\n"
-            f"镜头4（14.5-{duration}秒｜翻开高清画册 + 纯净背景指向下方定格）：俯拍花花双手翻开实体大开本《拾花集珠寶》高清翡翠画册，切回 @图片2 纯净虚化展厅背景，花花一手轻提无字金色莲花手提袋、一手清晰指向屏幕下方留言区，最后2秒闭唇浅笑定格。\n"
+            f"镜头4（14.5-{item_dur}秒｜翻开高清画册 + 纯净背景指向下方定格）：俯拍花花双手翻开实体大开本《拾花集珠寶》高清翡翠画册，切回 @图片2 纯净虚化展厅背景，花花一手轻提无字金色莲花手提袋、一手清晰指向屏幕下方留言区，最后2秒闭唇浅笑定格。\n"
             f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内人物仅做手势与微笑无对白】：{{{s4}}}"
         )
         out.append(
             {
                 "region": profile.name,
                 "variant": v,
+                "duration": item_dur,
                 "title": f"{profile.name}·{angle_name} #{v}",
                 "hook": s1,
                 "copywriting": copy,

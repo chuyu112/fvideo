@@ -36,9 +36,11 @@ from workflows.shihuaji_assets import (
     build_fallback_sop_items,
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
+    estimate_copywriting_duration_sec,
     get_master_template,
     get_region_profile,
     resolve_llm_route,
+    sync_prompt_duration_spec,
     validate_sop_item,
 )
 
@@ -142,10 +144,13 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             MIN_VARIANTS_PER_REGION,
             min(MAX_VARIANTS_PER_REGION, int(ctx.state.get("variants_per_region", 1))),
         )
-        duration = int(ctx.state.get("duration", 21))
+        duration = int(ctx.state.get("duration", 30))
+        auto_duration = bool(ctx.state.get("auto_duration", True))
         model_id = str(ctx.state.get("model_id") or "seedance_2_5")
         if model_id not in LIBTV_MODELS:
             model_id = "seedance_2_5"
+        min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
+        max_dur_cap = max(min_dur, min(int(LIBTV_MODELS[model_id]["max_duration"]), duration))
         ratio = normalize_ratio(model_id, str(ctx.state.get("ratio") or "9:16"))
         model_name = str(LIBTV_MODELS[model_id]["name"])
         brand_brief = str(ctx.state.get("brand_brief") or "")
@@ -169,24 +174,27 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             profile = get_region_profile(region_name)
 
             # 0-latency verified Taiwan master template load when no overrides requested
+            tpl_dur = int(master_tpl["duration"]) if master_tpl is not None else max_dur_cap
+            dur_compatible = (tpl_dur <= max_dur_cap) if auto_duration else (abs(max_dur_cap - tpl_dur) <= 2)
             if (
                 master_tpl is not None
                 and direct_load_tw
                 and profile.id == "tw"
                 and variants == 1
                 and not brand_brief.strip()
-                and abs(duration - int(master_tpl["duration"])) <= 2
+                and dur_compatible
             ):
                 direct_item = {
                     "region": profile.name,
                     "variant": 1,
+                    "duration": tpl_dur,
                     "title": f"[{master_tpl['id']}] {master_tpl['title']}",
                     "hook": master_tpl["hook"],
                     "copywriting": master_tpl["copywriting"],
-                    "video_prompt": master_tpl["video_prompt"],
+                    "video_prompt": sync_prompt_duration_spec(master_tpl["video_prompt"], tpl_dur),
                     "template_id": master_tpl["id"],
                 }
-                note = f"0秒直载已验证 2.1 台湾终版母版 [{master_tpl['id']}]"
+                note = f"0秒直载已验证 2.1 台湾终版母版 [{master_tpl['id']}]（{tpl_dur}s）"
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "studio_stage",
@@ -196,7 +204,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 return profile.name, [direct_item], note
 
             if use_fallback:
-                items = build_fallback_sop_items(profile, variants, duration, ratio)
+                items = build_fallback_sop_items(
+                    profile,
+                    variants,
+                    max_dur_cap,
+                    ratio,
+                    auto_duration=auto_duration,
+                    min_duration=min_dur,
+                )
                 if master_tpl is not None:
                     for it in items:
                         it["title"] = f"[{master_tpl['id']}→{profile.name}] {it['title'][:28]}"
@@ -237,7 +252,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         prompt_text = build_shihuaji_director_prompt(
                             profile=profile,
                             variants=len(chunk_variants),
-                            duration=duration,
+                            duration=max_dur_cap,
                             ratio=ratio,
                             brand_brief=brand_brief,
                             model_name=model_name,
@@ -245,6 +260,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             revision_feedback=feedback,
                             skill_doc=skill_doc,
                             variant_numbers=chunk_variants,
+                            auto_duration=auto_duration,
+                            min_duration=min_dur,
                         )
                         payload: dict[str, Any] = {"prompt": prompt_text}
                         if runtime_model:
@@ -274,6 +291,26 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 it["variant"] = chunk_variants[i_pos]
                             if master_tpl is not None:
                                 it["template_id"] = master_tpl["id"]
+                            if auto_duration:
+                                est_dur = estimate_copywriting_duration_sec(
+                                    str(it.get("copywriting") or ""),
+                                    min_duration=min_dur,
+                                    max_duration=max_dur_cap,
+                                )
+                                raw_dur = it.get("duration")
+                                valid_llm_dur = (
+                                    isinstance(raw_dur, int)
+                                    and min_dur <= raw_dur <= max_dur_cap
+                                    and abs(raw_dur - est_dur) <= 2
+                                )
+                                item_dur = raw_dur if valid_llm_dur else est_dur
+                            else:
+                                item_dur = max_dur_cap
+                            it["duration"] = item_dur
+                            it["video_prompt"] = sync_prompt_duration_spec(
+                                str(it.get("video_prompt") or ""),
+                                item_dur,
+                            )
                         chunk_items = items[: len(chunk_variants)]
 
                         issues: list[str] = []
@@ -284,7 +321,17 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             )
                         for it in chunk_items:
                             v_num = int(it.get("variant", 1))
-                            issues.extend(validate_sop_item(it, v_num, profile, duration))
+                            issues.extend(
+                                validate_sop_item(
+                                    it,
+                                    v_num,
+                                    profile,
+                                    int(it.get("duration") or max_dur_cap),
+                                    auto_duration=auto_duration,
+                                    min_duration=min_dur,
+                                    max_duration=max_dur_cap,
+                                )
+                            )
 
                         if not issues:
                             chunk_note = (
@@ -343,12 +390,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             rname = str(bucket.get("region") or "")
             for item in bucket.get("items") or []:
                 idx += 1
+                item_dur = int(item.get("duration") or ctx.state.get("duration", 21))
                 jobs.append(
                     {
                         "id": f"job_{idx:02d}_{uuid.uuid4().hex[:6]}",
                         "index": idx,
                         "region": item.get("region") or rname,
                         "variant": int(item.get("variant", 1)),
+                        "duration": item_dur,
                         "title": str(item.get("title") or f"{rname} #{idx}"),
                         "hook": str(item.get("hook") or ""),
                         "copywriting": str(item.get("copywriting") or ""),
@@ -429,7 +478,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             model_id,
             str(ctx.state.get("resolution") or LIBTV_MODELS[model_id]["default_resolution"]),
         )
-        duration = int(ctx.state.get("duration", 21))
+        model_min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
+        model_max_dur = int(LIBTV_MODELS[model_id]["max_duration"])
+        batch_duration = max(model_min_dur, min(model_max_dur, int(ctx.state.get("duration", 30))))
         enable_sound = bool(ctx.state.get("enable_sound", True))
         count = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(ctx.state.get("count", 1))))
         chunks = plan_libtv_count_chunks(count, LIBTV_MODELS[model_id].get("counts"))
@@ -477,10 +528,15 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             ref_keys = [uploaded_refs[s] for s in needed_slots if s in uploaded_refs]
             ref_files = [refs_by_slot[s]["path"] for s in needed_slots if s in refs_by_slot]
 
+            raw_job_dur = int(job.get("duration") or batch_duration)
+            job_duration = max(model_min_dur, min(model_max_dur, raw_job_dur))
+            job["duration"] = job_duration
+            final_prompt = sync_prompt_duration_spec(str(job.get("video_prompt") or ""), job_duration)
+            job["video_prompt"] = final_prompt
             safe_region = (
                 "".join(ch for ch in str(job["region"]) if ch.isalnum() or "\u4e00" <= ch <= "\u9fff") or "region"
             )
-            fp_src = f"{model_id}|{resolution}|{ratio}|{duration}|{count}|{job['video_prompt']}|{'|'.join(ref_files)}"
+            fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
             job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
             out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
             shared_work_dir = outputs_dir.parent / "libtv_work"
@@ -494,7 +550,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             async with sem:
                 job["status"] = "running"
                 job["progress"] = 15
-                job["detail"] = f"微内核已提交 {LIBTV_MODELS[model_id]['name']}（{len(ref_keys)}要素参考{chunk_hint}）…"
+                job["detail"] = (
+                    f"微内核已提交 {LIBTV_MODELS[model_id]['name']}"
+                    f"（{job_duration}s · {len(ref_keys)}要素参考{chunk_hint}）…"
+                )
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",
@@ -511,10 +570,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 "project_id": project_id,
                                 "node_name": f"FVideo-{safe_region}-{job_fp[:6]}",
                                 "model_id": model_id,
-                                "prompt": job["video_prompt"],
+                                "prompt": final_prompt,
                                 "resolution": resolution,
                                 "ratio": ratio,
-                                "duration": duration,
+                                "duration": job_duration,
                                 "ref_node_keys": ref_keys,
                                 "output_path": str(out_mp4),
                                 "work_dir": str(shared_work_dir),

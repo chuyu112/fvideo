@@ -103,7 +103,8 @@ struct BatchQueueView: View {
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             Spacer()
-                            Text("\(batch.modelName) · \(batch.ratio) · \(batch.duration)s · \(batch.resolution)")
+                            let durDesc = (batch.autoDuration ?? true) ? "随文案定秒(≤\(batch.duration)s)" : "固定\(batch.duration)s"
+                            Text("\(batch.modelName) · \(batch.ratio) · \(durDesc) · \(batch.resolution)")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundColor(.secondary)
                         }
@@ -121,6 +122,9 @@ struct BatchQueueView: View {
                                         }
                                     }
                                 ),
+                                fallbackDuration: batch.duration,
+                                minDuration: vm.currentModelSpec.minDuration,
+                                maxDuration: vm.currentModelSpec.maxDuration,
                                 isExpanded: vm.expandedJobIds.contains(job.id),
                                 isBusy: vm.isRunningADK,
                                 onToggleExpand: {
@@ -163,12 +167,30 @@ struct BatchQueueView: View {
 
 private struct JobCardView: View {
     @Binding var job: BatchJob
+    let fallbackDuration: Int
+    let minDuration: Int
+    let maxDuration: Int
     let isExpanded: Bool
     let isBusy: Bool
     let onToggleExpand: () -> Void
     let onPlay: (String) -> Void
     let onReveal: (String) -> Void
     let onRetrySingle: () -> Void
+
+    private var effectiveDuration: Int {
+        job.duration ?? fallbackDuration
+    }
+
+    private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+        let speakEnd = max(2, duration - 2)
+        let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.5至2秒闭唇微笑定格】"
+        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("【本条视频总时长："), let nlIdx = trimmed.firstIndex(of: "\n") {
+            let rest = trimmed[trimmed.index(after: nlIdx)...]
+            return "\(header)\n\(rest)"
+        }
+        return trimmed.isEmpty ? header : "\(header)\n\(trimmed)"
+    }
 
     private var statusColor: Color {
         switch job.status {
@@ -204,6 +226,13 @@ private struct JobCardView: View {
                     .padding(.vertical, 2)
                     .background(Color.accentColor.opacity(0.15))
                     .foregroundColor(.accentColor)
+                    .clipShape(Capsule())
+                Text("\(effectiveDuration)s")
+                    .font(.caption2.bold().monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.purple.opacity(0.14))
+                    .foregroundColor(.purple)
                     .clipShape(Capsule())
                 Text(job.title)
                     .font(.subheadline.bold())
@@ -286,9 +315,26 @@ private struct JobCardView: View {
                             .font(.caption2)
                             .foregroundColor(.purple)
                     }
-                    Text("地区口播文案（可直接微调）")
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
+                    HStack {
+                        Text("地区口播文案（可直接微调）")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Stepper(
+                            "本条时长：\(effectiveDuration)s（写入提示词）",
+                            value: Binding(
+                                get: { job.duration ?? fallbackDuration },
+                                set: { newVal in
+                                    let clamped = min(maxDuration, max(minDuration, newVal))
+                                    job.duration = clamped
+                                    job.videoPrompt = syncDurationLineInPrompt(job.videoPrompt, duration: clamped)
+                                }
+                            ),
+                            in: minDuration...maxDuration
+                        )
+                        .font(.caption2.monospacedDigit())
+                        .controlSize(.small)
+                    }
                     TextEditor(text: $job.copywriting)
                         .font(.callout)
                         .frame(height: 58)
