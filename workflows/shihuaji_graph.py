@@ -144,13 +144,19 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             MIN_VARIANTS_PER_REGION,
             min(MAX_VARIANTS_PER_REGION, int(ctx.state.get("variants_per_region", 1))),
         )
-        duration = int(ctx.state.get("duration", 30))
+        duration = int(ctx.state.get("duration", 28))
         auto_duration = bool(ctx.state.get("auto_duration", True))
         model_id = str(ctx.state.get("model_id") or "seedance_2_5")
         if model_id not in LIBTV_MODELS:
             model_id = "seedance_2_5"
-        min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
-        max_dur_cap = max(min_dur, min(int(LIBTV_MODELS[model_id]["max_duration"]), duration))
+        model_min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
+        model_max_dur = int(LIBTV_MODELS[model_id]["max_duration"])
+        max_dur_cap = max(model_min_dur, min(model_max_dur, duration))
+        raw_min_dur = ctx.state.get("min_duration")
+        if raw_min_dur is not None:
+            min_dur = max(model_min_dur, min(max_dur_cap, int(raw_min_dur)))
+        else:
+            min_dur = model_min_dur
         ratio = normalize_ratio(model_id, str(ctx.state.get("ratio") or "9:16"))
         model_name = str(LIBTV_MODELS[model_id]["name"])
         brand_brief = str(ctx.state.get("brand_brief") or "")
@@ -175,7 +181,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
             # 0-latency verified Taiwan master template load when no overrides requested
             tpl_dur = int(master_tpl["duration"]) if master_tpl is not None else max_dur_cap
-            dur_compatible = (tpl_dur <= max_dur_cap) if auto_duration else (abs(max_dur_cap - tpl_dur) <= 2)
+            dur_compatible = (min_dur <= tpl_dur <= max_dur_cap) if auto_duration else (abs(max_dur_cap - tpl_dur) <= 2)
             if (
                 master_tpl is not None
                 and direct_load_tw

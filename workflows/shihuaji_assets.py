@@ -1062,15 +1062,15 @@ def validate_sop_item(
     chars = _count_spoken_chars(copy)
     if auto_duration:
         _, cap_hi = _target_char_range(max_duration)
-        min_natural_dur = min(max_duration, max(min_duration, 16 if max_duration >= 18 else min_duration))
-        min_natural_chars, _ = _target_char_range(min_natural_dur)
+        effective_min_dur = min(max_duration, max(min_duration, 16 if (min_duration <= 4 and max_duration >= 18) else min_duration))
+        min_natural_chars, _ = _target_char_range(effective_min_dur)
         if chars > cap_hi + 10:
             issues.append(
-                f"版本#{idx} 口播纯发声字数 {chars} 字超过上限 {max_duration} 秒容量（最多约 {cap_hi} 字），请精简避免超时截断"
+                f"版本#{idx} 口播纯发声字数 {chars} 字超过最长上限 {max_duration} 秒容量（最多约 {cap_hi} 字），请精简避免超时截断"
             )
         elif chars < min_natural_chars:
             issues.append(
-                f"版本#{idx} 口播纯发声字数仅 {chars} 字过短，请自然写满 4–6 句完整活人口播（建议至少 {min_natural_chars} 字）"
+                f"版本#{idx} 口播纯发声字数仅 {chars} 字，低于动态区间 {effective_min_dur}–{max_duration} 秒最低要求（建议至少 {min_natural_chars} 字）"
             )
     elif chars < lo_chars or chars > hi_chars + 10:
         issues.append(
@@ -1284,15 +1284,19 @@ def build_shihuaji_director_prompt(
     skill_section = f"\n<loaded_skill>\n{skill_doc.strip()}\n</loaded_skill>\n" if skill_doc.strip() else ""
 
     if auto_duration:
-        natural_lo = min(duration, max(min_duration, 19 if duration >= 22 else max(min_duration, duration - 4)))
-        nat_lo_chars, _ = _target_char_range(natural_lo)
+        natural_lo = min(
+            duration,
+            max(min_duration, 19 if (min_duration <= 4 and duration >= 22) else min_duration),
+        )
+        nat_lo_chars = max(12, round(max(2.0, float(natural_lo) - 2.0) * 5.0))
+        nat_hi_chars = max(nat_lo_chars + 12, round(max(2.0, float(duration) - 2.0) * 5.7))
         duration_rule_text = (
-            f"画幅 {ratio}；**采用「随文案自动定秒」模式（单条上限 {duration} 秒，严禁为了凑满 {duration} 秒而注水拖沓！）**："
-            f"请按每条钩子与故事节奏自然写完（通常在 **{natural_lo}～{duration} 秒** 之间自由浮动，有的紧促 20–22 秒、有的细讲 24–27 秒均可），"
-            f"口播纯发声字数落在 **{nat_lo_chars}～{hi_chars} 字**（按约 5.4 字/秒 + 尾帧 2 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 逐秒分镜总时长必须严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
+            f"画幅 {ratio}；**采用「随文案自动定秒」动态区间模式（{natural_lo}～{duration} 秒，严禁超过上限 {duration} 秒，也不必每条硬拉满 {duration} 秒！）**："
+            f"请按每条钩子与内容节奏在 **{natural_lo}～{duration} 秒** 之间自然定秒，"
+            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（按约 5.6 字/秒 + 尾帧 2 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = (
-            f"（⚠️ 自动定秒模式：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数，不必每条都跑满 {duration}s！）\n"
+            f"（⚠️ 动态时长区间 {natural_lo}–{duration}s：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数并写清具体秒数！）\n"
             + timeline_guide
         )
     else:
@@ -1386,6 +1390,7 @@ def build_fallback_sop_items(
                 s1 = trad_openers[(v - 1) % len(trad_openers)]
             s2 = "我親自逛了一圈拾花集珠寶源頭展廳，滿盤天然真翡翠水頭都超清亮！"
             s3 = "專櫃買一件的預算，這裡居然能挑好幾件，我試戴完都忍不住心動了！"
+            s_ext = "現場還能免費專業鑑定，自然光實拍所見即所得，完全不怕踩坑！" if min_duration >= 24 else ""
             s4 = f"想看新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
         else:
             if codename:
@@ -1405,8 +1410,9 @@ def build_fallback_sop_items(
                 s1 = simp_openers[(v - 1) % len(simp_openers)]
             s2 = "我亲自逛了一圈拾花集珠宝广东源头展厅，满盘天然真翡翠水头超赞！"
             s3 = "专柜买一件的预算，这里居然能挑好几件，包邮包清关直接送到家！"
+            s_ext = "自然光实拍所见即所得，件件带权威证书，完全不用担心踩坑！" if min_duration >= 24 else ""
             s4 = f"想看新款高清画册，底下留言{cta}我免费发你！{slogan}"
-        copy = f"{s1}{s2}{s3}{s4}"
+        copy = f"{s1}{s2}{s3}{s_ext}{s4}"
         item_dur = (
             estimate_copywriting_duration_sec(copy, min_duration=min_duration, max_duration=duration)
             if auto_duration

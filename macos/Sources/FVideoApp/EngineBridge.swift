@@ -32,7 +32,8 @@ final class AppViewModel: ObservableObject {
     @Published var models: [VideoModelSpec] = VideoModelSpec.defaults
     @Published var selectedModelId: String = "seedance_2_5"
     @Published var ratio: String = "9:16"
-    @Published var duration: Int = 30
+    @Published var minDurationSetting: Int = 25
+    @Published var duration: Int = 28
     @Published var autoDuration: Bool = true
     @Published var resolution: String = "720p"
     @Published var enableSound: Bool = true
@@ -218,7 +219,10 @@ final class AppViewModel: ObservableObject {
         selectedTemplateId = templateId
         if let tpl = selectedTemplate {
             let clamped = min(currentModelSpec.maxDuration, max(currentModelSpec.minDuration, tpl.duration))
-            if !autoDuration || duration < clamped {
+            if autoDuration {
+                if minDurationSetting > clamped { minDurationSetting = clamped }
+                if duration < clamped { duration = clamped }
+            } else {
                 duration = clamped
             }
         }
@@ -246,6 +250,8 @@ final class AppViewModel: ObservableObject {
         }
         if duration < spec.minDuration { duration = spec.minDuration }
         if duration > spec.maxDuration { duration = spec.maxDuration }
+        if minDurationSetting < spec.minDuration { minDurationSetting = spec.minDuration }
+        if minDurationSetting > duration { minDurationSetting = duration }
         generateCount = 1
         variantsPerRegion = min(20, max(1, variantsPerRegion))
     }
@@ -776,6 +782,7 @@ final class AppViewModel: ObservableObject {
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
             "duration": duration,
+            "min_duration": min(duration, minDurationSetting),
             "auto_duration": autoDuration,
             "ratio": ratio,
             "model_id": selectedModelId,
@@ -929,6 +936,7 @@ final class AppViewModel: ObservableObject {
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
             "ratio": ratio,
+            "min_duration": minDurationSetting,
             "duration": duration,
             "auto_duration": autoDuration,
             "model_id": selectedModelId,
@@ -1032,6 +1040,10 @@ final class AppViewModel: ObservableObject {
             }
             if let d = payload["duration"] as? Int, (currentModelSpec.minDuration...currentModelSpec.maxDuration).contains(d) {
                 duration = d
+                if minDurationSetting > d { minDurationSetting = d }
+            }
+            if let md = payload["min_duration"] as? Int, (currentModelSpec.minDuration...currentModelSpec.maxDuration).contains(md) {
+                minDurationSetting = min(md, duration)
             }
             if let snd = payload["enable_sound"] as? Bool {
                 enableSound = snd

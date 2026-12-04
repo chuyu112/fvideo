@@ -100,7 +100,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "model_id": model_id,
         "model_name": model_name,
         "ratio": str(state.get("ratio") or "9:16"),
-        "duration": int(state.get("duration", 30)),
+        "duration": int(state.get("duration", 28)),
+        "min_duration": state.get("min_duration"),
         "auto_duration": bool(state.get("auto_duration", True)),
         "resolution": str(state.get("resolution") or "720p"),
         "enable_sound": bool(state.get("enable_sound", True)),
@@ -159,7 +160,8 @@ class CreateBatchReq(BaseModel):
     direct_load_taiwan_template: bool = True
     llm_model: str = DEFAULT_LLM_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
-    duration: int = 30
+    duration: int = 28
+    min_duration: int | None = None
     auto_duration: bool = True
     ratio: str = "9:16"
     model_id: str = "seedance_2_5"
@@ -304,6 +306,15 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
 
         model_id = req.model_id if req.model_id in LIBTV_MODELS else "seedance_2_5"
+        spec = LIBTV_MODELS[model_id]
+        model_min_dur = int(spec["min_duration"])
+        model_max_dur = int(spec["max_duration"])
+        clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
+        clamped_min_dur = (
+            max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
+            if req.min_duration is not None
+            else None
+        )
         ratio = normalize_ratio(model_id, req.ratio)
         resolution = normalize_resolution(model_id, req.resolution)
         run_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -325,7 +336,8 @@ def build_studio_router() -> APIRouter:
             "direct_load_taiwan_template": req.direct_load_taiwan_template,
             "llm_model": req.llm_model,
             "reasoning_effort": req.reasoning_effort,
-            "duration": req.duration,
+            "duration": clamped_max_dur,
+            "min_duration": clamped_min_dur,
             "auto_duration": req.auto_duration,
             "ratio": ratio,
             "model_id": model_id,
@@ -369,7 +381,12 @@ def build_studio_router() -> APIRouter:
         min_dur = int(spec["min_duration"])
         max_dur = int(spec["max_duration"])
         auto_dur = bool(state.get("auto_duration", True))
-        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", 30))))
+        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", 28))))
+        range_min = (
+            max(min_dur, min(cap_dur, int(state["min_duration"])))
+            if state.get("min_duration") is not None
+            else min_dur
+        )
 
         jobs = list(state.get("jobs") or [])
         for job in jobs:
@@ -388,7 +405,7 @@ def build_studio_router() -> APIRouter:
                 elif auto_dur and str(job.get("copywriting") or "") != orig_copy:
                     job["duration"] = estimate_copywriting_duration_sec(
                         str(job.get("copywriting") or ""),
-                        min_duration=min_dur,
+                        min_duration=range_min,
                         max_duration=cap_dur,
                     )
                 if job.get("duration") and job.get("video_prompt"):
@@ -579,8 +596,8 @@ def build_studio_router() -> APIRouter:
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
                 "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
-                "duration(4-30，自动模式下为单条时长上限，固定模式下为固定秒数), enable_sound, "
-                "variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量)。\n"
+                "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如28), "
+                "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量)。\n"
                 "2. update_job_script：payload_json 含 job_id, copywriting, video_prompt。\n"
                 "3. launch_adk：payload_json 含 plan_only(bool，true=只出文案不扣费，false=生视频), "
                 "可选 regions, brand_brief。\n\n"

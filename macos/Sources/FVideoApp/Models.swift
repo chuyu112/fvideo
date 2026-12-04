@@ -351,6 +351,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var modelName: String
     var ratio: String
     var duration: Int
+    var minDuration: Int?
     var autoDuration: Bool?
     var resolution: String
     var concurrency: Int
@@ -368,6 +369,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"
+        case minDuration = "min_duration"
         case autoDuration = "auto_duration"
         case brandBrief = "brand_brief"
         case adkPipeline = "adk_pipeline"

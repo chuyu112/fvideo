@@ -265,51 +265,128 @@ struct ControlPanel: View {
                     }
                 }
 
-                // Linear Duration Slider (Auto by copywriting with ceiling by default, or fixed duration)
-                VStack(alignment: .leading, spacing: 5) {
+                // Linear Duration Control: Dynamic Min-Max Range (default 25-28s under 30s) or Fixed Duration
+                VStack(alignment: .leading, spacing: 6) {
                     let minD = vm.currentModelSpec.minDuration
                     let maxD = vm.currentModelSpec.maxDuration
-                    HStack {
-                        Text(vm.autoDuration ? "单条时长上限（\(minD)–\(maxD)s 线性）" : "固定视频时长（\(minD)–\(maxD)s 线性）")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text(vm.autoDuration ? "≤\(vm.duration)s" : "\(vm.duration)s")
-                            .font(.caption.bold().monospacedDigit())
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.14))
-                            .foregroundColor(.accentColor)
-                            .clipShape(Capsule())
-                        Stepper("", value: $vm.duration, in: minD...maxD, step: 1)
-                            .labelsHidden()
+
+                    if vm.autoDuration {
+                        HStack {
+                            Text("动态时长范围（\(minD)–\(maxD)s）")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("\(vm.minDurationSetting)–\(vm.duration)s")
+                                .font(.caption.bold().monospacedDigit())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.14))
+                                .foregroundColor(.accentColor)
+                                .clipShape(Capsule())
+                        }
+
+                        DurationRangeSlider(
+                            low: Binding(
+                                get: { vm.minDurationSetting },
+                                set: { vm.minDurationSetting = min(vm.duration, max(minD, $0)) }
+                            ),
+                            high: Binding(
+                                get: { vm.duration },
+                                set: { vm.duration = max(vm.minDurationSetting, min(maxD, $0)) }
+                            ),
+                            bounds: minD...maxD
+                        )
+
+                        HStack(spacing: 8) {
+                            Stepper(
+                                "最短 \(vm.minDurationSetting)s",
+                                value: Binding(
+                                    get: { vm.minDurationSetting },
+                                    set: { vm.minDurationSetting = min(vm.duration, max(minD, $0)) }
+                                ),
+                                in: minD...max(minD, vm.duration)
+                            )
+                            .font(.caption2.monospacedDigit())
                             .controlSize(.small)
-                    }
 
-                    Slider(
-                        value: Binding(
-                            get: { Double(vm.duration) },
-                            set: { vm.duration = min(maxD, max(minD, Int($0.rounded()))) }
-                        ),
-                        in: Double(minD)...Double(maxD),
-                        step: 1
-                    )
+                            Spacer()
 
-                    HStack {
-                        ForEach([4, 10, 15, 21, 24, 30], id: \.self) { sec in
-                            if sec >= minD && sec <= maxD {
-                                Button("\(sec)s") {
-                                    vm.duration = sec
+                            Stepper(
+                                "最大 \(vm.duration)s",
+                                value: Binding(
+                                    get: { vm.duration },
+                                    set: { vm.duration = max(vm.minDurationSetting, min(maxD, $0)) }
+                                ),
+                                in: min(maxD, vm.minDurationSetting)...maxD
+                            )
+                            .font(.caption2.monospacedDigit())
+                            .controlSize(.small)
+                        }
+
+                        let presets: [(Int, Int)] = [(18, 24), (20, 25), (22, 28), (25, 28), (25, 30)]
+                        HStack(spacing: 4) {
+                            ForEach(presets.indices, id: \.self) { idx in
+                                let (lo, hi) = presets[idx]
+                                if lo >= minD && hi <= maxD {
+                                    let active = vm.minDurationSetting == lo && vm.duration == hi
+                                    Button("\(lo)–\(hi)s") {
+                                        vm.minDurationSetting = lo
+                                        vm.duration = hi
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 10, weight: active ? .bold : .regular))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(active ? Color.accentColor.opacity(0.15) : Color.clear)
+                                    .foregroundColor(active ? .accentColor : .secondary)
+                                    .clipShape(Capsule())
+                                    if idx != presets.count - 1 { Spacer() }
                                 }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 10, weight: vm.duration == sec ? .bold : .regular))
-                                .foregroundColor(vm.duration == sec ? .accentColor : .secondary)
-                                if sec != 30 { Spacer() }
+                            }
+                        }
+                    } else {
+                        HStack {
+                            Text("固定视频时长（\(minD)–\(maxD)s 线性）")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("\(vm.duration)s")
+                                .font(.caption.bold().monospacedDigit())
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.14))
+                                .foregroundColor(.accentColor)
+                                .clipShape(Capsule())
+                            Stepper("", value: $vm.duration, in: minD...maxD, step: 1)
+                                .labelsHidden()
+                                .controlSize(.small)
+                        }
+
+                        Slider(
+                            value: Binding(
+                                get: { Double(vm.duration) },
+                                set: { vm.duration = min(maxD, max(minD, Int($0.rounded()))) }
+                            ),
+                            in: Double(minD)...Double(maxD),
+                            step: 1
+                        )
+
+                        HStack {
+                            ForEach([4, 10, 15, 21, 25, 28, 30], id: \.self) { sec in
+                                if sec >= minD && sec <= maxD {
+                                    Button("\(sec)s") {
+                                        vm.duration = sec
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 10, weight: vm.duration == sec ? .bold : .regular))
+                                    .foregroundColor(vm.duration == sec ? .accentColor : .secondary)
+                                    if sec != 30 { Spacer() }
+                                }
                             }
                         }
                     }
 
-                    Toggle("随文案自动定秒（不硬跑满上限，具体秒数写入提示词）", isOn: $vm.autoDuration)
+                    Toggle("随文案自动定秒（在区间内按文案定秒并写入提示词）", isOn: $vm.autoDuration)
                         .font(.system(size: 10.5))
                         .toggleStyle(.checkbox)
                         .foregroundColor(.secondary)
@@ -442,6 +519,68 @@ struct ControlPanel: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
         }
+    }
+}
+
+private struct DurationRangeSlider: View {
+    @Binding var low: Int
+    @Binding var high: Int
+    let bounds: ClosedRange<Int>
+
+    private let thumbSize: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geo in
+            let span = max(1, bounds.upperBound - bounds.lowerBound)
+            let usableWidth = max(1, geo.size.width - thumbSize)
+            let lowRatio = CGFloat(low - bounds.lowerBound) / CGFloat(span)
+            let highRatio = CGFloat(high - bounds.lowerBound) / CGFloat(span)
+            let lowX = lowRatio * usableWidth + thumbSize / 2
+            let highX = highRatio * usableWidth + thumbSize / 2
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.14))
+                    .frame(height: 4)
+                    .padding(.horizontal, thumbSize / 2)
+
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: max(4, highX - lowX), height: 4)
+                    .offset(x: lowX)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .overlay(Circle().stroke(Color.primary.opacity(0.22), lineWidth: 0.75))
+                    .shadow(color: Color.black.opacity(0.18), radius: 1.5, y: 1)
+                    .position(x: lowX, y: geo.size.height / 2)
+                    .gesture(
+                        DragGesture(minimumDistance: 0).onChanged { val in
+                            let clampedX = min(max(val.location.x - thumbSize / 2, 0), usableWidth)
+                            let ratio = clampedX / usableWidth
+                            let rawVal = bounds.lowerBound + Int((ratio * CGFloat(span)).rounded())
+                            low = min(high, max(bounds.lowerBound, rawVal))
+                        }
+                    )
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .overlay(Circle().stroke(Color.accentColor.opacity(0.6), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.18), radius: 1.5, y: 1)
+                    .position(x: highX, y: geo.size.height / 2)
+                    .gesture(
+                        DragGesture(minimumDistance: 0).onChanged { val in
+                            let clampedX = min(max(val.location.x - thumbSize / 2, 0), usableWidth)
+                            let ratio = clampedX / usableWidth
+                            let rawVal = bounds.lowerBound + Int((ratio * CGFloat(span)).rounded())
+                            high = max(low, min(bounds.upperBound, rawVal))
+                        }
+                    )
+            }
+        }
+        .frame(height: 22)
     }
 }
 

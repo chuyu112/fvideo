@@ -511,7 +511,29 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert mock_libtv.recorded_durations[-1] < 30
         assert f"【本条视频总时长：{job2['duration']}秒" in mock_libtv.recorded_prompts[-1]
 
-        # 9. Clamping upper bound at 20 (each video gets its own unique copywriting)
+        # 9. Dynamic range 25-28s (strictly under 30s ceiling) clamps every job cleanly inside 25..28s
+        range_resp = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "regions": ["新加坡"],
+                "variants_per_region": 4,
+                "use_fallback_planner": True,
+                "min_duration": 25,
+                "duration": 28,
+                "auto_duration": True,
+                "plan_only": True,
+            },
+        )
+        assert range_resp.status_code == 200
+        range_batch = _wait_run(range_resp.json()["run_id"])
+        assert range_batch["min_duration"] == 25
+        assert range_batch["duration"] == 28
+        assert len(range_batch["jobs"]) == 4
+        for j in range_batch["jobs"]:
+            assert 25 <= int(j["duration"]) <= 28
+            assert f"【本条视频总时长：{j['duration']}秒" in j["video_prompt"]
+
+        # 10. Clamping upper bound at 20 (each video gets its own unique copywriting)
         max_resp = client.post(
             "/api/v1/studio/batches",
             json={

@@ -103,7 +103,15 @@ struct BatchQueueView: View {
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             Spacer()
-                            let durDesc = (batch.autoDuration ?? true) ? "随文案定秒(≤\(batch.duration)s)" : "固定\(batch.duration)s"
+                            let durDesc: String = {
+                                if batch.autoDuration ?? true {
+                                    if let lo = batch.minDuration {
+                                        return "随文案定秒(\(lo)–\(batch.duration)s)"
+                                    }
+                                    return "随文案定秒(≤\(batch.duration)s)"
+                                }
+                                return "固定\(batch.duration)s"
+                            }()
                             Text("\(batch.modelName) · \(batch.ratio) · \(durDesc) · \(batch.resolution)")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundColor(.secondary)
