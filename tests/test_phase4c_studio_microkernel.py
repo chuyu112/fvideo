@@ -16,9 +16,11 @@ from transports.base import BaseProvider
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
     HOOK_ARCHETYPES,
+    VALUE_CODENAMES,
     build_fallback_sop_items,
     detect_prompt_ref_slots,
     get_master_template,
+    get_region_codenames,
     get_region_profile,
     is_agy_model,
     list_llm_models,
@@ -256,11 +258,24 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert not any(a.startswith("enableSound=") for a in magi_args)
     assert not any(a.startswith("enablePortraitCheck=") for a in magi_args)
 
+    # 13 TTS-safe Chinese value codenames + region-aware filtering (TW gets 全聯, US gets 免税店)
+    assert len(VALUE_CODENAMES) == 13
+    for vc in VALUE_CODENAMES:
+        assert not re.search(r"[0-9A-Za-z]", vc.simp)
+        assert not re.search(r"[0-9A-Za-z]", vc.trad)
+    tw_codes = {c["name"] for c in get_region_codenames(tw)}
+    us_codes = {c["name"] for c in get_region_codenames(get_region_profile("美国"))}
+    assert {"翡翠界蜜雪冰城", "翡翠界胖東來", "翡翠界好市多", "翡翠界全聯", "翡翠界奧特萊斯"}.issubset(tw_codes)
+    assert "翡翠界免稅店" not in tw_codes
+    assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
+    assert "翡翠界全联" not in us_codes
+
     # 20 distinct viral hook archetypes + 1..20 fallback items all pass 2.1 SOP gates
     assert len(HOOK_ARCHETYPES) == 20
     tw_items_20 = build_fallback_sop_items(tw, 20, 21, "9:16")
     assert len(tw_items_20) == 20
     assert len({it["title"] for it in tw_items_20}) == 20
+    assert len({it["hook"] for it in tw_items_20}) >= 18
     for idx, it in enumerate(tw_items_20, start=1):
         assert validate_sop_item(it, idx, tw, 21) == []
 

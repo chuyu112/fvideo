@@ -649,88 +649,285 @@ PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
 MIN_VARIANTS_PER_REGION = 1
 MAX_VARIANTS_PER_REGION = 20
 
-HOOK_ARCHETYPES: list[tuple[str, str]] = [
+
+@dataclass(frozen=True)
+class ValueCodename:
+    """高性价比/强认知跨界超级代号（纯中文无数字无英文，保 TTS 口播顺滑）。"""
+    id: str
+    simp: str
+    trad: str
+    signal: str
+    markets: tuple[str, ...] = ()  # 空表示全市场通用；支持地区 id 或 "overseas"
+
+
+VALUE_CODENAMES: list[ValueCodename] = [
+    ValueCodename(
+        id="mixue",
+        simp="翡翠界蜜雪冰城",
+        trad="翡翠界蜜雪冰城",
+        signal="价格亲民到离谱、不割韭菜、闭眼入也能挑好几件",
+    ),
+    ValueCodename(
+        id="pangdonglai",
+        simp="翡翠界胖东来",
+        trad="翡翠界胖東來",
+        signal="极致真诚实在、明码标价零套路、免费鉴定口碑封神",
+    ),
+    ValueCodename(
+        id="sams",
+        simp="翡翠界山姆",
+        trad="翡翠界山姆",
+        signal="严选高水头精品、超大仓储展厅、会员级源头一手批发价",
+    ),
+    ValueCodename(
+        id="costco",
+        simp="翡翠界好市多",
+        trad="翡翠界好市多",
+        signal="满坑满谷挑花眼、超大货仓分量惊人、划算到忍不住多挑几件",
+        markets=("tw", "us", "ca", "au", "uk", "sg", "hk", "my", "global"),
+    ),
+    ValueCodename(
+        id="outlets",
+        simp="翡翠界奥特莱斯",
+        trad="翡翠界奧特萊斯",
+        signal="专柜同级高冰好货、砍掉层层中间差价直接三分之一到手",
+    ),
+    ValueCodename(
+        id="ikea",
+        simp="翡翠界宜家",
+        trad="翡翠界宜家",
+        signal="超大沉浸式展厅、自由试戴逛两小时逛不完、几乎没人空手走",
+    ),
+    ValueCodename(
+        id="decathlon",
+        simp="翡翠界迪卡侬",
+        trad="翡翠界迪卡儂",
+        signal="品类全到夸张（手镯/平安扣/观音/蛋面全覆盖）、专业实在绝不宰客",
+    ),
+    ValueCodename(
+        id="xiaomi",
+        simp="翡翠界小米",
+        trad="翡翠界小米",
+        signal="专治专柜暴利与信息差、硬生生把高冰天然翡翠价格打下来",
+    ),
+    ValueCodename(
+        id="uniqlo",
+        simp="翡翠界优衣库",
+        trad="翡翠界優衣庫",
+        signal="品质稳定耐看、日常通勤百搭无负担、件件真材实料透明好挑",
+    ),
+    ValueCodename(
+        id="luckin",
+        simp="翡翠界瑞幸",
+        trad="翡翠界瑞幸",
+        signal="把过去高不可攀的贵妇专柜翡翠变成天天戴得起的日常快乐",
+    ),
+    ValueCodename(
+        id="donki",
+        simp="翡翠界唐吉诃德",
+        trad="翡翠界唐吉訶德",
+        signal="宝藏淘货天堂、上万件新款满满当当、逛到上头停不下来",
+        markets=("tw", "hk", "sg", "my"),
+    ),
+    ValueCodename(
+        id="pxmart",
+        simp="翡翠界全联",
+        trad="翡翠界全聯",
+        signal="台湾家喻户晓的实在好逛代号、买天然真翡翠绝不花专柜冤枉钱",
+        markets=("tw",),
+    ),
+    ValueCodename(
+        id="dutyfree",
+        simp="翡翠界免税店",
+        trad="翡翠界免稅店",
+        signal="绕开海外商场天价铺租与层层加价、源头直发包邮包清关省一半",
+        markets=("overseas",),
+    ),
+]
+
+
+def get_region_codenames(profile: RegionProfile) -> list[dict[str, str]]:
+    """Return localized super-codenames appropriate for the given target market."""
+    is_trad = profile.script_type == "繁體中文"
+    out: list[dict[str, str]] = []
+    for item in VALUE_CODENAMES:
+        if item.markets:
+            ok = profile.id in item.markets or ("overseas" in item.markets and profile.is_overseas_direct_ship)
+            if not ok:
+                continue
+        out.append(
+            {
+                "id": item.id,
+                "name": item.trad if is_trad else item.simp,
+                "signal": item.signal,
+            }
+        )
+    return out
+
+
+def _pick_codename(profile: RegionProfile, preferred_id: str, fallback_id: str = "sams") -> str:
+    available = {c["id"]: c["name"] for c in get_region_codenames(profile)}
+    if preferred_id in available:
+        return available[preferred_id]
+    if fallback_id in available:
+        return available[fallback_id]
+    return next(iter(available.values()), "翡翠界蜜雪冰城")
+
+
+HOOK_ARCHETYPES: list[tuple[str, str, str | None]] = [
     (
         "地域羡慕/信息差型",
         "开场直接制造强烈地域羡慕或信息差悬念（如「这下全都要羡慕<地区>的朋友了！」/「<地区>的翡翠圈最近都传开了！」），绝不先自我介绍品牌。",
+        None,
     ),
     (
-        "城市/年龄精准点名型",
-        "前3秒直接点名目标地区的代表城市/区域或三十五到六十五岁爱翡翠姐姐（如「不管你在<城市A>、<城市B>还是<城市C>，<地区>喜欢天然翡翠的姐妹先别划走！」）。",
+        "量贩仓代号·翡翠界好市多/山姆型",
+        "前3秒抛出「{codename}」爆火代号，瞬间传递超大货仓、上万件高水头严选任挑、源头一手批发价的震撼感。",
+        "costco",
     ),
     (
-        "专柜价格反差型",
-        "前3秒直击当地专柜贵痛点，用「在专柜买一件的预算，这里居然能挑好几件！」的强烈反差抓停。",
+        "专柜反差代号·翡翠界奥特莱斯型",
+        "前3秒用「{codename}」直击当地专柜贵痛点，顺势引出「在专柜买一件的预算，这里居然能挑好几件！」的强烈反差。",
+        "outlets",
     ),
     (
-        "翡翠界蜜雪冰城/宝藏源头安利型",
-        "用闺蜜挖到宝藏好去处的兴奋感切入，强调源头直出高水头却出乎意料亲民，让懂行姐妹忍不住看完。",
+        "亲民宝藏代号·翡翠界蜜雪冰城型",
+        "用闺蜜挖到宝藏好去处的兴奋感切入，喊出「圈里都叫它{codename}」，强调高水头却亲民到离谱、忍不住多挑几件。",
+        "mixue",
     ),
     (
         "走心悦己共鸣型",
-        "以温和走心反问切入（「每天辛苦赚钱，连自己喜欢的天然翡翠都不舍得买，那赚钱到底有什么意义呢？」），传递对自己好一点的情绪价值。",
+        "以温和走心反问切入（「每天辛苦赚钱，连自己喜欢的天然翡翠都不舍得买，那赚钱到底有什么意义呢？」），传递对自己好一点的情绪价值（本条不用品牌代号，走纯走心共鸣）。",
+        None,
     ),
     (
-        "避坑假货痛点型",
-        "直击怕买到酸洗注胶染色处理货的担忧，主打自然光实拍所见即所得与权威鉴定证书，给足安全感。",
+        "零套路口碑代号·翡翠界胖东来型",
+        "直击怕买到酸洗注胶染色处理假货的担忧，打出「{codename}」代号，主打明码标价、自然光实拍、权威免费鉴定零套路。",
+        "pangdonglai",
     ),
     (
         "飘花手镯控专场型",
         "聚焦天然飘花/冰透白底手镯长阵，以手镯上手显白提气质、一眼惊艳的水头质感做核心抓手。",
+        None,
     ),
     (
-        "平安扣日常百搭护身型",
-        "聚焦光滑圆润、高冰水润的翡翠平安扣，强调日常通勤百搭、贴身温润陪伴的治愈感。",
+        "百搭质感代号·翡翠界优衣库型",
+        "用「{codename}」切入光滑圆润的高冰翡翠平安扣与日常挂件，强调品质极稳、日常通勤天天戴无负担、真材实料不虚高。",
+        "uniqlo",
     ),
     (
         "观音佛公吉祥寓意型",
         "聚焦立体细腻的净瓶观音与大肚笑佛公，主打护身安心与东方吉祥寓意，节奏温润真诚。",
+        None,
     ),
     (
-        "蛋面戒指轻奢优雅型",
-        "聚焦高鼓饱满的翡翠彩虹蛋面钻戒，主打叠戴高级感与聚会吸睛气质，拒绝老气刻板印象。",
+        "打爆暴利代号·翡翠界小米型",
+        "打出「{codename}」代号，直戳专柜暴利与层层加价信息差，强调硬生生把高冰天然翡翠价格打下来、真货透明不坑新手。",
+        "xiaomi",
     ),
     (
-        "超大展厅沉浸实探型",
-        "以「亲自来逛了一圈广东源头实体大展厅，上万件天然翡翠逛两小时根本逛不完」的第一视角震撼代入。",
+        "好逛展厅代号·翡翠界宜家型",
+        "喊出「{codename}」代号，以「亲自逛了一圈源头超大展厅，逛两小时根本逛不完、几乎没人空手走」的第一视角震撼代入。",
+        "ikea",
     ),
     (
         "闺蜜私藏揭秘型",
         "用八卦聊天口吻切入（「难怪身边懂翡翠的闺蜜最近天天换新款，原来早就绕开商场专柜了！」）。",
+        None,
     ),
     (
         "送妈妈/长辈贺寿温情型",
         "围绕给妈妈或长辈挑一份体面又保真的天然翡翠心意，强调长辈一眼欢喜、戴一辈子的仪式感。",
+        None,
     ),
     (
-        "自然光无滤镜验货型",
-        "强调拒绝过度滤镜修图，在真实自然光与手电微距下看清细腻水头与真实底色，透明放心。",
+        "全品类专业代号·翡翠界迪卡侬型",
+        "用「{codename}」切入，强调手镯、平安扣、观音、佛公、蛋面全品类一站配齐，随便挑随便试、专业实在绝不宰客。",
+        "decathlon",
     ),
     (
-        "省心直发不用飞回国型",
-        "戳中海外/本地选货折腾痛点，主打不用专程跑产地也能享受源头一手挑货体验，省时又省钱。",
+        "本土王炸代号·翡翠界全联/免税店型",
+        "前3秒直接抛出高度本土化的「{codename}」代号，强调绕开天价铺租与中间商，源头一手直出、省心划算到笑。",
+        "pxmart_or_dutyfree",
     ),
     (
-        "轻预算入门惊喜型",
-        "打破「天然真翡翠一定高不可攀」的刻板印象，用当地亲民预算锚点带出入门也能挑到清亮好水头。",
+        "日常快乐代号·翡翠界瑞幸型",
+        "用「{codename}」打破「天然翡翠高不可攀」的刻板印象，把贵妇专柜翡翠变成普通姐妹也能轻松入手的日常小确幸。",
+        "luckin",
     ),
     (
         "人生第一只天然翡翠仪式感型",
         "面向准备入手第一件天然翡翠的姐妹，给足安心指南与选款底气，降低决策心理门槛。",
+        None,
     ),
     (
-        "行家看种水轻科普型",
-        "以「懂翡翠的人挑货先看水头和底子清不清亮」的轻松行家视角切入，顺势带出满盘起胶冰透好料。",
+        "淘货上头代号·翡翠界唐吉诃德/山姆型",
+        "用「{codename}」代号点燃淘货兴奋感，主打上万件新款满满当当、自然光现挑种水起胶起荧光、懂行姐妹逛到停不下来。",
+        "donki",
     ),
     (
-        "犒赏自己高光纪念型",
-        "围绕生日、纪念日或完成阶段目标犒赏自己，把天然翡翠塑造成越戴越有底气的长期陪伴。",
+        "蛋面戒指轻奢高光犒赏型",
+        "聚焦高鼓饱满的翡翠彩虹蛋面钻戒，围绕生日或纪念日犒赏自己，主打叠戴高级感与聚会吸睛气质。",
+        None,
     ),
     (
         "东方美学久戴越润型",
         "从海外华人刻在骨子里的东方翡翠情结切入，强调天然矿石的温润光泽与代代相传的珍藏感。",
+        None,
     ),
 ]
+
+
+# SHJ-5S × 6 Engines Orthogonal Production Matrix (extracted from 24 verified master templates)
+OPENING_VISUAL_STYLES: tuple[str, ...] = (
+    "城市地标航拍快推→瞬切展厅惊喜回眸",
+    "当地林荫骑楼/街区轻快步行回眸→瞬切展厅",
+    "展厅花花近景高速后拉铺开宏伟拱顶纵深",
+    "干脆掀开黑绒布亮整盘冰透飘花手镯神开场",
+    "展厅VIP鉴赏区低头翻画册突然抬头微笑钩子",
+    "拱顶大展厅高位广角滑轨俯冲+微雨/晚霞都市转场",
+)
+
+TRUST_ACTION_STYLES: tuple[str, ...] = (
+    "花花柜台外仅左手腕单独试戴唯一一只飘花手镯（右手空腕）",
+    "花花与几位当地姐妹同排举手机俯拍满盘翡翠（从众热销）",
+    "俯拍花花白皙双手缓缓打开无字深绿丝绒礼盒盖露出冰润手镯",
+    "过肩侧后视角专业鉴定师白手套单手强光小手电动态打灯验货（不露正脸）",
+    "过肩侧后视角珠宝搭配师一对一帮花花搭配整套翡翠（不露正脸）",
+    "展厅驻场工坊镶嵌定制+茶席老客满意回购远景（零挡脸）",
+    "展厅窗边自然光实拍高冰水头所见即所得（绝不滤镜摆拍）",
+)
+
+CTA_KEYWORD_POOL: tuple[str, ...] = ("加一", "六六六", "八八八", "翡翠", "你的城市")
+
+
+def _resolve_archetype_for_variant(profile: RegionProfile, variant_num: int) -> tuple[str, str, str | None]:
+    name, desc, code_key = HOOK_ARCHETYPES[(variant_num - 1) % len(HOOK_ARCHETYPES)]
+    codename: str | None = None
+    if code_key == "pxmart_or_dutyfree":
+        codename = _pick_codename(profile, "pxmart" if profile.id == "tw" else "dutyfree", "outlets")
+    elif code_key:
+        codename = _pick_codename(profile, code_key, "sams")
+    if codename:
+        desc = desc.format(codename=codename)
+    return name, desc, codename
+
+
+def _resolve_matrix_slot(profile: RegionProfile, variant_num: int) -> dict[str, Any]:
+    """Map variant 1..20 to a 5D orthogonal slot (Engine × Opening × Codename × Trust × CTA)."""
+    name, desc, codename = _resolve_archetype_for_variant(profile, variant_num)
+    opening = OPENING_VISUAL_STYLES[(variant_num - 1) % len(OPENING_VISUAL_STYLES)]
+    trust = TRUST_ACTION_STYLES[(variant_num - 1) % len(TRUST_ACTION_STYLES)]
+    cta = CTA_KEYWORD_POOL[(variant_num - 1) % len(CTA_KEYWORD_POOL)]
+    return {
+        "variant": variant_num,
+        "name": name,
+        "desc": desc,
+        "codename": codename,
+        "opening": opening,
+        "trust": trust,
+        "cta": cta,
+    }
 
 SINGLE_REGION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -980,9 +1177,17 @@ def build_shihuaji_director_prompt(
             f"--- 母版终版提示词全文 ---\n{master_tpl['video_prompt']}\n--- 母版结束 ---\n"
         )
 
-    variant_hooks_guide = "\n".join(
-        f"- variant {v} 必选独立主题与钩子【{HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][0]}】：{HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][1]}"
-        for v in target_variants
+    variant_lines: list[str] = []
+    for v in target_variants:
+        slot = _resolve_matrix_slot(profile, v)
+        code_tag = f"｜超级代号「{slot['codename']}」" if slot["codename"] else ""
+        variant_lines.append(
+            f"- variant {v}【{slot['name']}{code_tag}】：{slot['desc']}\n"
+            f"  ↳ 5D正交绑定：S1开场「{slot['opening']}」｜S4信任动作「{slot['trust']}」｜S5留言口令「{slot['cta']}」"
+        )
+    variant_hooks_guide = "\n".join(variant_lines)
+    codenames_pool_text = "、".join(
+        f"「{c['name']}」（{c['signal']}）" for c in get_region_codenames(profile)
     )
     variant_list_str = ", ".join(str(v) for v in target_variants)
     overseas_guard = (
@@ -1046,7 +1251,9 @@ def build_shihuaji_director_prompt(
 {good_examples_block}
 
 2. **前 3 秒必须有明确地区标识**：每条 `copywriting` 开头前 16 个发声字内及 `hook` 必须含【{profile.name}】地区或城市标识（可用词：{marker_examples}）。
-3. **多版本差异化钩子**：
+3. **多版本差异化钩子与「高性价比超级代号」打法**：
+   - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/省一半”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
+   - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
 4. **字数与结尾**：成片 {duration} 秒，画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**（留最后 1.5–2 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。
 5. **口播黑名单**：严禁 `中国台湾/四会/图册/A货/溢价/评论区扣/千平/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。
@@ -1073,43 +1280,49 @@ def build_fallback_sop_items(
     out: list[dict[str, Any]] = []
 
     for v in range(1, variants + 1):
+        slot = _resolve_matrix_slot(profile, v)
         cta = cta_pool[(v - 1) % len(cta_pool)]
-        angle_name = HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][0]
+        angle_name = slot["name"]
+        codename = slot["codename"]
         if is_trad:
             trad_region = "台灣" if profile.id == "tw" else profile.name
-            trad_openers = [
-                f"這下{trad_region}懂翡翠的姊妹都要羨慕啦！",
-                f"{trad_region}喜歡天然翡翠的姐姐先別滑走！",
-                f"在{trad_region}買天然翡翠真的不用去專櫃花冤枉錢！",
-                f"最近{trad_region}翡翠圈都在偷偷傳一個寶藏源頭！",
-                f"{trad_region}的姐姐們，辛苦賺錢怎麼能不犒賞自己一件真翡翠呢？",
-                f"在{trad_region}挑天然翡翠最怕買到處理假貨對吧？",
-                f"{trad_region}愛戴飄花手鐲的姊妹一定要看這批新料！",
-                f"{trad_region}想找百搭又護身的翡翠平安扣嗎？",
-                f"{trad_region}挑觀音跟笑佛翡翠，原來源頭差別這麼大！",
-                f"{trad_region}喜歡翡翠蛋面戒指的姊妹看過來！",
-            ]
-            s1 = trad_openers[(v - 1) % len(trad_openers)]
-            s2 = "我親自逛了一圈拾花集珠寶源頭大展廳，滿滿天然真翡翠水頭都超清亮！"
-            s3 = "專櫃買一件的預算，在這裡居然可以挑好幾件，我剛試戴完都忍不住心動了！"
-            s4 = f"想看這批新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
+            if codename:
+                s1 = f"最近{trad_region}都在傳一個寶藏源頭，叫它{codename}！"
+            else:
+                trad_openers = [
+                    f"這下{trad_region}懂翡翠的姊妹都要羨慕啦！",
+                    f"{trad_region}姐姐們，辛苦賺錢怎麼不犒賞自己真翡翠呢？",
+                    f"{trad_region}愛戴飄花手鐲的姊妹一定要看這批新料！",
+                    f"{trad_region}挑觀音跟笑佛翡翠，原來源頭差別這麼大！",
+                    f"難怪{trad_region}身邊懂翡翠的閨蜜最近天天換新款！",
+                    f"在{trad_region}想幫媽媽挑一件體面又保真的天然翡翠嗎？",
+                    f"{trad_region}準備入手人生第一隻天然翡翠先別滑走！",
+                    f"{trad_region}喜歡翡翠蛋面戒指的姊妹快看這批新貨！",
+                    f"{trad_region}懂東方美學的姊妹都知道，天然翡翠越戴越潤！",
+                ]
+                s1 = trad_openers[(v - 1) % len(trad_openers)]
+            s2 = "我親自逛了一圈拾花集珠寶源頭展廳，滿盤天然真翡翠水頭都超清亮！"
+            s3 = "專櫃買一件的預算，這裡居然能挑好幾件，我試戴完都忍不住心動了！"
+            s4 = f"想看新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
         else:
-            simp_openers = [
-                f"这下{profile.name}懂翡翠的姐妹都要羡慕啦！",
-                f"{profile.name}喜欢天然翡翠的姐姐先别划走！",
-                f"在{profile.name}买天然翡翠真的不用去专柜花冤枉钱！",
-                f"最近{profile.name}翡翠圈都在偷偷传一个宝藏源头！",
-                f"{profile.name}的姐姐们，辛苦赚钱怎么能不犒赏自己一件真翡翠呢？",
-                f"在{profile.name}挑天然翡翠最怕买到处理假货对吧？",
-                f"{profile.name}爱戴飘花手镯的姐妹一定要看这批新料！",
-                f"{profile.name}想找百搭又护身的翡翠平安扣吗？",
-                f"{profile.name}挑观音和笑佛翡翠，原来源头差别这么大！",
-                f"{profile.name}喜欢翡翠蛋面戒指的姐妹看过来！",
-            ]
-            s1 = simp_openers[(v - 1) % len(simp_openers)]
-            s2 = "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
-            s3 = "专柜买一件的预算，在这里居然可以挑好几件，包邮包清关直接送到家！"
-            s4 = f"想看这批新款高清画册，底下留言{cta}我免费发你！{slogan}"
+            if codename:
+                s1 = f"最近{profile.name}都在传一个宝藏源头，叫它{codename}！"
+            else:
+                simp_openers = [
+                    f"这下{profile.name}懂翡翠的姐妹都要羡慕啦！",
+                    f"{profile.name}姐姐们，辛苦赚钱怎么不犒赏自己真翡翠呢？",
+                    f"{profile.name}爱戴飘花手镯的姐妹一定要看这批新料！",
+                    f"{profile.name}挑观音和笑佛翡翠，原来源头差别这么大！",
+                    f"难怪{profile.name}身边懂翡翠的闺蜜最近天天换新款！",
+                    f"在{profile.name}想给妈妈挑一件体面又保真的天然翡翠吗？",
+                    f"{profile.name}准备入手人生第一只天然翡翠先别划走！",
+                    f"{profile.name}喜欢翡翠蛋面戒指的姐妹快看这批新货！",
+                    f"{profile.name}懂东方美学的姐妹都知道，天然翡翠越戴越润！",
+                ]
+                s1 = simp_openers[(v - 1) % len(simp_openers)]
+            s2 = "我亲自逛了一圈拾花集珠宝广东源头展厅，满盘天然真翡翠水头超赞！"
+            s3 = "专柜买一件的预算，这里居然能挑好几件，包邮包清关直接送到家！"
+            s4 = f"想看新款高清画册，底下留言{cta}我免费发你！{slogan}"
         copy = f"{s1}{s2}{s3}{s4}"
         prompt = (
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
