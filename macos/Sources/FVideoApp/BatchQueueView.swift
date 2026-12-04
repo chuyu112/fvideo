@@ -1,3 +1,4 @@
+import AVFoundation
 import AVKit
 import AppKit
 import SwiftUI
@@ -84,7 +85,7 @@ struct BatchQueueView: View {
                             .font(.caption)
                             .buttonStyle(.link)
                     }
-                    VideoPlayer(player: AVPlayer(url: URL(fileURLWithPath: videoPath)))
+                    NativeVideoPlayer(url: URL(fileURLWithPath: videoPath))
                         .frame(height: 220)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
@@ -118,14 +119,14 @@ struct BatchQueueView: View {
                         }
                         .padding(.horizontal, 2)
 
-                        ForEach(batch.jobs.indices, id: \.self) { index in
-                            let job = batch.jobs[index]
+                        ForEach(batch.jobs) { job in
                             JobCardView(
                                 job: Binding(
-                                    get: { vm.currentBatch?.jobs[index] ?? job },
+                                    get: { vm.currentBatch?.jobs.first(where: { $0.id == job.id }) ?? job },
                                     set: { updated in
-                                        if var b = vm.currentBatch, index < b.jobs.count {
-                                            b.jobs[index] = updated
+                                        if var b = vm.currentBatch,
+                                           let idx = b.jobs.firstIndex(where: { $0.id == job.id }) {
+                                            b.jobs[idx] = updated
                                             vm.currentBatch = b
                                         }
                                     }
@@ -369,5 +370,47 @@ private struct JobCardView: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(job.status == "done" ? Color.green.opacity(0.3) : Color.primary.opacity(0.08), lineWidth: 1)
         )
+    }
+}
+
+/// Pure AppKit AVPlayerView wrapper (avoids SwiftPM `_AVKit_SwiftUI` metadata crash on newer macOS).
+private struct NativeVideoPlayer: NSViewRepresentable {
+    let url: URL
+
+    final class Coordinator {
+        var currentURL: URL?
+        var player: AVPlayer?
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> AVPlayerView {
+        let view = AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton = true
+        let player = AVPlayer(url: url)
+        view.player = player
+        context.coordinator.currentURL = url
+        context.coordinator.player = player
+        return view
+    }
+
+    func updateNSView(_ nsView: AVPlayerView, context: Context) {
+        if context.coordinator.currentURL != url {
+            context.coordinator.player?.pause()
+            let player = AVPlayer(url: url)
+            nsView.player = player
+            context.coordinator.currentURL = url
+            context.coordinator.player = player
+        }
+    }
+
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
+        coordinator.player?.pause()
+        nsView.player = nil
+        coordinator.player = nil
+        coordinator.currentURL = nil
     }
 }
