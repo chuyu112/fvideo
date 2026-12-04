@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import time
@@ -9,11 +10,13 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from kernel.models import CapabilityRequest, CapabilityResult
-from plugins.custom.libtv_cli import build_video_node_args
+from plugins.custom.libtv_cli import build_video_node_args, plan_libtv_count_chunks
 from server.app import create_control_plane_app
 from transports.base import BaseProvider
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
+    HOOK_ARCHETYPES,
+    build_fallback_sop_items,
     detect_prompt_ref_slots,
     get_master_template,
     get_region_profile,
@@ -157,27 +160,32 @@ class _MockDirectorLLMProvider(BaseProvider):
                     ],
                 },
             )
+        prompt_text = str(req.payload.get("prompt") or "")
+        match = re.search(r"variant 编号：\[([0-9,\s]+)\]", prompt_text)
+        target_vars = [int(x.strip()) for x in match.group(1).split(",") if x.strip()] if match else [1]
+        cn_nums = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
         return CapabilityResult(
             status="completed",
             provider=self.name,
             data={
                 "items": [
                     {
-                        "variant": 1,
-                        "title": "新加坡天然翡翠源头直发",
-                        "hook": "这下新加坡懂翡翠的姐妹都要羡慕啦！",
+                        "variant": v,
+                        "title": f"新加坡天然翡翠源头直发 独立版#{v}",
+                        "hook": f"这下新加坡懂翡翠的第{cn_nums[v % 10]}批姐妹都要羡慕啦！",
                         "copywriting": (
-                            "这下新加坡懂翡翠的姐妹都要羡慕啦！"
+                            f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
                             "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
                             "专柜买一件的预算，在这里居然能挑好几件，包邮包清关直接送到家！"
                             "想看新款画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
                         ),
                         "video_prompt": (
                             "@图片1 锁定花花原貌；@图片2 锁定拾花集珠宝拱顶大展厅；"
-                            "@音频3 锁定花花干声。全程无背景音乐（no music）。镜头1："
+                            f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。镜头1："
                             + ("精细电影级纪实分镜与光学融合描写。" * 55)
                         ),
                     }
+                    for v in target_vars
                 ]
             },
         )
@@ -247,6 +255,22 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert "ratio=9:16" in magi_args
     assert not any(a.startswith("enableSound=") for a in magi_args)
     assert not any(a.startswith("enablePortraitCheck=") for a in magi_args)
+
+    # 20 distinct viral hook archetypes + 1..20 fallback items all pass 2.1 SOP gates
+    assert len(HOOK_ARCHETYPES) == 20
+    tw_items_20 = build_fallback_sop_items(tw, 20, 21, "9:16")
+    assert len(tw_items_20) == 20
+    assert len({it["title"] for it in tw_items_20}) == 20
+    for idx, it in enumerate(tw_items_20, start=1):
+        assert validate_sop_item(it, idx, tw, 21) == []
+
+    # LibTV chunk decomposition helper stays exact for 1..20
+    for total in range(1, 21):
+        chunks = plan_libtv_count_chunks(total, [1, 2, 4])
+        assert sum(chunks) == total
+        assert all(c in {1, 2, 4} for c in chunks)
+    assert plan_libtv_count_chunks(10, [1, 2, 4]) == [4, 4, 2]
+    assert plan_libtv_count_chunks(20, [1, 2, 4]) == [4, 4, 4, 4, 4]
 
 
 def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
@@ -388,3 +412,42 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         # 7. Clear chat rotates epoch without deleting audit trail in kernel store
         assert client.delete("/api/v1/studio/chat/default").status_code == 200
         assert client.get("/api/v1/studio/chat/default").json()["messages"] == []
+
+        # 8. Linear 1-20 distinct scripts per region: 5 variants chunks cleanly into 3 LLM calls (2+2+1)
+        prev_llm_calls = mock_llm.calls
+        multi_resp = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "regions": ["新加坡"],
+                "variants_per_region": 5,
+                "llm_model": "agy:claude-opus-5-5",
+                "reasoning_effort": "high",
+                "duration": 21,
+                "plan_only": True,
+            },
+        )
+        assert multi_resp.status_code == 200
+        multi_batch = _wait_run(multi_resp.json()["run_id"])
+        assert multi_batch["status"] == "planned"
+        assert multi_batch["variants_per_region"] == 5
+        assert len(multi_batch["jobs"]) == 5
+        assert [j["variant"] for j in multi_batch["jobs"]] == [1, 2, 3, 4, 5]
+        assert len({j["title"] for j in multi_batch["jobs"]}) == 5
+        assert mock_llm.calls - prev_llm_calls == 3
+
+        # 9. Clamping upper bound at 20 (each video gets its own unique copywriting)
+        max_resp = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "regions": ["新加坡"],
+                "variants_per_region": 25,
+                "use_fallback_planner": True,
+                "duration": 21,
+                "plan_only": True,
+            },
+        )
+        assert max_resp.status_code == 200
+        max_batch = _wait_run(max_resp.json()["run_id"])
+        assert max_batch["variants_per_region"] == 20
+        assert len(max_batch["jobs"]) == 20
+        assert [j["variant"] for j in max_batch["jobs"]] == list(range(1, 21))

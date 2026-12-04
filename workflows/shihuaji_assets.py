@@ -646,6 +646,9 @@ PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
     "不噘嘴", "下巴不动", "下巴不動",
 )
 
+MIN_VARIANTS_PER_REGION = 1
+MAX_VARIANTS_PER_REGION = 20
+
 HOOK_ARCHETYPES: list[tuple[str, str]] = [
     (
         "地域羡慕/信息差型",
@@ -656,8 +659,76 @@ HOOK_ARCHETYPES: list[tuple[str, str]] = [
         "前3秒直接点名目标地区的代表城市/区域或三十五到六十五岁爱翡翠姐姐（如「不管你在<城市A>、<城市B>还是<城市C>，<地区>喜欢天然翡翠的姐妹先别划走！」）。",
     ),
     (
-        "价格锚点/跨境消虑反差型",
-        "前3秒直击当地专柜贵或海外买假痛点，用当地货币预算锚点或「在专柜买一件的预算，这里居然能挑好几件！」反转抓停。",
+        "专柜价格反差型",
+        "前3秒直击当地专柜贵痛点，用「在专柜买一件的预算，这里居然能挑好几件！」的强烈反差抓停。",
+    ),
+    (
+        "翡翠界蜜雪冰城/宝藏源头安利型",
+        "用闺蜜挖到宝藏好去处的兴奋感切入，强调源头直出高水头却出乎意料亲民，让懂行姐妹忍不住看完。",
+    ),
+    (
+        "走心悦己共鸣型",
+        "以温和走心反问切入（「每天辛苦赚钱，连自己喜欢的天然翡翠都不舍得买，那赚钱到底有什么意义呢？」），传递对自己好一点的情绪价值。",
+    ),
+    (
+        "避坑假货痛点型",
+        "直击怕买到酸洗注胶染色处理货的担忧，主打自然光实拍所见即所得与权威鉴定证书，给足安全感。",
+    ),
+    (
+        "飘花手镯控专场型",
+        "聚焦天然飘花/冰透白底手镯长阵，以手镯上手显白提气质、一眼惊艳的水头质感做核心抓手。",
+    ),
+    (
+        "平安扣日常百搭护身型",
+        "聚焦光滑圆润、高冰水润的翡翠平安扣，强调日常通勤百搭、贴身温润陪伴的治愈感。",
+    ),
+    (
+        "观音佛公吉祥寓意型",
+        "聚焦立体细腻的净瓶观音与大肚笑佛公，主打护身安心与东方吉祥寓意，节奏温润真诚。",
+    ),
+    (
+        "蛋面戒指轻奢优雅型",
+        "聚焦高鼓饱满的翡翠彩虹蛋面钻戒，主打叠戴高级感与聚会吸睛气质，拒绝老气刻板印象。",
+    ),
+    (
+        "超大展厅沉浸实探型",
+        "以「亲自来逛了一圈广东源头实体大展厅，上万件天然翡翠逛两小时根本逛不完」的第一视角震撼代入。",
+    ),
+    (
+        "闺蜜私藏揭秘型",
+        "用八卦聊天口吻切入（「难怪身边懂翡翠的闺蜜最近天天换新款，原来早就绕开商场专柜了！」）。",
+    ),
+    (
+        "送妈妈/长辈贺寿温情型",
+        "围绕给妈妈或长辈挑一份体面又保真的天然翡翠心意，强调长辈一眼欢喜、戴一辈子的仪式感。",
+    ),
+    (
+        "自然光无滤镜验货型",
+        "强调拒绝过度滤镜修图，在真实自然光与手电微距下看清细腻水头与真实底色，透明放心。",
+    ),
+    (
+        "省心直发不用飞回国型",
+        "戳中海外/本地选货折腾痛点，主打不用专程跑产地也能享受源头一手挑货体验，省时又省钱。",
+    ),
+    (
+        "轻预算入门惊喜型",
+        "打破「天然真翡翠一定高不可攀」的刻板印象，用当地亲民预算锚点带出入门也能挑到清亮好水头。",
+    ),
+    (
+        "人生第一只天然翡翠仪式感型",
+        "面向准备入手第一件天然翡翠的姐妹，给足安心指南与选款底气，降低决策心理门槛。",
+    ),
+    (
+        "行家看种水轻科普型",
+        "以「懂翡翠的人挑货先看水头和底子清不清亮」的轻松行家视角切入，顺势带出满盘起胶冰透好料。",
+    ),
+    (
+        "犒赏自己高光纪念型",
+        "围绕生日、纪念日或完成阶段目标犒赏自己，把天然翡翠塑造成越戴越有底气的长期陪伴。",
+    ),
+    (
+        "东方美学久戴越润型",
+        "从海外华人刻在骨子里的东方翡翠情结切入，强调天然矿石的温润光泽与代代相传的珍藏感。",
     ),
 ]
 
@@ -873,8 +944,11 @@ def build_shihuaji_director_prompt(
     master_tpl: dict[str, Any] | None,
     revision_feedback: str,
     skill_doc: str = "",
+    variant_numbers: list[int] | None = None,
 ) -> str:
     lo_chars, hi_chars = _target_char_range(duration)
+    target_variants = list(variant_numbers) if variant_numbers else list(range(1, variants + 1))
+    batch_size = len(target_variants)
     feedback_block = (
         f"\n【上一轮微内核 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
         if revision_feedback
@@ -892,19 +966,25 @@ def build_shihuaji_director_prompt(
             if master_tpl["ref_mode"] == 3
             else "本母版为【4 素材架构】（@图片1=花花、@图片2=门头、@图片3=拱顶大展厅、@音频1=花花纯净干声），裂变时请保持完整 4 素材绑定。"
         )
+        multi_note = (
+            "（⚠️ 本批需产出多条完全不同的差异化版本：保留母版的快切节奏、参考结构和零穿帮规范，但每条必须按各自指定的独立钩子母题重写全新开场、全新口播内容与差异化镜头侧重，严禁雷同复读！）"
+            if len(target_variants) > 1 or any(v > 1 for v in target_variants)
+            else ""
+        )
         template_block = (
             f"\n================ 【核心母版跨国本土化裂变基准：{master_tpl['id']}｜{master_tpl['series']}】 ================\n"
             f"母版标题：{master_tpl['title']}\n"
             f"参考结构要求：{ref_desc}\n"
             f"请 100% 继承下方爆款母版的抓停心理钩子、快切节奏、翡翠器型描写与尾镜翻画册+指向下方引导动作，"
-            f"并将其中的地标画面、前3秒地域标识、简繁文字、面积单位、当地货币锚点、CTA 口令精准本土化为【{profile.name}】版本：\n"
+            f"并将其中的地标画面、前3秒地域标识、简繁文字、面积单位、当地货币锚点、CTA 口令精准本土化为【{profile.name}】版本{multi_note}：\n"
             f"--- 母版终版提示词全文 ---\n{master_tpl['video_prompt']}\n--- 母版结束 ---\n"
         )
 
     variant_hooks_guide = "\n".join(
-        f"- variant {i} 必选钩子母版【{HOOK_ARCHETYPES[(i - 1) % len(HOOK_ARCHETYPES)][0]}】：{HOOK_ARCHETYPES[(i - 1) % len(HOOK_ARCHETYPES)][1]}"
-        for i in range(1, variants + 1)
+        f"- variant {v} 必选独立主题与钩子【{HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][0]}】：{HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][1]}"
+        for v in target_variants
     )
+    variant_list_str = ", ".join(str(v) for v in target_variants)
     overseas_guard = (
         f"【防穿帮铁律·海外直发口径】目标市场为【{profile.name}】，严禁硬编{profile.name}当地有拾花集实体门店！展厅画面明确呈现广东源头实体大展厅实景直连/直发{profile.name}（自然光实拍现挑、包邮包清关送到{profile.name}家门）。"
         if profile.is_overseas_direct_ship
@@ -938,7 +1018,7 @@ def build_shihuaji_director_prompt(
 
     return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
 {skill_section}
-请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，一次性输出 {variants} 条可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词。
+请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，输出以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。
 
 ================ 一、项目核心定位与参考素材 ================
 - 品牌与主营：**拾花集珠宝**（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅。
@@ -976,7 +1056,7 @@ def build_shihuaji_director_prompt(
 {timeline_guide}
 每个镜头末尾必须附纯画外音台词行，拼接后与 `copywriting` 完全一致！
 {template_block}{feedback_block}
-请严格按 JSON Schema 输出 `items`（长度为 {variants}，variant 从 1 到 {variants}）。"""
+请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
 
 
 def build_fallback_sop_items(
@@ -994,13 +1074,39 @@ def build_fallback_sop_items(
 
     for v in range(1, variants + 1):
         cta = cta_pool[(v - 1) % len(cta_pool)]
+        angle_name = HOOK_ARCHETYPES[(v - 1) % len(HOOK_ARCHETYPES)][0]
         if is_trad:
-            s1 = "這下全台灣懂翡翠的姊妹都要羨慕啦！" if profile.id == "tw" else f"這下{profile.name}懂翡翠的姊妹都要羨慕啦！"
+            trad_region = "台灣" if profile.id == "tw" else profile.name
+            trad_openers = [
+                f"這下{trad_region}懂翡翠的姊妹都要羨慕啦！",
+                f"{trad_region}喜歡天然翡翠的姐姐先別滑走！",
+                f"在{trad_region}買天然翡翠真的不用去專櫃花冤枉錢！",
+                f"最近{trad_region}翡翠圈都在偷偷傳一個寶藏源頭！",
+                f"{trad_region}的姐姐們，辛苦賺錢怎麼能不犒賞自己一件真翡翠呢？",
+                f"在{trad_region}挑天然翡翠最怕買到處理假貨對吧？",
+                f"{trad_region}愛戴飄花手鐲的姊妹一定要看這批新料！",
+                f"{trad_region}想找百搭又護身的翡翠平安扣嗎？",
+                f"{trad_region}挑觀音跟笑佛翡翠，原來源頭差別這麼大！",
+                f"{trad_region}喜歡翡翠蛋面戒指的姊妹看過來！",
+            ]
+            s1 = trad_openers[(v - 1) % len(trad_openers)]
             s2 = "我親自逛了一圈拾花集珠寶源頭大展廳，滿滿天然真翡翠水頭都超清亮！"
             s3 = "專櫃買一件的預算，在這裡居然可以挑好幾件，我剛試戴完都忍不住心動了！"
             s4 = f"想看這批新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
         else:
-            s1 = f"这下{profile.name}懂翡翠的姐妹都要羡慕啦！"
+            simp_openers = [
+                f"这下{profile.name}懂翡翠的姐妹都要羡慕啦！",
+                f"{profile.name}喜欢天然翡翠的姐姐先别划走！",
+                f"在{profile.name}买天然翡翠真的不用去专柜花冤枉钱！",
+                f"最近{profile.name}翡翠圈都在偷偷传一个宝藏源头！",
+                f"{profile.name}的姐姐们，辛苦赚钱怎么能不犒赏自己一件真翡翠呢？",
+                f"在{profile.name}挑天然翡翠最怕买到处理假货对吧？",
+                f"{profile.name}爱戴飘花手镯的姐妹一定要看这批新料！",
+                f"{profile.name}想找百搭又护身的翡翠平安扣吗？",
+                f"{profile.name}挑观音和笑佛翡翠，原来源头差别这么大！",
+                f"{profile.name}喜欢翡翠蛋面戒指的姐妹看过来！",
+            ]
+            s1 = simp_openers[(v - 1) % len(simp_openers)]
             s2 = "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
             s3 = "专柜买一件的预算，在这里居然可以挑好几件，包邮包清关直接送到家！"
             s4 = f"想看这批新款高清画册，底下留言{cta}我免费发你！{slogan}"
@@ -1009,7 +1115,7 @@ def build_fallback_sop_items(
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
             f"@图片2 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局与浅米白香槟金展柜；"
             f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
-            f"【真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
+            f"【主题角度：{angle_name}｜真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
             f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞、仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，观音佛公均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
             f"镜头1（0-3.0秒｜{profile.landmarks}强动态抓停开场）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
             f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s1}}}\n\n"
@@ -1024,7 +1130,7 @@ def build_fallback_sop_items(
             {
                 "region": profile.name,
                 "variant": v,
-                "title": f"{profile.name}·拾花集2.1 SOP版 #{v}",
+                "title": f"{profile.name}·{angle_name} #{v}",
                 "hook": s1,
                 "copywriting": copy,
                 "video_prompt": prompt,

@@ -19,10 +19,19 @@ from typing import Any
 from kernel.graph import ExecutionContext, WorkflowGraph
 from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome
 from kernel.skills import SkillLoader
-from plugins.custom.libtv_cli import LIBTV_MODELS, normalize_ratio, normalize_resolution
+from plugins.custom.libtv_cli import (
+    LIBTV_MODELS,
+    MAX_VIDEO_COUNT,
+    MIN_VIDEO_COUNT,
+    normalize_ratio,
+    normalize_resolution,
+    plan_libtv_count_chunks,
+)
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
+    MAX_VARIANTS_PER_REGION,
+    MIN_VARIANTS_PER_REGION,
     SINGLE_REGION_SCHEMA,
     build_fallback_sop_items,
     build_shihuaji_director_prompt,
@@ -32,6 +41,8 @@ from workflows.shihuaji_assets import (
     resolve_llm_route,
     validate_sop_item,
 )
+
+MAX_VARIANTS_PER_LLM_CALL = 2
 
 
 def _sha256_file(path: str | Path) -> str:
@@ -127,7 +138,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         if not regions:
             raise RuntimeError("请至少选择 1 个目标地区")
 
-        variants = max(1, min(3, int(ctx.state.get("variants_per_region", 1))))
+        variants = max(
+            MIN_VARIANTS_PER_REGION,
+            min(MAX_VARIANTS_PER_REGION, int(ctx.state.get("variants_per_region", 1))),
+        )
         duration = int(ctx.state.get("duration", 21))
         model_id = str(ctx.state.get("model_id") or "seedance_2_5")
         if model_id not in LIBTV_MODELS:
@@ -149,6 +163,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         except Exception:
             skill_doc = ""
         master_tpl = get_master_template(template_id) if template_id else None
+        draft_sem = asyncio.Semaphore(4)
 
         async def _draft_single_region(region_name: str, r_idx: int) -> tuple[str, list[dict[str, Any]], str]:
             profile = get_region_profile(region_name)
@@ -184,93 +199,127 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 items = build_fallback_sop_items(profile, variants, duration, ratio)
                 if master_tpl is not None:
                     for it in items:
-                        it["title"] = f"[{master_tpl['id']}→{profile.name}] {master_tpl['title'][:28]}"
+                        it["title"] = f"[{master_tpl['id']}→{profile.name}] {it['title'][:28]}"
                         it["template_id"] = master_tpl["id"]
-                return profile.name, items, "拾花集 2.1 SOP 离线确定性模板通过"
+                return profile.name, items, f"拾花集 2.1 SOP 离线确定性模板通过（共 {len(items)} 条差异化脚本）"
 
-            feedback = ""
-            final_items: list[dict[str, Any]] = []
-            final_note = "拾花集 2.1 SOP 质检通过"
+            variant_chunks = [
+                list(range(start, min(start + MAX_VARIANTS_PER_LLM_CALL, variants + 1)))
+                for start in range(1, variants + 1, MAX_VARIANTS_PER_LLM_CALL)
+            ]
 
-            for attempt in range(1, 3):
-                round_hint = "（第 2 轮 SOP 质检精修）" if feedback else ""
-                tpl_hint = f"（母版 {template_id}）" if template_id else ""
-                await ctx.store.emit_trace(
-                    ctx.run_id,
-                    "studio_stage",
-                    node_name=f"draft_r{r_idx}",
-                    detail={
-                        "message": (
-                            f"微内核路由 [{llm_label}] 正在按拾花集 2.1 SOP{tpl_hint} "
-                            f"为【{profile.name}】创作活人口播与分镜{round_hint}…"
+            async def _draft_chunk(c_idx: int, chunk_variants: list[int]) -> tuple[list[dict[str, Any]], str]:
+                feedback = ""
+                chunk_items: list[dict[str, Any]] = []
+                chunk_note = "拾花集 2.1 SOP 质检通过"
+                range_label = (
+                    f"第 {chunk_variants[0]} 条"
+                    if len(chunk_variants) == 1
+                    else f"第 {chunk_variants[0]}–{chunk_variants[-1]} 条"
+                )
+                progress_tag = f"（{range_label}/{variants}）" if variants > 1 else ""
+
+                async with draft_sem:
+                    for attempt in range(1, 3):
+                        round_hint = "（第 2 轮 SOP 质检精修）" if feedback else ""
+                        tpl_hint = f"（母版 {template_id}）" if template_id else ""
+                        await ctx.store.emit_trace(
+                            ctx.run_id,
+                            "studio_stage",
+                            node_name=f"draft_r{r_idx}_c{c_idx}",
+                            detail={
+                                "message": (
+                                    f"微内核路由 [{llm_label}] 正在按拾花集 2.1 SOP{tpl_hint} "
+                                    f"为【{profile.name}】创作独立活人口播与分镜{progress_tag}{round_hint}…"
+                                )
+                            },
                         )
-                    },
-                )
-                prompt_text = build_shihuaji_director_prompt(
-                    profile=profile,
-                    variants=variants,
-                    duration=duration,
-                    ratio=ratio,
-                    brand_brief=brand_brief,
-                    model_name=model_name,
-                    master_tpl=master_tpl,
-                    revision_feedback=feedback,
-                    skill_doc=skill_doc,
-                )
-                payload: dict[str, Any] = {"prompt": prompt_text}
-                if runtime_model:
-                    payload["model"] = runtime_model
-                if runtime_effort:
-                    payload["reasoning_effort"] = runtime_effort
+                        prompt_text = build_shihuaji_director_prompt(
+                            profile=profile,
+                            variants=len(chunk_variants),
+                            duration=duration,
+                            ratio=ratio,
+                            brand_brief=brand_brief,
+                            model_name=model_name,
+                            master_tpl=master_tpl,
+                            revision_feedback=feedback,
+                            skill_doc=skill_doc,
+                            variant_numbers=chunk_variants,
+                        )
+                        payload: dict[str, Any] = {"prompt": prompt_text}
+                        if runtime_model:
+                            payload["model"] = runtime_model
+                        if runtime_effort:
+                            payload["reasoning_effort"] = runtime_effort
 
-                res = await ctx.executor.execute(
-                    CapabilityRequest(
-                        capability=CapabilityType.LLM_STRUCTURED,
-                        run_id=ctx.run_id,
-                        node_name=f"draft_r{r_idx}_try{attempt}",
-                        payload=payload,
-                        output_schema=SINGLE_REGION_SCHEMA,
-                        preferred_provider=preferred_provider,
-                        idempotent=False,
-                        timeout_sec=360,
-                    ),
-                    ctx.budget,
-                )
-                items = list(res.data.get("items") or [])
-                if not items:
-                    raise RuntimeError(f"模型未返回【{profile.name}】的有效文案")
-                for it in items:
-                    it["region"] = profile.name
-                    if master_tpl is not None:
-                        it["template_id"] = master_tpl["id"]
-                final_items = items
+                        res = await ctx.executor.execute(
+                            CapabilityRequest(
+                                capability=CapabilityType.LLM_STRUCTURED,
+                                run_id=ctx.run_id,
+                                node_name=f"draft_r{r_idx}_c{c_idx}_try{attempt}",
+                                payload=payload,
+                                output_schema=SINGLE_REGION_SCHEMA,
+                                preferred_provider=preferred_provider,
+                                idempotent=False,
+                                timeout_sec=360,
+                            ),
+                            ctx.budget,
+                        )
+                        items = list(res.data.get("items") or [])
+                        if not items:
+                            raise RuntimeError(f"模型未返回【{profile.name}】{progress_tag}的有效文案")
+                        for i_pos, it in enumerate(items):
+                            it["region"] = profile.name
+                            if i_pos < len(chunk_variants):
+                                it["variant"] = chunk_variants[i_pos]
+                            if master_tpl is not None:
+                                it["template_id"] = master_tpl["id"]
+                        chunk_items = items[: len(chunk_variants)]
 
-                issues: list[str] = []
-                for idx, it in enumerate(items, start=1):
-                    issues.extend(validate_sop_item(it, idx, profile, duration))
+                        issues: list[str] = []
+                        if len(chunk_items) < len(chunk_variants):
+                            issues.append(
+                                f"仅返回 {len(chunk_items)} 条，必须输出 {len(chunk_variants)} 条"
+                                f"独立版本（variant={chunk_variants}）"
+                            )
+                        for it in chunk_items:
+                            v_num = int(it.get("variant", 1))
+                            issues.extend(validate_sop_item(it, v_num, profile, duration))
 
-                if not issues:
-                    final_note = (
-                        f"拾花集 2.1 SOP 质检通过（{res.provider}｜"
-                        "前3秒地区标识 + 活人口播防电报体 + 翡翠/和田玉隔离 + 3/4参考绑定）"
-                    )
-                    await ctx.store.emit_trace(
-                        ctx.run_id,
-                        "studio_stage",
-                        node_name=f"gate_r{r_idx}",
-                        detail={"message": f"【{profile.name}】{final_note}"},
-                    )
-                    break
-                feedback = "；".join(issues)
-                final_note = f"已触发 SOP 质检修订：{feedback}"
-                await ctx.store.emit_trace(
-                    ctx.run_id,
-                    "studio_stage",
-                    node_name=f"gate_r{r_idx}",
-                    detail={"message": f"【{profile.name}】微内核 SOP 门控触发精修：{feedback}"},
-                )
+                        if not issues:
+                            chunk_note = (
+                                f"拾花集 2.1 SOP 质检通过（{res.provider}｜"
+                                "前3秒地区标识 + 活人口播防电报体 + 翡翠/和田玉隔离 + 3/4参考绑定）"
+                            )
+                            await ctx.store.emit_trace(
+                                ctx.run_id,
+                                "studio_stage",
+                                node_name=f"gate_r{r_idx}_c{c_idx}",
+                                detail={"message": f"【{profile.name}】{progress_tag}{chunk_note}"},
+                            )
+                            break
+                        feedback = "；".join(issues)
+                        chunk_note = f"已触发 SOP 质检修订：{feedback}"
+                        await ctx.store.emit_trace(
+                            ctx.run_id,
+                            "studio_stage",
+                            node_name=f"gate_r{r_idx}_c{c_idx}",
+                            detail={"message": f"【{profile.name}】{progress_tag}微内核 SOP 门控触发精修：{feedback}"},
+                        )
 
-            return profile.name, final_items, final_note
+                return chunk_items, chunk_note
+
+            chunk_results = await asyncio.gather(
+                *[_draft_chunk(c_idx, chunk_vars) for c_idx, chunk_vars in enumerate(variant_chunks, start=1)]
+            )
+            all_items: list[dict[str, Any]] = []
+            notes: list[str] = []
+            for c_items, c_note in chunk_results:
+                all_items.extend(c_items)
+                if c_note and c_note not in notes:
+                    notes.append(c_note)
+            all_items.sort(key=lambda it: int(it.get("variant", 0)))
+            return profile.name, all_items, "；".join(notes[:2]) or "拾花集 2.1 SOP 质检通过"
 
         results = await asyncio.gather(
             *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]
@@ -314,6 +363,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             else "等待微内核调度提交 LibTV…"
                         ),
                         "output_path": None,
+                        "output_paths": [],
                         "task_id": None,
                         "node_id": None,
                         "error": None,
@@ -381,7 +431,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         )
         duration = int(ctx.state.get("duration", 21))
         enable_sound = bool(ctx.state.get("enable_sound", True))
-        count = int(ctx.state.get("count", 1))
+        count = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(ctx.state.get("count", 1))))
+        chunks = plan_libtv_count_chunks(count, LIBTV_MODELS[model_id].get("counts"))
         enable_portrait_check = bool(ctx.state.get("enable_portrait_check", True))
         normalize_loudness = bool(ctx.state.get("normalize_loudness", False))
         video_provider = str(ctx.state.get("video_provider") or "libtv.cli")
@@ -429,16 +480,21 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             safe_region = (
                 "".join(ch for ch in str(job["region"]) if ch.isalnum() or "\u4e00" <= ch <= "\u9fff") or "region"
             )
-            fp_src = f"{model_id}|{resolution}|{ratio}|{duration}|{job['video_prompt']}|{'|'.join(ref_files)}"
+            fp_src = f"{model_id}|{resolution}|{ratio}|{duration}|{count}|{job['video_prompt']}|{'|'.join(ref_files)}"
             job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
             out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
             shared_work_dir = outputs_dir.parent / "libtv_work"
             shared_work_dir.mkdir(parents=True, exist_ok=True)
+            chunk_hint = (
+                f" · 拆 {len(chunks)} 批共 {count} 条"
+                if len(chunks) > 1
+                else (f" · {count} 条" if count > 1 else "")
+            )
 
             async with sem:
                 job["status"] = "running"
                 job["progress"] = 15
-                job["detail"] = f"微内核已提交 {LIBTV_MODELS[model_id]['name']}（{len(ref_keys)}要素参考）…"
+                job["detail"] = f"微内核已提交 {LIBTV_MODELS[model_id]['name']}（{len(ref_keys)}要素参考{chunk_hint}）…"
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",
@@ -471,33 +527,47 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             preferred_provider=video_provider,
                             idempotent=True,
                             artifact_path_field="output_path",
-                            timeout_sec=720,
+                            timeout_sec=min(3600, max(720, 600 * len(chunks))),
                         ),
                         ctx.budget,
                     )
                     produced_path = str(vid_res.data.get("output_path") or vid_res.artifact_uri or out_mp4)
+                    raw_paths = vid_res.data.get("output_paths")
+                    produced_paths = (
+                        [str(p) for p in raw_paths]
+                        if isinstance(raw_paths, list) and raw_paths
+                        else [produced_path]
+                    )
                     job["cached"] = bool(vid_res.cached)
                     job["task_id"] = vid_res.data.get("task_id") or job.get("task_id")
                     job["node_id"] = vid_res.data.get("node_id") or job.get("node_id")
 
-                    if normalize_loudness and Path(produced_path).is_file():
-                        norm_mp4 = out_mp4.with_name(out_mp4.stem + "_norm.mp4")
-                        norm_res = await ctx.executor.execute(
-                            CapabilityRequest(
-                                capability=CapabilityType.MEDIA_PROCESS,
-                                run_id=ctx.run_id,
-                                node_name=f"norm_{job['id']}",
-                                payload={
-                                    "operation": "normalize_video_loudness",
-                                    "file_path": produced_path,
-                                    "output_path": str(norm_mp4),
-                                },
-                                input_files=[produced_path],
-                                idempotent=True,
-                            ),
-                            ctx.budget,
-                        )
-                        produced_path = str(norm_res.data.get("output_path") or produced_path)
+                    if normalize_loudness:
+                        norm_paths: list[str] = []
+                        for p_idx, src_p in enumerate(produced_paths, start=1):
+                            if not Path(src_p).is_file():
+                                norm_paths.append(src_p)
+                                continue
+                            src_obj = Path(src_p)
+                            norm_mp4 = src_obj.with_name(src_obj.stem + "_norm.mp4")
+                            norm_res = await ctx.executor.execute(
+                                CapabilityRequest(
+                                    capability=CapabilityType.MEDIA_PROCESS,
+                                    run_id=ctx.run_id,
+                                    node_name=f"norm_{job['id']}_{p_idx}",
+                                    payload={
+                                        "operation": "normalize_video_loudness",
+                                        "file_path": src_p,
+                                        "output_path": str(norm_mp4),
+                                    },
+                                    input_files=[src_p],
+                                    idempotent=True,
+                                ),
+                                ctx.budget,
+                            )
+                            norm_paths.append(str(norm_res.data.get("output_path") or src_p))
+                        produced_paths = norm_paths
+                        produced_path = produced_paths[0]
 
                     gate_res = await ctx.executor.execute(
                         CapabilityRequest(
@@ -515,11 +585,17 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         ctx.budget,
                     )
                     job["output_path"] = produced_path
+                    job["output_paths"] = produced_paths
                     job["gate_check"] = gate_res.data
                     job["status"] = "done"
                     job["progress"] = 100
                     job["error"] = None
-                    job["detail"] = "命中微内核 SHA-256 缓存（0 扣费）" if job["cached"] else "微内核生成完成并通过体检"
+                    multi_note = f"（共 {len(produced_paths)} 条成片）" if len(produced_paths) > 1 else ""
+                    job["detail"] = (
+                        f"命中微内核 SHA-256 缓存{multi_note}（0 扣费）"
+                        if job["cached"]
+                        else f"微内核生成完成{multi_note}并通过体检"
+                    )
                 except Exception as exc:
                     job["status"] = "failed"
                     job["error"] = str(exc)

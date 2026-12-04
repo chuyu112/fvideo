@@ -24,6 +24,8 @@ from pydantic import BaseModel, Field
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import (
     LIBTV_MODELS,
+    MAX_VIDEO_COUNT,
+    MIN_VIDEO_COUNT,
     check_libtv_auth,
     normalize_ratio,
     normalize_resolution,
@@ -34,6 +36,8 @@ from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
+    MAX_VARIANTS_PER_REGION,
+    MIN_VARIANTS_PER_REGION,
     list_llm_models,
     list_master_template_summaries,
     list_preset_regions,
@@ -98,6 +102,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "resolution": str(state.get("resolution") or "720p"),
         "enable_sound": bool(state.get("enable_sound", True)),
         "count": int(state.get("count", 1)),
+        "variants_per_region": int(state.get("variants_per_region", 1)),
         "enable_portrait_check": bool(state.get("enable_portrait_check", True)),
         "concurrency": int(state.get("concurrency", 2)),
         "brand_brief": str(state.get("brand_brief") or ""),
@@ -308,7 +313,10 @@ def build_studio_router() -> APIRouter:
             "outputs_dir": str(_outputs_dir()),
             "references": dict(req.references),
             "regions": list(req.regions),
-            "variants_per_region": max(1, min(3, req.variants_per_region)),
+            "variants_per_region": max(
+                MIN_VARIANTS_PER_REGION,
+                min(MAX_VARIANTS_PER_REGION, int(req.variants_per_region)),
+            ),
             "template_id": req.template_id.strip().upper(),
             "direct_load_taiwan_template": req.direct_load_taiwan_template,
             "llm_model": req.llm_model,
@@ -318,7 +326,7 @@ def build_studio_router() -> APIRouter:
             "model_id": model_id,
             "resolution": resolution,
             "enable_sound": req.enable_sound,
-            "count": req.count,
+            "count": max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(req.count))),
             "enable_portrait_check": req.enable_portrait_check,
             "concurrency": max(1, min(4, req.concurrency)),
             "brand_brief": req.brand_brief,
@@ -335,7 +343,7 @@ def build_studio_router() -> APIRouter:
             "shihuaji",
             graph.entry_node,
             initial_state,
-            budget={"limits": {"hero_video_shots": 100}},
+            budget={"limits": {"hero_video_shots": 300}},
             priority=80,
             run_id=run_id,
         )
@@ -542,7 +550,7 @@ def build_studio_router() -> APIRouter:
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
                 "reasoning_effort, model_id, ratio, resolution, duration(4-30), enable_sound, "
-                "count(1/2/4), enable_portrait_check, variants_per_region(1-3)。\n"
+                "variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量)。\n"
                 "2. update_job_script：payload_json 含 job_id, copywriting, video_prompt。\n"
                 "3. launch_adk：payload_json 含 plan_only(bool，true=只出文案不扣费，false=生视频), "
                 "可选 regions, brand_brief。\n\n"

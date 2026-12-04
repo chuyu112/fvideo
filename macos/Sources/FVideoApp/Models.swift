@@ -322,6 +322,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var cached: Bool
     var detail: String
     var outputPath: String?
+    var outputPaths: [String]?
     var taskId: String?
     var error: String?
     var gateCheck: GateCheckResult?
@@ -332,6 +333,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case id, index, region, variant, title, hook, copywriting, status, progress, cached, detail, error
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
+        case outputPaths = "output_paths"
         case taskId = "task_id"
         case gateCheck = "gate_check"
         case adkStage = "adk_stage"

@@ -243,9 +243,8 @@ final class AppViewModel: ObservableObject {
         }
         if duration < spec.minDuration { duration = spec.minDuration }
         if duration > spec.maxDuration { duration = spec.maxDuration }
-        if !spec.counts.contains(generateCount) {
-            generateCount = spec.counts.first ?? 1
-        }
+        generateCount = 1
+        variantsPerRegion = min(20, max(1, variantsPerRegion))
     }
 
     func syncReasoningEffortForSelectedLLM() {
@@ -926,8 +925,6 @@ final class AppViewModel: ObservableObject {
             "model_id": selectedModelId,
             "resolution": resolution,
             "enable_sound": enableSound,
-            "count": generateCount,
-            "enable_portrait_check": enablePortraitCheck,
             "variants_per_region": variantsPerRegion,
             "brand_brief": brandBrief,
             "libtv_logged_in": health.libtvLoggedIn
@@ -1027,14 +1024,10 @@ final class AppViewModel: ObservableObject {
             if let snd = payload["enable_sound"] as? Bool {
                 enableSound = snd
             }
-            if let cnt = payload["count"] as? Int, currentModelSpec.counts.contains(cnt) {
-                generateCount = cnt
-            }
-            if let pc = payload["enable_portrait_check"] as? Bool {
-                enablePortraitCheck = pc
-            }
-            if let v = payload["variants_per_region"] as? Int, (1...3).contains(v) {
+            if let v = payload["variants_per_region"] as? Int, (1...20).contains(v) {
                 variantsPerRegion = v
+            } else if let cnt = payload["count"] as? Int, (1...20).contains(cnt) {
+                variantsPerRegion = cnt
             }
             showNotice("微内核导演助手已同步更新工作台设置", isError: false)
 

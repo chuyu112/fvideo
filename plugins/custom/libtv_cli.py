@@ -5,11 +5,15 @@ import json
 import os
 import re
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any
 
 from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
 from transports.base import BaseProvider, NonRetryableTransportError, RetryableTransportError
+
+MIN_VIDEO_COUNT = 1
+MAX_VIDEO_COUNT = 20
 
 LIBTV_MODELS: dict[str, dict[str, Any]] = {
     "seedance_2_5": {
@@ -23,6 +27,8 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
         "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
         "supports_audio": True,
         "supports_sound_toggle": True,
         "supports_portrait_check": True,
@@ -39,6 +45,8 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
         "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
         "supports_audio": True,
         "supports_sound_toggle": True,
         "supports_portrait_check": True,
@@ -55,6 +63,8 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
         "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
         "supports_audio": True,
         "supports_sound_toggle": True,
         "supports_portrait_check": True,
@@ -71,6 +81,8 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "max_duration": 30,
         "ratios": ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
         "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
         "supports_audio": True,
         "supports_sound_toggle": False,
         "supports_portrait_check": False,
@@ -87,6 +99,8 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
         "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
         "supports_audio": True,
         "supports_sound_toggle": True,
         "supports_portrait_check": False,
@@ -157,6 +171,44 @@ def normalize_ratio(model_id: str, ratio: str) -> str:
     if cleaned in spec["ratios"]:
         return cleaned
     return "9:16" if "9:16" in spec["ratios"] else str(spec["ratios"][0])
+
+
+def plan_libtv_count_chunks(total_count: int, allowed: list[int] | None = None) -> list[int]:
+    """Decompose a linear 1..20 count into optimal LibTV single-node chunks (e.g. [4, 2, 1])."""
+    remaining = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(total_count)))
+    valid = sorted({int(c) for c in (allowed or [1, 2, 4]) if int(c) > 0}, reverse=True)
+    if 1 not in valid:
+        valid.append(1)
+    chunks: list[int] = []
+    while remaining > 0:
+        picked = next((c for c in valid if c <= remaining), 1)
+        chunks.append(picked)
+        remaining -= picked
+    return chunks
+
+
+def _extract_downloaded_videos(dl_dir: Path) -> list[Path]:
+    """Collect direct video files and safely unpack any ZIP bundles created for count > 1."""
+    video_exts = {".mp4", ".mov", ".webm"}
+    for zip_path in sorted(dl_dir.glob("*.zip")):
+        extract_dir = dl_dir / f"unzipped_{zip_path.stem}"
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        base_resolved = extract_dir.resolve()
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for member in zf.infolist():
+                if member.is_dir():
+                    continue
+                target = (extract_dir / member.filename).resolve()
+                if not target.is_relative_to(base_resolved):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(member, "r") as src_f, open(target, "wb") as dst_f:
+                    shutil.copyfileobj(src_f, dst_f)
+    return sorted(
+        p
+        for p in dl_dir.rglob("*")
+        if p.is_file() and p.suffix.lower() in video_exts and not p.name.startswith("._")
+    )
 
 
 def build_video_node_args(
@@ -365,81 +417,111 @@ class LibTvCliProvider(BaseProvider):
             raise NonRetryableTransportError(f"{self.name}: project_id is required")
 
         model_id = str(payload.get("model_id") or "seedance_2_5")
+        spec = LIBTV_MODELS.get(model_id)
+        if not spec:
+            raise NonRetryableTransportError(f"不支持的 LibTV 模型：{model_id}")
         prompt = str(payload.get("prompt") or "")
-        resolution = str(payload.get("resolution") or LIBTV_MODELS.get(model_id, {}).get("default_resolution", "720p"))
+        resolution = str(payload.get("resolution") or spec.get("default_resolution", "720p"))
         ratio = str(payload.get("ratio") or "9:16")
         duration = int(payload.get("duration", 21))
         node_name = str(payload.get("node_name") or f"FVideo-{req.node_name}")
         ref_node_keys = [str(k) for k in (payload.get("ref_node_keys") or []) if str(k)]
         dest_path = Path(str(payload.get("output_path") or (work_dir / f"{req.node_name}.mp4")))
         enable_sound = bool(payload.get("enable_sound", True))
-        count = int(payload.get("count", 1))
+        requested_count = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(payload.get("count", 1))))
         enable_portrait_check = bool(payload.get("enable_portrait_check", True))
 
-        create_args = build_video_node_args(
-            model_id=model_id,
-            prompt=prompt,
-            resolution=resolution,
-            ratio=ratio,
-            duration=duration,
-            project_id=project_id,
-            node_name=node_name,
-            ref_node_keys=ref_node_keys,
-            enable_sound=enable_sound,
-            count=count,
-            enable_portrait_check=enable_portrait_check,
-        )
+        chunks = plan_libtv_count_chunks(requested_count, spec.get("counts"))
+        existing_node_id = str(payload.get("existing_node_id") or "").strip() if len(chunks) == 1 else ""
+        node_ids: list[str] = []
+        task_ids: list[str] = []
+        downloaded_videos: list[Path] = []
+        per_chunk_timeout = max(600.0, float(req.timeout_sec or 600.0) / max(1, len(chunks)))
 
-        node_id = str(payload.get("existing_node_id") or "").strip()
-        if not node_id:
-            created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
-            node_id = str(created.get("newNodeKey") or "")
-            if not node_id:
-                raise RetryableTransportError("LibTV 未返回有效视频节点 ID")
+        for c_idx, chunk_count in enumerate(chunks, start=1):
+            chunk_node_name = node_name if len(chunks) == 1 else f"{node_name}-b{c_idx}"
+            create_args = build_video_node_args(
+                model_id=model_id,
+                prompt=prompt,
+                resolution=resolution,
+                ratio=ratio,
+                duration=duration,
+                project_id=project_id,
+                node_name=chunk_node_name,
+                ref_node_keys=ref_node_keys,
+                enable_sound=enable_sound,
+                count=chunk_count,
+                enable_portrait_check=enable_portrait_check,
+            )
 
-        # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
-        run_res = await run_libtv_cli(
-            ["node", node_id, "-p", project_id, "--run"],
-            cwd=work_dir,
-            expect_json=True,
-            timeout_sec=max(600.0, float(req.timeout_sec or 600.0)),
-        )
-        task_info = (run_res.get("data") or {}).get("taskInfo") or {}
-        task_id = str(run_res.get("taskId") or task_info.get("taskId") or "")
-        status_val = run_res.get("status")
-        if status_val is None:
-            status_val = task_info.get("status")
-        if status_val == 3:
-            raise RetryableTransportError("LibTV 远端任务生成失败（status=3）")
+            chunk_node_id = existing_node_id if c_idx == 1 and existing_node_id else ""
+            if not chunk_node_id:
+                created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                chunk_node_id = str(created.get("newNodeKey") or "")
+                if not chunk_node_id:
+                    raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批未返回有效视频节点 ID")
+            node_ids.append(chunk_node_id)
 
-        dl_dir = work_dir / f"dl_{node_id}"
-        dl_dir.mkdir(parents=True, exist_ok=True)
-        await run_libtv_cli(
-            ["download", "-n", node_id, "-p", project_id, "-o", str(dl_dir)],
-            cwd=work_dir,
-            expect_json=False,
-            timeout_sec=240.0,
-        )
-        videos = [p for p in dl_dir.iterdir() if p.suffix.lower() in {".mp4", ".mov", ".webm"}]
-        if not videos:
-            raise RetryableTransportError("LibTV 下载目录未找到视频文件")
+            # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
+            run_res = await run_libtv_cli(
+                ["node", chunk_node_id, "-p", project_id, "--run"],
+                cwd=work_dir,
+                expect_json=True,
+                timeout_sec=per_chunk_timeout,
+            )
+            task_info = (run_res.get("data") or {}).get("taskInfo") or {}
+            chunk_task_id = str(run_res.get("taskId") or task_info.get("taskId") or "")
+            if chunk_task_id:
+                task_ids.append(chunk_task_id)
+            status_val = run_res.get("status")
+            if status_val is None:
+                status_val = task_info.get("status")
+            if status_val == 3:
+                raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批远端任务生成失败（status=3）")
+
+            dl_dir = work_dir / f"dl_{chunk_node_id}"
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            await run_libtv_cli(
+                ["download", "-n", chunk_node_id, "-p", project_id, "-o", str(dl_dir)],
+                cwd=work_dir,
+                expect_json=False,
+                timeout_sec=240.0,
+            )
+            chunk_videos = _extract_downloaded_videos(dl_dir)
+            if not chunk_videos:
+                raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批下载目录未找到视频文件")
+            downloaded_videos.extend(chunk_videos)
 
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = dest_path.with_suffix(dest_path.suffix + ".partial")
-        shutil.copy2(videos[0], tmp_path)
-        os.replace(tmp_path, dest_path)
+        saved_paths: list[str] = []
+        for idx, src_video in enumerate(downloaded_videos, start=1):
+            target_path = (
+                dest_path
+                if idx == 1
+                else dest_path.with_name(f"{dest_path.stem}_{idx:02d}{dest_path.suffix}")
+            )
+            tmp_path = target_path.with_suffix(target_path.suffix + ".partial")
+            shutil.copy2(src_video, tmp_path)
+            os.replace(tmp_path, target_path)
+            saved_paths.append(str(target_path))
 
         return CapabilityResult(
             status="completed",
             provider=self.name,
             data={
-                "output_path": str(dest_path),
+                "output_path": saved_paths[0],
+                "output_paths": saved_paths,
                 "project_id": project_id,
-                "node_id": node_id,
-                "task_id": task_id,
+                "node_id": node_ids[0],
+                "node_ids": node_ids,
+                "task_id": task_ids[0] if task_ids else "",
+                "task_ids": task_ids,
                 "model_id": model_id,
+                "requested_count": requested_count,
+                "generated_count": len(saved_paths),
+                "chunks": chunks,
             },
-            artifact_uri=str(dest_path),
+            artifact_uri=saved_paths[0],
         )
 
 

@@ -325,35 +325,52 @@ struct ControlPanel: View {
                     }
                 }
 
-                // Generate Count (mirrors LibTV 1个 / 2个 / 4个)
+                // Linear Distinct Video Count per Region (1-20, each gets unique copywriting & storyboard)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("单任务生成数量").font(.caption).foregroundColor(.secondary)
-                    HStack(spacing: 6) {
-                        ForEach(vm.currentModelSpec.counts, id: \.self) { cnt in
-                            SettingTileButton(title: "\(cnt)个", isSelected: vm.generateCount == cnt) {
-                                vm.generateCount = cnt
+                    HStack {
+                        Text("每地区生成数量（1–20 条线性）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("\(vm.variantsPerRegion)条")
+                            .font(.caption.bold().monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14))
+                            .foregroundColor(.accentColor)
+                            .clipShape(Capsule())
+                        Stepper("", value: $vm.variantsPerRegion, in: 1...20, step: 1)
+                            .labelsHidden()
+                            .controlSize(.small)
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(vm.variantsPerRegion) },
+                            set: { vm.variantsPerRegion = min(20, max(1, Int($0.rounded()))) }
+                        ),
+                        in: 1...20,
+                        step: 1
+                    )
+
+                    HStack {
+                        ForEach([1, 4, 8, 12, 16, 20], id: \.self) { num in
+                            Button("\(num)条") {
+                                vm.variantsPerRegion = num
                             }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: vm.variantsPerRegion == num ? .bold : .regular))
+                            .foregroundColor(vm.variantsPerRegion == num ? .accentColor : .secondary)
+                            if num != 20 { Spacer() }
                         }
                     }
-                }
 
-                // Seedance Portrait Compliance Check (mirrors LibTV switch)
-                if vm.currentModelSpec.supportsPortraitCheck {
-                    Toggle("Seedance 真人自动审核", isOn: $vm.enablePortraitCheck)
-                        .font(.caption)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
+                    Text("每个地区每 1 条视频自动生成独立口播文案与分镜")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
                 }
 
                 Divider()
-
-                HStack(spacing: 12) {
-                    Stepper("每地区 \(vm.variantsPerRegion) 套文案", value: $vm.variantsPerRegion, in: 1...3)
-                        .font(.caption)
-                    Spacer()
-                    Stepper("并发 \(vm.concurrency) 路", value: $vm.concurrency, in: 1...4)
-                        .font(.caption)
-                }
 
                 Toggle("FFmpeg 自动标准化响度（-14 LUFS）", isOn: $vm.normalizeLoudness)
                     .font(.caption)
