@@ -818,6 +818,14 @@ class CliSubprocessProvider(BaseProvider):
             if self.parser_name == "grok_print" and req.payload.get("_grok_final_pass"):
                 rendered_cmd = _set_cli_flag(rendered_cmd, "--max-turns", "1")
                 rendered_cmd = _set_cli_flag(rendered_cmd, "--tools", "")
+            elif self.parser_name == "grok_print" and req.payload.get("grok_max_turns"):
+                # Director chat answers directly. Copy generation keeps the registry turn budget.
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--max-turns", str(int(req.payload["grok_max_turns"])))
+                rendered_cmd = _set_cli_flag(
+                    rendered_cmd,
+                    "--rules",
+                    "Answer the user directly in this turn. Do not look things up unless they explicitly ask.",
+                )
 
             proc = await asyncio.create_subprocess_exec(
                 *rendered_cmd,

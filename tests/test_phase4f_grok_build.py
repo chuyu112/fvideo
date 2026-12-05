@@ -485,6 +485,40 @@ async def test_grok_turn_limit_asks_once_more_without_tools(tmp_path: Path) -> N
     assert res.data["saw_notes"] is True
 
 
+async def test_director_chat_caps_grok_turns(tmp_path: Path) -> None:
+    seen = tmp_path / "args.txt"
+    fake = tmp_path / "grok_chat.py"
+    fake.write_text(
+        "import json, sys\n"
+        f"open({str(seen)!r}, 'w', encoding='utf-8').write('\\n'.join(sys.argv[1:]))\n"
+        "print(json.dumps({'type':'result','subtype':'success','is_error':False,"
+        "'structured_output':{'ok':True}}))\n",
+        encoding="utf-8",
+    )
+    preset = CliSubprocessProvider.for_grok_print(name="grok.build", model="grok-4.7", max_turns=8)
+    assert preset.command[preset.command.index("--max-turns") + 1] == "8"
+    runner = CliSubprocessProvider(
+        name="grok.build",
+        command=[sys.executable, str(fake), *preset.command[1:]],
+        parser="grok_print",
+        stdin_field="prompt",
+        timeout_sec=30.0,
+    )
+    await runner.invoke(
+        CapabilityRequest(
+            capability=CapabilityType.LLM_STRUCTURED,
+            run_id="p4f_chat",
+            node_name="studio.director_chat",
+            payload={"prompt": "现在用的什么模型？", "reasoning_effort": "xhigh", "grok_max_turns": 2},
+            preferred_provider="grok.build",
+        )
+    )
+    recorded = seen.read_text(encoding="utf-8").splitlines()
+    assert recorded[recorded.index("--max-turns") + 1] == "2"
+    assert "Answer the user directly" in recorded[recorded.index("--rules") + 1]
+    assert recorded[recorded.index("--reasoning-effort") + 1] == "xhigh"
+
+
 async def test_restart_marks_inflight_batch_interrupted(tmp_path: Path) -> None:
     from kernel.models import RunStatus
     from kernel.store import StateStore

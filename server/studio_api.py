@@ -2232,10 +2232,10 @@ def build_studio_router() -> APIRouter:
                                 "region": j.get("region"),
                                 "title": j.get("title"),
                                 "status": j.get("status"),
-                                "copywriting": j.get("copywriting"),
+                                "copywriting": str(j.get("copywriting") or "")[:180],
                                 "error": j.get("error"),
                             }
-                            for j in b["jobs"]
+                            for j in b["jobs"][:8]
                         ],
                     }
                     break
@@ -2299,6 +2299,9 @@ def build_studio_router() -> APIRouter:
                     payload["model"] = runtime_model
                 if runtime_effort:
                     payload["reasoning_effort"] = runtime_effort
+                # A question should answer in one or two turns. The 8-turn lookup
+                # budget stays on copy generation only.
+                payload["grok_max_turns"] = 2
                 res = await rt.executor.execute(
                     CapabilityRequest(
                         capability=CapabilityType.LLM_STRUCTURED,
@@ -2308,7 +2311,7 @@ def build_studio_router() -> APIRouter:
                         output_schema=DIRECTOR_CHAT_SCHEMA,
                         preferred_provider=preferred_provider,
                         idempotent=False,
-                        timeout_sec=3600,
+                        timeout_sec=900,
                     ),
                     budget_state={},
                 )

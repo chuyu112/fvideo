@@ -56,7 +56,7 @@ final class AppViewModel: ObservableObject {
     @Published var directorLLMModel: String = "gpt-6.2-sol" {
         didSet { UserDefaults.standard.set(directorLLMModel, forKey: "fvideo.directorLLMModel") }
     }
-    @Published var directorReasoningEffort: String = "xhigh" {
+    @Published var directorReasoningEffort: String = "high" {
         didSet { UserDefaults.standard.set(directorReasoningEffort, forKey: "fvideo.directorReasoningEffort") }
     }
 
@@ -1504,7 +1504,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.4"
+    private static let requiredBackendBuild = "2026.12.06.5"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
