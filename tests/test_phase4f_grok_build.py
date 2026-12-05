@@ -190,6 +190,30 @@ def test_parse_grok_print_json_fence_envelope_and_errors() -> None:
             _req(output_schema={"type": "object"}),
         )
 
+    # Signed-in Cursor-managed success (Mac mini, grok-4.6, no --json-schema).
+    # `result` and `text` are JSON strings. Trailing "Finishing session…" is ignored.
+    live_stdout = json.dumps(
+        {
+            "text": '{"ok": true}',
+            "stopReason": "end_turn",
+            "type": "result",
+            "subtype": "success",
+            "is_error": False,
+            "result": '{"ok": true}',
+            "session_id": "bd44508e-1591-499e-bbf8-44ba396a8f68",
+        },
+        indent=2,
+    )
+    live = parse_grok_print_output(
+        CliRawOutput(
+            exit_code=0,
+            stdout=live_stdout + "\nFinishing session…\n",
+            stderr="Finishing session…",
+        ),
+        _req(output_schema={"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}),
+    )
+    assert live == {"ok": True}
+
     with pytest.raises(NonRetryableTransportError, match="denied"):
         parse_grok_print_output(
             CliRawOutput(

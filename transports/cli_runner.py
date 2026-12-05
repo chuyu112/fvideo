@@ -262,10 +262,19 @@ def _extract_json_dict(text: str) -> dict[str, Any] | None:
     direct = _loads_json_dict(text)
     if direct is not None:
         return direct
-    for line in reversed([ln.strip() for ln in (text or "").splitlines() if ln.strip()]):
-        parsed = _loads_json_dict(line)
-        if parsed is not None:
+    stripped = (text or "").strip()
+    start = stripped.find("{")
+    if start >= 0:
+        try:
+            parsed, _end = json.JSONDecoder().raw_decode(stripped[start:])
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict):
             return parsed
+    for line in reversed([ln.strip() for ln in stripped.splitlines() if ln.strip()]):
+        parsed_line = _loads_json_dict(line)
+        if parsed_line is not None:
+            return parsed_line
     return None
 
 

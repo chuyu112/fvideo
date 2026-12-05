@@ -245,8 +245,25 @@ printf 'Reply with ONLY valid JSON: {"ok": true}' | grok \
 {"type":"error","message":"outputSchema (--json-schema) does not apply to Cursor-managed inference, which cannot hold a reply to a JSON Schema; to use it, configure a custom model endpoint, or unset CURSOR_API_KEY, run `grok logout`, set XAI_API_KEY and relaunch","cwd":"/Users/Admin"}
 ```
 
+### 已登录成功包络（同一台 Mac，不带 `--json-schema`）
+
+`grok-4.6`，约 4.5 秒，`subtype` 为 `success`。答案不在 `structured_output` 里，而是 `result` 和 `text` 中的 JSON 字符串 `"{\"ok\": true}"`。终端在 JSON 后面还会打一行 `Finishing session…`（解析时丢掉）。这条命令是在家目录跑的，所以 `usage.input_tokens` 到了 16430；应用里纯文本会改到空临时目录，不会把用户主目录读进去。
+
+```json
+{
+  "text": "{\"ok\": true}",
+  "stopReason": "end_turn",
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "result": "{\"ok\": true}",
+  "session_id": "bd44508e-1591-499e-bbf8-44ba396a8f68"
+}
+```
+
+解析器取出 `result`，再 `json.loads`，得到 `{"ok": true}`。
+
 ### 还需要登录后核对
 
-- 去掉 `--json-schema` 之后，`--output-format json` 的成功包络。文档写答案可能在 `structured_output` / `result`；解析器两者都认，也认去掉 Markdown 围栏后的 JSON 对象。还没有一条不带 `--json-schema` 的成功 stdout。
 - `grok models` 在已登录账号下是否多出 `grok-4.7` 或其他 slug。同一二进制的帮助里出现过 `grok-4.7`，未登录清单里没有，所以下拉框先放了 `grok-4.6`（默认）、`grok-4.5`、`grok-4.7`。
-- `--permission-mode dontAsk` 是否真的只出文案、不写盘、也不在工具确认上卡住。若登录后发现它改了答案形态，再改预设里的这一项。
+- 长文案（拾花集导演提示词）在空目录里是否仍返回同样的 `result` 字符串，以及 `--permission-mode dontAsk` 会不会写文件。这次短探针没有写盘。
