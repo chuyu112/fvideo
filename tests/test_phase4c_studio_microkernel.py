@@ -328,7 +328,7 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert "来自缅甸源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
     guangdong_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是从广东源头来的。拾花集珠宝，拾花集里，拾美好。"}
-    assert any("源头不是广东" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
+    assert any("全是缅甸源头" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
 
     wrong = "曼谷的翠友们，拾花集珠宝在广东有个三千平米的源头直营大展厅。"
     for field in ("copywriting", "video_prompt"):
@@ -358,7 +358,8 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
         master_tpl=None,
         revision_feedback="",
     )
-    assert "来台湾开展会" in instruction
+    assert "全是缅甸源头，天然真翡翠" in instruction
+    assert "产地直营批发价" in instruction
     assert "有没有处理过" in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 22, "9:16")
@@ -375,7 +376,7 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
     fair = {
         **item,
         "copywriting": (
-            "台灣的姐姐們，廣東四會的拾花集珠寶來台灣開展會，這麼可能是處理過的翡翠？"
+            "台灣的姐姐們，全是緬甸源頭，天然真翡翠！就是拾花集珠寶，產地直營批發價。"
             "想看最新畫冊，底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
         ),
     }
