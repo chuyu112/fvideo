@@ -19,13 +19,20 @@ SHOWROOM_AREA_BY_UNIT = {
     "方尺": "超过三万两千方尺",
     "平方英尺": "超过三万两千平方英尺",
 }
-SHIHUAJI_BRAND_ORIGIN = "拾花集珠宝（繁体：拾花集珠寶）来自广东源头。广东只说明品牌或供货来源。"
+SHIHUAJI_BRAND_ORIGIN = (
+    "货源按 24 条原版说，都是缅甸源头、直营。"
+    "原版原句：「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「就是拾花集珠宝，产地源头，直营拿货仓」「源头工坊直出」。"
+    "不要说「广东源头」或「廣東源頭」。母版里的「广东源头直供 / 广东源头直发」改成「缅甸源头货源，直营」。"
+    "翡翠只讲强信任：用肯定句，不要质疑，不要反问，不要猜测，口播不要写问号。"
+)
 SHIHUAJI_SHOWROOM_RULES = (
-    f"各地区展厅面积均{SHIHUAJI_SHOWROOM_AREA}。按每条文案所选地区确定展厅和本地用语。"
-    f"选择泰国，写曼谷展厅，面积说「{SHIHUAJI_SHOWROOM_AREA}」。"
-    f"选择台湾，写台灣展廳，面积说「{SHOWROOM_AREA_BY_UNIT['坪']}」。"
-    f"选择香港，写香港展廳，粤语面积说「{SHOWROOM_AREA_BY_UNIT['平方呎']}」。"
-    "其他地区按当地惯用单位、口语、字形和货币撰写。具体门店地址采用已确认的信息。"
+    f"若口播提到面积，各地展厅都是{SHIHUAJI_SHOWROOM_AREA}。"
+    "不要每条口播都写展厅。老彭、张圆圆 24 条原版里，多数台词不提展厅，地区名只用在开头的人群和城市。"
+    f"泰国要写展厅时写曼谷，面积说「{SHIHUAJI_SHOWROOM_AREA}」。"
+    f"台湾要写时用「{SHOWROOM_AREA_BY_UNIT['坪']}」或「源头大展厅」，不要每条都写台灣展廳。"
+    f"香港要写时，粤语面积说「{SHOWROOM_AREA_BY_UNIT['平方呎']}」，不要每条都写香港展廳。"
+    "美国、加拿大、新加坡、马来西亚、英国、澳洲等没有单独确认门店的地区，禁止把国家名直接接在「展厅」前面。"
+    "这些地区的画面仍是拱顶大展厅，口播用当地城市和钩子。"
 )
 
 # =============================================================================
@@ -71,18 +78,21 @@ PRESET_REGIONS: list[RegionProfile] = [
         script_type="繁體中文",
         currency="新台幣（口播用「幾千塊 / 幾萬塊新台幣」，嚴禁阿拉伯數字）",
         tone_guide=(
-            "台灣親切自然生活口語，像真正愛翡翠的台灣姊妹私下推坑分享，有情緒起伏、反問與口語連接詞"
-            "（如『喔、呢、啦、真的、超誇張、居然』），絕不喊「台灣愛玉姊妹」（翡翠是翡翠，玉是和田玉，"
+            "台灣親切自然生活口語，像真正愛翡翠的台灣姊妹私下分享，用肯定句把信任說死。"
+            "不要質疑，不要反問，不要猜測，口播不要寫問號"
+            "（口語詞可用『喔、呢、啦、真的、超誇張、居然』），絕不喊「台灣愛玉姊妹」（翡翠是翡翠，玉是和田玉，"
             "且台灣語境愛玉是甜品愛玉冰），徹底去大陸播音腔與電報式賣點堆砌。"
         ),
-        local_cues="台北/新北/桃園/台中/台南/高雄生活圈，怕買處理貨、嫌百貨專櫃貴；按本條主題挑 1–2 個切入點講透。",
+        local_cues="台北/新北/桃園/台中/台南/高雄生活圈。貨都是緬甸源頭、直營，嫌百貨專櫃貴。",
         default_selected=False,
         landmarks="台北101晴空或璀璨夜景、台灣單向林蔭騎樓步道、小黃計程車遠景（周邊招牌自然虛化無亂碼）",
         area_unit="坪",
         cities="台北、新北、桃園、台中、台南、高雄、基隆",
         pain_points_and_angle=(
-            "怕買到處理假貨、嫌百貨專櫃中間差價高；【素材池·每條只需挑 1 個核心爽點講透，嚴禁全塞成說明書】："
-            "專櫃買一件這裡能挑好幾件 / 台灣展廳可到店挑選 / 幾千塊新台幣就能入手天然真翡翠 / 現場自由試戴+專家免費鑑定。"
+            "貨源按原版說：全是緬甸源頭、天然真翡翠，產地直營批發價，直營拿貨倉。"
+            "嫌百貨專櫃中間差價高。【素材池·每條只需挑 1 個核心爽點講透】："
+            "專櫃買一件這裡能挑好幾件 / 源頭工坊直出 / 幾千塊新台幣就能入手天然真翡翠。"
+            "不要把原版改成「有沒有處理過，光看水頭哪看得出來」。"
         ),
         cta_style="底下留言「六六六 / 八八八 / 加一 / 翡翠」或私訊我，免費發最新款式畫冊與報價目錄",
         region_markers=(
@@ -106,7 +116,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="新加坡、狮城、乌节路、武吉知马、实龙岗、裕廊、淡滨尼、榜鹅",
         pain_points_and_angle=(
             "新加坡店租人工贵导致乌节路专柜价格翻倍、怕买假货；"
-            "可讲广东源头供货、展厅自然光实拍和面向新加坡的选购服务。"
+            "可讲缅甸源头供货、展厅自然光实拍和面向新加坡的选购服务。"
         ),
         cta_style="底下留言「六六六 / 加一 / 翡翠」或直接私信（PM），免费发最新款式画册和报价目录",
         region_markers=(
@@ -127,13 +137,13 @@ PRESET_REGIONS: list[RegionProfile] = [
             "下面留言加一、私訊我、畀你」及自然語氣詞「呀、啦、喎、㗎」），"
             "絕不寫成普通話書面語或台灣腔，注重質感、種水與性價比。"
         ),
-        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與廣東源頭一關之隔。",
+        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與緬甸源頭一關之隔。",
         default_selected=False,
         landmarks="維多利亞港天際線、中環或尖沙咀現代街景、雙層紅的士與叮叮車遠景（招牌自然虛化無亂碼）",
         area_unit="平方呎",
         cities="香港、港島、九龍、新界、中環、尖沙咀、銅鑼灣、沙田",
         pain_points_and_angle=(
-            "香港舖租天價搞到金行珠寶行價高；主打「同廣東源頭一關之隔，拾花集珠寶源頭供貨送到香港屋企，"
+            "香港舖租天價搞到金行珠寶行價高；主打「同緬甸源頭一關之隔，拾花集珠寶源頭供貨送到香港屋企，"
             "平過香港珠寶行一半以上、自然光實拍、跟權威證書」。"
         ),
         cta_style="下面留言「加一 / 六六六 / 八八八」或者私訊我，免費發最新款式畫冊同埋一手報價畀你",
@@ -157,7 +167,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         area_unit="方尺",
         cities="马来西亚、大马、吉隆坡、槟城、新山、怡保、马六甲、沙巴",
         pain_points_and_angle=(
-            "大马本地高冰好料稀缺且贵；主打「广东源头一手供货，"
+            "大马本地高冰好料稀缺且贵；主打「缅甸源头一手供货，"
             "几百马币起就能挑高冰飘花手镯、光滑平安扣、观音佛公，自然光实拍、带权威证书、全马包邮包清关送上门」。"
         ),
         cta_style="底下留言「六六六 / 加一」或私信我，发最新款式画册和报价目录",
@@ -180,8 +190,8 @@ PRESET_REGIONS: list[RegionProfile] = [
         area_unit="平方米",
         cities="越南、胡志明市、西贡、河内、海防、岘港、平阳",
         pain_points_and_angle=(
-            "越南当地酸洗注胶染色假货泛滥；直击痛点：「在越南怕买到处理假货？"
-            "广东源头的天然真翡翠，自然光实拍、件件带权威证书、不到当地商场一半价、包邮包清关送到越南家里」。"
+            "越南当地酸洗注胶染色假货很多。拾花集是缅甸源头的天然真翡翠，直营，自然光实拍，件件带权威证书，不到当地商场一半价，包邮包清关送到越南家里。"
+            "用肯定句讲，不要反问，不要质疑，不要猜测。"
         ),
         cta_style="底下留言「六六六 / 翡翠」，发最新款式画册和详细报价",
         region_markers=("越南", "胡志明", "西贡", "西貢", "河内", "河內", "海防", "岘港", "峴港", "平阳"),
@@ -200,7 +210,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         area_unit="平方米",
         cities="泰国、曼谷、清迈、芭提雅、普吉、合艾",
         pain_points_and_angle=(
-            f"主打来自广东源头的拾花集珠宝在曼谷开设了{SHIHUAJI_SHOWROOM_AREA}的展厅，可到店试戴和挑选天然翡翠。"
+            f"主打来自缅甸源头的拾花集珠宝在曼谷开设了{SHIHUAJI_SHOWROOM_AREA}的展厅，可到店试戴和挑选天然翡翠。"
             "按本条主题挑选净瓶观音、大肚笑佛或冰透飘花手镯等品类。"
         ),
         cta_style="底下留言「六六六 / 翡翠」，免费发最新款式画册和报价目录",
@@ -221,7 +231,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         area_unit="平方英尺",
         cities="加拿大、温哥华、列治文、本拿比、多伦多、万锦、卡加利、蒙特利尔",
         pain_points_and_angle=(
-            "加拿大本地好翡翠极少且贵、最怕买假被税；主打「广东源头供货、加拿大直发专线，"
+            "加拿大本地好翡翠极少且贵、最怕买假被税；主打「缅甸源头供货、加拿大直发专线，"
             "自然光视频现挑、件件权威证书、全加拿大包邮包清关送到家门口」。"
         ),
         cta_style="底下留言「加一 / 六六六」或留城市名，发最新款式画册与报价目录",
@@ -245,7 +255,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="澳大利亚、澳洲、悉尼、墨尔本、布里斯班、珀斯、阿德莱德、堪培拉",
         pain_points_and_angle=(
             "南半球极难买到正宗好翡翠、不用再等回国带；主打「不用等回国才能挑翡翠！"
-            "广东源头供货，几百澳币起挑高冰飘花好料，自然光实拍带权威证书，全澳包邮包清关直达悉尼墨尔本」。"
+            "缅甸源头供货，几百澳币起挑高冰飘花好料，自然光实拍带权威证书，全澳包邮包清关直达悉尼墨尔本」。"
         ),
         cta_style="底下留言「六六六 / 加一」，免费领最新款式画册和报价目录",
         region_markers=(
@@ -268,7 +278,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="美国、北美、纽约、洛杉矶、旧金山、湾区、西雅图、休斯顿、波士顿",
         pain_points_and_angle=(
             "美国商场少好翡翠、唐人街老店款式老且价高；主打「在美国买天然翡翠不用再飞回国！"
-            "广东源头供货，自然光视频选货，不到当地珠宝店三分之一价，带权威证书、全美包邮包清关直送家门」。"
+            "缅甸源头供货，自然光视频选货，不到当地珠宝店三分之一价，带权威证书、全美包邮包清关直送家门」。"
         ),
         cta_style="底下留言「加一 / 六六六」或留城市，免费发最新款式画册与报价目录",
         region_markers=(
@@ -291,7 +301,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="英国、伦敦、曼城、伯明翰、爱丁堡、剑桥",
         pain_points_and_angle=(
             "英国几乎找不到正宗高冰翡翠、怕被税；主打「在英国爱翡翠的姐妹不用再等回国！"
-            "广东源头供货，自然光实拍现挑，不到当地专柜三分之一价，带权威证书、全英包邮包清关送到家」。"
+            "缅甸源头供货，自然光实拍现挑，不到当地专柜三分之一价，带权威证书、全英包邮包清关送到家」。"
         ),
         cta_style="底下留言「六六六 / 加一」，发最新款式画册与报价目录",
         region_markers=("英国", "英國", "伦敦", "倫敦", "曼城", "伯明翰", "爱丁堡", "剑桥", "英镑"),
@@ -311,7 +321,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="日本、东京、大阪、横滨、京都、名古屋、福冈、神户",
         pain_points_and_angle=(
             "日本百货专柜翡翠稀少且价格极高、代购水深怕买假；主打「在日本想买正宗天然翡翠不用再等回国！"
-            "广东源头供货，自然光实拍现挑，不到东京专柜三分之一价，带权威证书、全日包邮包清关直达东京大阪」。"
+            "缅甸源头供货，自然光实拍现挑，不到东京专柜三分之一价，带权威证书、全日包邮包清关直达东京大阪」。"
         ),
         cta_style="底下留言「加一 / 六六六」或留城市，免费发最新款式画册和报价目录",
         region_markers=(
@@ -334,7 +344,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         cities="新西兰、纽西兰、奥克兰、惠灵顿、基督城、汉密尔顿、皇后镇",
         pain_points_and_angle=(
             "新西兰当地极难买到正宗天然高冰翡翠、怕买错怕清关麻烦；主打「在新西兰爱翡翠的姐妹不用再等回国！"
-            "广东源头供货，自然光实拍挑选，几百纽币起入手高冰飘花好料，带权威证书、全新西兰包邮包清关直达奥克兰」。"
+            "缅甸源头供货，自然光实拍挑选，几百纽币起入手高冰飘花好料，带权威证书、全新西兰包邮包清关直达奥克兰」。"
         ),
         cta_style="底下留言「六六六 / 加一」或留城市，免费发最新款式画册和源头报价",
         region_markers=(
@@ -356,7 +366,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         area_unit="平方米",
         cities="海外华人、全球华人、世界各地",
         pain_points_and_angle=(
-            "海外各地买翡翠难、怕假货怕被税；主打「广东源头供货，"
+            "海外各地买翡翠难、怕假货怕被税；主打「缅甸源头供货，"
             "自然光所见即所得，带权威证书、包邮包清关送到家门口」。"
         ),
         cta_style="底下留下你的国家或城市，免费发你最新款式画册和源头报价",
@@ -383,13 +393,13 @@ def get_region_profile(region_id_or_name: str) -> RegionProfile:
         script_type="简体中文",
         currency="当地货币（口播不用阿拉伯数字，强调比当地专柜省一半以上）",
         tone_guide=f"面向{key}当地华人的自然亲切口播语气，像爱翡翠的姐妹真诚分享，杜绝大陆播音腔、电报体和把翡翠混称为玉。",
-        local_cues=f"结合{key}本地华人生活圈，直击海外难买正宗天然翡翠、怕买假货痛点，强调广东源头直发包邮包清关。",
+        local_cues=f"结合{key}本地华人生活圈，直击海外难买正宗天然翡翠、怕买假货痛点，强调缅甸源头直发包邮包清关。",
         default_selected=False,
         landmarks=f"{key}标志性都市地标天际线或林荫街景（周边店招自然虚化无乱码）",
         area_unit="平方米",
         cities=key,
         pain_points_and_angle=(
-            "主打「广东源头供货，自然光实拍现挑、带权威证书、一件批发价包邮包清关送到家」。"
+            "主打「缅甸源头供货，自然光实拍现挑、带权威证书、一件批发价包邮包清关送到家」。"
         ),
         cta_style="底下留言「六六六 / 加一」，免费发最新款式画册与报价目录",
         region_markers=(key,),
@@ -561,6 +571,46 @@ AGY_MODEL_CATALOG: list[dict[str, Any]] = [
 
 AGY_FAMILY_META: dict[str, dict[str, Any]] = {entry["family"]: entry for entry in AGY_MODEL_CATALOG}
 
+# Official `grok` CLI catalog. Default slug is the unauthenticated `grok models` default
+# (grok 1.0.104 / c886b8920efa). grok-4.7 is documented by the same binary as a `-m` id
+# but was not listed until a logged-in `grok models` check. Efforts match `--reasoning-effort`.
+GROK_BUILD_EFFORTS = ["low", "medium", "high", "xhigh"]
+GROK_BUILD_MODEL_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "grok:grok-4.6",
+        "slug": "grok-4.6",
+        "provider": "grok_build",
+        "name": "Grok 4.6 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+    {
+        "id": "grok:grok-4.5",
+        "slug": "grok-4.5",
+        "provider": "grok_build",
+        "name": "Grok 4.5 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+    {
+        "id": "grok:grok-4.7",
+        "slug": "grok-4.7",
+        "provider": "grok_build",
+        "name": "Grok 4.7 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+]
+
+
+def _clamp_grok_effort(effort: str) -> str:
+    eff = (effort or "").strip().lower()
+    if eff in GROK_BUILD_EFFORTS:
+        return eff
+    if eff in {"max", "ultra"}:
+        return "xhigh"
+    return "high"
+
 
 def is_agy_model(llm_model: str) -> bool:
     slug = (llm_model or "").strip().lower()
@@ -594,7 +644,8 @@ def resolve_llm_route(
 ) -> tuple[str, str | None, str | None, str]:
     """
     Map UI/user LLM selection to microkernel router `(preferred_provider, runtime_model, runtime_effort, display_label)`.
-    Enables hot routing across `codex.local`, `agy.*`, and optional OpenAI-compat providers (`kimi.k2`, `glm.4`, `grok.3`).
+    Enables hot routing across `codex.local`, `agy.*`, local `grok.build`, and optional
+    OpenAI-compat providers (`kimi.k2`, `glm.4`, cloud `grok.3`).
     """
     raw = (llm_model or DEFAULT_LLM_MODEL).strip()
     eff = (reasoning_effort or DEFAULT_REASONING_EFFORT).strip().lower()
@@ -604,6 +655,13 @@ def resolve_llm_route(
     if raw in ("kimi.k2", "glm.4", "grok.3") or raw.startswith("openai:"):
         prov = raw.removeprefix("openai:")
         return prov, None, None, f"Cloud · {prov}"
+
+    if raw == "grok.build" or raw.startswith("grok:"):
+        grok_slug = raw.removeprefix("grok:")
+        if raw == "grok.build" or grok_slug in {"", "build"}:
+            grok_slug = str(GROK_BUILD_MODEL_CATALOG[0]["slug"])
+        grok_eff = _clamp_grok_effort(eff)
+        return "grok.build", grok_slug, grok_eff, f"Grok Build · {grok_slug}"
 
     if is_agy_model(raw):
         resolved_slug = resolve_agy_model(raw, eff)
@@ -691,6 +749,19 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
         for entry in AGY_MODEL_CATALOG
     ]
 
+    grok_models: list[dict[str, Any]] = []
+    if active_router_providers is None or "grok.build" in active_router_providers:
+        grok_models = [
+            {
+                "id": entry["id"],
+                "provider": "grok_build",
+                "name": entry["name"],
+                "efforts": list(entry["efforts"]),
+                "default_effort": entry["default_effort"],
+            }
+            for entry in GROK_BUILD_MODEL_CATALOG
+        ]
+
     cloud_models: list[dict[str, Any]] = []
     if active_router_providers:
         for cid, cname in (
@@ -708,7 +779,7 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                         "default_effort": "high",
                     }
                 )
-    return codex_models + agy_models + cloud_models
+    return codex_models + agy_models + grok_models + cloud_models
 
 
 # =============================================================================
@@ -716,10 +787,19 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
 # =============================================================================
 
 SPOKEN_FORBIDDEN_TERMS: tuple[str, ...] = (
-    "中国台湾", "中國台灣", "四会", "四會", "图册", "圖冊",
+    "中国台湾", "中國台灣", "图册", "圖冊",
     "A货", "A貨", "a货", "a貨", "溢价", "溢價",
     "评论区扣", "評論區扣", "工厂价", "工廠價",
     "家人们", "家人們", "买到就是赚到", "買到就是賺到", "不仙图", "不仙圖",
+)
+# 自家货不能说成「看不出来有没有处理过，鉴定完再决定带不带回家」。
+SPOKEN_DOUBT_PHRASES: tuple[str, ...] = (
+    "有没有处理过", "有沒有處理過",
+    "哪看得出来", "哪看得出來",
+    "看不出来", "看不出來",
+    "再决定要不要", "再決定要不要",
+    "带回家", "帶回家",
+    "确认清楚了", "確認清楚了",
 )
 
 # 翡翠与玉（和田玉）严格隔离：绝不可把翡翠混称为玉/爱玉/玉友/买玉/玉石
@@ -929,12 +1009,12 @@ HOOK_ARCHETYPES: list[tuple[str, str, str | None]] = [
     ),
     (
         "走心悦己共鸣型",
-        "以温和走心反问切入（「每天辛苦赚钱，连自己喜欢的天然翡翠都不舍得买，那赚钱到底有什么意义呢？」），传递对自己好一点的情绪价值（本条不用品牌代号，走纯走心共鸣）。",
+        "用肯定句走心（「每天辛苦赚钱，也该给自己留一件天然真翡翠」）。不要反问，不要质疑，不要猜测。本条不用品牌代号。",
         None,
     ),
     (
         "零套路口碑代号·翡翠界胖东来型",
-        "直击怕买到酸洗注胶染色处理假货的担忧，打出「{codename}」代号，主打明码标价、自然光实拍、权威免费鉴定零套路。",
+        "打出「{codename}」代号，讲明码标价和自然光实拍。自家货就是天然真翡翠，不要写成看不出有没有处理过。",
         "pangdonglai",
     ),
     (
@@ -1228,6 +1308,16 @@ def validate_sop_item(
     copy = str(item.get("copywriting") or "")
     hook = str(item.get("hook") or "")
     prompt = str(item.get("video_prompt") or "")
+    if "广东源头" in copy or "廣東源頭" in copy or "广东源头" in prompt or "廣東源頭" in prompt:
+        issues.append(
+            f"版本#{idx} 不要说「广东源头」。原版是「全是缅甸源头，天然真翡翠」「产地直营批发价」。"
+        )
+    doubt = [phrase for phrase in SPOKEN_DOUBT_PHRASES if phrase in copy or phrase in hook]
+    if doubt:
+        issues.append(
+            f"版本#{idx} 这句不能这么说：{', '.join(doubt)}。"
+            "原版是「全是缅甸源头，天然真翡翠」「全是产地直营批发价」。"
+        )
     if fact_issue := showroom_fact_issue(item, profile):
         issues.append(f"版本#{idx} {fact_issue}")
 
@@ -1276,7 +1366,7 @@ def validate_sop_item(
         if sentence_breaks < 3:
             issues.append(
                 f"版本#{idx} 口播呈现「一逗到底电报清单体」（仅有 {sentence_breaks} 个句末标点），"
-                "必须改成 4–6 句有情绪起伏、有反问/惊叹/亲身分享感的完整真人聊天短句（使用 ？/！/。 分段）！"
+                "必须改成 4–6 句肯定句，用惊叹和亲身分享把信任说死（使用 ！/。 分段）。不要质疑，不要反问，不要猜测。"
             )
         longest_comma_run = max((len(re.findall(r"[，,]", seg)) for seg in re.split(r"[。！？?!]", copy)), default=0)
         if longest_comma_run >= 7:
@@ -1300,7 +1390,7 @@ def validate_sop_item(
         bad_spoken.append("千平")
     if bad_spoken:
         issues.append(
-            f"版本#{idx} 口播含 SOP 禁用/易错读词：{', '.join(bad_spoken)}（须改用天然翡翠/画册/广东源头/底下留言/中间差价）"
+            f"版本#{idx} 口播含 SOP 禁用/易错读词：{', '.join(bad_spoken)}（须改用天然翡翠/画册/缅甸源头/底下留言/中间差价）"
         )
     if re.search(r"[0-9]", copy):
         issues.append(
@@ -1431,7 +1521,7 @@ def build_shihuaji_director_prompt(
     target_variants = list(variant_numbers) if variant_numbers else list(range(1, variants + 1))
     batch_size = len(target_variants)
     feedback_block = (
-        f"\n【上一轮微内核 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
+        f"\n【上一轮 FMcore 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
         if revision_feedback
         else ""
     )
@@ -1444,8 +1534,8 @@ def build_shihuaji_director_prompt(
     template_block = ""
     is_three_ref_tpl = master_tpl is not None and master_tpl["ref_mode"] == 3
     audio_ref_tag = "@音频3" if is_three_ref_tpl else "@音频1"
-    showroom_location = profile.showroom_location or profile.name
-    showroom_ref = "展厅参考图" if profile.id == "global" else f"{showroom_location}展厅"
+    # 24 条原版的 @图片2 一律叫「拱顶大展厅」，不把地区名焊进参考图名称，避免口播跟着写成「美国展厅」。
+    showroom_ref = "展厅参考图" if profile.id == "global" else "拱顶大展厅"
     if master_tpl is not None:
         ref_desc = (
             f"本母版为【极简 3 素材架构】（@图片1=花花、@图片2={showroom_ref}、@音频3=花花纯净干声，绝不强行加入门头镜头），裂变时请保留 3 素材绑定结构！"
@@ -1488,18 +1578,30 @@ def build_shihuaji_director_prompt(
     if profile.id == "th":
         market_guard = (
             f"【泰国展厅规则】展厅在{profile.showroom_location}，主打曼谷到店逛展。"
-            f"口播参考：『来自广东源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！』"
+            f"口播参考：『来自缅甸源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！』"
             "母版中的展厅地点、面积和海外直发话术按本条规则改写。"
         )
     elif profile.id == "tw":
         market_guard = (
-            f"【台灣展廳規則】展廳在{profile.showroom_location}，可邀請觀眾到台灣展廳現場挑選。"
-            "具體城市和地址採用已確認的資訊。"
+            f"【台灣展廳規則】展廳在{profile.showroom_location}。"
+            "口播不要每条都写「台灣展廳」。24 条原版里多数台词不提展厅；"
+            "要提时用「超過九百坪」或「源头大展厅」。同一批最多一条口播点到展厅。"
+        )
+    elif profile.id == "hk":
+        market_guard = (
+            f"【香港展廳規則】展廳在{profile.showroom_location}。"
+            "口播不要每条都写「香港展廳」。多数条不提展厅；"
+            f"要提面积时用粤语「{profile.showroom_area}」。同一批最多一条口播点到展厅。"
         )
     elif profile.id == "global":
-        market_guard = "【全球华人版】可提各地展厅。举具体展厅时采用已确认的所在地和当地说法。"
+        market_guard = "【全球华人版】可提各地展厅。举具体展厅时采用已确认的所在地和当地说法。不要每条都写展厅。"
     else:
-        market_guard = f"【地区本地化规则】展厅按所选地区写为{showroom_location}展厅。具体城市、地址采用已确认的信息。"
+        market_guard = (
+            f"【口播展厅写法】画面参考是拱顶大展厅。禁止把「{profile.name}」直接接在「展厅」前面。"
+            "老彭、张圆圆 24 条原版也没有每条都写「台湾展厅」，多数口播根本不提展厅。"
+            f"地区名只用在前 3 秒的人群和城市。要讲空间时说「源头大展厅」或「{profile.showroom_area}」。"
+            "同一批最多一条口播点到展厅。没有确认的当地门店地址就不要编。"
+        )
     slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     timeline_guide = build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
@@ -1507,25 +1609,25 @@ def build_shihuaji_director_prompt(
     if is_cantonese:
         good_examples_block = """【正面爆款地道香港粵語口播標杆（全篇純正廣東話活人聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
 - 標杆1（反差八卦型，21秒｜112字，只打「專櫃買一件呢度揀好幾件」）：
-  「香港嘅翡翠圈最近真係傳開晒，喺香港買源頭天然翡翠到底可以平幾多？懂行嘅香港姊妹早就唔去金行專櫃捱貴價啦，直接搵拾花集珠寶源頭直發！上萬件高冰翡翠任你揀，喺專櫃買一件嘅預算，喺呢度竟然可以揀到好幾件！平過金行一大截，想睇呢批新貨我免費發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」
+  「香港嘅翡翠圈最近真係傳開晒，喺香港買緬甸源頭天然翡翠，就係咁抵。懂行嘅香港姊妹早就唔去金行專櫃捱貴價啦，直接搵拾花集珠寶源頭直發！上萬件高冰翡翠任你揀，喺專櫃買一件嘅預算，喺呢度竟然可以揀到好幾件！平過金行一大截，想睇呢批新貨我免費發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」
 - 標杆2（走心共鳴型，22秒｜120字）：
-  「香港嘅姐姐們，日日咁辛苦搵錢，連自己鍾意嘅天然翡翠都唔捨得買，咁搵錢到底有咩意義呢？講真唔使再畀商場專櫃高價嚇親啦，拾花集珠寶由廣東源頭供貨，價錢真係抵到你唔信！想揀一件戴一世嘅天然真翡翠，飄花手鐲、平安扣、蛋面統統都有。萬物都喺度漲，對自己好啲又點解唔得呢？下面留言加一發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
+  「香港嘅姐姐們，日日咁辛苦搵錢，都要為自己留一件天然真翡翠。講真唔使再畀商場專櫃高價嚇親啦，拾花集珠寶由緬甸源頭供貨，價錢真係抵到你唔信！想揀一件戴一世嘅天然真翡翠，飄花手鐲、平安扣、蛋面統統都有。萬物都喺度漲，對自己好啲，就留一件天然真翡翠。下面留言加一發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
 - 標杆3（閨蜜實探安利型，22秒｜122字）：
-  「呢排成個香港翡翠圈都喺度講一個寶藏源頭，懂行嘅姊妹都叫佢做翡翠界蜜雪冰城！我親自去拾花集珠寶大展廳睇過一轉，上萬件天然翡翠水頭真係靚到爆！同廣東源頭一關之隔、一手批發價卻係專櫃高品質，我頭先都忍唔住揀咗好幾件！包郵包清關直送香港屋企，想睇最新款式同報價我發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」"""
+  「呢排成個香港翡翠圈都喺度講一個寶藏源頭，懂行嘅姊妹都叫佢做翡翠界蜜雪冰城！我親自去拾花集珠寶大展廳睇過一轉，上萬件天然翡翠水頭真係靚到爆！同緬甸源頭一關之隔、一手批發價卻係專櫃高品質，我頭先都忍唔住揀咗好幾件！包郵包清關直送香港屋企，想睇最新款式同報價我發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」"""
     elif profile.script_type == "繁體中文":
         good_examples_block = """【正面爆款口播標杆（全篇自然口語聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
 - 標杆1（反差八卦型，21秒｜108字，只打「專櫃買一件這裡買好幾件」）：
-  「台灣的富人圈最近都傳開了，在台灣買源頭翡翠到底有多划算？懂翡翠的姊妹早就不去專櫃買了，直接找拾花集珠寶就好！上萬件源頭翡翠隨便挑，在專櫃買一件的預算，來這裡居然可以挑好幾件！划算到超乎想像，想看這批新貨我免費發你畫冊！想知道在哪裡，底下留言九，拾花集珠寶，拾花集裡，拾美好。」
+  「台灣的富人圈最近都傳開了，在台灣買緬甸源頭翡翠，就是這麼划算。懂翡翠的姊妹早就不去專櫃買了，直接找拾花集珠寶就好！上萬件源頭翡翠隨便挑，在專櫃買一件的預算，來這裡居然可以挑好幾件！划算到超乎想像，想看這批新貨我免費發你畫冊！想知道在哪裡，底下留言九，拾花集珠寶，拾花集裡，拾美好。」
 - 標杆2（走心共鳴型，22秒｜118字）：
-  「台灣的姐姐們，每天辛苦賺錢，連自己喜歡的翡翠都不捨得買，那賺錢到底有什麼意義呢？真的別太糾結預算，來拾花集珠寶台灣展廳看看！想挑一件能戴一輩子的天然真翡翠，手鐲、掛件、蛋面通通都有。萬物都在漲，唯有歲月在走，對自己好一點又何妨呢？底下留言加一，發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
+  「台灣的姐姐們，每天辛苦賺錢，也該給自己留一件天然真翡翠。真的別太糾結預算，來拾花集珠寶台灣展廳看看！想挑一件能戴一輩子的天然真翡翠，手鐲、掛件、蛋面通通都有。萬物都在漲，唯有歲月在走，對自己好一點，就留一件天然真翡翠。底下留言加一，發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
 - 標杆3（閨蜜實探安利型，22秒｜118字）：
   「這幾天整個台灣翡翠圈都在傳一個寶藏地方，懂行的人都叫它翡翠界蜜雪冰城！我親自來逛了一圈，就在拾花集珠寶，上萬件源頭翡翠水頭都超讚！源頭工坊直出、產地批發價卻是專櫃高品質，我剛才都忍不住挑了好幾件！比專櫃足足省了一大截，想看最新款式我發你畫冊！想知道在哪裡，底下留言加一，拾花集珠寶，拾花集裡，拾美好。」"""
     elif profile.id == "sg":
         good_examples_block = """【正面爆款口播标杆（全篇自然口语聊天、零四字电报切块、100%只讲「翡翠」不混称「玉」！）】
 - 标杆1（反差八卦型，21秒｜110字）：
-  「新加坡的翡翠圈最近都传开了，同样预算买天然翡翠到底能省多少？懂行的姐妹早就不去乌节路专柜买了，直接找拾花集珠宝源头直发！上万件天然真翡翠自然光现挑，在专柜买一件的预算，这里居然能挑好几件！包邮包清关送到家，想看带价画册我免费发你！底下留言加一，拾花集珠宝，拾花集里，拾美好。」
+  「新加坡的翡翠圈最近都传开了，同样预算买天然翡翠，就是能省下这么多。懂行的姐妹早就不去乌节路专柜买了，直接找拾花集珠宝源头直发！上万件天然真翡翠自然光现挑，在专柜买一件的预算，这里居然能挑好几件！包邮包清关送到家，想看带价画册我免费发你！底下留言加一，拾花集珠宝，拾花集里，拾美好。」
 - 标杆2（走心共鸣型，22秒｜118字）：
-  「新加坡的姐姐们，每天辛苦赚钱，连自己喜欢的翡翠都不舍得买，那赚钱到底有什么意义呢？真的别再被专柜高价吓退了，拾花集珠宝从广东源头供货，价格亲民到你想不到！想挑一件能戴一辈子的天然真翡翠，飘花手镯、平安扣、蛋面通通都有。万物都在涨，唯有岁月在走，对自己好一点又何妨呢？底下留言加一，发你最新画册，拾花集珠宝，拾花集里，拾美好。」"""
+  「新加坡的姐姐们，每天辛苦赚钱，也该给自己留一件天然真翡翠。真的别再被专柜高价吓退了，拾花集珠宝从缅甸源头供货，价格亲民到你想不到！想挑一件能戴一辈子的天然真翡翠，飘花手镯、平安扣、蛋面通通都有。万物都在涨，唯有岁月在走，对自己好一点，就留一件天然真翡翠。底下留言加一，发你最新画册，拾花集珠宝，拾花集里，拾美好。」"""
     else:
         good_examples_block = "按本地区的说话习惯直接写口播，沿用本地区的称呼、面积单位、货币和留言方式。"
 
@@ -1596,7 +1698,7 @@ def build_shihuaji_director_prompt(
 ================ 三、爆款口播「活人感」灵魂法则 ================
 1. **绝对禁止电报体/报菜名清单 & 严禁混称「翡翠」和「玉（和田玉）」！**
    - ❌ 极差反例：`台灣愛玉姊妹，專櫃先等等，產地直營，天然翡翠，水頭超清亮，一件也算，產地批發價，幾千塊新台幣，就挑得到，附權威證書，留言寫翡翠，免費傳妳，最新畫冊跟報價，拾花集珠寶，拾花集裡，拾美好。`
-   - ✅ 正确爆款写法：像真正爱翡翠的姐妹面对面聊天，每条只聚焦 **1 个核心情绪钩子 + 最多 2–3 个支撑卖点**，写 **4～6 句完整情绪句（带 `？/！/。`）**，严禁四字切逗号！
+   - ✅ 正确爆款写法：像真正爱翡翠的姐妹面对面聊天，每条只聚焦 **1 个核心情绪钩子 + 最多 2–3 个支撑卖点**，写 **4～6 句肯定句（带 `！/。`，不要问号）**。翡翠只讲强信任：不要质疑，不要反问，不要猜测。严禁四字切逗号！
    - **品类铁律**：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈！严禁出现 `爱玉 / 愛玉 / 玉友 / 买玉 / 挑好玉 / 好玉 / 美玉 / 戴玉 / 玉石 / 和田玉`。
 
 {good_examples_block}
@@ -1607,7 +1709,7 @@ def build_shihuaji_director_prompt(
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
 4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「拾花集里，拾美好」/「拾花集裡，拾美好」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
-5. **口播黑名单**：严禁 `中国台湾/四会/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。面积用完整单位。
+5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。面积用完整单位。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源按原版说「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」，不要说「广东源头」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
 每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
@@ -1645,11 +1747,11 @@ def build_fallback_sop_items(
             else:
                 hk_openers = [
                     "今次香港懂翡翠嘅姊妹真係有福啦！",
-                    "香港姐姐們，日日咁辛苦搵錢點解唔犒賞自己天然真翡翠呢？",
+                    "香港姐姐們，日日咁辛苦搵錢，都要犒賞自己一件天然真翡翠。",
                     "香港鍾意戴飄花手鐲嘅姊妹一定要睇呢批新料！",
                     "香港揀觀音同笑佛翡翠，原來源頭價錢真係差咁遠！",
                     "難怪香港身邊懂翡翠嘅閨蜜呢排日日換新款！",
-                    "喺香港想幫媽咪揀一件體面又保真嘅天然翡翠嗎？",
+                    "喺香港幫媽咪揀一件體面又保真嘅天然翡翠，就嚟拾花集。",
                     "香港準備入手人生第一隻天然翡翠先唔好掃走呀！",
                     "香港鍾意翡翠蛋面戒指嘅姊妹快啲睇呢批新貨！",
                     "香港懂東方美學嘅姊妹都知，天然翡翠真係越戴越潤！",
@@ -1666,11 +1768,11 @@ def build_fallback_sop_items(
             else:
                 trad_openers = [
                     f"這下{trad_region}懂翡翠的姊妹都要羨慕啦！",
-                    f"{trad_region}姐姐們，辛苦賺錢怎麼不犒賞自己真翡翠呢？",
+                    f"{trad_region}姐姐們，辛苦賺錢，也該犒賞自己一件天然真翡翠。",
                     f"{trad_region}愛戴飄花手鐲的姊妹一定要看這批新料！",
                     f"{trad_region}挑觀音跟笑佛翡翠，原來源頭差別這麼大！",
                     f"難怪{trad_region}身邊懂翡翠的閨蜜最近天天換新款！",
-                    f"在{trad_region}想幫媽媽挑一件體面又保真的天然翡翠嗎？",
+                    f"在{trad_region}幫媽媽挑一件體面又保真的天然翡翠，就來拾花集。",
                     f"{trad_region}準備入手人生第一隻天然翡翠先別滑走！",
                     f"{trad_region}喜歡翡翠蛋面戒指的姊妹快看這批新貨！",
                     f"{trad_region}懂東方美學的姊妹都知道，天然翡翠越戴越潤！",
@@ -1686,11 +1788,11 @@ def build_fallback_sop_items(
             else:
                 simp_openers = [
                     f"{profile.name}四十到六十岁的姐姐们，懂翡翠的一定要看这里！",
-                    f"{profile.name}四五十岁的姐姐们，辛苦赚钱怎么不犒赏自己天然翡翠呢？",
+                    f"{profile.name}四五十岁的姐姐们，辛苦赚钱，也该犒赏自己一件天然真翡翠。",
                     f"{profile.name}四十到六十岁爱戴飘花手镯的姐姐一定要看这批新料！",
                     f"{profile.name}爱挑观音和笑佛翡翠的姐姐们，原来源头差别这么大！",
                     f"难怪{profile.name}身边四五十岁懂翡翠的闺蜜最近天天换新款！",
-                    f"在{profile.name}想给自己或妈妈挑一件体面又保真的天然翡翠吗？",
+                    f"在{profile.name}给自己或妈妈挑一件体面又保真的天然翡翠，就来拾花集。",
                     f"{profile.name}四十到六十岁准备入手天然翡翠的姐姐先别划走！",
                     f"{profile.name}喜欢翡翠蛋面戒指的姐姐们快看这批新货！",
                     f"{profile.name}懂东方美学的姐姐们都知道，天然翡翠越戴越润！",
@@ -1701,7 +1803,7 @@ def build_fallback_sop_items(
             s_ext = "自然光实拍所见即所得，件件带权威证书，完全不用担心踩坑！" if min_duration >= 24 else ""
             s4 = f"想看新款高清画册，底下留言{cta}我免费发你！{slogan}"
         if profile.id == "th":
-            s2 = f"来自广东源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！"
+            s2 = f"来自缅甸源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！"
             s3 = "我进门就挑花眼了，光是冰透的飘花手镯，就想挨个试戴！"
         copy = f"{s1}{s2}{s3}{s_ext}{s4}"
         item_dur = (

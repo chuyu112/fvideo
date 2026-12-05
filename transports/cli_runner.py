@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -21,10 +22,29 @@ from transports.base import (
 )
 
 
+def _safe_executable(path: str | None) -> bool:
+    """True when `path` is an executable file. `Path.is_file()` is OSError-guarded for sandboxes."""
+    if not path or not str(path).strip():
+        return False
+    try:
+        candidate = Path(path).expanduser()
+        return candidate.is_file() and os.access(candidate, os.X_OK)
+    except OSError:
+        return False
+
+
+def _home_dir() -> Path | None:
+    try:
+        return Path.home()
+    except OSError:
+        return None
+
+
 def resolve_cli_binary(binary: str) -> str:
     """Resolve a CLI binary across PATH and standard macOS user/homebrew bin directories."""
     if os.path.sep in binary:
         return binary
+    home = _home_dir()
     if binary == "codex":
         preferred = [
             os.environ.get("FVIDEO_CODEX_BIN"),
@@ -32,17 +52,32 @@ def resolve_cli_binary(binary: str) -> str:
             "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
         ]
         for p in preferred:
-            if p and Path(p).is_file() and os.access(p, os.X_OK):
-                return p
+            if _safe_executable(p):
+                return str(Path(p).expanduser())
+    if binary == "grok":
+        # Official Grok Build CLI only. Never inspect ~/.grok credential files.
+        preferred = [os.environ.get("FVIDEO_GROK_BIN")]
+        if home is not None:
+            preferred.extend(
+                [
+                    str(home / ".grok" / "bin" / "grok"),
+                    str(home / ".local" / "bin" / "grok"),
+                ]
+            )
+        for p in preferred:
+            if _safe_executable(p):
+                return str(Path(p).expanduser())
     found = shutil.which(binary)
     if found:
         return found
-    for candidate in (
-        Path.home() / ".local" / "bin" / binary,
+    candidates = [
         Path("/opt/homebrew/bin") / binary,
         Path("/usr/local/bin") / binary,
-    ):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
+    ]
+    if home is not None:
+        candidates.insert(0, home / ".local" / "bin" / binary)
+    for candidate in candidates:
+        if _safe_executable(str(candidate)):
             return str(candidate)
     return binary
 
@@ -144,9 +179,292 @@ def parse_json_stdout(raw: CliRawOutput, _req: CapabilityRequest) -> dict[str, A
     return parsed if isinstance(parsed, dict) else {"result": parsed}
 
 
+_GROK_EFFORTS = ("low", "medium", "high", "xhigh")
+_GROK_DEFAULT_MAX_TURNS = 8
+_GROK_NONRETRY_MARKERS = (
+    "unauthorized",
+    "not signed in",
+    "not authenticated",
+    "authentication",
+    "login",
+    "quota",
+    "subscription",
+    "prompt is empty",
+    "forbidden",
+    "cursor-managed",
+)
+_GROK_ENVELOPE_TYPES = {"result", "error", "system", "assistant"}
+_GROK_ENVELOPE_KEYS = {
+    "structured_output",
+    "structuredOutput",
+    "structuredOutputError",
+    "is_error",
+    "session_id",
+    "subtype",
+    "duration_ms",
+    "modelUsage",
+    "denied_actions",
+    "permission_denials",
+}
+_GROK_RESULT_META = {
+    "duration_ms",
+    "duration_api_ms",
+    "num_turns",
+    "stop_reason",
+    "total_cost_usd",
+    "usage",
+    "modelUsage",
+    "session_id",
+    "model",
+}
+_FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
+
+
+def _clamp_grok_effort(effort: str) -> str:
+    """Keep the effort the user picked. max/ultra are not grok flags, so they map to xhigh."""
+    eff = (effort or "").strip().lower()
+    if eff in _GROK_EFFORTS:
+        return eff
+    if eff in {"max", "ultra"}:
+        return "xhigh"
+    return ""
+
+
+def _grok_turn_limit_hit(raw: CliRawOutput) -> bool:
+    blob = f"{raw.stdout}\n{raw.stderr}".lower()
+    return any(
+        token in blob
+        for token in ("max turns", "max_turn_requests", "error_max_turns", "maximum number of turns")
+    )
+
+
+def _grok_research_notes(raw: CliRawOutput) -> str:
+    parsed = _extract_json_dict(raw.stdout)
+    parts: list[str] = []
+    if isinstance(parsed, dict):
+        for key in ("text", "result", "thought", "message"):
+            val = parsed.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(val.strip())
+    if not parts:
+        leftover = (raw.stdout or raw.stderr or "").strip()
+        if leftover:
+            parts.append(leftover)
+    return "\n".join(parts)[:8000]
+
+
+def _set_cli_flag(cmd: list[str], flag: str, value: str) -> list[str]:
+    out = list(cmd)
+    if flag in out:
+        idx = out.index(flag)
+        if idx + 1 < len(out):
+            out[idx + 1] = value
+        else:
+            out.append(value)
+        return out
+    _insert_before_grok_prompt(out, [flag, value])
+    return out
+
+
+def _insert_before_grok_prompt(cmd: list[str], tokens: list[str]) -> None:
+    """Keep `-p` / `--prompt-file` last so later flags are not swallowed as the prompt."""
+    for flag in ("-p", "--single", "--prompt-file"):
+        if flag in cmd:
+            idx = cmd.index(flag)
+            cmd[idx:idx] = list(tokens)
+            return
+    cmd.extend(tokens)
+
+
+def _loads_json_dict(text: str) -> dict[str, Any] | None:
+    blob = (text or "").strip()
+    if not blob:
+        return None
+    candidates = [blob]
+    match = _FENCE_RE.search(blob)
+    if match:
+        candidates.append(match.group(1).strip())
+    for cand in candidates:
+        if not cand:
+            continue
+        try:
+            parsed = json.loads(cand)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _extract_json_dict(text: str) -> dict[str, Any] | None:
+    direct = _loads_json_dict(text)
+    if direct is not None:
+        return direct
+    stripped = (text or "").strip()
+    start = stripped.find("{")
+    if start >= 0:
+        try:
+            parsed, _end = json.JSONDecoder().raw_decode(stripped[start:])
+        except json.JSONDecodeError:
+            parsed = None
+        if isinstance(parsed, dict):
+            return parsed
+    for line in reversed([ln.strip() for ln in stripped.splitlines() if ln.strip()]):
+        parsed_line = _loads_json_dict(line)
+        if parsed_line is not None:
+            return parsed_line
+    return None
+
+
+def _grok_nonretryable(text: str) -> bool:
+    low = text.lower()
+    if any(tok in low for tok in _GROK_NONRETRY_MARKERS):
+        return True
+    return bool(re.search(r"\b401\b", low) or re.search(r"\b403\b", low))
+
+
+def _raise_grok_failure(raw: CliRawOutput, detail: str) -> None:
+    blob = "\n".join(part for part in (detail, raw.stderr, raw.stdout) if part).strip()
+    if _grok_nonretryable(blob):
+        raise NonRetryableTransportError(f"grok CLI auth or permanent error: {blob[:400]}")
+    raise RetryableTransportError(f"grok CLI transient error: {blob[:400]}")
+
+
+def _grok_is_envelope(obj: dict[str, Any]) -> bool:
+    if str(obj.get("type") or "") in _GROK_ENVELOPE_TYPES:
+        return True
+    return bool(_GROK_ENVELOPE_KEYS.intersection(obj.keys()))
+
+
+def _grok_error_detail(obj: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("message", "error", "structuredOutputError", "subtype"):
+        val = obj.get(key)
+        if isinstance(val, str) and val.strip():
+            parts.append(val.strip())
+    errors = obj.get("errors")
+    if isinstance(errors, list):
+        for item in errors:
+            if isinstance(item, str) and item.strip():
+                parts.append(item.strip())
+            elif isinstance(item, dict) and item:
+                parts.append(json.dumps(item, ensure_ascii=False))
+    if obj.get("is_error"):
+        parts.append("is_error=true")
+    return " ".join(parts)
+
+
+def _grok_has_failure(obj: dict[str, Any]) -> bool:
+    if str(obj.get("type") or "") == "error" or bool(obj.get("is_error")):
+        return True
+    if str(obj.get("subtype") or "").startswith("error"):
+        return True
+    err_val = obj.get("error")
+    if isinstance(err_val, str) and err_val.strip():
+        return True
+    if isinstance(err_val, dict) and err_val:
+        return True
+    errors = obj.get("errors")
+    return isinstance(errors, list) and len(errors) > 0
+
+
+def _grok_structured(obj: dict[str, Any]) -> Any:
+    if "structured_output" in obj:
+        return obj.get("structured_output")
+    if "structuredOutput" in obj:
+        return obj.get("structuredOutput")
+    return None
+
+
+def _grok_text_from_envelope(obj: dict[str, Any]) -> str:
+    for key in ("result", "content", "text", "output", "response"):
+        val = obj.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    message = obj.get("message")
+    if isinstance(message, dict):
+        content = message.get("content")
+        if isinstance(content, str) and content.strip():
+            return content.strip()
+        if isinstance(content, list):
+            chunks: list[str] = []
+            for block in content:
+                if isinstance(block, str) and block.strip():
+                    chunks.append(block.strip())
+                elif isinstance(block, dict) and str(block.get("type") or "") == "text":
+                    text = str(block.get("text") or "").strip()
+                    if text:
+                        chunks.append(text)
+            if chunks:
+                return "\n".join(chunks)
+    return ""
+
+
+def parse_grok_print_output(raw: CliRawOutput, req: CapabilityRequest) -> dict[str, Any]:
+    """
+    Defensive parser for headless `grok -p --output-format json`.
+
+    Live unauthenticated shape (grok 1.0.104 / c886b8920efa, exit 1):
+    stdout `{"type":"error","message":"Not signed in..."}`.
+    Logged-in success still needs a live check; the same binary's docs put a
+    schema answer in `structured_output` (and `structuredOutput`) and free text in `result`.
+    Markdown fences around JSON are accepted. Auth / quota / 401 / 403 are not retried.
+    """
+    parsed = _extract_json_dict(raw.stdout)
+    if raw.exit_code != 0:
+        detail = _grok_error_detail(parsed) if isinstance(parsed, dict) else ""
+        if not detail:
+            detail = (raw.stderr or raw.stdout or f"exit {raw.exit_code}").strip()
+        _raise_grok_failure(raw, detail)
+
+    if not isinstance(parsed, dict):
+        text = (raw.stdout or "").strip()
+        if req.output_schema:
+            raise RetryableTransportError(f"grok CLI did not return a JSON object: {text[:300]}")
+        return {"content": text}
+
+    if not _grok_is_envelope(parsed):
+        return parsed
+
+    denied = parsed.get("denied_actions")
+    if not (isinstance(denied, list) and denied):
+        denied = parsed.get("permission_denials")
+    if isinstance(denied, list) and denied:
+        raise NonRetryableTransportError(f"grok CLI denied actions: {denied}")
+
+    if _grok_has_failure(parsed):
+        _raise_grok_failure(raw, _grok_error_detail(parsed) or "grok error")
+
+    structured = _grok_structured(parsed)
+    if isinstance(structured, dict) and structured:
+        return structured
+    if isinstance(structured, str) and structured.strip():
+        inner = _loads_json_dict(structured)
+        if isinstance(inner, dict):
+            return inner
+
+    result_val = parsed.get("result")
+    if isinstance(result_val, dict) and result_val and not set(result_val).issubset(_GROK_RESULT_META):
+        return result_val
+
+    text = _grok_text_from_envelope(parsed)
+    if text:
+        inner = _loads_json_dict(text)
+        if isinstance(inner, dict):
+            return inner
+        if req.output_schema:
+            raise RetryableTransportError(f"grok CLI text was not a JSON object: {text[:300]}")
+        return {"content": text}
+
+    if req.output_schema:
+        raise RetryableTransportError("grok CLI returned no structured_output")
+    return {"content": ""}
+
+
 BUILTIN_PARSERS: dict[str, CliParserHook] = {
     "agy_print": parse_agy_print_output,
     "codex_exec": parse_codex_exec_output,
+    "grok_print": parse_grok_print_output,
     "json_stdout": parse_json_stdout,
 }
 
@@ -169,7 +487,7 @@ class CliSubprocessProvider(BaseProvider):
     Subprocess & Remote Edge CLI runner:
     - Supports passing long prompts/JSON via stdin (`stdin_field`) to avoid ARG_MAX truncation.
     - Spawns isolated process groups (`start_new_session=True`) and SIGKILLs the entire group on timeout.
-    - Built-in parser hooks (`agy_print`, `codex_exec`, `json_stdout`, or custom callable).
+    - Built-in parser hooks (`agy_print`, `codex_exec`, `grok_print`, `json_stdout`, or custom callable).
     - Supports `mode="edge"` forwarding to an authenticated Edge Agent endpoint.
     """
 
@@ -178,7 +496,7 @@ class CliSubprocessProvider(BaseProvider):
         name: str,
         *,
         command: list[str],
-        parser: Literal["agy_print", "codex_exec", "json_stdout"] | CliParserHook = "json_stdout",
+        parser: Literal["agy_print", "codex_exec", "grok_print", "json_stdout"] | CliParserHook = "json_stdout",
         stdin_field: str | None = "prompt",
         use_output_file: bool = False,
         timeout_sec: float = 180.0,
@@ -254,6 +572,10 @@ class CliSubprocessProvider(BaseProvider):
         ]
         if ignore_user_config:
             cmd.append("--ignore-user-config")
+        # ChatGPT.app's current Codex CLI defaults a thread to human approval.
+        # `exec` then rejects the run. This override stays inside the command
+        # and does not change the user's ~/.codex/config.toml. `-s read-only` stays.
+        cmd.extend(["--config", 'approvals_reviewer="auto_review"'])
         if model:
             cmd.extend(["-m", model])
         if reasoning_effort:
@@ -278,6 +600,60 @@ class CliSubprocessProvider(BaseProvider):
             timeout_sec=timeout_sec,
         )
 
+    @classmethod
+    def for_grok_print(
+        cls,
+        name: str = "grok.build",
+        *,
+        binary: str = "grok",
+        model: str | None = None,
+        timeout_sec: float = 360.0,
+        max_turns: int = _GROK_DEFAULT_MAX_TURNS,
+    ) -> CliSubprocessProvider:
+        """
+        Official `grok` headless print preset.
+
+        Flags verified on grok 1.0.104 (c886b8920efa): there is no `--no-auto-update`.
+        `-p` with no prompt argument reads stdin (empty stdin fails fast with
+        `prompt is empty`). Do not pass `--json-schema`: a signed-in Cursor-managed
+        session rejects it (`outputSchema does not apply to Cursor-managed inference`).
+        When `output_schema` is set, the schema is appended to the prompt instead.
+        Lookups are allowed. `--max-turns` is the research budget (default 8). If that
+        budget ends before a final answer, one last no-tool call asks for the JSON.
+        Do not pass `--always-approve`. The selected reasoning effort, including xhigh, is kept.
+        """
+        turns = max(2, int(max_turns))
+        cmd = [
+            resolve_cli_binary(binary),
+            "--output-format",
+            "json",
+            "--max-turns",
+            str(turns),
+            "--no-memory",
+            "--no-subagents",
+            "--no-plan",
+            "--disable-web-search",
+            "--permission-mode",
+            "dontAsk",
+            "--rules",
+            (
+                "You may read references and use tools to look things up. "
+                "Before the turn budget ends, output the final answer in the requested format. "
+                "Do not stop after research."
+            ),
+        ]
+        if model:
+            cmd.extend(["-m", model])
+        cmd.append("-p")
+        return cls(
+            name=name,
+            command=cmd,
+            parser="grok_print",
+            stdin_field="prompt",
+            use_output_file=False,
+            timeout_sec=timeout_sec,
+        )
+
     def _build_env(self) -> dict[str, str]:
         if self.env_passthrough is None:
             return dict(os.environ)
@@ -289,9 +665,16 @@ class CliSubprocessProvider(BaseProvider):
             return await self._invoke_edge(req)
         return await self._invoke_local(req)
 
+    def _runtime_override_for_this_provider(self, req: CapabilityRequest) -> bool:
+        """UI model/effort belongs to the selected provider. Fallbacks keep their own model."""
+        preferred = str(req.preferred_provider or "").strip()
+        return not preferred or preferred == self.name
+
     def _apply_runtime_overrides(self, cmd: list[str], req: CapabilityRequest) -> list[str]:
-        """Support optional per-request model / reasoning_effort overrides for Codex and AG CLI."""
+        """Support optional per-request model / reasoning_effort overrides for Codex, AGY, and Grok."""
         out = list(cmd)
+        if not self._runtime_override_for_this_provider(req):
+            return out
         override_model = str(req.payload.get("model") or "").strip()
         override_effort = str(req.payload.get("reasoning_effort") or "").strip().lower()
 
@@ -323,12 +706,53 @@ class CliSubprocessProvider(BaseProvider):
                 if not replaced_cfg and "exec" in out:
                     idx = out.index("exec") + 1
                     out[idx:idx] = ["-c", cfg_val]
+
+        if self.parser_name == "grok_print":
+            if override_model:
+                if "-m" in out:
+                    idx = out.index("-m")
+                    if idx + 1 < len(out):
+                        out[idx + 1] = override_model
+                elif "--model" in out:
+                    idx = out.index("--model")
+                    if idx + 1 < len(out):
+                        out[idx + 1] = override_model
+                else:
+                    _insert_before_grok_prompt(out, ["-m", override_model])
+            clamped_effort = _clamp_grok_effort(override_effort)
+            if clamped_effort:
+                replaced_effort = False
+                for flag in ("--reasoning-effort", "--effort"):
+                    if flag in out:
+                        idx = out.index(flag)
+                        if idx + 1 < len(out):
+                            out[idx + 1] = clamped_effort
+                            replaced_effort = True
+                            break
+                if not replaced_effort:
+                    _insert_before_grok_prompt(out, ["--reasoning-effort", clamped_effort])
         return out
 
     async def _invoke_local(self, req: CapabilityRequest) -> CapabilityResult:
         timeout = float(req.timeout_sec or self.timeout_sec)
         schema_json = json.dumps(req.output_schema or {"type": "object"}, ensure_ascii=False)
         rendered_prompt = _render_messages_to_prompt(req.payload)
+        if self.parser_name == "grok_print" and req.output_schema:
+            # Cursor-managed `grok login` cannot honor `--json-schema`. Ask for the
+            # object in the prompt; `kernel/guard.py` still validates the result.
+            rendered_prompt = (
+                f"{rendered_prompt}\n\n[STRICT OUTPUT REQUIREMENT]\n"
+                "Output ONLY one valid JSON object matching this JSON Schema "
+                "(no markdown fences, no commentary):\n"
+                f"{schema_json}"
+            )
+        if self.parser_name == "grok_print" and req.payload.get("_grok_final_pass"):
+            notes = str(req.payload.get("_grok_research_notes") or "").strip()
+            rendered_prompt = (
+                f"{rendered_prompt}\n\n[FINAL ANSWER ONLY]\n"
+                "Do not use tools. Write the final answer now from the research notes below.\n"
+                f"{notes}"
+            )
 
         stdin_bytes: bytes | None = None
         if self.stdin_field == "__json__":
@@ -355,13 +779,15 @@ class CliSubprocessProvider(BaseProvider):
 
         tmp_clean_cwd: Path | None = None
         effective_cwd = self.cwd
-        if effective_cwd is None and self.parser_name in {"agy_print", "codex_exec"} and not req.input_files:
-            # Pure-text structured generation: run in an empty scratch dir so `agy`/`codex`
+        isolate_cwd = self.parser_name in {"agy_print", "codex_exec", "grok_print"} and not req.input_files
+        if effective_cwd is None and isolate_cwd:
+            # Pure-text structured generation: run in an empty scratch dir so `agy`/`codex`/`grok`
             # never ingest tens of KB of repo GEMINI.md/AGENTS.md architecture docs.
             tmp_clean_cwd = Path(tempfile.mkdtemp(prefix="agent_cli_cwd_"))
             effective_cwd = str(tmp_clean_cwd)
 
         try:
+            raw: CliRawOutput | None = None
             base_cmd = self._apply_runtime_overrides(self.command, req)
             rendered_cmd: list[str] = []
             for idx, token in enumerate(base_cmd):
@@ -375,6 +801,31 @@ class CliSubprocessProvider(BaseProvider):
                 if "{prompt}" in replaced:
                     replaced = replaced.replace("{prompt}", rendered_prompt)
                 rendered_cmd.append(replaced)
+
+            if self.parser_name == "grok_print" and "--json-schema" in rendered_cmd:
+                stripped: list[str] = []
+                skip_value = False
+                for token in rendered_cmd:
+                    if skip_value:
+                        skip_value = False
+                        continue
+                    if token == "--json-schema":
+                        skip_value = True
+                        continue
+                    stripped.append(token)
+                rendered_cmd = stripped
+
+            if self.parser_name == "grok_print" and req.payload.get("_grok_final_pass"):
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--max-turns", "1")
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--tools", "")
+            elif self.parser_name == "grok_print" and req.payload.get("grok_max_turns"):
+                # Director chat answers directly. Copy generation keeps the registry turn budget.
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--max-turns", str(int(req.payload["grok_max_turns"])))
+                rendered_cmd = _set_cli_flag(
+                    rendered_cmd,
+                    "--rules",
+                    "Answer the user directly in this turn. Do not look things up unless they explicitly ask.",
+                )
 
             proc = await asyncio.create_subprocess_exec(
                 *rendered_cmd,
@@ -414,6 +865,18 @@ class CliSubprocessProvider(BaseProvider):
             )
             parsed_data = self.parser_fn(raw, req)
             return CapabilityResult(status="completed", provider=self.name, data=parsed_data)
+        except RetryableTransportError:
+            if (
+                raw is not None
+                and self.parser_name == "grok_print"
+                and not req.payload.get("_grok_final_pass")
+                and _grok_turn_limit_hit(raw)
+            ):
+                final_payload = dict(req.payload)
+                final_payload["_grok_final_pass"] = True
+                final_payload["_grok_research_notes"] = _grok_research_notes(raw)
+                return await self._invoke_local(req.model_copy(update={"payload": final_payload}))
+            raise
         finally:
             if tmp_output_path is not None and tmp_output_path.exists():
                 tmp_output_path.unlink(missing_ok=True)

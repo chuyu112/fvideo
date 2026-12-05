@@ -308,7 +308,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             node_name=f"draft_r{r_idx}_c{c_idx}",
                             detail={
                                 "message": (
-                                    f"微内核路由 [{llm_label}] 正在按拾花集 2.1 SOP{tpl_hint} "
+                                    f"FMcore 路由 [{llm_label}] 正在按拾花集 2.1 SOP{tpl_hint} "
                                     f"为【{profile.name}】创作独立活人口播与分镜{progress_tag}{round_hint}…"
                                 )
                             },
@@ -342,7 +342,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 output_schema=SINGLE_REGION_SCHEMA,
                                 preferred_provider=preferred_provider,
                                 idempotent=False,
-                                timeout_sec=360,
+                                timeout_sec=3600,
                             ),
                             ctx.budget,
                         )
@@ -416,7 +416,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             ctx.run_id,
                             "studio_stage",
                             node_name=f"gate_r{r_idx}_c{c_idx}",
-                            detail={"message": f"【{profile.name}】{progress_tag}微内核 SOP 门控触发精修：{feedback}"},
+                            detail={"message": f"【{profile.name}】{progress_tag}FMcore SOP 门控触发精修：{feedback}"},
                         )
 
                 for item in chunk_items:
@@ -454,7 +454,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         jobs: list[dict[str, Any]] = []
         idx = 0
         for bucket in ctx.state.get("drafted_regions") or []:
-            qnote = str(bucket.get("quality_notes") or "微内核 2.1 SOP 质检完成")
+            qnote = str(bucket.get("quality_notes") or "FMcore 2.1 SOP 质检完成")
             rname = str(bucket.get("region") or "")
             for item in bucket.get("items") or []:
                 idx += 1
@@ -475,7 +475,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "progress": 0,
                         "cached": False,
                         "detail": (
-                            f"微内核 2.1 SOP 文案与分镜已就绪（{llm_label}）"
+                            f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label}）"
                             if plan_only
                             else "正在提交 LibTV 生视频…"
                         ),
@@ -927,9 +927,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     job["error"] = None
                     multi_note = f"（共 {len(produced_paths)} 条成片）" if len(produced_paths) > 1 else ""
                     job["detail"] = (
-                        f"命中微内核 SHA-256 缓存{multi_note}（0 扣费）"
+                        f"命中 FMcore SHA-256 缓存{multi_note}（0 扣费）"
                         if job["cached"]
-                        else f"微内核生成完成{multi_note}并通过体检"
+                        else f"FMcore 生成完成{multi_note}并通过体检"
                     )
                 except asyncio.CancelledError:
                     # Keep running/pending state intact for seamless cloud checkpoint resume on restart

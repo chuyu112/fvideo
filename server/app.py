@@ -28,7 +28,44 @@ from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.05.4"
+STUDIO_API_BUILD = "2026.12.06.10"
+
+
+_RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"
+
+
+async def _interrupt_runs_after_restart(runtime: ControlPlaneRuntime) -> None:
+    inflight = (
+        RunStatus.QUEUED.value,
+        RunStatus.RUNNING.value,
+        RunStatus.POLLING.value,
+    )
+    for status in inflight:
+        for rec in await runtime.store.list_runs(status=status, limit=100):
+            full = await runtime.store.get_run(str(rec["run_id"]))
+            if not full:
+                continue
+            state = dict(full.get("state") or {})
+            jobs = []
+            changed_jobs = False
+            for job in state.get("jobs") or []:
+                item = dict(job) if isinstance(job, dict) else {"status": "failed", "error": _RESTART_INTERRUPT_MESSAGE}
+                if item.get("status") in {"running", "queued", "polling"}:
+                    item["status"] = "failed"
+                    item["error"] = _RESTART_INTERRUPT_MESSAGE
+                    changed_jobs = True
+                jobs.append(item)
+            if changed_jobs or jobs:
+                state["jobs"] = jobs
+            state["batch_status"] = "failed"
+            state["last_error"] = {"error": _RESTART_INTERRUPT_MESSAGE, "node": full.get("current_node")}
+            await runtime.store.update_run(
+                str(rec["run_id"]),
+                status=RunStatus.ESCALATED,
+                current_node=full.get("current_node"),
+                state=state,
+                budget=full.get("budget"),
+            )
 
 
 @dataclass
@@ -150,12 +187,9 @@ def create_control_plane_app(
                 runtime.heartbeat.start(),
                 name="control_plane_dual_heartbeat",
             )
-        # Auto-resume any in-flight RUNNING/QUEUED runs seamlessly after daemon/machine restart
-        for resume_status in (RunStatus.RUNNING.value, RunStatus.QUEUED.value):
-            for rec in await runtime.store.list_runs(status=resume_status, limit=100):
-                wf = str(rec.get("workflow") or "")
-                if wf in runtime.scheduler.graphs and rec.get("current_node"):
-                    runtime.scheduler.submit_background(str(rec["run_id"]))
+        # A restart kills the in-flight process. Mark those runs interrupted so the
+        # app stops showing "生成中" instead of resuming a dead job.
+        await _interrupt_runs_after_restart(runtime)
         try:
             yield
         finally:

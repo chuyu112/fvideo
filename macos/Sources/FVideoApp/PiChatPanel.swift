@@ -15,11 +15,12 @@ struct PiChatPanel: View {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label("微内核导演对话", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    Label("FMcore 导演台", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .font(.headline)
-                    Text("当前引擎：\(vm.activeLLMBadgeText)")
+                    Text(vm.directorLLMModelSpec.name)
                         .font(.caption2)
                         .foregroundColor(.accentColor)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Button(action: { vm.resetPiContext() }) {
@@ -32,6 +33,36 @@ struct PiChatPanel: View {
             .padding(12)
             .background(Color(NSColor.controlBackgroundColor))
 
+            VStack(alignment: .leading, spacing: 6) {
+                Text("导演模型")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Picker("", selection: $vm.directorLLMModel) {
+                    ForEach(vm.llmModels) { model in
+                        Text(model.name).tag(model.id)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .onChange(of: vm.directorLLMModel) { _ in
+                    vm.syncDirectorReasoningEffort()
+                }
+                if !vm.directorLLMModelSpec.efforts.isEmpty {
+                    Text("推理档")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $vm.directorReasoningEffort) {
+                        ForEach(vm.directorLLMModelSpec.efforts, id: \.self) { effort in
+                            Text(effort).tag(effort)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
             Divider()
 
             // Messages
@@ -40,9 +71,9 @@ struct PiChatPanel: View {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if vm.piMessages.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("👋 你好，我是微内核首席导演助手。")
+                                Text("👋 你好，我是 FMcore 首席导演助手。")
                                     .font(.subheadline.bold())
-                                Text("由微内核 ContextCompiler 与有界长期记忆驱动：支持在 Codex 与 AG 反重力之间无损热切换，同步修改左侧母版/地区/参数并触发批量生产。")
+                                Text("由 FMcore ContextCompiler 与有界长期记忆驱动：支持在 Codex 与 AG 反重力之间无损热切换，同步修改左侧母版/地区/参数并触发批量生产。")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
 
@@ -77,7 +108,7 @@ struct PiChatPanel: View {
                         if vm.isPiThinking {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text("微内核导演助手正在编译上下文并路由执行…")
+                                Text("FMcore 导演助手正在编译上下文并路由执行…")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -98,7 +129,7 @@ struct PiChatPanel: View {
 
             // Composer
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("和微内核导演助手聊卖点、切模型/母版，或说「生成文案看看」…", text: $vm.piInput, axis: .vertical)
+                TextField("和 FMcore 导演助手聊卖点、切模型/母版，或说「生成文案看看」…", text: $vm.piInput, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .font(.callout)
@@ -139,7 +170,7 @@ private struct PiBubbleView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "wrench.and.screwdriver.fill")
                             .font(.system(size: 10))
-                        Text("微内核动作：\(message.toolCalls.joined(separator: ", "))")
+                        Text("FMcore 动作：\(message.toolCalls.joined(separator: ", "))")
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .foregroundColor(.purple)

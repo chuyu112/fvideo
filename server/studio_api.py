@@ -29,6 +29,10 @@ from plugins.custom.flova_cli import (
     check_flova_auth,
     run_flova_login,
 )
+from plugins.custom.grok_auth import (
+    check_grok_auth,
+    run_grok_login,
+)
 from plugins.custom.jimeng_audio import (
     AUDIO_ROUTING_MODES,
     check_jimeng_auth,
@@ -94,6 +98,79 @@ def _outputs_dir() -> Path:
     return d
 
 
+_ADK_LABEL = re.compile(r"google[-\s]?adk|\bADK\b", re.IGNORECASE)
+
+
+def _clean_model_label(llm_model: str, reasoning_effort: str, stored_display: str = "") -> str:
+    """Display label for a model. Never keep the retired Google ADK name."""
+    _, _, _, fresh = resolve_llm_route(
+        llm_model or DEFAULT_LLM_MODEL,
+        reasoning_effort or DEFAULT_REASONING_EFFORT,
+    )
+    stored = (stored_display or "").strip()
+    if stored and not _ADK_LABEL.search(stored):
+        return stored
+    return fresh
+
+
+def _choice_block(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _format_live_choice(title: str, block: dict[str, Any]) -> str:
+    model_id = str(block.get("model_id") or "").strip() or "未选择"
+    effort = str(block.get("reasoning_effort") or "").strip() or "未选择"
+    provider = str(block.get("provider_name") or "").strip()
+    name = str(block.get("model_name") or "").strip()
+    badge = str(block.get("badge") or "").strip()
+    bits = [f"- {title}："]
+    if provider:
+        bits.append(f"提供方 {provider}，")
+    if name:
+        bits.append(f"模型 {name}，")
+    bits.append(f"id={model_id}，推理深度={effort}。")
+    if badge:
+        bits.append(f"界面显示「{badge}」。")
+    return "".join(bits)
+
+
+def director_workbench_selection(workspace: dict[str, Any] | None, director_model: str, director_effort: str) -> str:
+    """Live left-panel copy model and right-panel director model. History must not override this."""
+    ws = workspace or {}
+    copy = _choice_block(ws.get("copy_storyboard"))
+    director = _choice_block(ws.get("director"))
+    if not copy.get("model_id"):
+        legacy_copy = str(ws.get("copy_model_id") or "").strip()
+        if legacy_copy:
+            copy = {
+                "model_id": legacy_copy,
+                "reasoning_effort": ws.get("copy_reasoning_effort") or "",
+                "provider_name": ws.get("copy_provider_name") or "",
+                "model_name": ws.get("copy_model_name") or "",
+                "badge": ws.get("copy_badge") or "",
+            }
+    if not director.get("model_id"):
+        director = {
+            "model_id": str(ws.get("director_llm_model") or director_model or "").strip(),
+            "reasoning_effort": str(ws.get("director_reasoning_effort") or director_effort or "").strip(),
+            "provider_name": ws.get("director_provider_name") or "",
+            "model_name": ws.get("director_model_name") or "",
+            "badge": ws.get("director_badge") or "",
+        }
+    copy_line = _format_live_choice("文案与分镜（左侧面板，当前选中）", copy)
+    director_line = _format_live_choice("导演台（右侧面板，当前用来回答）", director)
+    return (
+        "【当前界面选择】下面两行是用户发问这一刻界面上的值。回答现在用什么模型时，只复述这两行。\n"
+        f"{copy_line}\n"
+        f"{director_line}\n"
+        "左侧文案模型和右侧导演台是两套选择，不要混成一个。"
+        "不要读 last_run_config.json、pi_chat_payload.json、manifest.json，也不要使用历史批次里的 llm_model 或 adk_pipeline。"
+        "那些文件里的模型可能是导演台自己，或更早一次任务，不是左侧文案模型。"
+        "本次请求若带 llm_model，那个字段只表示导演台，不表示文案模型。"
+        "记录里的 google-adk 是已停用的旧标签，当前流水线是 FMcore，不是 Google ADK。\n"
+    )
+
+
 def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
     """Project a microkernel `runs` record (`workflow == 'shihuaji'`) into the Studio BatchRecord schema."""
     state = run_rec.get("state") or {}
@@ -115,7 +192,11 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
     model_name = str(LIBTV_MODELS.get(model_id, {}).get("name") or "Wan 3.0")
     llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
     reasoning_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
-    llm_display = str(state.get("llm_display") or f"{llm_model} ({reasoning_effort})")
+    llm_display = _clean_model_label(
+        llm_model,
+        reasoning_effort,
+        str(state.get("llm_display") or ""),
+    )
     regions = [str(r) for r in (state.get("regions") or [])]
 
     return {
@@ -124,7 +205,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "created_at": str(state.get("created_at") or run_rec.get("updated_at") or _utc_now()),
         "status": batch_status,
         "run_status": run_status,
-        "adk_pipeline": f"Microkernel · {llm_display} · 拾花集2.1 SOP",
+        "adk_pipeline": f"FMcore · {llm_display} · 拾花集2.1 SOP",
         "llm_model": llm_model,
         "reasoning_effort": reasoning_effort,
         "model_id": model_id,
@@ -388,10 +469,11 @@ def build_studio_router() -> APIRouter:
         codex_ok = bool(codex_bin and Path(codex_bin).is_file())
         agy_ok = bool(agy_bin and Path(agy_bin).is_file())
         ffmpeg_ok = bool(ffmpeg_bin and (Path(ffmpeg_bin).is_file() or shutil.which(ffmpeg_bin)))
-        libtv_info, jimeng_info, flova_info = await asyncio.gather(
+        libtv_info, jimeng_info, flova_info, grok_info = await asyncio.gather(
             check_libtv_auth(root),
             check_jimeng_auth(),
             asyncio.to_thread(check_flova_auth),
+            asyncio.to_thread(check_grok_auth),
         )
 
         router_status = rt.router.get_status()
@@ -413,6 +495,7 @@ def build_studio_router() -> APIRouter:
                 "libtv": libtv_info,
                 "jimeng": jimeng_info,
                 "flova": flova_info,
+                "grok": grok_info,
             },
             "outputs_dir": str(_outputs_dir()),
             "regions": list_preset_regions(),
@@ -471,7 +554,7 @@ def build_studio_router() -> APIRouter:
         dur = float(meta.get("duration_sec") or 0.0)
         warning = None
         if dur > 30.0:
-            warning = f"原音频 {dur:.1f}s 超过 30 秒，微内核生视频前将自动裁剪为 29s 合规副本"
+            warning = f"原音频 {dur:.1f}s 超过 30 秒，FMcore 生视频前将自动裁剪为 29s 合规副本"
         elif dur < 2.0:
             warning = f"音频仅 {dur:.1f}s，建议上传 2–30 秒清晰人声"
         return {"ok": True, "meta": meta, "warning": warning}
@@ -494,6 +577,13 @@ def build_studio_router() -> APIRouter:
 
     flova_bg_jobs: dict[str, dict[str, Any]] = {}
     flova_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+
+    @router.post("/grok/login")
+    async def studio_grok_login(device_auth: bool = False) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(run_grok_login, device_auth=device_auth)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "grok": await asyncio.to_thread(check_grok_auth)}
 
     @router.post("/flova/login")
     async def studio_flova_login(no_browser: bool = False) -> dict[str, Any]:
@@ -2210,19 +2300,23 @@ def build_studio_router() -> APIRouter:
                 if full:
                     b = _format_batch_record(full)
                     latest_batch = {
+                        "note": "历史任务，不是当前工作台选择。当时的模型不能当成现在的文案模型或导演台模型。",
                         "id": b["id"],
                         "status": b["status"],
-                        "model_name": b["model_name"],
+                        "video_model_name": b["model_name"],
+                        "llm_model_at_the_time": b.get("llm_model"),
+                        "reasoning_effort_at_the_time": b.get("reasoning_effort"),
+                        "pipeline_at_the_time": b.get("adk_pipeline"),
                         "jobs": [
                             {
                                 "id": j.get("id"),
                                 "region": j.get("region"),
                                 "title": j.get("title"),
                                 "status": j.get("status"),
-                                "copywriting": j.get("copywriting"),
+                                "copywriting": str(j.get("copywriting") or "")[:180],
                                 "error": j.get("error"),
                             }
-                            for j in b["jobs"]
+                            for j in b["jobs"][:8]
                         ],
                     }
                     break
@@ -2233,24 +2327,30 @@ def build_studio_router() -> APIRouter:
             await rt.store.append_message(eff_sid, user_msg)
             history = await rt.store.get_recent_messages(eff_sid, limit=16)
 
+            selection = director_workbench_selection(
+                req.workspace_context, req.llm_model, req.reasoning_effort
+            )
             base_system = (
-                "你是 FVideo 自研多模态微内核平台的首席导演对话助手"
-                "（由微内核 ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
-                f"【当前底层大模型】{llm_display}（如用户询问当前模型或推理深度，如实告知）。\n\n"
+                "你是 FVideo 自研多模态 FMcore 平台的首席导演对话助手"
+                "（由 FMcore ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
+                f"{selection}\n"
                 "【拾花集 2.1 SOP 核心规范】\n"
                 f"- 品牌来源与展厅规则：{SHIHUAJI_BRAND_ORIGIN}{SHIHUAJI_SHOWROOM_RULES}\n"
-                "- 新文案按所选地区生成。修改已有文案时，以该任务的地区为准，校正历史批次和母版的地点与面积。\n"
+                "- 新文案按所选地区生成。口播不要每条都写展厅，也不要把国家名接在「展厅」前面。"
+                "修改已有文案时，以该任务的地区为准，校正写错的地点与面积。\n"
                 "- 品类铁律：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈"
                 "（口播严禁出现爱玉/玉友/买玉/挑好玉/玉石）。\n"
-                "- 活人口播：前 3 秒（前 16 字内）必带明确地区/城市标识；写 4–6 句带「？/！/。」"
-                "完整情绪短句，每条聚焦 1 个钩子，禁止电报体；禁用词：中国台湾/四会/图册/A货/溢价/"
-                "评论区扣/工厂价/家人们及阿拉伯数字；面积单位写全，结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
+                "- 活人口播：前 3 秒（前 16 字内）必带明确地区/城市标识；写 4–6 句肯定句，用「！/。」，"
+                "不要质疑，不要反问，不要猜测，不要写问号。每条聚焦 1 个钩子，禁止电报体；"
+                "禁用词：中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们及阿拉伯数字。"
+                "货源按原版说「全是缅甸源头，天然真翡翠」「产地直营批发价」，不要说广东源头。"
+                "面积单位写全，结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
                 "- 香港专属语言：香港地区文案与分镜旁白必须全程使用地道香港繁体粤语（广东话），"
                 "并在 video_prompt 显式注明粤语配音，严禁写成普通话书面语。\n"
                 "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"
                 "支持 11 个海外市场与 5 款 LibTV 视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 seedance_2_5 / flash / draft / magi_2）。\n"
-                "- 支持微内核热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
+                "- 支持 FMcore 热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
@@ -2275,7 +2375,7 @@ def build_studio_router() -> APIRouter:
 
             if req.offline_fallback:
                 structured = {
-                    "reply": f"微内核导演助手已就绪（离线验证模式 · {llm_display}）。",
+                    "reply": f"FMcore 导演助手已就绪（离线验证模式 · {llm_display}）。",
                     "actions": [],
                 }
                 provider_used = preferred_provider
@@ -2285,6 +2385,9 @@ def build_studio_router() -> APIRouter:
                     payload["model"] = runtime_model
                 if runtime_effort:
                     payload["reasoning_effort"] = runtime_effort
+                # A question should answer in one or two turns. The 8-turn lookup
+                # budget stays on copy generation only.
+                payload["grok_max_turns"] = 2
                 res = await rt.executor.execute(
                     CapabilityRequest(
                         capability=CapabilityType.LLM_STRUCTURED,
@@ -2294,7 +2397,7 @@ def build_studio_router() -> APIRouter:
                         output_schema=DIRECTOR_CHAT_SCHEMA,
                         preferred_provider=preferred_provider,
                         idempotent=False,
-                        timeout_sec=240,
+                        timeout_sec=900,
                     ),
                     budget_state={},
                 )

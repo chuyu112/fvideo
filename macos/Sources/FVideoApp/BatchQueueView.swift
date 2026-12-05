@@ -10,7 +10,7 @@ struct BatchQueueView: View {
         VStack(spacing: 10) {
             // Header + Batch selector + Delete Batch
             HStack(spacing: 8) {
-                Label("微内核量产队列", systemImage: "square.stack.3d.up.fill")
+                Label("FMcore 量产队列", systemImage: "square.stack.3d.up.fill")
                     .font(.headline)
 
                 if !vm.batches.isEmpty {
@@ -218,7 +218,7 @@ struct BatchQueueView: View {
                     ScrollView {
                         LazyVStack(spacing: 10) {
                             HStack {
-                                Text("创建：\(batch.fullCreatedAt) · \(batch.adkPipeline ?? "自研微内核")")
+                                Text("创建：\(batch.fullCreatedAt) · \(batch.adkPipeline ?? "自研 FMcore")")
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                                 Spacer()
@@ -779,7 +779,7 @@ private struct JobCardView: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
                     if let q = job.qualityNotes, !q.isEmpty {
-                        Text("微内核质检：\(q)")
+                        Text("FMcore 质检：\(q)")
                             .font(.caption2)
                             .foregroundColor(.purple)
                     }
@@ -1183,7 +1183,7 @@ private struct VideoPostEditSheet: View {
 
     private var seedAudioPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("fvideo 微内核 × 即梦 CLI · Seed Audio 1.5 自动化音频台", systemImage: "waveform.circle.fill")) {
+            GroupBox(label: Label("fvideo FMcore × 即梦 CLI · Seed Audio 1.5 自动化音频台", systemImage: "waveform.circle.fill")) {
                 VStack(alignment: .leading, spacing: 10) {
                     // Audio Provider selector + inline auth status
                     HStack(spacing: 10) {

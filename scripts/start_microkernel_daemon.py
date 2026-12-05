@@ -18,13 +18,67 @@ import time
 from pathlib import Path
 
 
+def _process_parents() -> dict[int, int]:
+    """pid -> ppid from `ps`. Used to reap CLI children that called setsid."""
+    try:
+        out = subprocess.check_output(["ps", "-ax", "-o", "pid=,ppid="], text=True, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    table: dict[int, int] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            table[int(parts[0])] = int(parts[1])
+    return table
+
+
+def _descendant_pids(roots: set[int], table: dict[int, int] | None = None) -> set[int]:
+    parents = _process_parents() if table is None else table
+    children: dict[int, list[int]] = {}
+    for pid, ppid in parents.items():
+        children.setdefault(ppid, []).append(pid)
+    found: set[int] = set()
+    stack = [pid for root in roots for pid in children.get(root, [])]
+    while stack:
+        pid = stack.pop()
+        if pid in found or pid in roots or pid <= 1:
+            continue
+        found.add(pid)
+        stack.extend(children.get(pid, []))
+    return found
+
+
+def _signal_pid(pid: int, sig: int) -> None:
+    if pid <= 1 or pid == os.getpid():
+        return
+    try:
+        os.kill(pid, sig)
+    except OSError:
+        pass
+    # Session leaders (the detached uvicorn, and grok's own group) need killpg
+    # or their children survive `--replace-existing`.
+    if pid != os.getpgrp():
+        try:
+            os.killpg(pid, sig)
+        except OSError:
+            pass
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
 def _terminate_existing_server(port: int, pid_path: Path) -> None:
-    pids: set[int] = set()
+    roots: set[int] = set()
     if pid_path.exists():
         try:
             raw = pid_path.read_text(encoding="utf-8").strip()
             if raw.isdigit():
-                pids.add(int(raw))
+                roots.add(int(raw))
         except OSError:
             pass
     try:
@@ -36,31 +90,30 @@ def _terminate_existing_server(port: int, pid_path: Path) -> None:
         for line in out.splitlines():
             line = line.strip()
             if line.isdigit():
-                pids.add(int(line))
+                roots.add(int(line))
     except Exception:
         pass
 
     my_pid = os.getpid()
-    pids.discard(my_pid)
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except OSError:
-            pass
+    roots.discard(my_pid)
+    roots.discard(0)
+    if not roots:
+        return
+
+    # Snapshot before signalling: grok is start_new_session, but its ppid is still uvicorn.
+    targets = set(roots) | _descendant_pids(roots)
+    for pid in sorted(targets, reverse=True):
+        _signal_pid(pid, signal.SIGTERM)
 
     deadline = time.monotonic() + 4.0
-    while pids and time.monotonic() < deadline:
-        alive: set[int] = set()
-        for pid in pids:
-            try:
-                os.kill(pid, 0)
-                alive.add(pid)
-            except OSError:
-                pass
-        if not alive:
+    while targets and time.monotonic() < deadline:
+        targets = {pid for pid in targets if _alive(pid)}
+        if not targets:
             break
-        pids = alive
         time.sleep(0.15)
+
+    for pid in list(targets):
+        _signal_pid(pid, signal.SIGKILL)
 
 
 def main() -> int:

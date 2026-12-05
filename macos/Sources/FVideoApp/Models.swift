@@ -280,7 +280,10 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
         LLMModelSpec(id: "agy:claude-sonnet-5-5", provider: "agy", name: "AG 反重力 · Claude Sonnet 5.5（快写）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-hydrogen", provider: "agy", name: "AG 反重力 · Gemini 4 Hydrogen", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-carbon", provider: "agy", name: "AG 反重力 · Gemini 4 Carbon", efforts: agyHighEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "agy:gemini-pro-orchestrator-neon", provider: "agy", name: "AG 反重力 · Orchestrator Neon", efforts: [], defaultEffort: "high")
+        LLMModelSpec(id: "agy:gemini-pro-orchestrator-neon", provider: "agy", name: "AG 反重力 · Orchestrator Neon", efforts: [], defaultEffort: "high"),
+        LLMModelSpec(id: "grok:grok-4.6", provider: "grok_build", name: "Grok 4.6 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "grok:grok-4.5", provider: "grok_build", name: "Grok 4.5 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "grok:grok-4.7", provider: "grok_build", name: "Grok 4.7 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high")
     ]
 }
 
@@ -649,6 +652,9 @@ struct ToolHealth: Equatable {
     var flovaInstalled: Bool = false
     var flovaLoggedIn: Bool = false
     var flovaDetail: String = "检查中…"
+    var grokInstalled: Bool = false
+    var grokLoggedIn: Bool = false
+    var grokDetail: String = "检查中…"
     var outputsDir: String = ""
 }
 

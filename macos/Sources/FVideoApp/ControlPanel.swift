@@ -3,6 +3,17 @@ import SwiftUI
 struct LLMModelPanel: View {
     @ObservedObject var vm: AppViewModel
 
+    private var llmEngineCaption: String {
+        switch vm.activeLLMProvider {
+        case "agy":
+            return "AG 反重力模型（FMcore 热切换路由）"
+        case "grok_build":
+            return "Grok Build 模型（FMcore 热切换路由）"
+        default:
+            return "Codex 模型（FMcore 热切换路由）"
+        }
+    }
+
     private func effortDisplayName(_ effort: String) -> String {
         switch effort {
         case "low": return "Low · 极速"
@@ -30,7 +41,7 @@ struct LLMModelPanel: View {
                     .clipShape(Capsule())
             }
 
-            // Engine quick toggle: Codex vs AG 反重力
+            // Engine quick toggle: Codex / AG 反重力 / Grok Build
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("大模型引擎")
@@ -43,14 +54,17 @@ struct LLMModelPanel: View {
                     )) {
                         Text("Codex").tag("codex")
                         Text("AG 反重力").tag("agy")
+                        if vm.llmModels.contains(where: { $0.provider == "grok_build" }) {
+                            Text("Grok").tag("grok_build")
+                        }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    .frame(width: 175)
+                    .frame(width: vm.llmModels.contains(where: { $0.provider == "grok_build" }) ? 248 : 175)
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(vm.activeLLMProvider == "agy" ? "AG 反重力模型（微内核热切换路由）" : "Codex 模型（微内核热切换路由）")
+                    Text(llmEngineCaption)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                     Picker("", selection: $vm.selectedLLMModel) {
@@ -88,7 +102,7 @@ struct LLMModelPanel: View {
                     .font(.system(size: 12))
                 }
             } else {
-                Text("当前所选 AG 反重力 Orchestrator 使用内置推理档位")
+                Text(vm.activeLLMProvider == "agy" ? "当前所选 AG 反重力 Orchestrator 使用内置推理档位" : "当前模型使用内置推理档位")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

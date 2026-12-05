@@ -14,27 +14,27 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("FVideo Studio")
                             .font(.headline.bold())
-                        Text("自研多模态微内核平台 × ContextCompiler 长期记忆")
+                        Text("自研多模态 FMcore 平台 × ContextCompiler 长期记忆")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
                 }
 
-                Spacer()
-
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
                 StatusPill(
-                    title: (vm.health.codexReady || vm.health.agyReady) ? vm.activeLLMBadgeText : "LLM 未就绪",
-                    ok: vm.health.codexReady || vm.health.agyReady
+                    title: (vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn) ? vm.activeLLMBadgeText : "LLM 未就绪",
+                    ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
                 )
                 StatusPill(
-                    title: vm.health.adkReady ? "微内核 \(vm.health.adkVersion)" : "微内核未连接",
+                    title: vm.health.adkReady ? "FMcore \(vm.health.adkVersion)" : "FMcore 未连接",
                     ok: vm.health.adkReady
                 )
                 StatusPill(title: "记忆对话", ok: vm.health.piReady)
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {
-                    StatusPill(title: "视觉引擎已登录", ok: true)
+                    StatusPill(title: "LibTV 已登录", ok: true)
                 } else {
                     Button(action: { vm.triggerLibTVLogin() }) {
                         HStack(spacing: 4) {
@@ -43,13 +43,14 @@ struct ContentView: View {
                             } else {
                                 Image(systemName: "person.badge.key.fill")
                             }
-                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录视觉引擎")
+                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录 LibTV")
                                 .font(.caption.bold())
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .controlSize(.small)
+                    .help(vm.health.libtvDetail)
                 }
 
                 if vm.health.jimengLoggedIn {
@@ -92,6 +93,26 @@ struct ContentView: View {
                     .help(vm.health.flovaDetail)
                 }
 
+                if vm.health.grokLoggedIn {
+                    StatusPill(title: "Grok 已登录", ok: true)
+                } else if vm.health.grokInstalled {
+                    Button(action: { vm.triggerGrokLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInGrok {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "sparkles")
+                            }
+                            Text(vm.isLoggingInGrok ? "授权中…" : "登录 Grok")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
+                    .controlSize(.small)
+                    .help(vm.health.grokDetail)
+                }
+
                 Button(action: { vm.openOutputsInFinder() }) {
                     Label("输出目录", systemImage: "folder.fill")
                         .font(.caption)
@@ -102,8 +123,10 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
                 }
-                .help("刷新工具、视觉引擎、即梦与 Flova CLI 登录状态")
+                .help("刷新工具、LibTV、即梦、Flova 与 Grok CLI 登录状态")
                 .controlSize(.small)
+                    }
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

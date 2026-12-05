@@ -15,9 +15,11 @@
 | `agy` | `/Users/Admin/.local/bin/agy` | `1.5.22` | 可用（自动备选）；支持 `gemini-4-neon-high` / `gemini-4-neon-medium` |
 
 ### `codex` 结构化调用模板（`gpt-6.2-sol` + `xhigh`）
+ChatGPT.app 里当前的 Codex CLI 默认要人工批准。`exec` 是非交互的，会直接失败。调用里加上 `--config 'approvals_reviewer="auto_review"'`，并保持 `-s read-only`。不要改用户的 `~/.codex/config.toml`。
 ```bash
 "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex" \
-  -a never exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only \
+  -a never exec --ephemeral --skip-git-repo-check --ignore-user-config \
+  --config 'approvals_reviewer="auto_review"' -s read-only \
   -m gpt-6.2-sol -c 'model_reasoning_effort="xhigh"' \
   --output-schema <schema.json> -o <out.json> -
 ```
@@ -158,7 +160,9 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 
 ---
 
-## 4. FVideo Mac App 双框架 Harness 命令
+## 4. 早期 Pi / ADK 命令（当前 App 不走这里）
+
+当前桌面端走微内核控制面，不调用 Pi Agent 或 Google ADK。下面两组命令只作早期记录，日常开发用 `scripts/start_microkernel_daemon.py` 和 `bash scripts/build_macos_app.sh`。
 
 - **Google ADK 量产引擎**（`.venv` 内已安装 `google-adk 2.11.0`）：
   ```bash
@@ -199,3 +203,69 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   - `GET /api/v1/studio/flova/projects`：读取 Flova 项目列表
   - `POST /api/v1/studio/flova/run`：后台异步提交 Flova 创作任务（零前端 CPU 阻塞，SSE 推送 `flova_done`）
   - `GET /api/v1/studio/flova/jobs/active`：查询后台 Flova 运行状态
+
+---
+
+## 5. Grok Build CLI (`grok`)
+
+本机探针：Linux 上官方安装脚本装到的是 `grok 1.0.104 (c886b8920efa)`，路径 `~/.grok/bin/grok`。所有者 Mac 上同一 commit 的二进制显示为 `grok 2.0.13`，并有 `~/.local/bin/grok` 软链。两边的 `--help` 一致。**没有 `--no-auto-update`。**
+
+| 项 | 实测 |
+| :--- | :--- |
+| 二进制查找顺序 | `FVIDEO_GROK_BIN`，然后 `~/.grok/bin/grok`，然后 `~/.local/bin/grok`，再 PATH |
+| 版本 | `grok --version` → `grok 1.0.104 (c886b8920efa)` |
+| 单次无头 | `-p` / `--single`。不带 prompt 时从 stdin 读；空 stdin 直接失败：`grok: -p -: prompt is empty`（exit 1，不进入登录） |
+| 长提示词 | stdin，或 `--prompt-file <PATH>`。命令行上的 prompt 不会再拼接 stdin |
+| 输出 | `--output-format json`（另有 `plain` / `streaming-json` / `streaming-messages-json` / `stream-json`） |
+| 结构化 | `--json-schema` 这个 flag 存在，但已登录的 Cursor 托管会话会拒绝它。`grok.build` 不传这个参数，把 JSON Schema 写进提示词，再由微内核 `jsonschema` 校验 |
+| 模型 | `-m` / `--model`。未登录 `grok models` 仍 exit 0，默认 `grok-4.6`，列出 `grok-4.6`、`grok-4.5` |
+| 推理档 | `--reasoning-effort`（别名 `--effort`）。文档写明 `low` / `medium` / `high` / `xhigh` |
+| 护栏 | 可以查资料、用工具。文案预设 `--max-turns 8`（`plugins/registry.yaml` 的 `max_turns` 可改）。轮次用完还没写出答案时，再发一次 `--tools '' --max-turns 1` 只要最终 JSON。推理档按界面所选原样传递，包括 `xhigh`。单次超时 3600 秒 |
+| 登录 | `grok login`；无浏览器用 `grok login --device-auth`（别名 `--device-code`）。没有 `grok auth` 子命令 |
+| 登录态探针 | `grok models`。未登录 stdout 含 `You are not authenticated.`，不读 `~/.grok` 凭证 |
+
+未登录时这条命令（stdin 非空）exit 1，stdout 是一行 JSON，stderr 是同文的 `Error:`：
+
+```bash
+printf 'Reply with ONLY valid JSON: {"ok": true}' | grok \
+  --output-format json --max-turns 1 --no-memory --no-subagents --no-plan \
+  --disable-web-search --permission-mode dontAsk \
+  --reasoning-effort high -m grok-4.6 -p
+```
+
+```json
+{"type":"error","message":"Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser."}
+```
+
+`plugins/registry.yaml` 里 `grok.build` 用上面这组 flag（reasoning 按请求插到 `-p` 前面，不传 `--json-schema`）。`llm.structured` / `llm.chat` 仍然以 `codex.local` 开头，`grok.build` 在 `agy.neon4` 之后。`grok.3` 仍是关闭的云端 OpenAI 兼容预留。
+
+### 已登录实测（Mac mini，`grok login` 显示 `Signed in`）
+
+带 `--json-schema` 的同一条命令被拒绝。stdout 是一行 JSON，stderr 是同文的 `Error:`。不要为此改去登出或改配 `XAI_API_KEY`。
+
+```json
+{"type":"error","message":"outputSchema (--json-schema) does not apply to Cursor-managed inference, which cannot hold a reply to a JSON Schema; to use it, configure a custom model endpoint, or unset CURSOR_API_KEY, run `grok logout`, set XAI_API_KEY and relaunch","cwd":"/Users/Admin"}
+```
+
+### 已登录成功包络（同一台 Mac，不带 `--json-schema`）
+
+`grok-4.6`，约 4.5 秒，`subtype` 为 `success`。答案不在 `structured_output` 里，而是 `result` 和 `text` 中的 JSON 字符串 `"{\"ok\": true}"`。终端在 JSON 后面还会打一行 `Finishing session…`（解析时丢掉）。这条命令是在家目录跑的，所以 `usage.input_tokens` 到了 16430；应用里纯文本会改到空临时目录，不会把用户主目录读进去。
+
+```json
+{
+  "text": "{\"ok\": true}",
+  "stopReason": "end_turn",
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "result": "{\"ok\": true}",
+  "session_id": "bd44508e-1591-499e-bbf8-44ba396a8f68"
+}
+```
+
+解析器取出 `result`，再 `json.loads`，得到 `{"ok": true}`。
+
+### 还需要登录后核对
+
+- `grok models` 在已登录账号下是否多出 `grok-4.7` 或其他 slug。同一二进制的帮助里出现过 `grok-4.7`，未登录清单里没有，所以下拉框先放了 `grok-4.6`（默认）、`grok-4.5`、`grok-4.7`。
+- 长文案（拾花集导演提示词）在空目录里是否仍返回同样的 `result` 字符串，以及 `--permission-mode dontAsk` 会不会写文件。这次短探针没有写盘。

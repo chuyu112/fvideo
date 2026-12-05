@@ -44,6 +44,7 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
         "libtv.magi2",
         "flova.cli",
         "local.ffmpeg_pool",
+        "grok.build",
     ):
         assert expected in providers, f"missing expected wired provider: {expected}"
 
@@ -51,9 +52,24 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     for disabled in ("kimi.k2", "glm.4", "grok.3"):
         assert disabled not in providers, f"disabled provider should not be active: {disabled}"
 
-    # 验证关键能力路由完整
+    # 验证关键能力路由完整：codex.local 保持首位，grok.build 挂在 agy.neon4 之后、云端预留之前
     routes = status["routes"]
     assert routes["llm.structured"][0] == "codex.local"
+    structured = routes["llm.structured"]
+    chat = routes["llm.chat"]
+    assert chat[0] == "codex.local"
+    assert structured.index("agy.neon4") < structured.index("grok.build") < structured.index("kimi.k2")
+    assert chat.index("agy.neon4") < chat.index("grok.build") < chat.index("kimi.k2")
+    assert chat.index("grok.build") < chat.index("grok.3")
+    assert status["providers"]["grok.build"]["limit"] == 2
+    grok = router._snapshot.providers["grok.build"]
+    assert isinstance(grok, CliSubprocessProvider)
+    assert grok.parser_name == "grok_print"
+    assert grok.stdin_field == "prompt"
+    assert grok.command[-1] == "-p"
+    assert "--no-auto-update" not in grok.command
+    assert "--always-approve" not in grok.command
+    assert grok.command[grok.command.index("-m") + 1] == "grok-4.6"
     assert routes["vision.analyze"] == ["agy.neon4"]
     assert routes["image.generate"] == ["libtv.seedream", "flova.cli"]
     assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2", "flova.cli"]
@@ -202,6 +218,9 @@ async def test_cli_runner_real_presets_schema_file_and_error_handling(tmp_path: 
     assert idx_a < idx_exec, "codex requires `-a never` BEFORE `exec`"
     assert "--skip-git-repo-check" in codex_preset.command
     assert "--ignore-user-config" in codex_preset.command
+    assert "--config" in codex_preset.command
+    assert 'approvals_reviewer="auto_review"' in codex_preset.command
+    assert "read-only" in codex_preset.command
     assert "--output-schema" in codex_preset.command and "{schema_file}" in codex_preset.command
 
     fake_codex = tmp_path / "fake_codex.py"
