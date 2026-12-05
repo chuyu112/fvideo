@@ -20,8 +20,8 @@ struct ContentView: View {
                     }
                 }
 
-                Spacer()
-
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
                 StatusPill(
                     title: (vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn) ? vm.activeLLMBadgeText : "LLM 未就绪",
                     ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
@@ -34,7 +34,7 @@ struct ContentView: View {
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {
-                    StatusPill(title: "视觉引擎已登录", ok: true)
+                    StatusPill(title: "LibTV 已登录", ok: true)
                 } else {
                     Button(action: { vm.triggerLibTVLogin() }) {
                         HStack(spacing: 4) {
@@ -43,13 +43,14 @@ struct ContentView: View {
                             } else {
                                 Image(systemName: "person.badge.key.fill")
                             }
-                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录视觉引擎")
+                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录 LibTV")
                                 .font(.caption.bold())
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .controlSize(.small)
+                    .help(vm.health.libtvDetail)
                 }
 
                 if vm.health.jimengLoggedIn {
@@ -122,8 +123,10 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
                 }
-                .help("刷新工具、视觉引擎、即梦、Flova 与 Grok CLI 登录状态")
+                .help("刷新工具、LibTV、即梦、Flova 与 Grok CLI 登录状态")
                 .controlSize(.small)
+                    }
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

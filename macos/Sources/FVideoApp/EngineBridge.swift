@@ -1863,7 +1863,7 @@ final class AppViewModel: ObservableObject {
     func triggerLibTVLogin() {
         guard !isLoggingInLibTV else { return }
         isLoggingInLibTV = true
-        showNotice("正在打开视觉引擎浏览器登录页，请在浏览器完成授权…", isError: false)
+        showNotice("正在打开 LibTV 浏览器登录页，请在浏览器完成授权…", isError: false)
         Task {
             defer { self.isLoggingInLibTV = false }
             do {
@@ -1872,10 +1872,10 @@ final class AppViewModel: ObservableObject {
                 let errDetail = (obj["error"] as? String)
                     ?? ((obj["libtv"] as? [String: Any])?["detail"] as? String)
                     ?? ""
-                let failMsg = errDetail.isEmpty ? "视觉引擎登录未完成，请重试" : "视觉引擎登录未完成：\(errDetail)"
-                showNotice(ok ? "视觉引擎登录成功，可一键批量生视频！" : failMsg, isError: !ok)
+                let failMsg = errDetail.isEmpty ? "LibTV 登录未完成，请重试" : "LibTV 登录未完成：\(errDetail)"
+                showNotice(ok ? "LibTV 登录成功，可一键批量生视频！" : failMsg, isError: !ok)
             } catch {
-                showNotice("视觉引擎登录出错：\(error.localizedDescription)", isError: true)
+                showNotice("LibTV 登录出错：\(error.localizedDescription)", isError: true)
             }
             await self.refreshEnvironment()
         }
