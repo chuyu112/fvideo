@@ -61,7 +61,7 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     assert structured.index("agy.neon4") < structured.index("grok.build") < structured.index("kimi.k2")
     assert chat.index("agy.neon4") < chat.index("grok.build") < chat.index("kimi.k2")
     assert chat.index("grok.build") < chat.index("grok.3")
-    assert status["providers"]["grok.build"]["limit"] == 3
+    assert status["providers"]["grok.build"]["limit"] == 2
     grok = router._snapshot.providers["grok.build"]
     assert isinstance(grok, CliSubprocessProvider)
     assert grok.parser_name == "grok_print"
@@ -218,6 +218,9 @@ async def test_cli_runner_real_presets_schema_file_and_error_handling(tmp_path: 
     assert idx_a < idx_exec, "codex requires `-a never` BEFORE `exec`"
     assert "--skip-git-repo-check" in codex_preset.command
     assert "--ignore-user-config" in codex_preset.command
+    assert "--config" in codex_preset.command
+    assert 'approvals_reviewer="auto_review"' in codex_preset.command
+    assert "read-only" in codex_preset.command
     assert "--output-schema" in codex_preset.command and "{schema_file}" in codex_preset.command
 
     fake_codex = tmp_path / "fake_codex.py"

@@ -2308,7 +2308,7 @@ def build_studio_router() -> APIRouter:
                         output_schema=DIRECTOR_CHAT_SCHEMA,
                         preferred_provider=preferred_provider,
                         idempotent=False,
-                        timeout_sec=240,
+                        timeout_sec=600,
                     ),
                     budget_state={},
                 )

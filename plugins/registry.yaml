@@ -105,7 +105,7 @@ providers:
     preset: grok_print
     binary: grok
     model: grok-4.6
-    timeout_sec: 360
+    timeout_sec: 720
 
   # --- 自定义薄适配器插件（由 plugins/custom/*.py 自动发现挂载）---
   jimeng.seed_audio_15:
@@ -180,7 +180,7 @@ concurrency_limits:
   agy.hydrogen: 4
   agy.carbon: 4
   agy.orchestrator: 3
-  grok.build: 3
+  grok.build: 2
   kimi.k2: 20
   glm.4: 20
   grok.3: 15

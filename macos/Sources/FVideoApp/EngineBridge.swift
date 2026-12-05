@@ -1481,7 +1481,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.2"
+    private static let requiredBackendBuild = "2026.12.06.3"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))

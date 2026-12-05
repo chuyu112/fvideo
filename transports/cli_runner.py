@@ -179,7 +179,7 @@ def parse_json_stdout(raw: CliRawOutput, _req: CapabilityRequest) -> dict[str, A
     return parsed if isinstance(parsed, dict) else {"result": parsed}
 
 
-_GROK_EFFORTS = ("low", "medium", "high", "xhigh")
+_GROK_EFFORTS = ("low", "medium", "high")
 _GROK_NONRETRY_MARKERS = (
     "unauthorized",
     "not signed in",
@@ -220,11 +220,12 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
 
 
 def _clamp_grok_effort(effort: str) -> str:
+    """Grok 4.7 at xhigh takes several minutes per call. Keep the CLI on high."""
     eff = (effort or "").strip().lower()
     if eff in _GROK_EFFORTS:
         return eff
-    if eff in {"max", "ultra"}:
-        return "xhigh"
+    if eff in {"xhigh", "max", "ultra"}:
+        return "high"
     return ""
 
 
@@ -534,6 +535,10 @@ class CliSubprocessProvider(BaseProvider):
         ]
         if ignore_user_config:
             cmd.append("--ignore-user-config")
+        # ChatGPT.app's current Codex CLI defaults a thread to human approval.
+        # `exec` then rejects the run. This override stays inside the command
+        # and does not change the user's ~/.codex/config.toml. `-s read-only` stays.
+        cmd.extend(["--config", 'approvals_reviewer="auto_review"'])
         if model:
             cmd.extend(["-m", model])
         if reasoning_effort:
@@ -582,13 +587,19 @@ class CliSubprocessProvider(BaseProvider):
             "--output-format",
             "json",
             "--max-turns",
-            "1",
+            "4",
             "--no-memory",
             "--no-subagents",
             "--no-plan",
             "--disable-web-search",
             "--permission-mode",
             "dontAsk",
+            # Empty allow-list: do not offer built-in tools. A tool call on turn 1
+            # used to burn `--max-turns 1` before any copy was written.
+            "--tools",
+            "",
+            "--rules",
+            "Text only. Do not call tools, read files, or run commands. Reply with the final answer only.",
         ]
         if model:
             cmd.extend(["-m", model])
@@ -613,9 +624,16 @@ class CliSubprocessProvider(BaseProvider):
             return await self._invoke_edge(req)
         return await self._invoke_local(req)
 
+    def _runtime_override_for_this_provider(self, req: CapabilityRequest) -> bool:
+        """UI model/effort belongs to the selected provider. Fallbacks keep their own model."""
+        preferred = str(req.preferred_provider or "").strip()
+        return not preferred or preferred == self.name
+
     def _apply_runtime_overrides(self, cmd: list[str], req: CapabilityRequest) -> list[str]:
         """Support optional per-request model / reasoning_effort overrides for Codex, AGY, and Grok."""
         out = list(cmd)
+        if not self._runtime_override_for_this_provider(req):
+            return out
         override_model = str(req.payload.get("model") or "").strip()
         override_effort = str(req.payload.get("reasoning_effort") or "").strip().lower()
 

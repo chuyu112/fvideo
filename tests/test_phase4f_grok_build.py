@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import stat
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -276,6 +280,10 @@ async def test_grok_print_runtime_model_schema_and_clean_cwd(tmp_path: Path) -> 
     assert "--always-approve" not in preset.command
     assert "--permission-mode" in preset.command
     assert preset.command[preset.command.index("--permission-mode") + 1] == "dontAsk"
+    assert preset.command[preset.command.index("--max-turns") + 1] == "4"
+    assert "--tools" in preset.command
+    assert "--rules" in preset.command
+    assert "Do not call tools" in preset.command[preset.command.index("--rules") + 1]
 
     runner = CliSubprocessProvider(
         name="grok.mock",
@@ -334,7 +342,7 @@ def test_resolve_llm_route_and_catalog_keep_cloud_grok_distinct() -> None:
     prov_default, slug_default, eff_max, _ = resolve_llm_route("grok.build", "ultra")
     assert prov_default == "grok.build"
     assert slug_default == "grok-4.6"
-    assert eff_max == "xhigh"
+    assert eff_max == "high"
 
     cloud_prov, cloud_model, _, cloud_label = resolve_llm_route("grok.3")
     assert cloud_prov == "grok.3"
@@ -438,3 +446,86 @@ def test_studio_bootstrap_exposes_grok_and_models(tmp_path: Path, monkeypatch: p
         assert logged.json()["ok"] is True
         again = client.get("/api/v1/studio/bootstrap").json()
         assert again["tools"]["grok"]["logged_in"] is True
+
+
+def test_fallback_providers_keep_their_own_model() -> None:
+    req = CapabilityRequest(
+        capability=CapabilityType.LLM_STRUCTURED,
+        run_id="p4f_fallback",
+        node_name="draft",
+        payload={"prompt": "write copy", "model": "grok-4.7", "reasoning_effort": "xhigh"},
+        preferred_provider="grok.build",
+    )
+    agy = CliSubprocessProvider.for_agy_print(name="agy.claude_opus", model="claude-opus-5-5-high")
+    agy_cmd = agy._apply_runtime_overrides(agy.command, req)
+    assert "grok-4.7" not in agy_cmd
+    assert "claude-opus-5-5-high" in agy_cmd
+
+    codex = CliSubprocessProvider.for_codex_exec(name="codex.local", model="gpt-6.2-sol")
+    codex_cmd = codex._apply_runtime_overrides(codex.command, req)
+    assert "grok-4.7" not in codex_cmd
+    assert "gpt-6.2-sol" in codex_cmd
+    assert "read-only" in codex_cmd
+
+    grok = CliSubprocessProvider.for_grok_print(name="grok.build", model="grok-4.6")
+    grok_cmd = grok._apply_runtime_overrides(grok.command, req)
+    assert grok_cmd[grok_cmd.index("-m") + 1] == "grok-4.7"
+    assert grok_cmd[grok_cmd.index("--reasoning-effort") + 1] == "high"
+
+
+def _daemon_module():
+    path = Path(__file__).resolve().parent.parent / "scripts" / "start_microkernel_daemon.py"
+    spec = importlib.util.spec_from_file_location("start_microkernel_daemon", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_descendant_pids_walks_children() -> None:
+    daemon = _daemon_module()
+    table = {10: 1, 11: 10, 12: 11, 20: 1}
+    assert daemon._descendant_pids({10}, table) == {11, 12}
+
+
+def test_replace_existing_kills_daemon_and_child(tmp_path: Path) -> None:
+    daemon = _daemon_module()
+    child_code = "import time; time.sleep(30)"
+    parent_code = (
+        "import subprocess, sys, time\n"
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "print(child.pid, flush=True)\n"
+        "time.sleep(30)\n"
+    )
+    parent = subprocess.Popen(
+        [sys.executable, "-c", parent_code],
+        stdout=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    assert parent.stdout is not None
+    child_pid = int(parent.stdout.readline().strip())
+    pid_path = tmp_path / "server.pid"
+    pid_path.write_text(str(parent.pid), encoding="utf-8")
+    try:
+        daemon._terminate_existing_server(59991, pid_path)
+        parent.wait(timeout=3)
+        assert parent.returncode is not None
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and _alive(child_pid):
+            time.sleep(0.05)
+        assert not _alive(child_pid)
+    finally:
+        for pid in (child_pid, parent.pid):
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True

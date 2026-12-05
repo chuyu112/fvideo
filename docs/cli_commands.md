@@ -15,9 +15,11 @@
 | `agy` | `/Users/Admin/.local/bin/agy` | `1.5.22` | 可用（自动备选）；支持 `gemini-4-neon-high` / `gemini-4-neon-medium` |
 
 ### `codex` 结构化调用模板（`gpt-6.2-sol` + `xhigh`）
+ChatGPT.app 里当前的 Codex CLI 默认要人工批准。`exec` 是非交互的，会直接失败。调用里加上 `--config 'approvals_reviewer="auto_review"'`，并保持 `-s read-only`。不要改用户的 `~/.codex/config.toml`。
 ```bash
 "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex" \
-  -a never exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only \
+  -a never exec --ephemeral --skip-git-repo-check --ignore-user-config \
+  --config 'approvals_reviewer="auto_review"' -s read-only \
   -m gpt-6.2-sol -c 'model_reasoning_effort="xhigh"' \
   --output-schema <schema.json> -o <out.json> -
 ```
@@ -218,7 +220,7 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 | 结构化 | `--json-schema` 这个 flag 存在，但已登录的 Cursor 托管会话会拒绝它。`grok.build` 不传这个参数，把 JSON Schema 写进提示词，再由微内核 `jsonschema` 校验 |
 | 模型 | `-m` / `--model`。未登录 `grok models` 仍 exit 0，默认 `grok-4.6`，列出 `grok-4.6`、`grok-4.5` |
 | 推理档 | `--reasoning-effort`（别名 `--effort`）。文档写明 `low` / `medium` / `high` / `xhigh` |
-| 护栏 | 不要传 `--always-approve`。当前预设用 `--max-turns 1 --no-memory --no-subagents --no-plan --disable-web-search --permission-mode dontAsk`，并在空临时目录里跑纯文本 |
+| 护栏 | 不要传 `--always-approve`。文案预设用 `--max-turns 4 --tools '' --rules 'Text only...' --no-memory --no-subagents --no-plan --disable-web-search --permission-mode dontAsk`，并在空临时目录里跑。`--max-turns 1` 会在模型先调工具时直接 `max turns reached`。推理档默认 `high`；`xhigh` 在 grok-4.7 上单次要 4–5 分钟，调用时会降到 `high`。单次超时 720 秒，并发 2 |
 | 登录 | `grok login`；无浏览器用 `grok login --device-auth`（别名 `--device-code`）。没有 `grok auth` 子命令 |
 | 登录态探针 | `grok models`。未登录 stdout 含 `You are not authenticated.`，不读 `~/.grok` 凭证 |
 

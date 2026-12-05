@@ -342,7 +342,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 output_schema=SINGLE_REGION_SCHEMA,
                                 preferred_provider=preferred_provider,
                                 idempotent=False,
-                                timeout_sec=360,
+                                timeout_sec=720,
                             ),
                             ctx.budget,
                         )
