@@ -344,6 +344,26 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert any("展厅地点与所选地区不符" in issue for issue in issues)
 
 
+def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
+    profile = get_region_profile("美国")
+    instruction = build_shihuaji_director_prompt(
+        profile=profile,
+        variants=3,
+        duration=28,
+        ratio="9:16",
+        brand_brief="",
+        model_name="Seedance 2.5",
+        master_tpl=get_master_template("P01"),
+        revision_feedback="",
+    )
+    assert "拱顶大展厅" in instruction
+    assert "禁止把「美国」直接接在「展厅」前面" in instruction
+    assert "@图片2=美国展厅" not in instruction
+    assert "@图片3=美国展厅" not in instruction
+    items = build_fallback_sop_items(profile, 3, 28, "9:16")
+    assert all("美国展厅" not in item["copywriting"] for item in items)
+
+
 def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
     profile = get_region_profile("台湾")
     assert get_region_profile("台灣") == profile

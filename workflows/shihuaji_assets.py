@@ -21,11 +21,13 @@ SHOWROOM_AREA_BY_UNIT = {
 }
 SHIHUAJI_BRAND_ORIGIN = "拾花集珠宝（繁体：拾花集珠寶）来自广东源头。广东只说明品牌或供货来源。"
 SHIHUAJI_SHOWROOM_RULES = (
-    f"各地区展厅面积均{SHIHUAJI_SHOWROOM_AREA}。按每条文案所选地区确定展厅和本地用语。"
-    f"选择泰国，写曼谷展厅，面积说「{SHIHUAJI_SHOWROOM_AREA}」。"
-    f"选择台湾，写台灣展廳，面积说「{SHOWROOM_AREA_BY_UNIT['坪']}」。"
-    f"选择香港，写香港展廳，粤语面积说「{SHOWROOM_AREA_BY_UNIT['平方呎']}」。"
-    "其他地区按当地惯用单位、口语、字形和货币撰写。具体门店地址采用已确认的信息。"
+    f"若口播提到面积，各地展厅都是{SHIHUAJI_SHOWROOM_AREA}。"
+    "不要每条口播都写展厅。老彭、张圆圆 24 条原版里，多数台词不提展厅，地区名只用在开头的人群和城市。"
+    f"泰国要写展厅时写曼谷，面积说「{SHIHUAJI_SHOWROOM_AREA}」。"
+    f"台湾要写时用「{SHOWROOM_AREA_BY_UNIT['坪']}」或「源头大展厅」，不要每条都写台灣展廳。"
+    f"香港要写时，粤语面积说「{SHOWROOM_AREA_BY_UNIT['平方呎']}」，不要每条都写香港展廳。"
+    "美国、加拿大、新加坡、马来西亚、英国、澳洲等没有单独确认门店的地区，禁止把国家名直接接在「展厅」前面。"
+    "这些地区的画面仍是拱顶大展厅，口播用当地城市和钩子。"
 )
 
 # =============================================================================
@@ -1505,8 +1507,8 @@ def build_shihuaji_director_prompt(
     template_block = ""
     is_three_ref_tpl = master_tpl is not None and master_tpl["ref_mode"] == 3
     audio_ref_tag = "@音频3" if is_three_ref_tpl else "@音频1"
-    showroom_location = profile.showroom_location or profile.name
-    showroom_ref = "展厅参考图" if profile.id == "global" else f"{showroom_location}展厅"
+    # 24 条原版的 @图片2 一律叫「拱顶大展厅」，不把地区名焊进参考图名称，避免口播跟着写成「美国展厅」。
+    showroom_ref = "展厅参考图" if profile.id == "global" else "拱顶大展厅"
     if master_tpl is not None:
         ref_desc = (
             f"本母版为【极简 3 素材架构】（@图片1=花花、@图片2={showroom_ref}、@音频3=花花纯净干声，绝不强行加入门头镜头），裂变时请保留 3 素材绑定结构！"
@@ -1554,13 +1556,25 @@ def build_shihuaji_director_prompt(
         )
     elif profile.id == "tw":
         market_guard = (
-            f"【台灣展廳規則】展廳在{profile.showroom_location}，可邀請觀眾到台灣展廳現場挑選。"
-            "具體城市和地址採用已確認的資訊。"
+            f"【台灣展廳規則】展廳在{profile.showroom_location}。"
+            "口播不要每条都写「台灣展廳」。24 条原版里多数台词不提展厅；"
+            "要提时用「超過九百坪」或「源头大展厅」。同一批最多一条口播点到展厅。"
+        )
+    elif profile.id == "hk":
+        market_guard = (
+            f"【香港展廳規則】展廳在{profile.showroom_location}。"
+            "口播不要每条都写「香港展廳」。多数条不提展厅；"
+            f"要提面积时用粤语「{profile.showroom_area}」。同一批最多一条口播点到展厅。"
         )
     elif profile.id == "global":
-        market_guard = "【全球华人版】可提各地展厅。举具体展厅时采用已确认的所在地和当地说法。"
+        market_guard = "【全球华人版】可提各地展厅。举具体展厅时采用已确认的所在地和当地说法。不要每条都写展厅。"
     else:
-        market_guard = f"【地区本地化规则】展厅按所选地区写为{showroom_location}展厅。具体城市、地址采用已确认的信息。"
+        market_guard = (
+            f"【口播展厅写法】画面参考是拱顶大展厅。禁止把「{profile.name}」直接接在「展厅」前面。"
+            "老彭、张圆圆 24 条原版也没有每条都写「台湾展厅」，多数口播根本不提展厅。"
+            f"地区名只用在前 3 秒的人群和城市。要讲空间时说「源头大展厅」或「{profile.showroom_area}」。"
+            "同一批最多一条口播点到展厅。没有确认的当地门店地址就不要编。"
+        )
     slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     timeline_guide = build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
