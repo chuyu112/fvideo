@@ -219,6 +219,7 @@ final class AppViewModel: ObservableObject {
         if let savedDirectorEffort = UserDefaults.standard.string(forKey: "fvideo.directorReasoningEffort"), !savedDirectorEffort.isEmpty {
             self.directorReasoningEffort = savedDirectorEffort
         }
+        persistSeparatedModelSelections()
         if let savedExtra = UserDefaults.standard.string(forKey: "fvideo.wardrobeExtraPrompt") {
             self.wardrobeExtraPrompt = savedExtra
         }
@@ -381,6 +382,93 @@ final class AppViewModel: ObservableObject {
             return "AG 反重力 · \(cleanId)"
         }
         return "AG 反重力 · \(cleanId) (\(reasoningEffort))"
+    }
+
+    var directorLLMBadgeText: String {
+        let spec = directorLLMModelSpec
+        if spec.provider == "codex" {
+            return "Codex · \(directorLLMModel) (\(directorReasoningEffort))"
+        }
+        if spec.provider == "grok_build" {
+            let clean = spec.id.replacingOccurrences(of: "grok:", with: "")
+            if spec.efforts.isEmpty {
+                return "Grok · \(clean)"
+            }
+            return "Grok · \(clean) (\(directorReasoningEffort))"
+        }
+        let cleanId = spec.id.replacingOccurrences(of: "agy:", with: "")
+        if spec.efforts.isEmpty {
+            return "AG 反重力 · \(cleanId)"
+        }
+        return "AG 反重力 · \(cleanId) (\(directorReasoningEffort))"
+    }
+
+    func llmProviderTitle(_ provider: String) -> String {
+        switch provider {
+        case "grok_build": return "Grok"
+        case "agy": return "AG 反重力"
+        case "codex": return "Codex"
+        default: return provider
+        }
+    }
+
+    func liveCopySelection() -> [String: Any] {
+        let spec = currentLLMModelSpec
+        return [
+            "panel": "left",
+            "role": "copy_storyboard",
+            "provider": spec.provider,
+            "provider_name": llmProviderTitle(spec.provider),
+            "model_id": selectedLLMModel,
+            "model_name": spec.name,
+            "reasoning_effort": reasoningEffort,
+            "badge": activeLLMBadgeText
+        ]
+    }
+
+    func liveDirectorSelection() -> [String: Any] {
+        let spec = directorLLMModelSpec
+        return [
+            "panel": "right",
+            "role": "director",
+            "provider": spec.provider,
+            "provider_name": llmProviderTitle(spec.provider),
+            "model_id": directorLLMModel,
+            "model_name": spec.name,
+            "reasoning_effort": directorReasoningEffort,
+            "badge": directorLLMBadgeText
+        ]
+    }
+
+    func persistSeparatedModelSelections(writeRunConfig: Bool = false, writeChatPayload: Bool = false) {
+        let copy = liveCopySelection()
+        let director = liveDirectorSelection()
+        writeWorkspaceJSON(copy, name: "copy_model_selection.json")
+        writeWorkspaceJSON(director, name: "director_model_selection.json")
+        if writeRunConfig {
+            var record = copy
+            record["this_file_is"] = "left_panel_copy_model_at_launch"
+            record["not_the_director_model"] = true
+            writeWorkspaceJSON(record, name: "last_run_config.json")
+        }
+        if writeChatPayload {
+            writeWorkspaceJSON(
+                [
+                    "this_file_is": "live_panels_at_question_time",
+                    "copy_storyboard": copy,
+                    "director": director
+                ],
+                name: "pi_chat_payload.json"
+            )
+        }
+    }
+
+    private func writeWorkspaceJSON(_ object: [String: Any], name: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
+            return
+        }
+        let url = workspaceDir.appendingPathComponent(name)
+        try? data.write(to: url, options: .atomic)
     }
 
     func syncVideoParamsForSelectedModel() {
@@ -1504,7 +1592,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.9"
+    private static let requiredBackendBuild = "2026.12.06.10"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -2094,6 +2182,7 @@ final class AppViewModel: ObservableObject {
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
         ]
 
+        persistSeparatedModelSelections(writeRunConfig: true)
         let currentStartIdx = wardrobeNextIndex
         let body: [String: Any] = [
             "references": refsMap,
@@ -2507,10 +2596,8 @@ final class AppViewModel: ObservableObject {
             "selected_template_id": selectedTemplateId,
             "available_template_count": masterTemplates.count,
             "selected_regions": orderedSelectedRegions,
-            "llm_model": selectedLLMModel,
-            "reasoning_effort": reasoningEffort,
-            "director_llm_model": directorLLMModel,
-            "director_reasoning_effort": directorReasoningEffort,
+            "copy_storyboard": liveCopySelection(),
+            "director": liveDirectorSelection(),
             "ratio": ratio,
             "min_duration": minDurationSetting,
             "duration": duration,
@@ -2523,10 +2610,12 @@ final class AppViewModel: ObservableObject {
             "libtv_logged_in": health.libtvLoggedIn
         ]
 
+        persistSeparatedModelSelections(writeChatPayload: true)
         let body: [String: Any] = [
             "message": text,
             "llm_model": directorLLMModel,
             "reasoning_effort": directorReasoningEffort,
+            "llm_model_role": "director",
             "workspace_context": contextDict,
             "distill_memory": true
         ]

@@ -30,6 +30,7 @@ from plugins.custom.libtv_cli import (
     plan_libtv_count_chunks,
 )
 from server.app import create_control_plane_app
+from server.studio_api import _format_batch_record, director_workbench_selection
 from transports.base import BaseProvider, NonRetryableTransportError
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
@@ -344,6 +345,65 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     wrong_region = {**item, "video_prompt": "拾花集珠寶在台灣開了展廳。"}
     issues = validate_sop_item(wrong_region, 1, profile, item["duration"])
     assert any("展厅地点与所选地区不符" in issue for issue in issues)
+
+
+def test_director_uses_live_models_not_old_adk_jobs() -> None:
+    selection = director_workbench_selection(
+        {
+            "llm_model": "agy:gemini-4-neon",
+            "reasoning_effort": "xhigh",
+            "copy_storyboard": {
+                "provider_name": "Grok",
+                "model_name": "Grok 4.6 (Grok Build)",
+                "model_id": "grok:grok-4.6",
+                "reasoning_effort": "high",
+                "badge": "Grok · grok-4.6 (high)",
+            },
+            "director": {
+                "provider_name": "AG 反重力",
+                "model_name": "AG 反重力 · Gemini 4 Neon（推荐）",
+                "model_id": "agy:gemini-4-neon",
+                "reasoning_effort": "high",
+                "badge": "AG 反重力 · gemini-4-neon (high)",
+            },
+        },
+        "agy:gemini-4-neon",
+        "xhigh",
+    )
+    copy_line, director_line = selection.splitlines()[1], selection.splitlines()[2]
+    assert "文案与分镜（左侧面板" in copy_line
+    assert "Grok 4.6 (Grok Build)" in copy_line
+    assert "grok:grok-4.6" in copy_line
+    assert "推理深度=high" in copy_line
+    assert "gemini" not in copy_line.lower()
+    assert "导演台（右侧面板" in director_line
+    assert "Gemini 4 Neon" in director_line
+    assert "agy:gemini-4-neon" in director_line
+    assert "xhigh" not in selection
+    assert "gpt-6.2-sol" not in selection
+    assert "last_run_config.json" in selection
+    assert "不是 Google ADK" in selection
+
+    batch = _format_batch_record(
+        {
+            "run_id": "run_old",
+            "status": "DONE",
+            "updated_at": "2026-12-01T00:00:00+00:00",
+            "state": {
+                "batch_status": "done",
+                "llm_model": "gpt-6.2-sol",
+                "reasoning_effort": "xhigh",
+                "llm_display": "google-adk 2.15.1 · gpt-6.2-sol (xhigh)",
+                "model_id": "wan_3_0",
+                "regions": ["台湾"],
+            },
+        }
+    )
+    assert "google-adk" not in batch["adk_pipeline"].lower()
+    assert "ADK" not in batch["adk_pipeline"]
+    assert batch["adk_pipeline"].startswith("FMcore ·")
+    assert "gpt-6.2-sol" in batch["adk_pipeline"]
+    assert batch["llm_model"] == "gpt-6.2-sol"
 
 
 def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
