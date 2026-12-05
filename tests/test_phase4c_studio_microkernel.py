@@ -325,8 +325,10 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert "严禁硬编泰国当地有拾花集实体门店" not in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
-    assert "来自广东源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
+    assert "来自缅甸源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
+    guangdong_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是从广东源头来的。拾花集珠宝，拾花集里，拾美好。"}
+    assert any("源头不是广东" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
 
     wrong = "曼谷的翠友们，拾花集珠宝在广东有个三千平米的源头直营大展厅。"
     for field in ("copywriting", "video_prompt"):
