@@ -190,6 +190,7 @@ _GROK_NONRETRY_MARKERS = (
     "subscription",
     "prompt is empty",
     "forbidden",
+    "cursor-managed",
 )
 _GROK_ENVELOPE_TYPES = {"result", "error", "system", "assistant"}
 _GROK_ENVELOPE_KEYS = {
@@ -562,8 +563,10 @@ class CliSubprocessProvider(BaseProvider):
 
         Flags verified on grok 1.0.104 (c886b8920efa): there is no `--no-auto-update`.
         `-p` with no prompt argument reads stdin (empty stdin fails fast with
-        `prompt is empty`). `--json-schema` is an inline JSON argument and is added
-        per request only when `output_schema` is set. Do not pass `--always-approve`.
+        `prompt is empty`). Do not pass `--json-schema`: a signed-in Cursor-managed
+        session rejects it (`outputSchema does not apply to Cursor-managed inference`).
+        When `output_schema` is set, the schema is appended to the prompt instead.
+        Do not pass `--always-approve`.
         """
         cmd = [
             resolve_cli_binary(binary),
@@ -666,6 +669,15 @@ class CliSubprocessProvider(BaseProvider):
         timeout = float(req.timeout_sec or self.timeout_sec)
         schema_json = json.dumps(req.output_schema or {"type": "object"}, ensure_ascii=False)
         rendered_prompt = _render_messages_to_prompt(req.payload)
+        if self.parser_name == "grok_print" and req.output_schema:
+            # Cursor-managed `grok login` cannot honor `--json-schema`. Ask for the
+            # object in the prompt; `kernel/guard.py` still validates the result.
+            rendered_prompt = (
+                f"{rendered_prompt}\n\n[STRICT OUTPUT REQUIREMENT]\n"
+                "Output ONLY one valid JSON object matching this JSON Schema "
+                "(no markdown fences, no commentary):\n"
+                f"{schema_json}"
+            )
 
         stdin_bytes: bytes | None = None
         if self.stdin_field == "__json__":
@@ -714,14 +726,18 @@ class CliSubprocessProvider(BaseProvider):
                     replaced = replaced.replace("{prompt}", rendered_prompt)
                 rendered_cmd.append(replaced)
 
-            if self.parser_name == "grok_print" and req.output_schema:
-                schema_arg = json.dumps(req.output_schema, ensure_ascii=False)
-                if "--json-schema" in rendered_cmd:
-                    idx = rendered_cmd.index("--json-schema")
-                    if idx + 1 < len(rendered_cmd):
-                        rendered_cmd[idx + 1] = schema_arg
-                else:
-                    _insert_before_grok_prompt(rendered_cmd, ["--json-schema", schema_arg])
+            if self.parser_name == "grok_print" and "--json-schema" in rendered_cmd:
+                stripped: list[str] = []
+                skip_value = False
+                for token in rendered_cmd:
+                    if skip_value:
+                        skip_value = False
+                        continue
+                    if token == "--json-schema":
+                        skip_value = True
+                        continue
+                    stripped.append(token)
+                rendered_cmd = stripped
 
             proc = await asyncio.create_subprocess_exec(
                 *rendered_cmd,

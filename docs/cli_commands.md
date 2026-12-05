@@ -215,7 +215,7 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 | 单次无头 | `-p` / `--single`。不带 prompt 时从 stdin 读；空 stdin 直接失败：`grok: -p -: prompt is empty`（exit 1，不进入登录） |
 | 长提示词 | stdin，或 `--prompt-file <PATH>`。命令行上的 prompt 不会再拼接 stdin |
 | 输出 | `--output-format json`（另有 `plain` / `streaming-json` / `streaming-messages-json` / `stream-json`） |
-| 结构化 | `--json-schema <SCHEMA>`，值是内联 JSON，不是文件路径。空字符串报 `--json-schema: invalid JSON` |
+| 结构化 | `--json-schema` 这个 flag 存在，但已登录的 Cursor 托管会话会拒绝它。`grok.build` 不传这个参数，把 JSON Schema 写进提示词，再由微内核 `jsonschema` 校验 |
 | 模型 | `-m` / `--model`。未登录 `grok models` 仍 exit 0，默认 `grok-4.6`，列出 `grok-4.6`、`grok-4.5` |
 | 推理档 | `--reasoning-effort`（别名 `--effort`）。文档写明 `low` / `medium` / `high` / `xhigh` |
 | 护栏 | 不要传 `--always-approve`。当前预设用 `--max-turns 1 --no-memory --no-subagents --no-plan --disable-web-search --permission-mode dontAsk`，并在空临时目录里跑纯文本 |
@@ -228,7 +228,6 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 printf 'Reply with ONLY valid JSON: {"ok": true}' | grok \
   --output-format json --max-turns 1 --no-memory --no-subagents --no-plan \
   --disable-web-search --permission-mode dontAsk \
-  --json-schema '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}' \
   --reasoning-effort high -m grok-4.6 -p
 ```
 
@@ -236,11 +235,18 @@ printf 'Reply with ONLY valid JSON: {"ok": true}' | grok \
 {"type":"error","message":"Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser."}
 ```
 
-`plugins/registry.yaml` 里 `grok.build` 用上面这组 flag（schema 和 reasoning 按请求再插到 `-p` 前面）。`llm.structured` / `llm.chat` 仍然以 `codex.local` 开头，`grok.build` 在 `agy.neon4` 之后。`grok.3` 仍是关闭的云端 OpenAI 兼容预留。
+`plugins/registry.yaml` 里 `grok.build` 用上面这组 flag（reasoning 按请求插到 `-p` 前面，不传 `--json-schema`）。`llm.structured` / `llm.chat` 仍然以 `codex.local` 开头，`grok.build` 在 `agy.neon4` 之后。`grok.3` 仍是关闭的云端 OpenAI 兼容预留。
+
+### 已登录实测（Mac mini，`grok login` 显示 `Signed in`）
+
+带 `--json-schema` 的同一条命令被拒绝。stdout 是一行 JSON，stderr 是同文的 `Error:`。不要为此改去登出或改配 `XAI_API_KEY`。
+
+```json
+{"type":"error","message":"outputSchema (--json-schema) does not apply to Cursor-managed inference, which cannot hold a reply to a JSON Schema; to use it, configure a custom model endpoint, or unset CURSOR_API_KEY, run `grok logout`, set XAI_API_KEY and relaunch","cwd":"/Users/Admin"}
+```
 
 ### 还需要登录后核对
 
-- `grok models` 在已登录账号下是否多出 `grok-4.7` 或其他 slug。同一二进制的帮助里出现过 `grok-4.7` 和 `grok-4.7[fast=true]`，未登录清单里没有，所以下拉框先放了 `grok-4.6`（默认）、`grok-4.5`、`grok-4.7`。
-- `--output-format json` 的成功包络。文档写 schema 命中时答案在 `structured_output`（同时有 `structuredOutput`），自由文本在 `result`；失败子类型包括 `error_max_turns`、`error_during_execution`、`error_max_structured_output_retries`。解析器按这个形状写了，但还没有一条真实的成功 stdout。
+- 去掉 `--json-schema` 之后，`--output-format json` 的成功包络。文档写答案可能在 `structured_output` / `result`；解析器两者都认，也认去掉 Markdown 围栏后的 JSON 对象。还没有一条不带 `--json-schema` 的成功 stdout。
+- `grok models` 在已登录账号下是否多出 `grok-4.7` 或其他 slug。同一二进制的帮助里出现过 `grok-4.7`，未登录清单里没有，所以下拉框先放了 `grok-4.6`（默认）、`grok-4.5`、`grok-4.7`。
 - `--permission-mode dontAsk` 是否真的只出文案、不写盘、也不在工具确认上卡住。若登录后发现它改了答案形态，再改预设里的这一项。
-- `grok login` 在有浏览器的 Mac 上是否自己打开授权页，以及 `--device-auth` 打出来的链接和验证码格式。

@@ -135,9 +135,9 @@ printf 'Reply with ONLY valid JSON: {"ok": true}' | grok --output-format json --
      扩展为 `{"agy_print", "codex_exec", "grok_print"}`。
    - 这样纯文本/结构化文案生成时，`grok` 不会读取整个仓库的 `AGENTS.md` / `GEMINI.md`，首字节延迟和 Token 消耗大幅下降。
 
-6. **`--json-schema`（实测存在，值为内联 JSON，不是文件）**：
-   - 仅当 `req.output_schema` 非空时，在 `-p` 之前插入 `--json-schema <schema json>`。不要再把 schema 拼进 prompt。
-   - 最终仍由 `kernel/guard.py` 做严格的 `jsonschema` 校验。
+6. **不要传 `--json-schema`**：
+   - 这个 flag 在 `--help` 里存在，但已登录的 Cursor 托管会话会直接拒绝：`outputSchema (--json-schema) does not apply to Cursor-managed inference`。
+   - `output_schema` 非空时，把 JSON Schema 追加到 prompt 末尾。最终仍由 `kernel/guard.py` 做严格的 `jsonschema` 校验。
 
 ### 2.2 修改 [transports/registry_loader.py](../transports/registry_loader.py)
 在 `if kind == "cli":` 分支（约第 63–94 行）新增：

@@ -135,6 +135,25 @@ def test_parse_grok_print_json_fence_envelope_and_errors() -> None:
             _req(),
         )
 
+    with pytest.raises(NonRetryableTransportError, match="Cursor-managed"):
+        parse_grok_print_output(
+            CliRawOutput(
+                exit_code=1,
+                stdout=json.dumps(
+                    {
+                        "type": "error",
+                        "message": (
+                            "outputSchema (--json-schema) does not apply to Cursor-managed inference, "
+                            "which cannot hold a reply to a JSON Schema"
+                        ),
+                        "cwd": "/Users/Admin",
+                    }
+                ),
+                stderr="Error: outputSchema (--json-schema) does not apply to Cursor-managed inference",
+            ),
+            _req(output_schema={"type": "object"}),
+        )
+
     with pytest.raises(NonRetryableTransportError, match="prompt is empty"):
         parse_grok_print_output(
             CliRawOutput(exit_code=1, stdout="", stderr="grok: -p -: prompt is empty"),
@@ -252,11 +271,13 @@ async def test_grok_print_runtime_model_schema_and_clean_cwd(tmp_path: Path) -> 
     )
     data = res.data
     assert data["ok"] is True
-    assert data["echo"] == "ping-grok"
+    assert data["echo"].startswith("ping-grok")
+    assert "STRICT OUTPUT REQUIREMENT" in data["echo"]
+    assert '"type": "object"' in data["echo"]
     assert data["model"] == "grok-4.7"
     assert data["effort"] == "high"
-    assert data["saw_schema"] is True
-    assert data["schema_type"] == "object"
+    assert data["saw_schema"] is False
+    assert data["schema_type"] == ""
     assert data["p_is_last"] is True
     assert data["no_auto_update"] is False
     assert data["always_approve"] is False
@@ -266,6 +287,7 @@ async def test_grok_print_runtime_model_schema_and_clean_cwd(tmp_path: Path) -> 
     chat = await runner.invoke(_req(prompt="hello-chat"))
     assert chat.data["saw_schema"] is False
     assert chat.data["echo"] == "hello-chat"
+    assert "STRICT OUTPUT REQUIREMENT" not in chat.data["echo"]
 
     rooted = await runner.invoke(_req(prompt="with-files", input_files=[str(fake)]))
     assert "agent_cli_cwd_" not in rooted.data["cwd"]
