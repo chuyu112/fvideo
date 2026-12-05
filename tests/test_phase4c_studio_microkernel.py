@@ -281,14 +281,14 @@ class _MockDirectorLLMProvider(BaseProvider):
                         "copywriting": (
                             (
                                 f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
-                                "我亲自逛了一圈拾花集珠宝广东源头大展厅，上万件天然真翡翠水头都超赞！"
+                                "我看了拾花集珠宝的自然光实拍，上万件天然真翡翠水头都超赞！"
                                 "专柜买一件的预算，在这里居然能挑好几件，现场自然光实拍还有权威证书，包邮包清关直接送到家！"
                                 "想看最新带价画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
                             )
                             if v % 2 == 0
                             else (
                                 f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个角度来了！"
-                                "我逛了一圈拾花集珠宝广东源头展厅，天然真翡翠水头超赞！"
+                                "我看了拾花集珠宝的自然光实拍，天然真翡翠水头超赞！"
                                 "专柜买一件预算这里挑好几件，包邮包清关送到家！"
                                 "想看新款画册底下留言加一！拾花集珠宝，拾花集里，拾美好。"
                             )
@@ -305,6 +305,71 @@ class _MockDirectorLLMProvider(BaseProvider):
                 ]
             },
         )
+
+
+def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() -> None:
+    profile = get_region_profile("泰国")
+    assert get_region_profile("曼谷") == profile
+    instruction = build_shihuaji_director_prompt(
+        profile=profile,
+        variants=1,
+        duration=25,
+        ratio="9:16",
+        brand_brief="",
+        model_name="Seedance 2.5",
+        master_tpl=None,
+        revision_feedback="",
+    )
+    assert "展厅在泰国曼谷" in instruction and "本地区用「平方米」" in instruction
+    assert "主打曼谷到店逛展" in instruction
+    assert "严禁硬编泰国当地有拾花集实体门店" not in instruction
+
+    [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
+    assert "来自广东源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
+    assert not validate_sop_item(item, 1, profile, item["duration"])
+
+    wrong = "曼谷的翠友们，拾花集珠宝在广东有个三千平米的源头直营大展厅。"
+    for field in ("copywriting", "video_prompt"):
+        issues = validate_sop_item({**item, field: wrong}, 1, profile, item["duration"])
+        assert any("展厅地点有误" in issue for issue in issues)
+
+    wrong_prompt = {**item, "video_prompt": "拾花集珠宝在广东开了超过 3,000 平方米的展厅。"}
+    assert any("展厅地点有误" in issue for issue in validate_sop_item(wrong_prompt, 1, profile, item["duration"]))
+
+    exact = {**item, "copywriting": item["copywriting"].replace("超过三千平方米", "三千平方米")}
+    assert any("请加上「超过」" in issue for issue in validate_sop_item(exact, 1, profile, item["duration"]))
+
+    wrong_region = {**item, "video_prompt": "拾花集珠寶在台灣開了展廳。"}
+    issues = validate_sop_item(wrong_region, 1, profile, item["duration"])
+    assert any("展厅地点与所选地区不符" in issue for issue in issues)
+
+
+def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
+    profile = get_region_profile("台湾")
+    assert get_region_profile("台灣") == profile
+    instruction = build_shihuaji_director_prompt(
+        profile=profile,
+        variants=1,
+        duration=25,
+        ratio="9:16",
+        brand_brief="",
+        model_name="Seedance 2.5",
+        master_tpl=get_master_template("P07"),
+        revision_feedback="",
+    )
+    assert "展廳在台灣" in instruction
+    assert "超過九百坪" in instruction and "曼谷" not in instruction
+
+    [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
+    assert "台灣展廳超過九百坪" in item["copywriting"]
+    assert not validate_sop_item(item, 1, profile, item["duration"])
+
+    wrong_region = {**item, "video_prompt": "拾花集珠寶在曼谷開了展廳。"}
+    issues = validate_sop_item(wrong_region, 1, profile, item["duration"])
+    assert any("展厅地点与所选地区不符" in issue for issue in issues)
+
+    with_local_area = {**item, "video_prompt": item["video_prompt"] + "\n台灣展廳超過三千平方公尺。"}
+    assert not validate_sop_item(with_local_area, 1, profile, item["duration"])
 
 
 def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
@@ -474,6 +539,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         min_duration=25,
     )
     assert "地道香港粵語（廣東話）" in hk_director_prompt
+    assert "超過三萬二千呎" in hk_director_prompt
     assert "香港粵語徹底改寫與花花音色鎖定鐵律" in hk_director_prompt
     assert "香港嘅翡翠圈最近真係傳開晒" in hk_director_prompt
     assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in hk_director_prompt
@@ -510,6 +576,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert len(hk_items_20) == 20
     for idx, it in enumerate(hk_items_20, start=1):
         assert 25 <= int(it["duration"]) <= 28
+        assert "香港展廳超過三萬二千呎" in it["copywriting"]
         assert "粤语" in it["video_prompt"] or "粵語" in it["video_prompt"]
         assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in it["video_prompt"]
         assert "50mm" in it["video_prompt"] and "20–38mm" in it["video_prompt"]

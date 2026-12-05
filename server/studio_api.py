@@ -67,6 +67,8 @@ from workflows.shihuaji_assets import (
     DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
+    SHIHUAJI_BRAND_ORIGIN,
+    SHIHUAJI_SHOWROOM_RULES,
     build_wardrobe_tryon_prompt,
     estimate_copywriting_duration_sec,
     list_llm_models,
@@ -2249,12 +2251,13 @@ def build_studio_router() -> APIRouter:
                 "（由微内核 ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
                 f"【当前底层大模型】{llm_display}（如用户询问当前模型或推理深度，如实告知）。\n\n"
                 "【拾花集 2.1 SOP 核心规范】\n"
-                "- 品牌与品类：拾花集珠宝（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅。\n"
+                f"- 品牌来源与展厅规则：{SHIHUAJI_BRAND_ORIGIN}{SHIHUAJI_SHOWROOM_RULES}\n"
+                "- 新文案按所选地区生成。修改已有文案时，以该任务的地区为准，校正历史批次和母版的地点与面积。\n"
                 "- 品类铁律：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈"
                 "（口播严禁出现爱玉/玉友/买玉/挑好玉/玉石）。\n"
                 "- 活人口播：前 3 秒（前 16 字内）必带明确地区/城市标识；写 4–6 句带「？/！/。」"
                 "完整情绪短句，每条聚焦 1 个钩子，禁止电报体；禁用词：中国台湾/四会/图册/A货/溢价/"
-                "评论区扣/千平/工厂价/家人们及阿拉伯数字；结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
+                "评论区扣/工厂价/家人们及阿拉伯数字；面积单位写全，结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
                 "- 香港专属语言：香港地区文案与分镜旁白必须全程使用地道香港繁体粤语（广东话），"
                 "并在 video_prompt 显式注明粤语配音，严禁写成普通话书面语。\n"
                 "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"

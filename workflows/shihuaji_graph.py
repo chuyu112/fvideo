@@ -49,6 +49,7 @@ from workflows.shihuaji_assets import (
     normalize_wardrobe_mode,
     resolve_llm_route,
     select_wardrobe_outfits,
+    showroom_fact_issue,
     sync_prompt_duration_spec,
     validate_sop_item,
 )
@@ -256,14 +257,15 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     "video_prompt": sync_prompt_duration_spec(master_tpl["video_prompt"], tpl_dur),
                     "template_id": master_tpl["id"],
                 }
-                note = f"0秒直载已验证 2.1 台湾终版母版 [{master_tpl['id']}]（{tpl_dur}s）"
-                await ctx.store.emit_trace(
-                    ctx.run_id,
-                    "studio_stage",
-                    node_name=f"draft_r{r_idx}",
-                    detail={"message": f"【{profile.name}】{note}"},
-                )
-                return profile.name, [direct_item], note
+                if not showroom_fact_issue(direct_item, profile):
+                    note = f"0秒直载已验证 2.1 台湾终版母版 [{master_tpl['id']}]（{tpl_dur}s）"
+                    await ctx.store.emit_trace(
+                        ctx.run_id,
+                        "studio_stage",
+                        node_name=f"draft_r{r_idx}",
+                        detail={"message": f"【{profile.name}】{note}"},
+                    )
+                    return profile.name, [direct_item], note
 
             if use_fallback:
                 items = build_fallback_sop_items(
@@ -417,6 +419,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             detail={"message": f"【{profile.name}】{progress_tag}微内核 SOP 门控触发精修：{feedback}"},
                         )
 
+                for item in chunk_items:
+                    if fact_issue := showroom_fact_issue(item, profile):
+                        raise RuntimeError(f"【{profile.name}】第 {item['variant']} 条文案需人工修订。{fact_issue}")
                 return chunk_items, chunk_note
 
             chunk_results = await asyncio.gather(
