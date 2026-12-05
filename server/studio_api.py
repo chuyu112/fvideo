@@ -29,6 +29,10 @@ from plugins.custom.flova_cli import (
     check_flova_auth,
     run_flova_login,
 )
+from plugins.custom.grok_auth import (
+    check_grok_auth,
+    run_grok_login,
+)
 from plugins.custom.jimeng_audio import (
     AUDIO_ROUTING_MODES,
     check_jimeng_auth,
@@ -386,10 +390,11 @@ def build_studio_router() -> APIRouter:
         codex_ok = bool(codex_bin and Path(codex_bin).is_file())
         agy_ok = bool(agy_bin and Path(agy_bin).is_file())
         ffmpeg_ok = bool(ffmpeg_bin and (Path(ffmpeg_bin).is_file() or shutil.which(ffmpeg_bin)))
-        libtv_info, jimeng_info, flova_info = await asyncio.gather(
+        libtv_info, jimeng_info, flova_info, grok_info = await asyncio.gather(
             check_libtv_auth(root),
             check_jimeng_auth(),
             asyncio.to_thread(check_flova_auth),
+            asyncio.to_thread(check_grok_auth),
         )
 
         router_status = rt.router.get_status()
@@ -411,6 +416,7 @@ def build_studio_router() -> APIRouter:
                 "libtv": libtv_info,
                 "jimeng": jimeng_info,
                 "flova": flova_info,
+                "grok": grok_info,
             },
             "outputs_dir": str(_outputs_dir()),
             "regions": list_preset_regions(),
@@ -492,6 +498,13 @@ def build_studio_router() -> APIRouter:
 
     flova_bg_jobs: dict[str, dict[str, Any]] = {}
     flova_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+
+    @router.post("/grok/login")
+    async def studio_grok_login(device_auth: bool = False) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(run_grok_login, device_auth=device_auth)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "grok": await asyncio.to_thread(check_grok_auth)}
 
     @router.post("/flova/login")
     async def studio_flova_login(no_browser: bool = False) -> dict[str, Any]:

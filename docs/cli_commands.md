@@ -158,7 +158,9 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 
 ---
 
-## 4. FVideo Mac App 双框架 Harness 命令
+## 4. 早期 Pi / ADK 命令（当前 App 不走这里）
+
+当前桌面端走微内核控制面，不调用 Pi Agent 或 Google ADK。下面两组命令只作早期记录，日常开发用 `scripts/start_microkernel_daemon.py` 和 `bash scripts/build_macos_app.sh`。
 
 - **Google ADK 量产引擎**（`.venv` 内已安装 `google-adk 2.11.0`）：
   ```bash
@@ -199,3 +201,46 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   - `GET /api/v1/studio/flova/projects`：读取 Flova 项目列表
   - `POST /api/v1/studio/flova/run`：后台异步提交 Flova 创作任务（零前端 CPU 阻塞，SSE 推送 `flova_done`）
   - `GET /api/v1/studio/flova/jobs/active`：查询后台 Flova 运行状态
+
+---
+
+## 5. Grok Build CLI (`grok`)
+
+本机探针：Linux 上官方安装脚本装到的是 `grok 1.0.104 (c886b8920efa)`，路径 `~/.grok/bin/grok`。所有者 Mac 上同一 commit 的二进制显示为 `grok 2.0.13`，并有 `~/.local/bin/grok` 软链。两边的 `--help` 一致。**没有 `--no-auto-update`。**
+
+| 项 | 实测 |
+| :--- | :--- |
+| 二进制查找顺序 | `FVIDEO_GROK_BIN`，然后 `~/.grok/bin/grok`，然后 `~/.local/bin/grok`，再 PATH |
+| 版本 | `grok --version` → `grok 1.0.104 (c886b8920efa)` |
+| 单次无头 | `-p` / `--single`。不带 prompt 时从 stdin 读；空 stdin 直接失败：`grok: -p -: prompt is empty`（exit 1，不进入登录） |
+| 长提示词 | stdin，或 `--prompt-file <PATH>`。命令行上的 prompt 不会再拼接 stdin |
+| 输出 | `--output-format json`（另有 `plain` / `streaming-json` / `streaming-messages-json` / `stream-json`） |
+| 结构化 | `--json-schema <SCHEMA>`，值是内联 JSON，不是文件路径。空字符串报 `--json-schema: invalid JSON` |
+| 模型 | `-m` / `--model`。未登录 `grok models` 仍 exit 0，默认 `grok-4.6`，列出 `grok-4.6`、`grok-4.5` |
+| 推理档 | `--reasoning-effort`（别名 `--effort`）。文档写明 `low` / `medium` / `high` / `xhigh` |
+| 护栏 | 不要传 `--always-approve`。当前预设用 `--max-turns 1 --no-memory --no-subagents --no-plan --disable-web-search --permission-mode dontAsk`，并在空临时目录里跑纯文本 |
+| 登录 | `grok login`；无浏览器用 `grok login --device-auth`（别名 `--device-code`）。没有 `grok auth` 子命令 |
+| 登录态探针 | `grok models`。未登录 stdout 含 `You are not authenticated.`，不读 `~/.grok` 凭证 |
+
+未登录时这条命令（stdin 非空）exit 1，stdout 是一行 JSON，stderr 是同文的 `Error:`：
+
+```bash
+printf 'Reply with ONLY valid JSON: {"ok": true}' | grok \
+  --output-format json --max-turns 1 --no-memory --no-subagents --no-plan \
+  --disable-web-search --permission-mode dontAsk \
+  --json-schema '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}' \
+  --reasoning-effort high -m grok-4.6 -p
+```
+
+```json
+{"type":"error","message":"Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser."}
+```
+
+`plugins/registry.yaml` 里 `grok.build` 用上面这组 flag（schema 和 reasoning 按请求再插到 `-p` 前面）。`llm.structured` / `llm.chat` 仍然以 `codex.local` 开头，`grok.build` 在 `agy.neon4` 之后。`grok.3` 仍是关闭的云端 OpenAI 兼容预留。
+
+### 还需要登录后核对
+
+- `grok models` 在已登录账号下是否多出 `grok-4.7` 或其他 slug。同一二进制的帮助里出现过 `grok-4.7` 和 `grok-4.7[fast=true]`，未登录清单里没有，所以下拉框先放了 `grok-4.6`（默认）、`grok-4.5`、`grok-4.7`。
+- `--output-format json` 的成功包络。文档写 schema 命中时答案在 `structured_output`（同时有 `structuredOutput`），自由文本在 `result`；失败子类型包括 `error_max_turns`、`error_during_execution`、`error_max_structured_output_retries`。解析器按这个形状写了，但还没有一条真实的成功 stdout。
+- `--permission-mode dontAsk` 是否真的只出文案、不写盘、也不在工具确认上卡住。若登录后发现它改了答案形态，再改预设里的这一项。
+- `grok login` 在有浏览器的 Mac 上是否自己打开授权页，以及 `--device-auth` 打出来的链接和验证码格式。

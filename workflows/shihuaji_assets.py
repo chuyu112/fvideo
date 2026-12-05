@@ -530,6 +530,46 @@ AGY_MODEL_CATALOG: list[dict[str, Any]] = [
 
 AGY_FAMILY_META: dict[str, dict[str, Any]] = {entry["family"]: entry for entry in AGY_MODEL_CATALOG}
 
+# Official `grok` CLI catalog. Default slug is the unauthenticated `grok models` default
+# (grok 1.0.104 / c886b8920efa). grok-4.7 is documented by the same binary as a `-m` id
+# but was not listed until a logged-in `grok models` check. Efforts match `--reasoning-effort`.
+GROK_BUILD_EFFORTS = ["low", "medium", "high", "xhigh"]
+GROK_BUILD_MODEL_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "grok:grok-4.6",
+        "slug": "grok-4.6",
+        "provider": "grok_build",
+        "name": "Grok 4.6 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+    {
+        "id": "grok:grok-4.5",
+        "slug": "grok-4.5",
+        "provider": "grok_build",
+        "name": "Grok 4.5 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+    {
+        "id": "grok:grok-4.7",
+        "slug": "grok-4.7",
+        "provider": "grok_build",
+        "name": "Grok 4.7 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
+]
+
+
+def _clamp_grok_effort(effort: str) -> str:
+    eff = (effort or "").strip().lower()
+    if eff in GROK_BUILD_EFFORTS:
+        return eff
+    if eff in {"max", "ultra"}:
+        return "xhigh"
+    return "high"
+
 
 def is_agy_model(llm_model: str) -> bool:
     slug = (llm_model or "").strip().lower()
@@ -563,7 +603,8 @@ def resolve_llm_route(
 ) -> tuple[str, str | None, str | None, str]:
     """
     Map UI/user LLM selection to microkernel router `(preferred_provider, runtime_model, runtime_effort, display_label)`.
-    Enables hot routing across `codex.local`, `agy.*`, and optional OpenAI-compat providers (`kimi.k2`, `glm.4`, `grok.3`).
+    Enables hot routing across `codex.local`, `agy.*`, local `grok.build`, and optional
+    OpenAI-compat providers (`kimi.k2`, `glm.4`, cloud `grok.3`).
     """
     raw = (llm_model or DEFAULT_LLM_MODEL).strip()
     eff = (reasoning_effort or DEFAULT_REASONING_EFFORT).strip().lower()
@@ -573,6 +614,13 @@ def resolve_llm_route(
     if raw in ("kimi.k2", "glm.4", "grok.3") or raw.startswith("openai:"):
         prov = raw.removeprefix("openai:")
         return prov, None, None, f"Cloud · {prov}"
+
+    if raw == "grok.build" or raw.startswith("grok:"):
+        grok_slug = raw.removeprefix("grok:")
+        if raw == "grok.build" or grok_slug in {"", "build"}:
+            grok_slug = str(GROK_BUILD_MODEL_CATALOG[0]["slug"])
+        grok_eff = _clamp_grok_effort(eff)
+        return "grok.build", grok_slug, grok_eff, f"Grok Build · {grok_slug}"
 
     if is_agy_model(raw):
         resolved_slug = resolve_agy_model(raw, eff)
@@ -660,6 +708,19 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
         for entry in AGY_MODEL_CATALOG
     ]
 
+    grok_models: list[dict[str, Any]] = []
+    if active_router_providers is None or "grok.build" in active_router_providers:
+        grok_models = [
+            {
+                "id": entry["id"],
+                "provider": "grok_build",
+                "name": entry["name"],
+                "efforts": list(entry["efforts"]),
+                "default_effort": entry["default_effort"],
+            }
+            for entry in GROK_BUILD_MODEL_CATALOG
+        ]
+
     cloud_models: list[dict[str, Any]] = []
     if active_router_providers:
         for cid, cname in (
@@ -677,7 +738,7 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                         "default_effort": "high",
                     }
                 )
-    return codex_models + agy_models + cloud_models
+    return codex_models + agy_models + grok_models + cloud_models
 
 
 # =============================================================================

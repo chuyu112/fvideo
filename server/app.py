@@ -28,7 +28,7 @@ from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.05.4"
+STUDIO_API_BUILD = "2026.12.05.5"
 
 
 @dataclass

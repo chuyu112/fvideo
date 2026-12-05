@@ -143,3 +143,4 @@
 
 - 本机环境变量检查结果：`KIMI_API_KEY`、`GLM_API_KEY`、`GROK_API_KEY` 均为 `UNSET`。
 - 已在 `plugins/registry.yaml` 中保留全部路由与价格配置，但显式设置 `enabled: false`，避免在未配置密钥时触发无效外呼或污染熔断器；填入 `.env` 并将对应插件 `enabled` 改为 `true` 后调用 `POST /api/v1/plugins/reload` 即可热生效。
+- `grok.3` 是这条云端 API 预留（`https://api.x.ai/v1` + `GROK_API_KEY`）。本地官方 CLI 是另一条已启用的 `grok.build`（`preset: grok_print`），两者不要混用。

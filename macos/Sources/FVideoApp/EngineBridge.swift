@@ -84,6 +84,7 @@ final class AppViewModel: ObservableObject {
     @Published var isLoggingInLibTV: Bool = false
     @Published var isLoggingInJimeng: Bool = false
     @Published var isLoggingInFlova: Bool = false
+    @Published var isLoggingInGrok: Bool = false
     @Published var bannerNotice: String?
     @Published var bannerIsError: Bool = false
     @Published var previewVideoPath: String?
@@ -355,6 +356,13 @@ final class AppViewModel: ObservableObject {
         let spec = currentLLMModelSpec
         if spec.provider == "codex" {
             return "Codex · \(selectedLLMModel) (\(reasoningEffort))"
+        }
+        if spec.provider == "grok_build" {
+            let clean = spec.id.replacingOccurrences(of: "grok:", with: "")
+            if spec.efforts.isEmpty {
+                return "Grok · \(clean)"
+            }
+            return "Grok · \(clean) (\(reasoningEffort))"
         }
         let cleanId = spec.id.replacingOccurrences(of: "agy:", with: "")
         if spec.efforts.isEmpty {
@@ -1452,7 +1460,7 @@ final class AppViewModel: ObservableObject {
     private func enrichedEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let extra = "\(home)/.local/bin:\(home)/.libtv:/opt/homebrew/bin:/usr/local/bin"
+        let extra = "\(home)/.grok/bin:\(home)/.local/bin:\(home)/.libtv:/opt/homebrew/bin:/usr/local/bin"
         env["PATH"] = "\(extra):\(env["PATH"] ?? "/usr/bin:/bin")"
         env["PYTHONUNBUFFERED"] = "1"
         return env
@@ -1473,7 +1481,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.05.4"
+    private static let requiredBackendBuild = "2026.12.05.5"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -1786,6 +1794,11 @@ final class AppViewModel: ObservableObject {
                     health.flovaLoggedIn = (flova["logged_in"] as? Bool) ?? false
                     health.flovaDetail = (flova["detail"] as? String) ?? ""
                 }
+                if let grok = tools["grok"] as? [String: Any] {
+                    health.grokInstalled = (grok["installed"] as? Bool) ?? false
+                    health.grokLoggedIn = (grok["logged_in"] as? Bool) ?? false
+                    health.grokDetail = (grok["detail"] as? String) ?? ""
+                }
             }
             if let outDir = obj["outputs_dir"] as? String {
                 health.outputsDir = outDir
@@ -1905,6 +1918,27 @@ final class AppViewModel: ObservableObject {
                 showNotice(ok ? "Flova CLI 登录成功，已接入微内核视频平台！" : failMsg, isError: !ok)
             } catch {
                 showNotice("Flova CLI 登录出错：\(error.localizedDescription)", isError: true)
+            }
+            await self.refreshEnvironment()
+        }
+    }
+
+    func triggerGrokLogin() {
+        guard !isLoggingInGrok else { return }
+        isLoggingInGrok = true
+        showNotice("正在打开 Grok CLI 登录授权，请在浏览器或终端完成登录…", isError: false)
+        Task {
+            defer { self.isLoggingInGrok = false }
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/grok/login")
+                let ok = (obj["ok"] as? Bool) ?? false
+                let errDetail = (obj["error"] as? String)
+                    ?? ((obj["grok"] as? [String: Any])?["detail"] as? String)
+                    ?? ""
+                let failMsg = errDetail.isEmpty ? "Grok 授权未完成，请重试" : "Grok 授权未完成：\(errDetail)"
+                showNotice(ok ? "Grok CLI 登录成功，可在左上角切换 Grok 模型。" : failMsg, isError: !ok)
+            } catch {
+                showNotice("Grok CLI 登录出错：\(error.localizedDescription)", isError: true)
             }
             await self.refreshEnvironment()
         }

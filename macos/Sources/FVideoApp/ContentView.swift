@@ -23,8 +23,8 @@ struct ContentView: View {
                 Spacer()
 
                 StatusPill(
-                    title: (vm.health.codexReady || vm.health.agyReady) ? vm.activeLLMBadgeText : "LLM 未就绪",
-                    ok: vm.health.codexReady || vm.health.agyReady
+                    title: (vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn) ? vm.activeLLMBadgeText : "LLM 未就绪",
+                    ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
                 )
                 StatusPill(
                     title: vm.health.adkReady ? "微内核 \(vm.health.adkVersion)" : "微内核未连接",
@@ -92,6 +92,26 @@ struct ContentView: View {
                     .help(vm.health.flovaDetail)
                 }
 
+                if vm.health.grokLoggedIn {
+                    StatusPill(title: "Grok 已登录", ok: true)
+                } else if vm.health.grokInstalled {
+                    Button(action: { vm.triggerGrokLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInGrok {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "sparkles")
+                            }
+                            Text(vm.isLoggingInGrok ? "授权中…" : "登录 Grok")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
+                    .controlSize(.small)
+                    .help(vm.health.grokDetail)
+                }
+
                 Button(action: { vm.openOutputsInFinder() }) {
                     Label("输出目录", systemImage: "folder.fill")
                         .font(.caption)
@@ -102,7 +122,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
                 }
-                .help("刷新工具、视觉引擎、即梦与 Flova CLI 登录状态")
+                .help("刷新工具、视觉引擎、即梦、Flova 与 Grok CLI 登录状态")
                 .controlSize(.small)
             }
             .padding(.horizontal, 14)

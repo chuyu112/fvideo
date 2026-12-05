@@ -21,6 +21,7 @@ providers:
     input_cost_per_1m: 0.50
     output_cost_per_1m: 0.50
 
+  # 云端 OpenAI 兼容预留（需 GROK_API_KEY）。与下面的本地官方 CLI `grok.build` 不是同一条链路。
   grok.3:
     type: openai_compat
     enabled: false
@@ -97,6 +98,15 @@ providers:
     model: gemini-pro-orchestrator-neon
     timeout_sec: 360
 
+  # 本地官方 Grok Build CLI（`grok` 子进程）。默认模型取自未登录 `grok models` 的 grok-4.6。
+  grok.build:
+    type: cli
+    enabled: true
+    preset: grok_print
+    binary: grok
+    model: grok-4.6
+    timeout_sec: 360
+
   # --- 自定义薄适配器插件（由 plugins/custom/*.py 自动发现挂载）---
   jimeng.seed_audio_15:
     type: custom
@@ -133,12 +143,14 @@ routes:
     - codex.local
     - agy.claude_opus
     - agy.neon4
+    - grok.build
     - kimi.k2
     - glm.4
   llm.chat:
     - codex.local
     - agy.claude_opus
     - agy.neon4
+    - grok.build
     - kimi.k2
     - grok.3
   vision.analyze:
@@ -168,6 +180,7 @@ concurrency_limits:
   agy.hydrogen: 4
   agy.carbon: 4
   agy.orchestrator: 3
+  grok.build: 3
   kimi.k2: 20
   glm.4: 20
   grok.3: 15

@@ -1,31 +1,52 @@
 # FVideo Studio (macOS)
 
-面向出海多地区短视频批量生产的原生 macOS 应用（SwiftUI），采用 **双 Agent Harness 分层架构**：
+面向出海多地区短视频批量生产的原生 macOS 应用（SwiftUI）。桌面端是工作台，生产跑在本机 FastAPI Studio 控制面上，由自研微内核调度。
 
-- **Pi Agent (`@earendil-works/pi-agent-core`)**：负责右侧对话框、多轮上下文记忆、卖点策划、口播润色，以及通过类型化 Pi Tools 同步工作台配置或下发量产指令。
-- **Google ADK (`google-adk 2.11.0`)**：负责确定性批量生产工作流（`SequentialAgent → ParallelAgent → LoopAgent → BatchProduction`）：
-  1. `ReferenceLockAgent`：校验并锁定 4 份参考素材（**主人公花花、门头、大厅、参考音频**），自动用 `ffprobe`/`ffmpeg` 校验音频并无损裁切超长音频至 LibTV 2–30 秒规范。
-  2. `RegionDirectorParallelAgent`：按所选地区（台湾、新加坡、香港、加拿大、澳大利亚、美国、马来西亚、英国及自定义地区）并行生成本地化口播文案与全能参考提示词。
-  3. `CopyQualityGateAgent`（内置在 ADK `LoopAgent` 中，最多 2 轮）：确定性校验语速字数密度与 `图片1/图片2/图片3/音频1` 四参考绑定，不通过自动打回修正。
-  4. `LibtvBatchProductionAgent`：先查本地 SHA-256 防重缓存（命中直接复用不扣费），未命中则单批次共享 LibTV 项目、4 份参考仅上传一次，并发调用 LibTV `mixed2video`（Seedance 2.5 / Seedance 2.5 Flash / Wan 3.0）生视频并带防重复扣费恢复机制，最后自动执行 FFmpeg 交付体检。
+## 架构
+
+- **SwiftUI 工作台**（`macos/Sources/FVideoApp/`）：锁定参考素材、选地区和模型、看批次进度。`EngineBridge` 访问本机 `http://127.0.0.1:18765`。打开 App 时如果后台版本对不上，会自动拉起 `scripts/start_microkernel_daemon.py`。
+- **Studio 控制面**（`server/app.py`、`server/studio_api.py`）：健康检查、登录、批次、文案对话和 SSE。接口版本写在 `STUDIO_API_BUILD`，和 App 里的 `requiredBackendBuild` 对齐。
+- **微内核**（`kernel/`）：路由、护栏、图调度、`ContextCompiler` 和有界记忆。这个目录不写厂商名。
+- **工作流**（`workflows/`）：`shihuaji` 走拾花集 2.1（锁参考、按地区写口播、确定性质检、再生视频）。另外还有 `bgm`、`dub`、`drama`。
+- **模型路由**（`plugins/registry.yaml`）：
+  - `llm.structured` 和 `llm.chat` 的第一位始终是 `codex.local`（本机官方 `codex`）。
+  - 后面是 `agy.*`（本机官方 `agy`），再是 `grok.build`（本机官方 `grok`）。左上角可以显式选中 Grok，对应 `preferred_provider="grok.build"`。
+  - `grok.3` 是另一条还关着的云端接口（`https://api.x.ai/v1`，`GROK_API_KEY`）。它不是本地 CLI。`kimi.k2`、`glm.4` 也是没配密钥就关闭的云端预留。
+- **媒体插件**（`plugins/custom/`）：LibTV 生图/生视频、即梦 Seed Audio、Flova CLI，再加上本地 FFmpeg 池。
+
+文案模型可以在 Codex、AG 反重力、Grok Build 之间热切换。对话上下文由 `ContextCompiler` 编译，不绑在某一家模型上。
+
+Pi Agent 和 Google ADK 现在都没有接进这条链路。以后如果要做长会话的工具审批，再单独评估 Grok 的 `grok agent stdio`。当前文案、拉片和质检用一次性 `grok -p` 就够。
 
 ## 快速启动
 
-1. **直接打开 Mac 应用**：
-   双击根目录下的 `FVideo.app`（或在终端执行 `open FVideo.app`）。
-2. **如顶部显示橙色「登录 LibTV」按钮**：
-   点击该按钮在浏览器中完成一次 LibTV 授权登录即可。
-3. **锁定 4 份参考素材**：
-   在左侧拖拽或点击上传 **主人公·花花**、**门头**、**大厅** 与 **参考音频**（自动持久锁定）。
-4. **一键批量出片**：
-   勾选目标地区（可多选或自定义）、选择 `9:16` / `16:9` 与 `5s / 10s / 15s`，点击 **「一键批量导演 & 生视频」**，或在右侧 **Pi Agent 对话框** 聊完卖点后直接让它唤起 Google ADK 批量生产。
+1. 新机器先跑 `bash scripts/setup_new_mac.sh`。之后双击根目录的 `FVideo.app`，或在终端执行 `open FVideo.app`。
+2. 顶部如果出现「登录视觉引擎」「登录即梦」「登录 Flova」或「登录 Grok」，点一下，在浏览器里完成官方授权。Grok 也可以在终端执行 `grok login`；没有浏览器就用 `grok login --device-auth`。
+3. 左侧锁定 **主人公·花花**、**门头**、**大厅** 和 **参考音频**。
+4. 勾选地区，选画幅和时长，选文案导演模型，点 **「一键出文案」** 或 **「一键出文案生视频」**。
 
-## 开发与测试命令
+## 开发与测试
 
 ```bash
-# 重新编译并打包 FVideo.app
+# 重新编译并打包 FVideo.app（需要 macOS）
 bash scripts/build_macos_app.sh
 
-# 运行 Google ADK + Pi Agent + Cache + LibTV + FFmpeg 端到端单测
-.venv/bin/python -m unittest discover -s tests -v
+# Python 环境（脚本会建 .venv-platform）
+.venv-platform/bin/python -m pip install -e ".[dev,mcp]"
+
+# 规范检查
+.venv-platform/bin/ruff check transports plugins/custom workflows server tests/test_phase4a_plugin_wiring.py tests/test_phase4f_grok_build.py
+
+# 微内核、插件接线、Studio、即梦、Flova、Grok
+.venv-platform/bin/pytest \
+  tests/test_phase1_kernel.py \
+  tests/test_phase4a_plugin_wiring.py \
+  tests/test_phase4c_studio_microkernel.py \
+  tests/test_phase4d_jimeng_seed_audio.py \
+  tests/test_phase4e_flova_cli.py \
+  tests/test_phase4f_grok_build.py \
+  -k "not test_unified_microkernel_studio_api_end_to_end" -vv
+
+# 接口版本变了之后，换掉正在跑的本机守护进程
+.venv-platform/bin/python scripts/start_microkernel_daemon.py --replace-existing
 ```
