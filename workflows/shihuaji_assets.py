@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -94,21 +95,26 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="香港",
         flag="🇭🇰",
         script_type="繁體中文",
-        currency="港幣（口播用「幾千港幣起 / 平過金行一半」，嚴禁阿拉伯數字）",
-        tone_guide="香港自然親切書面口語（普通話配音但貼近港人精煉俐落審美），注重質感、種水與性價比。",
-        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價致差價翻倍，與廣東源頭一關之隔。",
+        currency="港幣（粵語口播用「幾千蚊港紙起 / 平過金行一大截」，嚴禁阿拉伯數字）",
+        tone_guide=(
+            "地道香港粵語（廣東話）自然親切口播，像真正香港閨蜜私下分享好嘢，"
+            "全程用地道港式粵語口語（如「香港姊妹、真係、唔使、好抵、睇啱、揀、喺呢度、平過專櫃一半、"
+            "下面留言加一、私訊我、畀你」及自然語氣詞「呀、啦、喎、㗎」），"
+            "絕不寫成普通話書面語或台灣腔，注重質感、種水與性價比。"
+        ),
+        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與廣東源頭一關之隔。",
         default_selected=True,
         landmarks="維多利亞港天際線、中環或尖沙咀現代街景、雙層紅的士與叮叮車遠景（招牌自然虛化無亂碼）",
         area_unit="平方呎（幾千呎源頭實體大展廳）",
         cities="香港、港島、九龍、新界、中環、尖沙咀、銅鑼灣、沙田",
         pain_points_and_angle=(
-            "香港舖租天價導致金行珠寶行價高；主打「與廣東源頭一關之隔，拾花集珠寶幾千呎源頭實體大展廳直發香港極速直達，"
-            "比香港珠寶行省一半以上、自然光實拍、帶權威證書」。"
+            "香港舖租天價搞到金行珠寶行價高；主打「同廣東源頭一關之隔，拾花集珠寶幾千呎源頭實體大展廳直發香港極速送到屋企，"
+            "平過香港珠寶行一半以上、自然光實拍、跟權威證書」。"
         ),
-        cta_style="底下留言「加一 / 六六六」或私訊我，免費發最新款式畫冊與一手報價",
+        cta_style="下面留言「加一 / 六六六 / 八八八」或者私訊我，免費發最新款式畫冊同埋一手報價畀你",
         region_markers=(
             "香港", "港岛", "港島", "九龙", "九龍", "新界", "中环", "中環",
-            "尖沙咀", "铜锣湾", "銅鑼灣", "沙田", "维港", "維港", "港币", "港幣",
+            "尖沙咀", "铜锣湾", "銅鑼灣", "沙田", "维港", "維港", "港币", "港幣", "港紙", "港纸",
         ),
         is_overseas_direct_ship=True,
     ),
@@ -319,7 +325,7 @@ def list_preset_regions() -> list[dict[str, Any]]:
 
 
 # =============================================================================
-# 2. 24 Master Templates Parser (P01-P12 老彭 + Z01-Z12 张圆圆)
+# 2. 24 Master Templates Parser (P01-P12 + Z01-Z12)
 # =============================================================================
 
 DEFAULT_TEMPLATES_MD = Path(__file__).resolve().parent.parent / "docs" / "拾花集24条终版提示词合集_老彭12条+张圆圆12条.md"
@@ -365,7 +371,7 @@ def load_master_templates(md_path: Path | None = None) -> list[dict[str, Any]]:
         dur_m = re.search(r"\*\*`?(\d+)s`?\*\*", meta_block)
         duration = int(dur_m.group(1)) if dur_m else 21
         ref_mode = 4 if ("图片3" in prompt_body or "音频4" in prompt_body) else 3
-        series = "老彭系列" if tid.startswith("P") else "张圆圆系列"
+        series = "P系列" if tid.startswith("P") else "Z系列"
         copywriting = _extract_copywriting_from_prompt(prompt_body)
         hook = _extract_hook_from_copy(copywriting)
 
@@ -646,6 +652,50 @@ PROMPT_FORBIDDEN_TERMS: tuple[str, ...] = (
     "不噘嘴", "下巴不动", "下巴不動",
 )
 
+PROMPT_FORBIDDEN_UNNEGATED_TERMS: tuple[str, ...] = (
+    "彩虹蛋面", "彩虹蛋麵", "大红翡翠", "大紅翡翠",
+    "正红翡翠", "正紅翡翠", "血红翡翠", "血紅翡翠",
+    "鲜红蛋面", "鮮紅蛋面", "荧光红", "螢光紅",
+    "墨翠手镯", "墨翠手鐲", "墨翠蛋面", "墨翠蛋麵",
+    "飘花蛋面", "飄花蛋面",
+)
+
+_NEGATION_PREFIX_RE = re.compile(r"(?:绝无|絕無|严禁|嚴禁|禁止|绝不|絕不|勿|无|無|不|别|別|忌|非|杜绝|杜絕|避免|排除|拒绝|拒絕)")
+
+
+def _has_unnegated_term(text: str, term: str) -> bool:
+    """Return True only when `term` appears positively (not preceded by negation like 绝无/严禁/不含 in the same clause)."""
+    start = 0
+    while True:
+        pos = text.find(term, start)
+        if pos < 0:
+            return False
+        clause_start = max(0, pos - 20)
+        prefix = text[clause_start:pos]
+        # Keep only the same clause after the last major separator
+        sep_match = re.search(r"[，。；！？\n：:()（）【】]([^，。；！？\n：:()（）【】]*)$", prefix)
+        local_prefix = sep_match.group(1) if sep_match else prefix
+        if not _NEGATION_PREFIX_RE.search(local_prefix):
+            return True
+        start = pos + len(term)
+
+CANTONESE_MARKERS: tuple[str, ...] = (
+    "係", "唔", "喺", "揀", "睇", "抵", "畀", "佢", "嗰", "呢度", "呢排", "啲", "嘅",
+    "㗎", "喎", "咁", "邊度", "咩", "乜", "點解", "屋企", "仲有", "平過", "港紙",
+    "唔使", "真係", "好抵", "睇啱", "搞掂", "講真", "靚", "搵", "頭先",
+)
+
+
+def is_cantonese_profile(profile: RegionProfile) -> bool:
+    return (
+        profile.id == "hk"
+        or "香港" in profile.name
+        or "粵語" in profile.tone_guide
+        or "粤语" in profile.tone_guide
+        or "廣東話" in profile.tone_guide
+        or "广东话" in profile.tone_guide
+    )
+
 MIN_VARIANTS_PER_REGION = 1
 MAX_VARIANTS_PER_REGION = 20
 
@@ -867,7 +917,7 @@ HOOK_ARCHETYPES: list[tuple[str, str, str | None]] = [
     ),
     (
         "蛋面戒指轻奢高光犒赏型",
-        "聚焦高鼓饱满的翡翠彩虹蛋面钻戒，围绕生日或纪念日犒赏自己，主打叠戴高级感与聚会吸睛气质。",
+        "聚焦高鼓饱满、纯色纯净绝不飘花的高冰天然翡翠蛋面钻戒（仅用白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色天然翡翠），围绕生日或纪念日犒赏自己，主打叠戴高级感与聚会吸睛气质。",
         None,
     ),
     (
@@ -1022,6 +1072,27 @@ def detect_prompt_ref_slots(video_prompt: str) -> list[str]:
     return ["protagonist", "lobby", "reference_audio"]
 
 
+def normalize_prompt_audio_mentions(video_prompt: str, model_id: str) -> str:
+    """
+    Normalize audio mention syntax before submitting to a video model so voice-timbre binding
+    hits the exact uploaded `audioList[0]` slot cleanly (no slash ambiguity like `@音频1/@音频3`).
+    """
+    text = str(video_prompt or "")
+    if not text:
+        return text
+    # Clean slash ambiguity universally first
+    if model_id == "wan_3_0":
+        # LibTV Wan 3.0 `mixed2video` always indexes the single reference audio as `@音频1`
+        text = re.sub(r"@?[音][频頻][134]\s*/\s*@?[音][频頻][134]", "@音频1", text)
+        text = re.sub(r"@?[音][频頻][34]", "@音频1", text)
+        text = text.replace("@音頻1", "@音频1")
+    else:
+        uses_four = any(tok in text for tok in ("图片3", "圖片3", "音频4", "音頻4"))
+        target_tag = "@音频1" if uses_four else "@音频3"
+        text = re.sub(r"@?[音][频頻][134]\s*/\s*@?[音][频頻][134]", target_tag, text)
+    return text
+
+
 def validate_sop_item(
     item: dict[str, Any],
     idx: int,
@@ -1115,6 +1186,32 @@ def validate_sop_item(
     if eff_duration >= 12 and "拾花集" not in copy:
         issues.append(f"版本#{idx} 口播缺少品牌收尾「拾花集珠宝，拾花集里，拾美好」")
 
+    if is_cantonese_profile(profile):
+        if eff_duration >= 12:
+            matched_canto = {tok for tok in CANTONESE_MARKERS if tok in copy}
+            if len(matched_canto) < 2:
+                issues.append(
+                    f"版本#{idx} 【{profile.name}】口播未體現地道香港粵語（廣東話）口語特徵"
+                    "（請改寫為純正港式粵語，自然使用 係/唔使/喺呢度/揀/睇/好抵/平過/畀你/嘅/啲 等表達，切勿寫成普通話書面語）"
+                )
+        if not any(tok in prompt for tok in ("粤语", "粵語", "广东话", "廣東話", "Cantonese", "cantonese")):
+            issues.append(
+                f"版本#{idx} 【{profile.name}】video_prompt 未明確標註「地道香港粵語（廣東話）口播/配音」，"
+                "請在聲音總控與每個鏡頭畫外音行寫明「粵語（廣東話）」，避免視頻模型讀成普通話"
+            )
+        if "花花" not in prompt or not any(
+            tok in prompt for tok in ("音色", "声线", "聲線", "原声", "原聲", "声纹", "聲紋")
+        ):
+            issues.append(
+                f"版本#{idx} 【{profile.name}】video_prompt 未強鎖定「主播花花本人音色/聲紋」，"
+                "必須明確要求跨語種 100% 復刻 @音频1 花花原聲，嚴禁漂移為陌生港配女聲"
+            )
+
+    if re.search(r"@?[音][频頻][134]\s*/\s*@?[音][频頻][134]", prompt):
+        issues.append(
+            f"版本#{idx} video_prompt 出現「@音频1/@音频3」斜杠混寫，會削弱花花音色綁定，請僅保留單一精確引用標籤（4素材用 @音频1，3素材用 @音频3）"
+        )
+
     needed_slots = detect_prompt_ref_slots(prompt)
     missing_refs: list[str] = []
     if "图片1" not in prompt and "圖片1" not in prompt:
@@ -1133,6 +1230,7 @@ def validate_sop_item(
         issues.append(f"版本#{idx} video_prompt 缺少锁定参考绑定：{', '.join(missing_refs)}")
 
     bad_visual = [term for term in PROMPT_FORBIDDEN_TERMS if term in prompt]
+    bad_visual.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(prompt, term))
     if bad_visual:
         issues.append(f"版本#{idx} video_prompt 含禁写降质词或嘴部否定词：{', '.join(bad_visual)}")
 
@@ -1167,7 +1265,7 @@ def build_shot_timeline_guide(duration: int) -> str:
             f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
             f"- 镜头2（{t1}–{t2}秒）：切入拱顶大展厅快推与人群融合赏翡翠；\n"
-            f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（冰透飘花手镯长阵 + 光滑无凹槽高冰平安扣/无隔断纯黑丝绒扁平观音笑佛蛋面，全部物理静止绝不自转）；\n"
+            f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（有真实圈口大小区分的冰透飘花手镯长阵[最小50mm圈口，涵盖50–53mm小圈口/54–58mm常规款/59–62mm大圈口] + 有大有小按20–38mm真实梯次排布的光滑无凹槽高冰平安扣/各具适配真实尺寸的无隔断纯黑丝绒扁平观音笑佛与多色天然蛋面，全部物理静止绝不自转）；\n"
             f"- 镜头4（{t3}–{duration}秒）：尾镜融合（翻开实体《拾花集珠寶》高清画册 → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
         )
     t1 = round(min(3.0, max(2.5, duration * 0.13)), 1)
@@ -1183,10 +1281,10 @@ def build_shot_timeline_guide(duration: int) -> str:
         f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1.5–2 秒无台词闭唇微笑定格）：\n"
         f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：口播前16字内必须含目标地区/城市标识；\n"
         f"- 镜头2（{t1}–{t2}秒｜源头大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
-        f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，所有翡翠完全静止绝不自转）：① 冰透白底飘阳绿/飘蓝花/淡春彩手镯长阵；② 浅米绒展盘光滑无凹槽高冰平安扣；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公与五六十枚高鼓彩虹蛋面钻戒；\n"
+        f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，每件货各具真实适配尺寸、所有翡翠完全静止绝不自转）：① 冰透白底飘花手镯长阵（**主打灵动飘蓝花与飘绿花/阳绿花**，搭配白冰、晴水、淡春彩、紫罗兰、粉紫、黄翡，绝无黑沉手镯，**必须有真实圈口大小区分，最小 50mm 圈口**：涵盖 50–53mm 秀气小圈口、54–58mm 常规女款圈口、59–62mm 大圈口，条形粗细与每只飘蓝花/飘绿花走向各不相同）；② 浅米绒展盘光滑无凹槽高冰平安扣（**可含灵动飘蓝花与飘绿花**，搭配白冰、晴水、满绿、黄翡、紫罗兰、粉紫，**必须按 20–38mm 真实规格有大有小梯次陈列**：20–24mm 秀气款、25–30mm 经典女款、32–38mm 大气厚庄款，尺寸对比自然清晰，绝不全盘一般大）；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公等雕刻件（白冰/晴水/满绿/黄翡/紫罗兰，**亦可少量点缀黑亮起胶的高档墨翠雕刻件**，精致挂件 25–35mm 与经典大气件 38–52mm 错落排布）与五六十枚高鼓纯色天然翡翠蛋面钻戒（**蛋面必须高度纯净无瑕、匀净纯色绝不飘花**，按 7–10mm 精致款与 11–16mm 饱满大蛋面错落陈列，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色，绝不出现黑沉或过艳失真杂色）；\n"
         f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角绝不露正脸防抢口型）：① 仅左手腕单独试戴唯一一只飘花手镯（右手空腕）或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
         f"- 镜头5（{t4}–{t5}秒｜尾镜A · 俯拍花花双手捧起翻开实体大开本《拾花集珠寶》高清翡翠画册利落翻页，页内仅干净高清珠宝美图无细碎乱码小字）；\n"
-        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan，最后 1.5–2 秒闭唇微笑点头定格）。"
+        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，最后 1.5–2 秒闭唇微笑点头定格）。"
     )
 
 
@@ -1218,11 +1316,14 @@ def build_shihuaji_director_prompt(
         if brand_brief.strip()
         else "用户本批补充卖点：未额外指定，默认按拾花集 2.1 SOP 全品类精品天然翡翠直出。"
     )
+    is_cantonese = is_cantonese_profile(profile)
     template_block = ""
+    is_three_ref_tpl = master_tpl is not None and master_tpl["ref_mode"] == 3
+    audio_ref_tag = "@音频3" if is_three_ref_tpl else "@音频1"
     if master_tpl is not None:
         ref_desc = (
             "本母版为【极简 3 素材架构】（@图片1=花花、@图片2=3000㎡拱顶室内大展厅、@音频3=花花纯净干声，绝不强行加入门头镜头），裂变时请保留 3 素材绑定结构！"
-            if master_tpl["ref_mode"] == 3
+            if is_three_ref_tpl
             else "本母版为【4 素材架构】（@图片1=花花、@图片2=门头、@图片3=拱顶大展厅、@音频1=花花纯净干声），裂变时请保持完整 4 素材绑定。"
         )
         multi_note = (
@@ -1230,12 +1331,18 @@ def build_shihuaji_director_prompt(
             if len(target_variants) > 1 or any(v > 1 for v in target_variants)
             else ""
         )
+        canto_tpl_note = (
+            f"\n⚠️【香港粵語徹底改寫與花花音色鎖定鐵律】原母版為台灣國語，裂變為【香港】版本時必須將全部口播台詞徹底改寫為地道香港粵語（廣東話）口語，"
+            f"並在 video_prompt 聲音總控與每個鏡頭畫外音行明確寫死「100% 跨語種復刻 {audio_ref_tag} 主播花花本人音色與清亮聲線說地道香港粵語（廣東話），嚴禁換成其他陌生港配女聲」，且絕不寫「@音频1/@音频3」斜杠混寫！"
+            if is_cantonese
+            else ""
+        )
         template_block = (
             f"\n================ 【核心母版跨国本土化裂变基准：{master_tpl['id']}｜{master_tpl['series']}】 ================\n"
             f"母版标题：{master_tpl['title']}\n"
             f"参考结构要求：{ref_desc}\n"
             f"请 100% 继承下方爆款母版的抓停心理钩子、快切节奏、翡翠器型描写与尾镜翻画册+指向下方引导动作，"
-            f"并将其中的地标画面、前3秒地域标识、简繁文字、面积单位、当地货币锚点、CTA 口令精准本土化为【{profile.name}】版本{multi_note}：\n"
+            f"并将其中的地标画面、前3秒地域标识、简繁文字、面积单位、当地货币锚点、CTA 口令精准本土化为【{profile.name}】版本{multi_note}：{canto_tpl_note}\n"
             f"--- 母版终版提示词全文 ---\n{master_tpl['video_prompt']}\n--- 母版结束 ---\n"
         )
 
@@ -1261,7 +1368,15 @@ def build_shihuaji_director_prompt(
     timeline_guide = build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
 
-    if profile.script_type == "繁體中文":
+    if is_cantonese:
+        good_examples_block = """【正面爆款地道香港粵語口播標杆（全篇純正廣東話活人聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
+- 標杆1（反差八卦型，21秒｜112字，只打「專櫃買一件呢度揀好幾件」）：
+  「香港嘅翡翠圈最近真係傳開晒，喺香港買源頭天然翡翠到底可以平幾多？懂行嘅香港姊妹早就唔去金行專櫃捱貴價啦，直接搵拾花集珠寶源頭直發！上萬件高冰翡翠任你揀，喺專櫃買一件嘅預算，喺呢度竟然可以揀到好幾件！平過金行一大截，想睇呢批新貨我免費發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆2（走心共鳴型，22秒｜120字）：
+  「香港嘅姐姐們，日日咁辛苦搵錢，連自己鍾意嘅天然翡翠都唔捨得買，咁搵錢到底有咩意義呢？講真唔使再畀商場專櫃高價嚇親啦，直接搵拾花集珠寶廣東源頭大展廳，價錢真係抵到你唔信！想揀一件戴一世嘅天然真翡翠，飄花手鐲、平安扣、蛋面統統都有。萬物都喺度漲，對自己好啲又點解唔得呢？下面留言加一發你最新畫冊，拾花集珠寶，拾花集裡，拾美好。」
+- 標杆3（閨蜜實探安利型，22秒｜122字）：
+  「呢排成個香港翡翠圈都喺度講一個寶藏源頭，懂行嘅姊妹都叫佢做翡翠界蜜雪冰城！我親自去拾花集珠寶大展廳睇過一轉，上萬件天然翡翠水頭真係靚到爆！同廣東源頭一關之隔、一手批發價卻係專櫃高品質，我頭先都忍唔住揀咗好幾件！包郵包清關直送香港屋企，想睇最新款式同報價我發畫冊畀你！下面留言加一，拾花集珠寶，拾花集裡，拾美好。」"""
+    elif profile.script_type == "繁體中文":
         good_examples_block = """【正面爆款口播標杆（全篇自然口語聊天、零四字電報切塊、100%只講「翡翠」不混稱「玉」！）】
 - 標杆1（反差八卦型，21秒｜108字，只打「專櫃買一件這裡買好幾件」）：
   「台灣的富人圈最近都傳開了，在台灣買源頭翡翠到底有多划算？懂翡翠的姊妹早就不去專櫃買了，直接找拾花集珠寶就好！上萬件源頭翡翠隨便挑，在專櫃買一件的預算，來這裡居然可以挑好幾件！划算到超乎想像，想看這批新貨我免費發你畫冊！想知道在哪裡，底下留言九，拾花集珠寶，拾花集裡，拾美好。」
@@ -1276,10 +1391,23 @@ def build_shihuaji_director_prompt(
 - 标杆2（走心共鸣型，22秒｜118字）：
   「新加坡的姐姐们，每天辛苦赚钱，连自己喜欢的翡翠都不舍得买，那赚钱到底有什么意义呢？真的别再被专柜高价吓退了，来找拾花集珠宝广东源头大展厅，价格亲民到你想不到！想挑一件能戴一辈子的天然真翡翠，飘花手镯、平安扣、蛋面通通都有。万物都在涨，唯有岁月在走，对自己好一点又何妨呢？底下留言加一，发你最新画册，拾花集珠宝，拾花集里，拾美好。」"""
 
+    cantonese_rule_line = (
+        "\n- **【香港粵語（廣東話）口播與花花音色強鎖鐵律】**：全片口播必須使用**地道香港繁體粵語（廣東話）**！"
+        "`copywriting`、`hook`、`title` 一律用純正港式粵語口語（自然運用 係/唔使/喺呢度/揀/睇啱/好抵/平過/畀你/嘅/啲/啦/呀/喎 等字詞，絕不寫成普通話書面語或台灣腔）；"
+        f"並且在 `video_prompt` 聲音總控與每個鏡頭末尾畫外音行**嚴格鎖定唯一精確標籤 `{audio_ref_tag}`（絕不寫 `@音频1/@音频3` 斜杠混寫）**，顯式寫明「**跨語種 100% 復刻 {audio_ref_tag} 主播花花本人音色、清亮聲線、音高、共鳴與親切尾音質感，僅將語言切換為地道香港粵語（廣東話）自然口播，嚴禁漂移或替換成陌生粵語配音員/標準港配女聲，全程 no music**」！"
+        if is_cantonese
+        else ""
+    )
+    voiceover_line_guide = (
+        f"每个镜头末尾必须附纯粤语画外音台词行（标明「【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 {audio_ref_tag} 主播花花本人音色與聲線，絕不換陌生港配女聲｜畫面內所有人物均無對白】」，尾镜加注「『拾花集珠寶，拾花集裡，拾美好』中『拾花集裡，拾美好』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
+        if is_cantonese
+        else f"每个镜头末尾必须附纯画外音台词行（固定使用单一精确标签 `{audio_ref_tag}`，绝不写斜杠混写；尾镜加注「『拾花集里，拾美好』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
+    )
+
     ref_section = (
         "- 极简 3 素材参考绑定（@图片1=花花、@图片2=3000㎡拱顶大展厅、@音频3=花花纯净干声）"
-        if (master_tpl is not None and master_tpl["ref_mode"] == 3)
-        else "- 4 份锁定参考绑定（@图片1=花花、@图片2=拾花集旗舰大楼门头、@图片3=3000㎡拱顶大展厅、@音频1=花花纯净干声；3素材母版自动兼容）"
+        if is_three_ref_tpl
+        else "- 4 份锁定参考绑定（@图片1=花花、@图片2=拾花集旗舰大楼门头、@图片3=3000㎡拱顶大展厅、@音频1=花花纯净干声；请固定写 `@音频1`，绝不写 `@音频1/@音频3` 斜杠混写）"
     )
     skill_section = f"\n<loaded_skill>\n{skill_doc.strip()}\n</loaded_skill>\n" if skill_doc.strip() else ""
 
@@ -1308,7 +1436,7 @@ def build_shihuaji_director_prompt(
 
     return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
 {skill_section}
-请严格按照《拾花集AI视频制作SOP（2.1版）》以及老彭/张圆圆 24 条实测爆款标准，专门针对【{profile.name}】市场，输出以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。
+请严格按照《拾花集AI视频制作SOP（2.1版）》以及 24 套终版实测爆款标准，专门针对【{profile.name}】市场，输出以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。
 
 ================ 一、项目核心定位与参考素材 ================
 - 品牌与主营：**拾花集珠宝**（繁体：拾花集珠寶），广东源头直营 3000㎡ 拱顶天然翡翠大展厅。
@@ -1321,7 +1449,7 @@ def build_shihuaji_director_prompt(
 - 货币与预算锚点：{profile.currency}
 - 面积单位：{profile.area_unit}
 - 城市/区域点名池：{profile.cities}
-- 语气口吻：{profile.tone_guide}
+- 语气口吻：{profile.tone_guide}{cantonese_rule_line}
 - 当地痛点素材池：{profile.pain_points_and_angle}
 - {overseas_guard}
 - 当地 CTA 习惯：{profile.cta_style}
@@ -1340,13 +1468,13 @@ def build_shihuaji_director_prompt(
    - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/省一半”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
-4. **时长、字数与结尾**：{duration_rule_text}
+4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「拾花集里，拾美好」/「拾花集裡，拾美好」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
 5. **口播黑名单**：严禁 `中国台湾/四会/图册/A货/溢价/评论区扣/千平/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转、光滑无凹槽平安扣、无隔断黑绒盘扁平观音笑佛、仅左手单镯、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、仅左手单镯、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
-每个镜头末尾必须附纯画外音台词行，拼接后与 `copywriting` 完全一致！
+{voiceover_line_guide}
 {template_block}{feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
 
@@ -1361,6 +1489,7 @@ def build_fallback_sop_items(
     min_duration: int = 4,
 ) -> list[dict[str, Any]]:
     """Deterministic offline-safe 2.1 SOP fallback items (100% gate compliant)."""
+    is_cantonese = is_cantonese_profile(profile)
     is_trad = profile.script_type == "繁體中文"
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if is_trad else "拾花集珠宝，拾花集里，拾美好。"
     cta_pool = ["六六六", "八八八", "加一"]
@@ -1371,7 +1500,27 @@ def build_fallback_sop_items(
         cta = cta_pool[(v - 1) % len(cta_pool)]
         angle_name = slot["name"]
         codename = slot["codename"]
-        if is_trad:
+        if is_cantonese:
+            if codename:
+                s1 = f"呢排香港翡翠圈都喺度傳一個寶藏源頭，叫佢做{codename}！"
+            else:
+                hk_openers = [
+                    "今次香港懂翡翠嘅姊妹真係有福啦！",
+                    "香港姐姐們，日日咁辛苦搵錢點解唔犒賞自己天然真翡翠呢？",
+                    "香港鍾意戴飄花手鐲嘅姊妹一定要睇呢批新料！",
+                    "香港揀觀音同笑佛翡翠，原來源頭價錢真係差咁遠！",
+                    "難怪香港身邊懂翡翠嘅閨蜜呢排日日換新款！",
+                    "喺香港想幫媽咪揀一件體面又保真嘅天然翡翠嗎？",
+                    "香港準備入手人生第一隻天然翡翠先唔好掃走呀！",
+                    "香港鍾意翡翠蛋面戒指嘅姊妹快啲睇呢批新貨！",
+                    "香港懂東方美學嘅姊妹都知，天然翡翠真係越戴越潤！",
+                ]
+                s1 = hk_openers[(v - 1) % len(hk_openers)]
+            s2 = "我親自去拾花集珠寶廣東源頭展廳行咗一轉，滿盤天然真翡翠水頭真係靚到爆！"
+            s3 = "喺金行專櫃買一件嘅預算，喺呢度竟然可以揀到好幾件，包郵包清關直送香港屋企！"
+            s_ext = "自然光實拍所見即所得，件件跟權威證書，完全唔使驚踩坑！" if min_duration >= 24 else ""
+            s4 = f"想睇新款高清畫冊，下面留言{cta}我免費發畀你！{slogan}"
+        elif is_trad:
             trad_region = "台灣" if profile.id == "tw" else profile.name
             if codename:
                 s1 = f"最近{trad_region}都在傳一個寶藏源頭，叫它{codename}！"
@@ -1419,21 +1568,39 @@ def build_fallback_sop_items(
             else duration
         )
         speak_end = max(2.0, round(item_dur - 2.0, 1))
+        voice_ctrl = (
+            f"@音频3 严格锁定全片唯一说话人花花的真实声纹与清亮音色质感，**全片必须跨语种 100% 复刻 @音频3 主播花花本人音色、声线、音高与亲切尾音来演绎地道香港粤语（广东话）自然口播，严禁漂移或替换成陌生港配女声/播音腔**。"
+            f"全程无背景音乐（no music），品牌收尾「拾花集珠寶，拾花集裡，拾美好。」中「拾花集裡，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、紧凑连贯念完绝不停顿过久，全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
+            if is_cantonese
+            else (
+                f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），品牌收尾「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、紧凑自然念完绝不停顿过久，全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
+            )
+        )
+        vo_tag = (
+            "【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 @音频3 主播花花本人音色與清亮聲線，絕不換陌生港配女聲｜畫面內所有人物均無對白】"
+            if is_cantonese
+            else "【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】"
+        )
+        vo_tail_tag = (
+            "【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 @音频3 主播花花本人音色｜『拾花集裡，拾美好』逗號僅約0.1至0.2秒極短小停頓連貫帶過，勿停頓太久｜畫面內人物僅做手勢與微笑無對白】"
+            if is_cantonese
+            else "【纯画外音旁白｜说话人：主播花花（@音频3原声）｜『拾花集里，拾美好』逗号仅约0.1至0.2秒极短小停顿连贯带过，勿停顿太久｜画面内人物仅做手势与微笑无对白】"
+        )
         prompt = (
             f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.5至2秒闭唇微笑定格】\n"
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
             f"@图片2 严格锁定拾花集珠宝超大拱顶室内大展厅的空间格局与浅米白香槟金展柜；"
-            f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
+            f"{voice_ctrl}"
             f"【主题角度：{angle_name}｜真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
-            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞、仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，观音佛公均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
+            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞、仅左手腕单独佩戴唯一一只飘花手镯（右手空腕）；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，每类货品皆按真实佩戴尺寸有大有小绝不千篇一律一般大：手镯长阵有清晰圈口梯次（最小50mm圈口，涵盖50–53mm小圈口、54–58mm常规女款、59–62mm大圈口）；平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，且按20–38mm真实规格有大有小分排陈列（20–24mm秀气款、25–30mm经典女款、32–38mm大气厚庄款）；观音佛公25–52mm大小错落、均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
             f"镜头1（0-3.0秒｜{profile.landmarks}强动态抓停开场）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
-            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s1}}}\n\n"
+            f"{vo_tag}：{{{s1}}}\n\n"
             f"镜头2（3.0-8.0秒｜@图片2 拱顶大展厅快推与人群融合）：广角快推 @图片2 拱顶大展厅，花花在长柜外与便装顾客同画质融合欣赏天然翡翠。\n"
-            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s2}}}\n\n"
-            f"镜头3（8.0-14.5秒｜1.5秒/镜 3连起量满盘微距快切与左手单镯）：冰透白底飘阳绿/飘蓝花手镯长阵、浅米绒光滑无凹槽高冰平安扣、无隔断纯黑丝绒扁平浅浮雕观音笑佛与彩虹蛋面钻戒（盘中翡翠全部静止绝不自转）；花花仅左手腕单戴一只飘花手镯欣喜端详。\n"
-            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】：{{{s3}}}\n\n"
+            f"{vo_tag}：{{{s2}}}\n\n"
+            f"镜头3（8.0-14.5秒｜1.5秒/镜 3连起量满盘微距快切与左手单镯）：有真实圈口大小区分的冰透白底飘花手镯长阵（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；花花仅左手腕单戴一只冰透飘蓝花或飘绿花手镯欣喜端详。\n"
+            f"{vo_tag}：{{{s3}}}\n\n"
             f"镜头4（14.5-{item_dur}秒｜翻开高清画册 + 纯净背景指向下方定格）：俯拍花花双手翻开实体大开本《拾花集珠寶》高清翡翠画册，切回 @图片2 纯净虚化展厅背景，花花一手轻提无字金色莲花手提袋、一手清晰指向屏幕下方留言区，最后2秒闭唇浅笑定格。\n"
-            f"【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内人物仅做手势与微笑无对白】：{{{s4}}}"
+            f"{vo_tail_tag}：{{{s_ext}{s4}}}"
         )
         out.append(
             {
@@ -1447,3 +1614,149 @@ def build_fallback_sop_items(
             }
         )
     return out
+
+
+# =============================================================================
+# 7. Protagonist Wardrobe (花花衣柜：每条视频自动顺序轮换或随机切换一套衣服)
+# =============================================================================
+
+WARDROBE_MODES: tuple[str, ...] = ("sequential", "random")
+DEFAULT_WARDROBE_MODE: str = "sequential"
+
+
+def normalize_wardrobe_mode(mode: str | None) -> str:
+    raw = str(mode or "").strip().lower()
+    if raw in {"random", "rand", "shuffle", "随机", "随机穿搭"}:
+        return "random"
+    return DEFAULT_WARDROBE_MODE
+
+
+def normalize_wardrobe_items(
+    raw_wardrobe: list[Any] | None,
+    fallback_protagonist_path: str = "",
+    *,
+    require_existing: bool = True,
+) -> list[dict[str, str]]:
+    """Normalize protagonist wardrobe entries into validated `[{id, name, path}]` dicts."""
+    normalized: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    for idx, entry in enumerate(raw_wardrobe or [], start=1):
+        if isinstance(entry, dict):
+            path_str = str(entry.get("path") or "").strip()
+            raw_id = str(entry.get("id") or "").strip()
+            raw_name = str(entry.get("name") or "").strip()
+        elif isinstance(entry, str):
+            path_str = entry.strip()
+            raw_id = ""
+            raw_name = ""
+        else:
+            continue
+        if not path_str:
+            continue
+        p = Path(path_str)
+        if require_existing and not p.is_file():
+            continue
+        oid = raw_id or f"outfit_{idx:02d}"
+        if oid in seen_ids:
+            oid = f"{oid}_{idx}"
+        seen_ids.add(oid)
+        name = raw_name or p.stem or f"穿搭 {idx}"
+        normalized.append({"id": oid, "name": name, "path": str(p)})
+
+    if not normalized:
+        fb = str(fallback_protagonist_path or "").strip()
+        if fb:
+            fb_path = Path(fb)
+            if not require_existing or fb_path.is_file():
+                normalized.append(
+                    {
+                        "id": "outfit_default",
+                        "name": fb_path.stem or "默认穿搭",
+                        "path": str(fb_path),
+                    }
+                )
+    return normalized
+
+
+def select_wardrobe_outfits(
+    outfits: list[dict[str, str]],
+    count: int,
+    mode: str = DEFAULT_WARDROBE_MODE,
+    *,
+    start_index: int = 0,
+    rng: random.Random | None = None,
+) -> list[dict[str, str]]:
+    """
+    Pick one protagonist outfit per video job from `outfits`:
+      - sequential: cycles in wardrobe order starting from `start_index`
+      - random: balanced shuffled-deck sampling with zero consecutive repeats when len(outfits) >= 2
+    """
+    n = len(outfits)
+    if n == 0 or count <= 0:
+        return []
+    if n == 1:
+        return [dict(outfits[0]) for _ in range(count)]
+
+    eff_mode = normalize_wardrobe_mode(mode)
+    if eff_mode == "sequential":
+        base = int(start_index) % n
+        return [dict(outfits[(base + i) % n]) for i in range(count)]
+
+    gen = rng if rng is not None else random.Random()
+    picked: list[dict[str, str]] = []
+    bag: list[int] = []
+    prev_idx: int | None = None
+    for _ in range(count):
+        if not bag:
+            bag = list(range(n))
+            gen.shuffle(bag)
+            if prev_idx is not None and bag[0] == prev_idx:
+                swap_pos = gen.randrange(1, n)
+                bag[0], bag[swap_pos] = bag[swap_pos], bag[0]
+        cur_idx = bag.pop(0)
+        prev_idx = cur_idx
+        picked.append(dict(outfits[cur_idx]))
+    return picked
+
+
+def build_wardrobe_tryon_prompt(
+    *,
+    has_garment_image: bool,
+    outfit_desc: str = "",
+    extra_prompt: str = "",
+    ratio: str = "9:16",
+    keep_emerald_pendant: bool = True,
+) -> str:
+    """Build a high-consistency protagonist outfit try-on prompt for Seedream / General / Kling image models."""
+    pendant_clause = (
+        "、颈间同款满绿翡翠吊坠"
+        if keep_emerald_pendant
+        else ""
+    )
+    desc_clean = outfit_desc.strip()
+    extra_clean = extra_prompt.strip()
+
+    if has_garment_image:
+        garment_part = (
+            "将 @图片1 人物身上的服装完整替换为 @图片2 中的同款衣服穿搭"
+            "（100% 精准还原 @图片2 的服装款式、领口袖型、剪裁版型、颜色花纹与高级面料质感，"
+            "自然贴合人体肩颈腰线与真实布料褶皱）"
+        )
+        if desc_clean:
+            garment_part += f"，并结合说明「{desc_clean}」细节微调"
+    else:
+        style_text = desc_clean or "温润优雅的浅香槟米白新中式真丝连衣裙"
+        garment_part = (
+            f"为她换上一套全新精致穿搭：{style_text}"
+            "（剪裁合身、高级面料垂坠质感与真实布料褶皱自然贴合身形）"
+        )
+
+    extra_part = f"附加要求：{extra_clean}。" if extra_clean else ""
+    return (
+        f"以 @图片1 中的女性主角为唯一人物本体，100% 严格锁定 @图片1 的高清真实五官、脸型轮廓、"
+        f"神态微笑气质、肤色、发型{pendant_clause}，人物身份与相貌绝不漂移；{garment_part}。{extra_part}"
+        f"画面与构图：{ratio} 构图高清半身至七分身真实人像定妆照，人物居中正面微侧自然微笑、"
+        f"姿态舒展大方，领口干净无麦克风、右手空腕、画面纯净无文字无水印无多余路人；"
+        f"干净柔和的浅米白香槟金高端珠宝展厅柔光虚化背景，50mm 电影级人像镜头自然光影、"
+        f"通透肤质与真实服装纹理，适合作为后续短视频主角固定参考图。"
+    )

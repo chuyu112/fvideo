@@ -59,6 +59,8 @@ struct LLMModelPanel: View {
                         }
                     }
                     .labelsHidden()
+                    .controlSize(.small)
+                    .font(.system(size: 12))
                     .onChange(of: vm.selectedLLMModel) { _ in
                         vm.syncReasoningEffortForSelectedLLM()
                     }
@@ -82,6 +84,8 @@ struct LLMModelPanel: View {
                         }
                     }
                     .labelsHidden()
+                    .controlSize(.small)
+                    .font(.system(size: 12))
                 }
             } else {
                 Text("当前所选 AG 反重力 Orchestrator 使用内置推理档位")
@@ -98,7 +102,7 @@ struct LLMModelPanel: View {
             // 24 Verified Master Templates Picker (P01-P12 + Z01-Z12)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("24 套终版母版库（老彭12 + 张圆圆12）")
+                    Text("24 套终版母版库")
                         .font(.caption.bold())
                         .foregroundColor(.primary)
                     Spacer()
@@ -123,6 +127,8 @@ struct LLMModelPanel: View {
                     }
                 }
                 .labelsHidden()
+                .controlSize(.small)
+                .font(.system(size: 12))
 
                 if let tpl = vm.selectedTemplate {
                     Text("开场钩子：\(tpl.hook)")
@@ -230,6 +236,8 @@ struct ControlPanel: View {
                         }
                     }
                     .labelsHidden()
+                    .controlSize(.small)
+                    .font(.system(size: 12))
                     .onChange(of: vm.selectedModelId) { _ in
                         vm.syncVideoParamsForSelectedModel()
                     }
@@ -323,7 +331,9 @@ struct ControlPanel: View {
                             .controlSize(.small)
                         }
 
-                        let presets: [(Int, Int)] = [(18, 24), (20, 25), (22, 28), (25, 28), (25, 30)]
+                        let presets: [(Int, Int)] = maxD <= 15
+                            ? [(6, 10), (8, 12), (10, 14), (12, 15)]
+                            : [(18, 24), (20, 25), (22, 28), (25, 28), (25, 30)]
                         HStack(spacing: 4) {
                             ForEach(presets.indices, id: \.self) { idx in
                                 let (lo, hi) = presets[idx]
@@ -371,8 +381,9 @@ struct ControlPanel: View {
                             step: 1
                         )
 
+                        let fixedStops = maxD <= 15 ? [4, 6, 8, 10, 12, 15] : [4, 10, 15, 21, 25, 28, 30]
                         HStack {
-                            ForEach([4, 10, 15, 21, 25, 28, 30], id: \.self) { sec in
+                            ForEach(fixedStops, id: \.self) { sec in
                                 if sec >= minD && sec <= maxD {
                                     Button("\(sec)s") {
                                         vm.duration = sec
@@ -380,7 +391,7 @@ struct ControlPanel: View {
                                     .buttonStyle(.plain)
                                     .font(.system(size: 10, weight: vm.duration == sec ? .bold : .regular))
                                     .foregroundColor(vm.duration == sec ? .accentColor : .secondary)
-                                    if sec != 30 { Spacer() }
+                                    if sec != fixedStops.last { Spacer() }
                                 }
                             }
                         }
@@ -471,46 +482,68 @@ struct ControlPanel: View {
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.12), lineWidth: 1))
                 }
 
-                // Primary One-Click Action
+                // Primary Action Buttons (custom full-height macOS buttons — never clamped by AppKit bezel)
                 let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     if vm.isRunningADK {
                         Button(action: { vm.stopRunningADK() }) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text("微内核运行中…（点击停止）")
-                                    .font(.headline)
+                                Text("运行中 · 点击停止")
+                                    .font(.system(size: 16, weight: .bold))
                             }
+                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                            .frame(height: 48)
+                            .background(
+                                RoundedRectangle(cornerRadius: 11)
+                                    .fill(Color.red)
+                            )
+                            .contentShape(RoundedRectangle(cornerRadius: 11))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .buttonStyle(.plain)
                     } else {
+                        let draftDisabled = totalCount == 0
                         Button(action: { vm.launchADKProduction(planOnly: true) }) {
-                            HStack {
-                                Image(systemName: "doc.text.magnifyingglass")
-                                Text("先看文案：生成 SOP 2.1 文案与分镜（共 \(totalCount) 条 · 不扣费）")
-                                    .font(.caption.bold())
+                            HStack(spacing: 8) {
+                                Image(systemName: "doc.text.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                Text("一键出文案")
+                                    .font(.system(size: 16, weight: .bold))
                             }
+                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .frame(height: 48)
+                            .background(
+                                RoundedRectangle(cornerRadius: 11)
+                                    .fill(Color.purple.opacity(draftDisabled ? 0.38 : 1.0))
+                            )
+                            .shadow(color: Color.purple.opacity(draftDisabled ? 0 : 0.22), radius: 5, y: 2)
+                            .contentShape(RoundedRectangle(cornerRadius: 11))
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.purple)
-                        .disabled(totalCount == 0)
+                        .buttonStyle(.plain)
+                        .disabled(draftDisabled)
 
+                        let videoDisabled = !vm.coreThreeReferencesLocked || totalCount == 0
                         Button(action: { vm.launchADKProduction(planOnly: false) }) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 Image(systemName: "sparkles.tv.fill")
-                                Text("一键批量导演 & 生视频（共 \(totalCount) 条）")
-                                    .font(.subheadline.bold())
+                                    .font(.system(size: 15, weight: .bold))
+                                Text("一键出文案生视频")
+                                    .font(.system(size: 16, weight: .bold))
                             }
+                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
+                            .frame(height: 48)
+                            .background(
+                                RoundedRectangle(cornerRadius: 11)
+                                    .fill(Color.blue.opacity(videoDisabled ? 0.38 : 1.0))
+                            )
+                            .shadow(color: Color.blue.opacity(videoDisabled ? 0 : 0.24), radius: 5, y: 2)
+                            .contentShape(RoundedRectangle(cornerRadius: 11))
                         }
-                        .buttonStyle(.bordered)
-                        .disabled(!vm.coreThreeReferencesLocked || totalCount == 0)
+                        .buttonStyle(.plain)
+                        .disabled(videoDisabled)
                     }
                 }
             }

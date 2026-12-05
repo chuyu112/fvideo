@@ -99,19 +99,19 @@ struct ContentView: View {
                     }
                     .padding(.vertical, 2)
                 }
-                .frame(width: 355)
+                .frame(width: 340)
 
-                // Middle: Google ADK Batch Queue & Video Player
+                // Middle: Batch Queue & Side Vertical 9:16 Preview Dock
                 BatchQueueView(vm: vm)
-                    .frame(minWidth: 420, maxWidth: .infinity)
+                    .frame(minWidth: 520, maxWidth: .infinity)
 
                 // Right: Pi Agent Conversation & Context Panel
                 PiChatPanel(vm: vm)
-                    .frame(width: 340)
+                    .frame(width: 310)
             }
             .padding(12)
         }
-        .frame(minWidth: 1180, minHeight: 740)
+        .frame(minWidth: 1220, minHeight: 740)
     }
 }
 

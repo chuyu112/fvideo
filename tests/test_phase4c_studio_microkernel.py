@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import asyncio
+import itertools
+import json
+import random
 import re
 import shutil
 import subprocess
@@ -7,10 +11,23 @@ import time
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
-from kernel.models import CapabilityRequest, CapabilityResult
-from plugins.custom.libtv_cli import build_video_node_args, plan_libtv_count_chunks
+from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
+from plugins.custom import libtv_cli
+from plugins.custom.libtv_cli import (
+    DEFAULT_ENABLE_SOUND,
+    DEFAULT_VIDEO_MODEL_ID,
+    DEFAULT_VIDEO_RATIO,
+    DEFAULT_VIDEO_RESOLUTION,
+    LibTvCliProvider,
+    build_image_node_args,
+    build_seed_audio_node_args,
+    build_subtitle_removal_args,
+    build_video_node_args,
+    plan_libtv_count_chunks,
+)
 from server.app import create_control_plane_app
 from transports.base import BaseProvider
 from transports.media_pool import resolve_media_binary
@@ -18,17 +35,22 @@ from workflows.shihuaji_assets import (
     HOOK_ARCHETYPES,
     VALUE_CODENAMES,
     build_fallback_sop_items,
+    build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
     estimate_copywriting_duration_sec,
     get_master_template,
     get_region_codenames,
     get_region_profile,
     is_agy_model,
+    is_cantonese_profile,
     list_llm_models,
     list_master_template_summaries,
     load_master_templates,
+    normalize_prompt_audio_mentions,
+    normalize_wardrobe_items,
     resolve_agy_model,
     resolve_llm_route,
+    select_wardrobe_outfits,
     sync_prompt_duration_spec,
     validate_sop_item,
 )
@@ -110,14 +132,27 @@ class _MockLibTvCliProvider(BaseProvider):
         self.name = "libtv.cli"
         self.upload_calls = 0
         self.video_calls = 0
+        self.image_calls = 0
+        self.audio_calls = 0
+        self.clean_sub_calls = 0
         self.recorded_ref_counts: list[int] = []
+        self.recorded_ref_node_keys: list[list[str]] = []
+        self.recorded_image_calls: list[dict[str, Any]] = []
+        self.recorded_uploaded_slots: list[list[str]] = []
         self.recorded_durations: list[int] = []
         self.recorded_prompts: list[str] = []
+        self.recorded_uploaded_audio_paths: list[str] = []
 
     async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
         action = str(req.payload.get("action") or "").lower()
         if action == "upload_refs":
             self.upload_calls += 1
+            slots_this_call: list[str] = []
+            for r in req.payload.get("refs") or []:
+                slots_this_call.append(str(r["slot"]))
+                if r.get("slot") == "reference_audio" and r.get("path"):
+                    self.recorded_uploaded_audio_paths.append(str(r["path"]))
+            self.recorded_uploaded_slots.append(slots_this_call)
             uploaded = {
                 str(r["slot"]): f"node_{r['slot']}" for r in (req.payload.get("refs") or [])
             }
@@ -126,9 +161,68 @@ class _MockLibTvCliProvider(BaseProvider):
                 provider=self.name,
                 data={"project_id": "proj_mock_1", "uploaded_refs": uploaded},
             )
+        if action == "image_generate" or req.capability == CapabilityType.IMAGE_GENERATE:
+            self.image_calls += 1
+            out_img = Path(str(req.payload["output_path"]))
+            out_img.parent.mkdir(parents=True, exist_ok=True)
+            out_img.write_bytes(f"\x89PNG\r\n\x1a\nGEN_IMG_{self.image_calls}".encode())
+            self.recorded_image_calls.append(
+                {
+                    "model_id": req.payload.get("model_id"),
+                    "prompt": req.payload.get("prompt"),
+                    "ratio": req.payload.get("ratio"),
+                    "quality": req.payload.get("quality"),
+                    "ref_node_keys": list(req.payload.get("ref_node_keys") or []),
+                }
+            )
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": str(out_img),
+                    "output_paths": [str(out_img)],
+                    "project_id": str(req.payload.get("project_id") or "proj_mock_1"),
+                    "node_id": f"img_{self.image_calls}",
+                    "task_id": f"itask_{self.image_calls}",
+                    "model_id": str(req.payload.get("model_id") or "seedream_5_5"),
+                },
+                artifact_uri=str(out_img),
+            )
+        if action in {"seed_audio_15", "audio_generate"}:
+            self.audio_calls += 1
+            out_mp3 = Path(str(req.payload["output_path"]))
+            _make_mp3(out_mp3, seconds=3)
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": str(out_mp3),
+                    "project_id": "proj_mock_1",
+                    "node_id": f"aud_{self.audio_calls}",
+                    "task_id": f"atask_{self.audio_calls}",
+                    "model": "Seed Audio 1.5",
+                },
+                artifact_uri=str(out_mp3),
+            )
+        if action == "remove_subtitles":
+            self.clean_sub_calls += 1
+            out_mp4 = Path(str(req.payload["output_path"]))
+            _make_mp4(out_mp4, seconds=3.0)
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": str(out_mp4),
+                    "project_id": "proj_mock_1",
+                    "node_id": f"clean_{self.clean_sub_calls}",
+                    "task_id": f"ctask_{self.clean_sub_calls}",
+                },
+                artifact_uri=str(out_mp4),
+            )
         self.video_calls += 1
         ref_keys = list(req.payload.get("ref_node_keys") or [])
         self.recorded_ref_counts.append(len(ref_keys))
+        self.recorded_ref_node_keys.append(ref_keys)
         self.recorded_durations.append(int(req.payload.get("duration") or 0))
         self.recorded_prompts.append(str(req.payload.get("prompt") or ""))
         out_mp4 = Path(str(req.payload["output_path"]))
@@ -257,6 +351,56 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert eff == "high"
     assert "AG 反重力" in label
 
+    # Lowest-cost default video settings: Wan 3.0 (2-30s video, <=14s ref audio) + 9:16 + 480P + Sound ON + count=1
+    assert DEFAULT_VIDEO_MODEL_ID == "wan_3_0"
+    assert DEFAULT_VIDEO_RATIO == "9:16"
+    assert DEFAULT_VIDEO_RESOLUTION == "480P"
+    assert DEFAULT_ENABLE_SOUND is True
+    wan_args = build_video_node_args(
+        model_id=DEFAULT_VIDEO_MODEL_ID,
+        prompt="拾花集 2.1 SOP 粵語分鏡",
+        resolution=DEFAULT_VIDEO_RESOLUTION,
+        ratio=DEFAULT_VIDEO_RATIO,
+        duration=27,
+        project_id="proj_1",
+        node_name="FVideo-wan3",
+        ref_node_keys=["k1", "k2", "k3"],
+        enable_sound=DEFAULT_ENABLE_SOUND,
+        count=1,
+    )
+    assert "model=Wan 3.0" in wan_args
+    assert "resolution=480P" in wan_args
+    assert "ratio=9:16" in wan_args
+    assert "duration=27" in wan_args
+    assert "enableSound=on" in wan_args
+    assert "count=1" in wan_args
+
+    # Seed Audio 1.5 & LibTV AI subtitle removal CLI arg contracts
+    sa_args = build_seed_audio_node_args(
+        prompt="香港嘅姊妹真係有福啦！",
+        project_id="proj_1",
+        node_name="SA15-hk",
+        audio_tool="speech",
+        mode_type="audio2audio",
+        ref_node_keys=["ref_aud_1"],
+        expression="自然",
+        speed=5,
+    )
+    assert "model=Seed Audio 1.5" in sa_args
+    assert "modeType=audio2audio" in sa_args
+    assert "scene=Text-to-Speech" in sa_args
+    assert "--left" in sa_args and "ref_aud_1" in sa_args
+
+    sub_rm_args = build_subtitle_removal_args(
+        project_id="proj_1",
+        node_name="CleanSub-1",
+        source_video_node_key="vid_node_1",
+        resolution="480p",
+    )
+    assert "modeType=videoEdit2video" in sub_rm_args
+    assert "model=Seedance 2.5 Flash" in sub_rm_args
+    assert "vid_node_1" in sub_rm_args
+
     # LibTV CLI MAGI-2 exact schema contract
     magi_args = build_video_node_args(
         model_id="magi_2",
@@ -311,6 +455,101 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert 16 <= int(it["duration"]) < 30  # Never forced to pad to 30s cap!
         assert f"【本条视频总时长：{it['duration']}秒" in it["video_prompt"]
         assert validate_sop_item(it, idx, tw, int(it["duration"]), auto_duration=True, max_duration=30) == []
+
+    # Hong Kong must speak authentic Hong Kong Cantonese (in prompt, SOP gate, and fallback items)
+    hk = get_region_profile("香港")
+    assert is_cantonese_profile(hk)
+    assert "粵語" in hk.tone_guide and "普通話配音" not in hk.tone_guide
+    hk_director_prompt = build_shihuaji_director_prompt(
+        profile=hk,
+        variants=1,
+        duration=28,
+        ratio="9:16",
+        brand_brief="",
+        model_name="Seedance 2.5",
+        master_tpl=z05,
+        revision_feedback="",
+        auto_duration=True,
+        min_duration=25,
+    )
+    assert "地道香港粵語（廣東話）" in hk_director_prompt
+    assert "香港粵語徹底改寫與花花音色鎖定鐵律" in hk_director_prompt
+    assert "香港嘅翡翠圈最近真係傳開晒" in hk_director_prompt
+    assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in hk_director_prompt
+    assert "50mm" in hk_director_prompt and "20–38mm" in hk_director_prompt
+    assert "有大有小" in hk_director_prompt
+    assert "彩虹蛋面" not in hk_director_prompt.replace("严禁写「彩虹蛋面」", "")
+    assert "0.1–0.2 秒极短轻气口小停顿" in hk_director_prompt
+    assert normalize_prompt_audio_mentions("声音：@音频1/@音频3 锁定花花，@音频3 原声", "wan_3_0") == (
+        "声音：@音频1 锁定花花，@音频1 原声"
+    )
+    mandarin_hk_item = {
+        "hook": "香港的翡翠圈最近都传开了！",
+        "copywriting": (
+            "香港的翡翠圈最近都传开了，同样预算买天然翡翠到底有多划算？"
+            "懂翡翠的姐妹早就不去专柜买了，直接找拾花集珠宝广东源头大展厅！"
+            "在专柜买一件的预算，来这里居然可以挑好几件！"
+            "想看最新画册底下留言加一！拾花集珠寶，拾花集裡，拾美好。"
+        ),
+        "video_prompt": (
+            "@图片1 角色 @图片2 大厅 @音频1/@音频3 彩虹蛋面 墨翠手镯 墨翠蛋面 飘花蛋面 no music 镜头1（0-3.0秒）："
+            + ("精细描写" * 200)
+        ),
+    }
+    hk_issues = "\n".join(validate_sop_item(mandarin_hk_item, 1, hk, 21))
+    assert "地道香港粵語" in hk_issues
+    assert "video_prompt 未明確標註" in hk_issues
+    assert "主播花花本人音色" in hk_issues
+    assert "斜杠混寫" in hk_issues
+    assert "彩虹蛋面" in hk_issues
+    assert "墨翠手镯" in hk_issues
+    assert "墨翠蛋面" in hk_issues
+    assert "飘花蛋面" in hk_issues
+    hk_items_20 = build_fallback_sop_items(hk, 20, 28, "9:16", auto_duration=True, min_duration=25)
+    assert len(hk_items_20) == 20
+    for idx, it in enumerate(hk_items_20, start=1):
+        assert 25 <= int(it["duration"]) <= 28
+        assert "粤语" in it["video_prompt"] or "粵語" in it["video_prompt"]
+        assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in it["video_prompt"]
+        assert "50mm" in it["video_prompt"] and "20–38mm" in it["video_prompt"]
+        assert "有大有小" in it["video_prompt"]
+        assert "绝不飘花" in it["video_prompt"]
+        assert "墨翠雕刻件" in it["video_prompt"]
+        assert "彩虹蛋面" not in it["video_prompt"]
+        assert "墨翠手镯" not in it["video_prompt"]
+        assert "墨翠蛋面" not in it["video_prompt"]
+        assert "飘花蛋面" not in it["video_prompt"]
+        # Explicit negation like 「绝无墨翠蛋面 / 严禁墨翠手镯」 must NOT trigger a wasteful Round-2 retry!
+        negated_copy = dict(it)
+        negated_copy["video_prompt"] = (
+            it["video_prompt"] + "\n补充校验：绝无墨翠蛋面，严禁墨翠手镯与飘花蛋面，绝不出现彩虹蛋面。"
+        )
+        assert (
+            validate_sop_item(
+                negated_copy,
+                idx,
+                hk,
+                int(it["duration"]),
+                auto_duration=True,
+                min_duration=25,
+                max_duration=28,
+            )
+            == []
+        )
+        assert "0.1–0.2 秒" in it["video_prompt"]
+        assert "@音频1/@音频3" not in it["video_prompt"]
+        assert (
+            validate_sop_item(
+                it,
+                idx,
+                hk,
+                int(it["duration"]),
+                auto_duration=True,
+                min_duration=25,
+                max_duration=28,
+            )
+            == []
+        )
 
     # LibTV chunk decomposition helper stays exact for 1..20
     for total in range(1, 21):
@@ -461,7 +700,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert client.delete("/api/v1/studio/chat/default").status_code == 200
         assert client.get("/api/v1/studio/chat/default").json()["messages"] == []
 
-        # 8. Linear 1-20 distinct scripts + auto_duration under 30s ceiling (21s & 25s in prompt)
+        # 8. Linear 1-20 distinct scripts + auto_duration under 30s ceiling (Seedance 2.5 -> 21s & 25s in prompt)
         prev_llm_calls = mock_llm.calls
         multi_resp = client.post(
             "/api/v1/studio/batches",
@@ -474,6 +713,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                 },
                 "regions": ["新加坡"],
                 "variants_per_region": 5,
+                "model_id": "seedance_2_5",
                 "llm_model": "agy:claude-opus-5-5",
                 "reasoning_effort": "high",
                 "duration": 30,
@@ -511,7 +751,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert mock_libtv.recorded_durations[-1] < 30
         assert f"【本条视频总时长：{job2['duration']}秒" in mock_libtv.recorded_prompts[-1]
 
-        # 9. Dynamic range 25-28s (strictly under 30s ceiling) clamps every job cleanly inside 25..28s
+        # 9. Default Wan 3.0 supports 2-30s video (25-28s range) + 9:16 + 480P + sound ON
         range_resp = client.post(
             "/api/v1/studio/batches",
             json={
@@ -526,6 +766,11 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         )
         assert range_resp.status_code == 200
         range_batch = _wait_run(range_resp.json()["run_id"])
+        assert range_batch["model_id"] == "wan_3_0"
+        assert range_batch["ratio"] == "9:16"
+        assert range_batch["resolution"] == "480P"
+        assert range_batch["enable_sound"] is True
+        assert range_batch["count"] == 1
         assert range_batch["min_duration"] == 25
         assert range_batch["duration"] == 28
         assert len(range_batch["jobs"]) == 4
@@ -549,3 +794,585 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert max_batch["variants_per_region"] == 20
         assert len(max_batch["jobs"]) == 20
         assert [j["variant"] for j in max_batch["jobs"]] == list(range(1, 21))
+
+        # 11. Single & multi-job deletion + selective multi-job video production + batch delete
+        sel_resp = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "references": {
+                    "protagonist": str(huahua),
+                    "storefront": str(storefront),
+                    "lobby": str(lobby),
+                    "reference_audio": str(long_audio),
+                },
+                "regions": ["香港"],
+                "variants_per_region": 5,
+                "use_fallback_planner": True,
+                "min_duration": 25,
+                "duration": 28,
+                "auto_duration": True,
+                "plan_only": True,
+            },
+        )
+        assert sel_resp.status_code == 200
+        sel_run_id = sel_resp.json()["run_id"]
+        sel_batch = _wait_run(sel_run_id)
+        assert len(sel_batch["jobs"]) == 5
+
+        # Delete 2 selected jobs -> 3 remain, re-indexed 1..3
+        del_ids = [sel_batch["jobs"][1]["id"], sel_batch["jobs"][3]["id"]]
+        del_resp = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/delete",
+            json={"job_ids": del_ids},
+        )
+        assert del_resp.status_code == 200
+        assert del_resp.json()["deleted_count"] == 2
+        after_del = del_resp.json()["batch"]
+        assert len(after_del["jobs"]) == 3
+        assert [j["index"] for j in after_del["jobs"]] == [1, 2, 3]
+
+        # Produce ONLY 2 selected jobs out of 3 on Wan 3.0 -> video stays 25-28s while 33s ref audio auto-trims <=14.5s!
+        pick_ids = [after_del["jobs"][0]["id"], after_del["jobs"][2]["id"]]
+        prev_v_calls = mock_libtv.video_calls
+        prod_sel = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/produce",
+            json={"job_ids": pick_ids, "edits": {}, "references": {}},
+        )
+        assert prod_sel.status_code == 200
+        partial_batch = _wait_run(sel_run_id)
+        assert mock_libtv.video_calls == prev_v_calls + 2
+        assert all(25 <= d <= 28 for d in mock_libtv.recorded_durations[-2:])
+        wan_uploaded_audio = mock_libtv.recorded_uploaded_audio_paths[-1]
+        trimmed_meta = client.post("/api/v1/studio/probe-audio", json={"path": wan_uploaded_audio}).json()["meta"]
+        orig_meta = client.post("/api/v1/studio/probe-audio", json={"path": str(long_audio)}).json()["meta"]
+        assert trimmed_meta["duration_sec"] <= 14.5
+        assert orig_meta["duration_sec"] > 30.0  # Original file untouched!
+        assert partial_batch["status"] == "partial"
+        statuses_by_id = {j["id"]: j["status"] for j in partial_batch["jobs"]}
+        assert statuses_by_id[pick_ids[0]] == "done"
+        assert statuses_by_id[pick_ids[1]] == "done"
+        assert statuses_by_id[after_del["jobs"][1]["id"]] == "planned"
+
+        # 12. Post-production (FFmpeg trim, mute, blur-sub, burn-sub, LibTV clean-sub, Seed Audio 1.5, restore)
+        target_job_id = pick_ids[0]
+        orig_out = partial_batch["jobs"][0]["output_path"]
+        assert orig_out and Path(orig_out).is_file()
+
+        r_trim = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "trim_crop", "start_sec": 0.2, "end_sec": 2.4, "crop_bottom_ratio": 0.05},
+        )
+        assert r_trim.status_code == 200
+        assert Path(r_trim.json()["output_path"]).is_file()
+
+        r_mute = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "mute", "keep_silent_track": True},
+        )
+        assert r_mute.status_code == 200
+        assert Path(r_mute.json()["output_path"]).is_file()
+
+        r_blur = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "remove_subtitles_ffmpeg", "bottom_ratio": 0.16, "blur_strength": 10},
+        )
+        assert r_blur.status_code == 200
+        assert Path(r_blur.json()["output_path"]).is_file()
+
+        r_sub = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "add_subtitles", "subtitle_text": "香港嘅翡翠圈真係傳開晒！拾花集珠寶。"},
+        )
+        assert r_sub.status_code == 200
+        assert Path(r_sub.json()["output_path"]).is_file()
+
+        r_libtv_clean = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "remove_subtitles_libtv", "resolution": "480p"},
+        )
+        assert r_libtv_clean.status_code == 200
+        assert mock_libtv.clean_sub_calls == 1
+        assert Path(r_libtv_clean.json()["output_path"]).is_file()
+
+        r_sa = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/seed-audio",
+            json={
+                "mode": "dialogue_and_sfx",
+                "prompt": "香港嘅姊妹真係有福啦，喺拾花集珠寶揀天然翡翠平過金行一半！",
+                "sfx_prompt": "展厅轻柔氛围与翡翠轻碰声",
+                "use_ref_voice": True,
+                "replace_video_audio": True,
+            },
+        )
+        assert r_sa.status_code == 200
+        assert mock_libtv.audio_calls == 2
+        assert Path(r_sa.json()["audio_path"]).is_file()
+        assert Path(r_sa.json()["output_path"]).is_file()
+
+        r_restore = client.post(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{target_job_id}/post-edit",
+            json={"operation": "restore_original"},
+        )
+        assert r_restore.status_code == 200
+        assert r_restore.json()["output_path"] == orig_out
+
+        # Delete entire batch cleanly
+        r_del_batch = client.delete(f"/api/v1/studio/batches/{sel_run_id}")
+        assert r_del_batch.status_code == 200
+        assert client.get(f"/api/v1/studio/batches/{sel_run_id}").status_code == 404
+
+
+def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work_dir = tmp_path / "libtv_work"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_mp4 = tmp_path / "resumed.mp4"
+    ckpt_file = work_dir / "ckpt_fp_resume_1_c1.json"
+    ckpt_file.write_text(
+        json.dumps(
+            {
+                "project_id": "proj_cloud_1",
+                "node_id": "node_cloud_99",
+                "model_id": "wan_3_0",
+                "submitted": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    calls: list[list[str]] = []
+    poll_count = 0
+
+    async def _fake_run_libtv_cli(
+        args: list[str],
+        *,
+        cwd: str | Path,
+        expect_json: bool = True,
+        timeout_sec: float = 600.0,
+    ) -> Any:
+        nonlocal poll_count
+        calls.append(list(args))
+        if args[:2] == ["node", "node_cloud_99"] and "--run" not in args:
+            poll_count += 1
+            if poll_count == 1:
+                return {"data": {"url": [], "taskInfo": {"taskId": "t_99", "status": 1, "loading": True}}}
+            return {
+                "data": {
+                    "url": ["https://example.invalid/v.mp4"],
+                    "taskInfo": {"taskId": "t_99", "status": 2, "loading": False},
+                }
+            }
+        if args[0] == "download":
+            dl_dir = Path(args[args.index("-o") + 1])
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            (dl_dir / "video.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+            return "downloaded"
+        raise AssertionError(f"Unexpected duplicate billing CLI call: {args}")
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", _fake_run_libtv_cli)
+    orig_poll = libtv_cli._poll_existing_libtv_node
+
+    async def _fast_poll(node_id: str, project_id: str, cwd: str | Path, **kw: Any) -> tuple[str, dict[str, Any]]:
+        kw["poll_interval_sec"] = 0.01
+        return await orig_poll(node_id, project_id, cwd, **kw)
+
+    monkeypatch.setattr(libtv_cli, "_poll_existing_libtv_node", _fast_poll)
+
+    provider = LibTvCliProvider()
+    req = CapabilityRequest(
+        capability=CapabilityType.VIDEO_GENERATE,
+        run_id="run_resume_test",
+        node_name="video_1",
+        payload={
+            "project_id": "proj_cloud_1",
+            "node_name": "FVideo-hk",
+            "model_id": "wan_3_0",
+            "prompt": "香港粤语分镜测试",
+            "resolution": "480P",
+            "ratio": "9:16",
+            "duration": 27,
+            "ref_node_keys": ["k1", "k2", "k3"],
+            "output_path": str(out_mp4),
+            "work_dir": str(work_dir),
+            "checkpoint_key": "fp_resume_1",
+        },
+    )
+    res = asyncio.run(provider.invoke(req))
+    assert res.status == "completed"
+    assert out_mp4.is_file()
+    assert res.data["node_id"] == "node_cloud_99"
+    assert res.data["task_id"] == "t_99"
+    # Verify ZERO duplicate `node create` and ZERO duplicate `--run` calls!
+    assert not any(c[:2] == ["node", "create"] for c in calls)
+    assert not any("--run" in c for c in calls)
+    assert poll_count == 2
+    assert not ckpt_file.exists()
+
+
+def test_protagonist_wardrobe_sequential_random_and_override(tmp_path: Path) -> None:
+    # 1. Pure selection algorithm checks (sequential + start_index wrap + balanced no-consecutive-repeat random)
+    outfit_1 = tmp_path / "huahua_white_shirt.png"
+    outfit_2 = tmp_path / "huahua_green_dress.png"
+    outfit_3 = tmp_path / "huahua_beige_knit.png"
+    outfit_1.write_bytes(b"\x89PNG\r\n\x1a\nOUTFIT_1_WHITE")
+    outfit_2.write_bytes(b"\x89PNG\r\n\x1a\nOUTFIT_2_GREEN")
+    outfit_3.write_bytes(b"\x89PNG\r\n\x1a\nOUTFIT_3_BEIGE")
+
+    wardrobe_raw = [
+        {"id": "o1", "name": "白衬衫", "path": str(outfit_1)},
+        {"id": "o2", "name": "淡绿新中式", "path": str(outfit_2)},
+        {"id": "o3", "name": "米色针织", "path": str(outfit_3)},
+    ]
+    norm = normalize_wardrobe_items(wardrobe_raw)
+    assert [x["id"] for x in norm] == ["o1", "o2", "o3"]
+
+    seq_picks = select_wardrobe_outfits(norm, 5, mode="sequential", start_index=1)
+    assert [x["id"] for x in seq_picks] == ["o2", "o3", "o1", "o2", "o3"]
+
+    rand_picks = select_wardrobe_outfits(norm, 9, mode="random", rng=random.Random(42))
+    assert len(rand_picks) == 9
+    assert {x["id"] for x in rand_picks} == {"o1", "o2", "o3"}
+    for prev, cur in itertools.pairwise(rand_picks):
+        assert prev["id"] != cur["id"], "Adjacent videos should not repeat the same outfit"
+
+    # 2. End-to-end Studio API: sequential assignment, manual override on job 4, and random batch
+    reg_copy = tmp_path / "registry.yaml"
+    shutil.copy2("plugins/registry.yaml", reg_copy)
+    app = create_control_plane_app(
+        db_path=tmp_path / "wardrobe.db",
+        registry_path=reg_copy,
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir="plugins/custom",
+        enable_heartbeat=False,
+    )
+    mock_libtv = _MockLibTvCliProvider()
+    lobby = _make_dummy_png(tmp_path / "lobby.png")
+    audio = _make_mp3(tmp_path / "voice.mp3", seconds=8)
+
+    with TestClient(app) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("libtv.cli", mock_libtv)
+        rt.router.reload_from_yaml()
+
+        def _wait_run(rid: str, timeout: float = 20.0) -> dict[str, Any]:
+            deadline = time.time() + timeout
+            while time.time() < deadline:
+                b = client.get(f"/api/v1/studio/batches/{rid}").json()["batch"]
+                if b.get("run_status") in ("DONE", "ESCALATED", "CANCELLED"):
+                    return b
+                time.sleep(0.08)
+            raise AssertionError(f"Run {rid} did not finish within {timeout}s")
+
+        # 2a. Sequential batch: 2 regions x 2 variants = 4 videos across 3 outfits -> o1, o2, o3, o1
+        r_seq = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "references": {
+                    "protagonist": str(outfit_1),
+                    "lobby": str(lobby),
+                    "reference_audio": str(audio),
+                },
+                "protagonist_wardrobe": wardrobe_raw,
+                "wardrobe_mode": "sequential",
+                "regions": ["新加坡", "马来西亚"],
+                "variants_per_region": 2,
+                "duration": 26,
+                "concurrency": 1,
+                "plan_only": True,
+                "use_fallback_planner": True,
+            },
+        )
+        assert r_seq.status_code == 200
+        seq_run_id = r_seq.json()["run_id"]
+        seq_batch = _wait_run(seq_run_id)
+        assert seq_batch["wardrobe_mode"] == "sequential"
+        assert seq_batch["wardrobe_count"] == 3
+        assert len(seq_batch["jobs"]) == 4
+        assert [j["outfit_id"] for j in seq_batch["jobs"]] == ["o1", "o2", "o3", "o1"]
+        assert [j["outfit_name"] for j in seq_batch["jobs"]] == ["白衬衫", "淡绿新中式", "米色针织", "白衬衫"]
+
+        # Manually override Job #4 to wear o2 ("淡绿新中式") before producing videos
+        job4_id = seq_batch["jobs"][3]["id"]
+        r_prod = client.post(
+            f"/api/v1/studio/batches/{seq_run_id}/produce",
+            json={
+                "edits": {
+                    job4_id: {
+                        "outfit_id": "o2",
+                        "outfit_name": "淡绿新中式",
+                        "outfit_path": str(outfit_2),
+                    }
+                },
+                "protagonist_wardrobe": wardrobe_raw,
+                "wardrobe_mode": "sequential",
+                "model_id": "wan_3_0",
+            },
+        )
+        assert r_prod.status_code == 200
+        done_seq = _wait_run(seq_run_id)
+        assert done_seq["status"] == "done"
+        assert [j["outfit_id"] for j in done_seq["jobs"]] == ["o1", "o2", "o3", "o2"]
+
+        # Verify all 3 distinct protagonist images were uploaded once, and each job used its exact @图片1 node key!
+        assert mock_libtv.upload_calls == 1
+        uploaded_slots = mock_libtv.recorded_uploaded_slots[0]
+        protagonist_slots = [s for s in uploaded_slots if s == "protagonist" or s.startswith("protagonist_w_")]
+        assert len(protagonist_slots) == 3
+
+        assert len(mock_libtv.recorded_ref_node_keys) == 4
+        first_keys = [keys[0] for keys in mock_libtv.recorded_ref_node_keys]
+        assert first_keys[0] == "node_protagonist"
+        assert first_keys[1] != first_keys[0]
+        assert first_keys[2] != first_keys[0] and first_keys[2] != first_keys[1]
+        assert first_keys[3] == first_keys[1]  # Job #4 manual override matches Outfit #2!
+
+        # 2b. Random batch: 5 videos across 3 outfits -> all 3 outfits covered, no adjacent repeats
+        r_rand = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "references": {
+                    "protagonist": str(outfit_1),
+                    "lobby": str(lobby),
+                    "reference_audio": str(audio),
+                },
+                "protagonist_wardrobe": wardrobe_raw,
+                "wardrobe_mode": "random",
+                "regions": ["台湾"],
+                "variants_per_region": 5,
+                "duration": 26,
+                "plan_only": True,
+                "use_fallback_planner": True,
+            },
+        )
+        assert r_rand.status_code == 200
+        rand_batch = _wait_run(r_rand.json()["run_id"])
+        assert rand_batch["wardrobe_mode"] == "random"
+        rand_ids = [j["outfit_id"] for j in rand_batch["jobs"]]
+        assert len(rand_ids) == 5
+        assert set(rand_ids) == {"o1", "o2", "o3"}
+        for a, b in itertools.pairwise(rand_ids):
+            assert a != b
+
+
+def _make_textured_collage_png(
+    path: Path,
+    layout_key: str,
+    *,
+    width: int = 360,
+    height: int = 360,
+    gutter_px: int = 4,
+) -> Path:
+    """Synthesize a realistic multi-cell textured clothing collage PNG (bordered or borderless) using FFmpeg."""
+    from transports.media_pool import MediaProcessPool
+
+    boxes, _, _ = MediaProcessPool._build_layout_boxes(layout_key)
+    buf = bytearray([250] * (width * height))
+    palettes = [45, 195, 90, 225, 65, 175, 120, 210, 80]
+    for ci, (nx0, ny0, nx1, ny1) in enumerate(boxes):
+        x0 = round(nx0 * width) + (gutter_px if nx0 > 0 else 0)
+        x1 = round(nx1 * width) - (gutter_px if nx1 < 1 else 0)
+        y0 = round(ny0 * height) + (gutter_px if ny0 > 0 else 0)
+        y1 = round(ny1 * height) - (gutter_px if ny1 < 1 else 0)
+        base_luma = palettes[ci % len(palettes)]
+        phase = (ci + 1) * 19
+        for y in range(max(0, y0), min(height, y1)):
+            row_off = y * width
+            for x in range(max(0, x0), min(width, x1)):
+                # Smooth textured clothing silhouette per cell (different base & pattern per cell)
+                wave = ((x * (ci % 3 + 1) + y * ((ci + 1) % 3 + 1) + phase) % 37) - 18
+                buf[row_off + x] = max(10, min(240, base_luma + wave))
+
+    ffmpeg = resolve_media_binary("ffmpeg")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "gray",
+            "-s",
+            f"{width}x{height}",
+            "-i",
+            "pipe:0",
+            "-frames:v",
+            "1",
+            str(path),
+        ],
+        input=bytes(buf),
+        check=True,
+        capture_output=True,
+    )
+    return path
+
+
+def test_wardrobe_ai_tryon_all_modes_and_auto_grid_detection(tmp_path: Path) -> None:
+    # 1. Verify LibTV image CLI argument builders for Seedream 5.5 and Kling Image 4.0
+    sd_args = build_image_node_args(
+        model_id="seedream_5_5",
+        prompt="给 @图片1 换上 @图片2 衣服",
+        project_id="proj_w",
+        node_name="tryon_1",
+        ratio="9:16",
+        quality="2K",
+        count=1,
+        ref_node_keys=["k_base", "k_garment"],
+    )
+    assert "model=Seedream 5.5" in sd_args
+    assert "modeType=image2image" in sd_args
+    assert "quality=2K" in sd_args
+    assert "ratio=9:16" in sd_args
+    assert sd_args.count("--left") == 2
+
+    kling_args = build_image_node_args(
+        model_id="kling_image_4_0",
+        prompt="写实换装测试",
+        project_id="proj_w",
+        node_name="tryon_kling",
+        ratio="3:4",
+        quality="4K",
+        ref_node_keys=["k_base"],
+    )
+    assert "model=Kling Image 4.0" in kling_args
+    assert "resolution=4k" in kling_args
+    assert "result_type=single" in kling_args
+
+    # 2. End-to-end Studio API: garment image + cache + text + auto-detect 2/3/4/5/6/8/9 grids & batch generate
+    reg_copy = tmp_path / "registry.yaml"
+    shutil.copy2("plugins/registry.yaml", reg_copy)
+    app = create_control_plane_app(
+        db_path=tmp_path / "tryon.db",
+        registry_path=reg_copy,
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir="plugins/custom",
+        enable_heartbeat=False,
+    )
+    mock_libtv = _MockLibTvCliProvider()
+    base_face = _make_textured_collage_png(tmp_path / "huahua_base.png", "1x1", width=240, height=320, gutter_px=0)
+    single_garment = _make_textured_collage_png(tmp_path / "green_dress.png", "1x1", width=240, height=300, gutter_px=0)
+
+    with TestClient(app) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("libtv.cli", mock_libtv)
+        rt.router.reload_from_yaml()
+
+        # Bootstrap lists all 9 image models
+        boot = client.get("/api/v1/studio/bootstrap").json()
+        img_ids = {m["id"] for m in boot["image_models"]}
+        assert {"seedream_5_5", "general_pro", "seedream_4_6", "kling_image_4_0"}.issubset(img_ids)
+
+        # Mode 2: Garment image -> Seedream 5.5 + SHA-256 idempotent cache hit on repeat
+        r_garment = client.post(
+            "/api/v1/studio/wardrobe/generate",
+            json={
+                "base_protagonist_path": str(base_face),
+                "items": [{"name": "淡绿旗袍", "garment_path": str(single_garment), "outfit_desc": "收腰修身"}],
+                "model_id": "seedream_5_5",
+                "ratio": "9:16",
+                "quality": "2K",
+            },
+        )
+        assert r_garment.status_code == 200
+        g_data = r_garment.json()
+        assert len(g_data["generated"]) == 1
+        assert g_data["generated"][0]["model_name"] == "Seedream 5.5"
+        assert g_data["generated"][0]["cached"] is False
+        assert Path(g_data["generated"][0]["path"]).is_file()
+        assert mock_libtv.image_calls == 1
+        assert len(mock_libtv.recorded_image_calls[0]["ref_node_keys"]) == 2
+
+        # Exact same call -> 0-credit SHA-256 cache hit!
+        r_garment_cached = client.post(
+            "/api/v1/studio/wardrobe/generate",
+            json={
+                "base_protagonist_path": str(base_face),
+                "items": [{"name": "淡绿旗袍", "garment_path": str(single_garment), "outfit_desc": "收腰修身"}],
+                "model_id": "seedream_5_5",
+                "ratio": "9:16",
+                "quality": "2K",
+            },
+        )
+        assert r_garment_cached.status_code == 200
+        assert r_garment_cached.json()["generated"][0]["cached"] is True
+        assert mock_libtv.image_calls == 1
+
+        # Mode 3: Text description only -> General image Pro
+        r_text = client.post(
+            "/api/v1/studio/wardrobe/generate",
+            json={
+                "base_protagonist_path": str(base_face),
+                "items": [{"name": "香槟小香风", "outfit_desc": "香槟米白小香风粗花呢套装"}],
+                "model_id": "general_pro",
+                "ratio": "9:16",
+                "quality": "2K",
+            },
+        )
+        assert r_text.status_code == 200
+        assert r_text.json()["generated"][0]["model_name"] == "General image Pro"
+        assert mock_libtv.image_calls == 2
+        assert len(mock_libtv.recorded_image_calls[1]["ref_node_keys"]) == 1
+        assert "香槟米白小香风" in mock_libtv.recorded_image_calls[1]["prompt"]
+
+        # Mode 4a: Auto-detect & slice ALL 2/3/4/5/6/8/9 grid layouts (grid_count=0, layout="auto"!)
+        auto_cases = [
+            ("2x1", 2, 360, 260, 4),
+            ("1x2", 2, 260, 360, 4),
+            ("3x1", 3, 360, 220, 4),
+            ("2+1", 3, 320, 340, 4),
+            ("2x2", 4, 340, 340, 4),
+            ("2x2", 4, 340, 340, 0),  # borderless 4-grid!
+            ("2+3", 5, 360, 340, 4),  # asymmetric 5-grid (top 2 + bottom 3)!
+            ("3+2", 5, 360, 340, 4),  # asymmetric 5-grid (top 3 + bottom 2)!
+            ("3x2", 6, 360, 300, 4),
+            ("2x3", 6, 300, 360, 4),
+            ("4x2", 8, 400, 280, 4),
+            ("2x4", 8, 280, 400, 4),
+            ("3x3", 9, 360, 360, 4),
+            ("3x3", 9, 360, 360, 0),  # borderless 9-grid!
+        ]
+        for idx_c, (expected_layout, expected_cnt, w, h, gutter) in enumerate(auto_cases):
+            collage = _make_textured_collage_png(
+                tmp_path / f"auto_grid_{idx_c}_{expected_layout.replace('+', 'p')}.png",
+                expected_layout,
+                width=w,
+                height=h,
+                gutter_px=gutter,
+            )
+            resp = client.post(
+                "/api/v1/studio/wardrobe/split-grid",
+                json={"image_path": str(collage), "grid_count": 0, "layout": "auto"},
+            )
+            assert resp.status_code == 200
+            d = resp.json()
+            assert d["auto_detected"] is True
+            assert d["layout"] == expected_layout, f"Expected {expected_layout} (gutter={gutter}), got {d}"
+            assert d["count"] == expected_cnt
+            assert len(d["cells"]) == expected_cnt
+            assert all(Path(c["path"]).is_file() for c in d["cells"])
+
+        # Mode 4b: Direct 5-grid (2+3) auto-detect & batch try-on generation via /wardrobe/generate
+        grid_5 = _make_textured_collage_png(tmp_path / "batch_5_grid.png", "2+3", width=360, height=340, gutter_px=4)
+        r_grid_gen = client.post(
+            "/api/v1/studio/wardrobe/generate",
+            json={
+                "base_protagonist_path": str(base_face),
+                "grid_image_path": str(grid_5),
+                "grid_count": 0,
+                "grid_layout": "auto",
+                "grid_name_prefix": "五宫格春装",
+                "model_id": "seedream_5_5",
+                "ratio": "9:16",
+                "quality": "2K",
+            },
+        )
+        assert r_grid_gen.status_code == 200
+        grid_gen_data = r_grid_gen.json()
+        assert grid_gen_data["grid"]["layout"] == "2+3"
+        assert grid_gen_data["grid"]["auto_detected"] is True
+        assert len(grid_gen_data["generated"]) == 5
+        assert all(Path(g["path"]).is_file() for g in grid_gen_data["generated"])
+        assert all(g["name"].startswith("五宫格春装-") for g in grid_gen_data["generated"])
+        assert mock_libtv.image_calls == 2 + 5

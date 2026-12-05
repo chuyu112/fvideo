@@ -11,7 +11,10 @@ Replaces the legacy Google ADK CLI bridge (`backend/fvideo_engine.py`) and Node.
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
+import re
 import shutil
 import uuid
 from datetime import UTC, datetime
@@ -23,10 +26,20 @@ from pydantic import BaseModel, Field
 
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import (
+    DEFAULT_ENABLE_SOUND,
+    DEFAULT_IMAGE_MODEL_ID,
+    DEFAULT_IMAGE_QUALITY,
+    DEFAULT_IMAGE_RATIO,
+    DEFAULT_VIDEO_MODEL_ID,
+    DEFAULT_VIDEO_RATIO,
+    DEFAULT_VIDEO_RESOLUTION,
+    LIBTV_IMAGE_MODELS,
     LIBTV_MODELS,
     MAX_VIDEO_COUNT,
     MIN_VIDEO_COUNT,
     check_libtv_auth,
+    normalize_image_quality,
+    normalize_image_ratio,
     normalize_ratio,
     normalize_resolution,
     run_libtv_login,
@@ -36,12 +49,16 @@ from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
+    DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
+    build_wardrobe_tryon_prompt,
     estimate_copywriting_duration_sec,
     list_llm_models,
     list_master_template_summaries,
     list_preset_regions,
+    normalize_wardrobe_items,
+    normalize_wardrobe_mode,
     resolve_llm_route,
     sync_prompt_duration_spec,
 )
@@ -81,8 +98,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         }
         batch_status = mapping.get(run_status, "running")
 
-    model_id = str(state.get("model_id") or "seedance_2_5")
-    model_name = str(LIBTV_MODELS.get(model_id, {}).get("name") or "Seedance 2.5")
+    model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
+    model_name = str(LIBTV_MODELS.get(model_id, {}).get("name") or "Wan 3.0")
     llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
     reasoning_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
     llm_display = str(state.get("llm_display") or f"{llm_model} ({reasoning_effort})")
@@ -99,18 +116,20 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "reasoning_effort": reasoning_effort,
         "model_id": model_id,
         "model_name": model_name,
-        "ratio": str(state.get("ratio") or "9:16"),
+        "ratio": str(state.get("ratio") or DEFAULT_VIDEO_RATIO),
         "duration": int(state.get("duration", 28)),
         "min_duration": state.get("min_duration"),
         "auto_duration": bool(state.get("auto_duration", True)),
-        "resolution": str(state.get("resolution") or "720p"),
-        "enable_sound": bool(state.get("enable_sound", True)),
+        "resolution": str(state.get("resolution") or DEFAULT_VIDEO_RESOLUTION),
+        "enable_sound": bool(state.get("enable_sound", DEFAULT_ENABLE_SOUND)),
         "count": int(state.get("count", 1)),
         "variants_per_region": int(state.get("variants_per_region", 1)),
         "enable_portrait_check": bool(state.get("enable_portrait_check", True)),
         "concurrency": int(state.get("concurrency", 2)),
         "brand_brief": str(state.get("brand_brief") or ""),
         "normalize_loudness": bool(state.get("normalize_loudness", False)),
+        "wardrobe_mode": normalize_wardrobe_mode(state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE),
+        "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
         "references": list(state.get("locked_refs") or []),
         "jobs": list(state.get("jobs") or []),
         "last_error": state.get("last_error"),
@@ -154,6 +173,9 @@ class ProbeAudioReq(BaseModel):
 
 class CreateBatchReq(BaseModel):
     references: dict[str, str] = Field(default_factory=dict)
+    protagonist_wardrobe: list[dict[str, Any]] = Field(default_factory=list)
+    wardrobe_mode: str = DEFAULT_WARDROBE_MODE
+    wardrobe_start_index: int = 0
     regions: list[str] = Field(min_length=1)
     variants_per_region: int = 1
     template_id: str = ""
@@ -163,10 +185,10 @@ class CreateBatchReq(BaseModel):
     duration: int = 28
     min_duration: int | None = None
     auto_duration: bool = True
-    ratio: str = "9:16"
-    model_id: str = "seedance_2_5"
-    resolution: str = "720p"
-    enable_sound: bool = True
+    ratio: str = DEFAULT_VIDEO_RATIO
+    model_id: str = DEFAULT_VIDEO_MODEL_ID
+    resolution: str = DEFAULT_VIDEO_RESOLUTION
+    enable_sound: bool = DEFAULT_ENABLE_SOUND
     count: int = 1
     enable_portrait_check: bool = True
     concurrency: int = 2
@@ -182,8 +204,60 @@ class CreateBatchReq(BaseModel):
 class ProduceBatchReq(BaseModel):
     edits: dict[str, dict[str, Any]] = Field(default_factory=dict)
     references: dict[str, str] = Field(default_factory=dict)
+    protagonist_wardrobe: list[dict[str, Any]] | None = None
+    wardrobe_mode: str | None = None
+    wardrobe_start_index: int | None = None
     only_job_id: str | None = None
+    job_ids: list[str] | None = None
     video_provider: str | None = None
+    model_id: str | None = None
+    ratio: str | None = None
+    resolution: str | None = None
+    enable_sound: bool | None = None
+    count: int | None = None
+    normalize_loudness: bool | None = None
+
+
+class DeleteJobsReq(BaseModel):
+    job_ids: list[str] = Field(min_length=1)
+
+
+class PostEditJobReq(BaseModel):
+    # trim_crop | mute | add_subtitles | remove_subtitles_ffmpeg | remove_subtitles_libtv | restore_original
+    operation: str
+    start_sec: float = 0.0
+    end_sec: float | None = None
+    crop_top_ratio: float = 0.0
+    crop_bottom_ratio: float = 0.0
+    keep_silent_track: bool = True
+    subtitle_text: str | None = None
+    font_size: int = 38
+    mask_bottom_ratio: float = 0.0
+    bottom_ratio: float = 0.16
+    blur_strength: int = 12
+    resolution: str = "480p"
+    enable_sound: bool = True
+    model_id: str = "seedance_2_5_flash"
+    prompt: str = ""
+    video_provider: str = "libtv.cli"
+
+
+class SeedAudioRedubReq(BaseModel):
+    mode: str = "dialogue"  # dialogue | sfx | music | dialogue_and_sfx
+    prompt: str = ""
+    sfx_prompt: str = ""
+    use_ref_voice: bool = True
+    use_video_ref: bool = False
+    ref_audio_path: str | None = None
+    expression: str = "自然"
+    language: str = "zh"
+    speed: int = 0
+    pitch: int = 0
+    vol: int = 0
+    replace_video_audio: bool = True
+    mix_with_original: bool = False
+    normalize_loudness: bool = True
+    audio_provider: str = "libtv.cli"
 
 
 class StudioChatReq(BaseModel):
@@ -193,6 +267,45 @@ class StudioChatReq(BaseModel):
     workspace_context: dict[str, Any] = Field(default_factory=dict)
     distill_memory: bool = True
     offline_fallback: bool = False
+
+
+class WardrobeGenerateItem(BaseModel):
+    name: str = ""
+    garment_path: str | None = None
+    outfit_desc: str = ""
+
+
+class WardrobeSplitGridReq(BaseModel):
+    image_path: str
+    grid_count: int = 0  # 0 = auto-detect across 2/3/4/5/6/8/9
+    layout: str = "auto"
+    trim_ratio: float = 0.02
+    name_prefix: str = ""
+
+
+class WardrobeGenerateReq(BaseModel):
+    base_protagonist_path: str
+    items: list[WardrobeGenerateItem] = Field(default_factory=list)
+    grid_image_path: str | None = None
+    grid_count: int = 0
+    grid_layout: str = "auto"
+    grid_trim_ratio: float = 0.02
+    grid_name_prefix: str = ""
+    model_id: str = DEFAULT_IMAGE_MODEL_ID
+    ratio: str = DEFAULT_IMAGE_RATIO
+    quality: str = DEFAULT_IMAGE_QUALITY
+    extra_prompt: str = ""
+    keep_emerald_pendant: bool = True
+    count_per_item: int = 1
+    image_provider: str = "libtv.cli"
+
+
+def _sha256_file_sync(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def build_studio_router() -> APIRouter:
@@ -241,6 +354,7 @@ def build_studio_router() -> APIRouter:
             "llm_models": list_llm_models(active_router_providers=active_providers),
             "master_templates": list_master_template_summaries(),
             "models": list(LIBTV_MODELS.values()),
+            "image_models": list(LIBTV_IMAGE_MODELS.values()),
         }
 
     @router.post("/probe-audio")
@@ -276,6 +390,294 @@ def build_studio_router() -> APIRouter:
         except Exception as exc:
             return {"ok": False, "error": str(exc), "libtv": await check_libtv_auth(_project_root())}
 
+    @router.post("/wardrobe/split-grid")
+    async def studio_split_wardrobe_grid(req: WardrobeSplitGridReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        src_path = Path(req.image_path.strip())
+        if not src_path.is_file():
+            raise HTTPException(status_code=400, detail=f"拼图文件不存在：{req.image_path}")
+        img_sha = await asyncio.to_thread(_sha256_file_sync, src_path)
+        out_dir = (
+            _project_root()
+            / "workspace"
+            / "fvideo_app"
+            / "locked_refs"
+            / "garments"
+            / f"grid_{img_sha[:10]}"
+        )
+        res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.MEDIA_PROCESS,
+                run_id="studio_grid_split",
+                node_name="split_image_grid",
+                payload={
+                    "operation": "split_image_grid",
+                    "file_path": str(src_path),
+                    "output_dir": str(out_dir),
+                    "grid_count": int(req.grid_count),
+                    "layout": str(req.layout or "auto"),
+                    "trim_ratio": float(req.trim_ratio),
+                    "name_prefix": str(req.name_prefix or src_path.stem or "宫格穿搭"),
+                },
+                input_files=[str(src_path)],
+                idempotent=False,
+            ),
+            budget_state={},
+        )
+        return {"ok": True, **res.data}
+
+    @router.post("/wardrobe/generate")
+    async def studio_generate_wardrobe_outfits(req: WardrobeGenerateReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        base_path = Path(req.base_protagonist_path.strip())
+        if not base_path.is_file():
+            raise HTTPException(status_code=400, detail="请先锁定一张「花花基准角色图」作为人物五官锚点")
+
+        model_id = req.model_id if req.model_id in LIBTV_IMAGE_MODELS else DEFAULT_IMAGE_MODEL_ID
+        spec = LIBTV_IMAGE_MODELS[model_id]
+        ratio = normalize_image_ratio(model_id, req.ratio)
+        quality = normalize_image_quality(model_id, req.quality)
+        valid_counts = spec.get("counts") or [1, 2, 4]
+        eff_count = req.count_per_item if req.count_per_item in valid_counts else 1
+
+        wardrobe_dir = _project_root() / "workspace" / "fvideo_app" / "locked_refs" / "wardrobe"
+        wardrobe_dir.mkdir(parents=True, exist_ok=True)
+        work_dir = _project_root() / "workspace" / "fvideo_app" / "wardrobe_work"
+        work_dir.mkdir(parents=True, exist_ok=True)
+
+        req_items: list[WardrobeGenerateItem] = list(req.items)
+        grid_info: dict[str, Any] | None = None
+        if req.grid_image_path and req.grid_image_path.strip():
+            grid_src = Path(req.grid_image_path.strip())
+            if not grid_src.is_file():
+                raise HTTPException(status_code=400, detail=f"宫格服装拼图不存在：{req.grid_image_path}")
+            grid_sha = await asyncio.to_thread(_sha256_file_sync, grid_src)
+            grid_out_dir = (
+                _project_root()
+                / "workspace"
+                / "fvideo_app"
+                / "locked_refs"
+                / "garments"
+                / f"grid_{grid_sha[:10]}"
+            )
+            grid_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id="studio_grid_split",
+                    node_name="split_image_grid",
+                    payload={
+                        "operation": "split_image_grid",
+                        "file_path": str(grid_src),
+                        "output_dir": str(grid_out_dir),
+                        "grid_count": int(req.grid_count),
+                        "layout": str(req.grid_layout or "auto"),
+                        "trim_ratio": float(req.grid_trim_ratio),
+                        "name_prefix": str(req.grid_name_prefix or grid_src.stem or "宫格穿搭"),
+                    },
+                    input_files=[str(grid_src)],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            grid_info = grid_res.data
+            for cell in grid_info.get("cells") or []:
+                req_items.append(
+                    WardrobeGenerateItem(
+                        name=str(cell.get("name") or f"宫格穿搭-{cell.get('index', 1)}"),
+                        garment_path=str(cell.get("path") or ""),
+                        outfit_desc="",
+                    )
+                )
+
+        base_sha = await asyncio.to_thread(_sha256_file_sync, base_path)
+        base_slot = f"base_{base_sha[:10]}"
+
+        prepared_items: list[dict[str, Any]] = []
+        refs_by_slot: dict[str, dict[str, str]] = {
+            base_slot: {
+                "slot": base_slot,
+                "label": f"花花基准图-{base_sha[:6]}",
+                "kind": "image",
+                "path": str(base_path),
+                "sha256": base_sha,
+            }
+        }
+        for idx, item in enumerate(req_items, start=1):
+            g_str = str(item.garment_path or "").strip()
+            g_sha = ""
+            g_slot = ""
+            if g_str:
+                g_path = Path(g_str)
+                if not g_path.is_file():
+                    raise HTTPException(status_code=400, detail=f"衣服参考图不存在：{g_str}")
+                g_sha = await asyncio.to_thread(_sha256_file_sync, g_path)
+                g_slot = f"garment_{g_sha[:10]}"
+                if g_slot not in refs_by_slot:
+                    refs_by_slot[g_slot] = {
+                        "slot": g_slot,
+                        "label": f"衣服-{item.name[:10] or g_path.stem[:10]}",
+                        "kind": "image",
+                        "path": str(g_path),
+                        "sha256": g_sha,
+                    }
+            elif not item.outfit_desc.strip():
+                continue
+
+            item_name = (
+                item.name.strip()
+                or (Path(g_str).stem if g_str else "")
+                or item.outfit_desc.strip()[:14]
+                or f"AI穿搭{idx}"
+            )
+            prepared_items.append(
+                {
+                    "index": idx,
+                    "name": item_name,
+                    "garment_path": g_str or None,
+                    "garment_sha": g_sha,
+                    "garment_slot": g_slot,
+                    "outfit_desc": item.outfit_desc.strip(),
+                }
+            )
+
+        if not prepared_items:
+            raise HTTPException(status_code=400, detail="请至少上传 1 张衣服图片或填写 1 条穿搭描述")
+
+        run_id = f"wardrobe_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        saved_proj = await rt.store.get_fact("studio.wardrobe", "libtv_project") or {}
+        project_id = str(saved_proj.get("project_id") or "")
+        existing_uploaded = dict(saved_proj.get("uploaded_refs") or {})
+        existing_hashes = dict(saved_proj.get("uploaded_ref_hashes") or {})
+
+        upload_res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.VIDEO_GENERATE,
+                run_id=run_id,
+                node_name="wardrobe.upload_refs",
+                payload={
+                    "action": "upload_refs",
+                    "batch_name": "花花AI试衣间",
+                    "project_id": project_id,
+                    "existing_uploaded_refs": existing_uploaded,
+                    "existing_uploaded_ref_hashes": existing_hashes,
+                    "refs": list(refs_by_slot.values()),
+                    "work_dir": str(work_dir),
+                },
+                preferred_provider=req.image_provider,
+                idempotent=False,
+                timeout_sec=240,
+            ),
+            budget_state={},
+        )
+        project_id = str(upload_res.data.get("project_id") or project_id)
+        uploaded_refs = dict(upload_res.data.get("uploaded_refs") or existing_uploaded)
+        uploaded_hashes = dict(upload_res.data.get("uploaded_ref_hashes") or existing_hashes)
+        if project_id:
+            await rt.store.put_fact(
+                "studio.wardrobe",
+                "libtv_project",
+                {
+                    "project_id": project_id,
+                    "uploaded_refs": uploaded_refs,
+                    "uploaded_ref_hashes": uploaded_hashes,
+                },
+                run_id=run_id,
+            )
+
+        sem = asyncio.Semaphore(2)
+        generated: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+
+        async def _gen_one(entry: dict[str, Any]) -> None:
+            has_garment = bool(entry["garment_path"])
+            prompt = build_wardrobe_tryon_prompt(
+                has_garment_image=has_garment,
+                outfit_desc=entry["outfit_desc"],
+                extra_prompt=req.extra_prompt,
+                ratio=ratio,
+                keep_emerald_pendant=req.keep_emerald_pendant,
+            )
+            ref_keys: list[str] = []
+            if base_slot in uploaded_refs:
+                ref_keys.append(uploaded_refs[base_slot])
+            if has_garment and entry["garment_slot"] in uploaded_refs:
+                ref_keys.append(uploaded_refs[entry["garment_slot"]])
+
+            input_files = [str(base_path)]
+            if has_garment and entry["garment_path"]:
+                input_files.append(str(entry["garment_path"]))
+
+            fp_raw = f"{model_id}|{ratio}|{quality}|{eff_count}|{prompt}|{base_sha}|{entry['garment_sha']}"
+            fp = hashlib.sha256(fp_raw.encode("utf-8")).hexdigest()[:12]
+            out_img = wardrobe_dir / f"gen_{model_id}_{fp}.png"
+
+            async with sem:
+                try:
+                    res = await rt.executor.execute(
+                        CapabilityRequest(
+                            capability=CapabilityType.IMAGE_GENERATE,
+                            run_id=run_id,
+                            node_name=f"wardrobe_gen_{entry['index']}",
+                            payload={
+                                "action": "image_generate",
+                                "project_id": project_id,
+                                "node_name": f"花花换装-{entry['name'][:10]}-{fp[:6]}",
+                                "model_id": model_id,
+                                "prompt": prompt,
+                                "ratio": ratio,
+                                "quality": quality,
+                                "count": eff_count,
+                                "ref_node_keys": ref_keys,
+                                "ref_image_paths": input_files,
+                                "output_path": str(out_img),
+                                "work_dir": str(work_dir),
+                            },
+                            input_files=input_files,
+                            preferred_provider=req.image_provider,
+                            idempotent=True,
+                            artifact_path_field="output_path",
+                            timeout_sec=300,
+                        ),
+                        budget_state={},
+                    )
+                    raw_paths = res.data.get("output_paths")
+                    out_paths = (
+                        [str(p) for p in raw_paths if str(p)]
+                        if isinstance(raw_paths, list) and raw_paths
+                        else [str(res.data.get("output_path") or res.artifact_uri or out_img)]
+                    )
+                    for sub_i, p_str in enumerate(out_paths, start=1):
+                        p_obj = Path(p_str)
+                        display_name = entry["name"] if len(out_paths) == 1 else f"{entry['name']} #{sub_i}"
+                        generated.append(
+                            {
+                                "id": f"outfit_{uuid.uuid4().hex[:8]}",
+                                "name": display_name,
+                                "path": str(p_obj),
+                                "filename": p_obj.name,
+                                "garment_path": entry["garment_path"],
+                                "outfit_desc": entry["outfit_desc"],
+                                "model_id": model_id,
+                                "model_name": spec["name"],
+                                "prompt": prompt,
+                                "cached": bool(res.cached),
+                            }
+                        )
+                except Exception as exc:
+                    errors.append({"name": entry["name"], "error": str(exc)})
+
+        await asyncio.gather(*[_gen_one(e) for e in prepared_items])
+        if not generated and errors:
+            raise HTTPException(status_code=500, detail=f"AI 换装生图失败：{errors[0]['error']}")
+        return {
+            "ok": True,
+            "model_id": model_id,
+            "model_name": spec["name"],
+            "grid": grid_info,
+            "generated": generated,
+            "errors": errors,
+        }
+
     @router.get("/batches")
     async def studio_list_batches(request: Request, limit: int = 30) -> dict[str, Any]:
         rt = _rt(request)
@@ -305,7 +707,7 @@ def build_studio_router() -> APIRouter:
         if "shihuaji" not in rt.scheduler.graphs:
             raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
 
-        model_id = req.model_id if req.model_id in LIBTV_MODELS else "seedance_2_5"
+        model_id = req.model_id if req.model_id in LIBTV_MODELS else DEFAULT_VIDEO_MODEL_ID
         spec = LIBTV_MODELS[model_id]
         model_min_dur = int(spec["min_duration"])
         model_max_dur = int(spec["max_duration"])
@@ -321,12 +723,27 @@ def build_studio_router() -> APIRouter:
         work_dir = _project_root() / "workspace" / "fvideo_app" / "runs" / run_id
         work_dir.mkdir(parents=True, exist_ok=True)
 
+        merged_create_refs = dict(req.references)
+        norm_wardrobe = normalize_wardrobe_items(
+            req.protagonist_wardrobe,
+            fallback_protagonist_path=str(merged_create_refs.get("protagonist") or ""),
+            require_existing=True,
+        )
+        if norm_wardrobe and (
+            not str(merged_create_refs.get("protagonist") or "").strip()
+            or not Path(str(merged_create_refs.get("protagonist") or "")).is_file()
+        ):
+            merged_create_refs["protagonist"] = norm_wardrobe[0]["path"]
+
         initial_state: dict[str, Any] = {
             "created_at": _utc_now(),
             "batch_name": req.batch_name or f"拾花集2.1_{'·'.join(req.regions[:3])}",
             "work_dir": str(work_dir),
             "outputs_dir": str(_outputs_dir()),
-            "references": dict(req.references),
+            "references": merged_create_refs,
+            "protagonist_wardrobe": norm_wardrobe,
+            "wardrobe_mode": normalize_wardrobe_mode(req.wardrobe_mode),
+            "wardrobe_start_index": max(0, int(req.wardrobe_start_index)),
             "regions": list(req.regions),
             "variants_per_region": max(
                 MIN_VARIANTS_PER_REGION,
@@ -376,19 +793,51 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="run_id 不存在")
 
         state = dict(rec["state"])
-        model_id = str(state.get("model_id") or "seedance_2_5")
-        spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS["seedance_2_5"])
+        if req.model_id and req.model_id in LIBTV_MODELS:
+            state["model_id"] = req.model_id
+        model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
+        spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
+        if req.ratio:
+            state["ratio"] = normalize_ratio(model_id, req.ratio)
+        if req.resolution:
+            state["resolution"] = normalize_resolution(model_id, req.resolution)
+        elif req.model_id:
+            state["resolution"] = normalize_resolution(
+                model_id, str(state.get("resolution") or spec["default_resolution"])
+            )
+        if req.enable_sound is not None:
+            state["enable_sound"] = bool(req.enable_sound)
+        if req.count is not None:
+            state["count"] = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(req.count)))
+        if req.normalize_loudness is not None:
+            state["normalize_loudness"] = bool(req.normalize_loudness)
         min_dur = int(spec["min_duration"])
         max_dur = int(spec["max_duration"])
         auto_dur = bool(state.get("auto_duration", True))
-        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", 28))))
+        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", max_dur))))
+        state["duration"] = cap_dur
         range_min = (
             max(min_dur, min(cap_dur, int(state["min_duration"])))
             if state.get("min_duration") is not None
             else min_dur
         )
+        if state.get("min_duration") is not None:
+            state["min_duration"] = range_min
+
+        selected_ids: set[str] | None = None
+        if req.job_ids is not None:
+            cleaned = {str(jid).strip() for jid in req.job_ids if str(jid).strip()}
+            if not cleaned:
+                raise HTTPException(status_code=400, detail="请至少选择 1 条文案再生成视频")
+            selected_ids = cleaned
+        elif req.only_job_id and req.only_job_id.strip():
+            selected_ids = {req.only_job_id.strip()}
 
         jobs = list(state.get("jobs") or [])
+        if selected_ids is not None:
+            existing_ids = {str(j.get("id") or "") for j in jobs}
+            if not (selected_ids & existing_ids):
+                raise HTTPException(status_code=404, detail="所选文案不存在于当前批次中")
         for job in jobs:
             patch = req.edits.get(job["id"])
             if patch:
@@ -413,26 +862,73 @@ def build_studio_router() -> APIRouter:
                         str(job["video_prompt"]),
                         int(job["duration"]),
                     )
-            if (req.only_job_id is None or job["id"] == req.only_job_id) and job.get("status") in {"planned", "failed"}:
+                if "outfit_path" in patch:
+                    o_path = str(patch.get("outfit_path") or "").strip()
+                    if o_path and Path(o_path).is_file():
+                        job["outfit_path"] = o_path
+                        job["outfit_id"] = str(patch.get("outfit_id") or job.get("outfit_id") or "")
+                        job["outfit_name"] = str(
+                            patch.get("outfit_name") or job.get("outfit_name") or Path(o_path).stem
+                        )
+                    elif o_path == "":
+                        job["outfit_path"] = None
+                        job["outfit_id"] = None
+                        job["outfit_name"] = None
+            is_targeted = selected_ids is None or job["id"] in selected_ids
+            if is_targeted and job.get("status") in {"planned", "failed"}:
+                if job.get("duration") is not None:
+                    clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
+                    if clamped_jd != int(job["duration"]):
+                        job["duration"] = clamped_jd
+                        if job.get("video_prompt"):
+                            job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_jd)
                 job["status"] = "pending"
                 job["error"] = None
-                job["detail"] = "等待微内核调度提交 LibTV…"
+                job["detail"] = "正在提交 LibTV 生视频…"
 
         state["jobs"] = jobs
         state["plan_only"] = False
         state["batch_status"] = "running"
-        if req.only_job_id:
-            state["only_job_id"] = req.only_job_id
+        state["last_error"] = None
+        if selected_ids is not None:
+            sorted_ids = sorted(selected_ids)
+            state["only_job_ids"] = sorted_ids
+            if len(sorted_ids) == 1:
+                state["only_job_id"] = sorted_ids[0]
+            else:
+                state.pop("only_job_id", None)
         else:
             state.pop("only_job_id", None)
+            state.pop("only_job_ids", None)
         if req.video_provider:
             state["video_provider"] = req.video_provider
 
-        # Refresh references if provided so newly locked 3/4 refs are picked up
-        if req.references:
-            state["references"] = dict(req.references)
-            # Re-run lock_references -> jump directly to produce_videos after validating refs?
-            # Simpler & cleaner: resolve refs synchronously if paths exist, or run lock_references + skip draft.
+        if req.wardrobe_mode is not None:
+            state["wardrobe_mode"] = normalize_wardrobe_mode(req.wardrobe_mode)
+        if req.wardrobe_start_index is not None:
+            state["wardrobe_start_index"] = max(0, int(req.wardrobe_start_index))
+
+        # Refresh references & protagonist wardrobe if provided so newly locked 3/4 refs & outfits are picked up
+        max_ref_audio_sec = float(spec.get("max_ref_audio_sec", 29.0))
+        if req.protagonist_wardrobe is not None:
+            fb_prot = str((req.references or state.get("references") or {}).get("protagonist") or "")
+            norm_prod_wardrobe = normalize_wardrobe_items(
+                req.protagonist_wardrobe,
+                fallback_protagonist_path=fb_prot,
+                require_existing=True,
+            )
+            state["protagonist_wardrobe"] = norm_prod_wardrobe
+            state["wardrobe_refs"] = norm_prod_wardrobe
+        if req.references or req.protagonist_wardrobe is not None:
+            merged_prod_refs = dict(state.get("references") or {})
+            merged_prod_refs.update({k: v for k, v in (req.references or {}).items() if v is not None})
+            prod_wardrobe = list(state.get("protagonist_wardrobe") or [])
+            if prod_wardrobe and (
+                not str(merged_prod_refs.get("protagonist") or "").strip()
+                or not Path(str(merged_prod_refs.get("protagonist") or "")).is_file()
+            ):
+                merged_prod_refs["protagonist"] = prod_wardrobe[0]["path"]
+            state["references"] = merged_prod_refs
             locked: list[dict[str, str]] = []
             slots = [
                 ("protagonist", "主人公花花", "image"),
@@ -441,7 +937,7 @@ def build_studio_router() -> APIRouter:
                 ("reference_audio", "参考音频", "audio"),
             ]
             for slot, label, kind in slots:
-                src = str(req.references.get(slot) or "").strip()
+                src = str(merged_prod_refs.get(slot) or "").strip()
                 if not src or not Path(src).is_file():
                     if slot == "storefront":
                         continue
@@ -457,7 +953,7 @@ def build_studio_router() -> APIRouter:
                                 "operation": "prepare_reference_audio",
                                 "file_path": src,
                                 "output_dir": str(Path(state["work_dir"]) / "prepared_audio"),
-                                "max_sec": 29.0,
+                                "max_sec": max_ref_audio_sec,
                             },
                             input_files=[src],
                             idempotent=True,
@@ -497,6 +993,555 @@ def build_studio_router() -> APIRouter:
                 budget=rec["budget"],
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
+
+    @router.post("/batches/{run_id}/jobs/delete")
+    async def studio_delete_batch_jobs(run_id: str, req: DeleteJobsReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再删除文案")
+
+        target_ids = {str(jid).strip() for jid in req.job_ids if str(jid).strip()}
+        if not target_ids:
+            raise HTTPException(status_code=400, detail="请至少选择 1 条要删除的文案")
+
+        state = dict(rec["state"])
+        old_jobs = list(state.get("jobs") or [])
+        remaining = [dict(j) for j in old_jobs if str(j.get("id") or "") not in target_ids]
+        deleted_count = len(old_jobs) - len(remaining)
+        if deleted_count == 0:
+            raise HTTPException(status_code=404, detail="未找到要删除的文案条目")
+
+        for idx, job in enumerate(remaining, start=1):
+            job["index"] = idx
+        state["jobs"] = remaining
+        state.pop("only_job_id", None)
+        state.pop("only_job_ids", None)
+
+        done_n = sum(1 for j in remaining if j.get("status") == "done")
+        fail_n = sum(1 for j in remaining if j.get("status") == "failed")
+        if not remaining:
+            state["batch_status"] = "planned"
+            state["last_error"] = None
+        elif done_n == len(remaining):
+            state["batch_status"] = "done"
+            state["last_error"] = None
+        elif done_n > 0:
+            state["batch_status"] = "partial"
+            if fail_n == 0:
+                state["last_error"] = None
+        elif fail_n > 0:
+            state["batch_status"] = "failed"
+        else:
+            state["batch_status"] = "planned"
+            state["last_error"] = None
+
+        next_run_status = RunStatus.DONE if state["batch_status"] != "failed" else RunStatus(rec["status"])
+        await rt.store.update_run(
+            run_id,
+            status=next_run_status,
+            current_node=None,
+            state=state,
+            budget=rec["budget"],
+        )
+        updated = await rt.store.get_run(run_id)
+        return {
+            "ok": True,
+            "run_id": run_id,
+            "deleted_count": deleted_count,
+            "remaining_count": len(remaining),
+            "batch": _format_batch_record(updated) if updated else None,
+        }
+
+    @router.delete("/batches/{run_id}")
+    async def studio_delete_batch(run_id: str, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        task = rt.scheduler._active_tasks.get(run_id)
+        if task and not task.done():
+            task.cancel()
+        deleted = await rt.store.delete_run(run_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+
+        runs_root = (_project_root() / "workspace" / "fvideo_app" / "runs").resolve()
+        run_dir = (runs_root / run_id).resolve()
+        if run_dir.is_dir() and run_dir.is_relative_to(runs_root) and run_dir != runs_root:
+            shutil.rmtree(run_dir, ignore_errors=True)
+        return {"ok": True, "run_id": run_id}
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/post-edit")
+    async def studio_post_edit_job(
+        run_id: str, job_id: str, req: PostEditJobReq, request: Request
+    ) -> dict[str, Any]:
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再进行后期处理")
+
+        state = dict(rec["state"])
+        jobs = [dict(j) for j in (state.get("jobs") or [])]
+        target_idx = next((i for i, j in enumerate(jobs) if str(j.get("id") or "") == job_id), None)
+        if target_idx is None:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        job = jobs[target_idx]
+
+        op = req.operation.strip().lower()
+        if op == "restore_original":
+            orig = str(job.get("original_output_path") or "").strip()
+            if not orig or not Path(orig).is_file():
+                raise HTTPException(status_code=400, detail="没有可恢复的原始成片记录")
+            job["output_path"] = orig
+            job["detail"] = "已恢复原始生成成片"
+            history = list(job.get("post_history") or [])
+            history.append("恢复原片")
+            job["post_history"] = history[-10:]
+            jobs[target_idx] = job
+            state["jobs"] = jobs
+            await rt.store.update_run(
+                run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
+            )
+            updated = await rt.store.get_run(run_id)
+            return {
+                "ok": True,
+                "output_path": orig,
+                "job": job,
+                "batch": _format_batch_record(updated) if updated else None,
+            }
+
+        src_video = str(job.get("output_path") or "").strip()
+        if not src_video or not Path(src_video).is_file():
+            raise HTTPException(status_code=400, detail="该条目尚未生成成片视频，请先生成视频后再做后期编辑")
+        if not job.get("original_output_path"):
+            job["original_output_path"] = src_video
+
+        stamp = datetime.now().strftime("%H%M%S")
+        src_path = Path(src_video)
+        out_dir = _outputs_dir()
+        base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+        post_work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
+        post_work_dir.mkdir(parents=True, exist_ok=True)
+
+        if op == "mute":
+            out_mp4 = out_dir / f"{base_stem}_mute_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.mute.{job_id}",
+                    payload={
+                        "operation": "mute_video",
+                        "file_path": src_video,
+                        "output_path": str(out_mp4),
+                        "keep_silent_track": req.keep_silent_track,
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            label = "FFmpeg 屏蔽原声（静音）"
+        elif op == "trim_crop":
+            out_mp4 = out_dir / f"{base_stem}_trim_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.trim.{job_id}",
+                    payload={
+                        "operation": "trim_and_crop",
+                        "file_path": src_video,
+                        "output_path": str(out_mp4),
+                        "start_sec": req.start_sec,
+                        "end_sec": req.end_sec,
+                        "crop_top_ratio": req.crop_top_ratio,
+                        "crop_bottom_ratio": req.crop_bottom_ratio,
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
+            label = f"FFmpeg 剪裁完成（{dur_after:.1f}s）"
+        elif op == "add_subtitles":
+            sub_txt = (req.subtitle_text or job.get("copywriting") or "").strip()
+            if not sub_txt:
+                raise HTTPException(status_code=400, detail="请填写字幕文案")
+            out_mp4 = out_dir / f"{base_stem}_sub_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.sub.{job_id}",
+                    payload={
+                        "operation": "burn_styled_subtitles",
+                        "file_path": src_video,
+                        "output_path": str(out_mp4),
+                        "text": sub_txt,
+                        "font_size": req.font_size,
+                        "mask_bottom_ratio": req.mask_bottom_ratio,
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            label = "FFmpeg 一键压制样式字幕"
+        elif op == "remove_subtitles_ffmpeg":
+            out_mp4 = out_dir / f"{base_stem}_blursub_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.blursub.{job_id}",
+                    payload={
+                        "operation": "blur_subtitle_region",
+                        "file_path": src_video,
+                        "output_path": str(out_mp4),
+                        "bottom_ratio": req.bottom_ratio,
+                        "blur_strength": req.blur_strength,
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            label = f"FFmpeg 底部去字幕模糊（{int(req.bottom_ratio * 100)}%）"
+        elif op == "remove_subtitles_libtv":
+            out_mp4 = out_dir / f"{base_stem}_cleansub_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.VIDEO_GENERATE,
+                    run_id=run_id,
+                    node_name=f"post.cleansub.{job_id}",
+                    payload={
+                        "action": "remove_subtitles",
+                        "video_path": src_video,
+                        "project_id": str(state.get("libtv_project_id") or ""),
+                        "node_name": f"CleanSub-{job_id[:8]}-{stamp}",
+                        "resolution": req.resolution,
+                        "enable_sound": req.enable_sound,
+                        "model_id": req.model_id,
+                        "prompt": req.prompt,
+                        "output_path": str(out_mp4),
+                        "work_dir": str(post_work_dir),
+                    },
+                    input_files=[src_video],
+                    preferred_provider=req.video_provider,
+                    idempotent=False,
+                    timeout_sec=720,
+                ),
+                budget_state=rec["budget"],
+            )
+            if res.data.get("project_id"):
+                state["libtv_project_id"] = str(res.data["project_id"])
+            label = "LibTV AI 智能去字幕"
+        else:
+            raise HTTPException(status_code=400, detail=f"不支持的后期操作：{op}")
+
+        new_path = str(res.data.get("output_path") or out_mp4)
+        job["output_path"] = new_path
+        job["detail"] = f"后期完成：{label}"
+        history = list(job.get("post_history") or [])
+        history.append(label)
+        job["post_history"] = history[-10:]
+        jobs[target_idx] = job
+        state["jobs"] = jobs
+        await rt.store.update_run(
+            run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
+        )
+        updated = await rt.store.get_run(run_id)
+        return {
+            "ok": True,
+            "operation": op,
+            "output_path": new_path,
+            "job": job,
+            "batch": _format_batch_record(updated) if updated else None,
+        }
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/seed-audio")
+    async def studio_seed_audio_redub(
+        run_id: str, job_id: str, req: SeedAudioRedubReq, request: Request
+    ) -> dict[str, Any]:
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再重配音频")
+
+        state = dict(rec["state"])
+        jobs = [dict(j) for j in (state.get("jobs") or [])]
+        target_idx = next((i for i, j in enumerate(jobs) if str(j.get("id") or "") == job_id), None)
+        if target_idx is None:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        job = jobs[target_idx]
+
+        mode = req.mode.strip().lower()
+        if mode not in {"dialogue", "sfx", "music", "dialogue_and_sfx"}:
+            raise HTTPException(status_code=400, detail=f"不支持的 Seed Audio 1.5 模式：{mode}")
+
+        src_video = str(job.get("output_path") or "").strip()
+        has_video = bool(src_video and Path(src_video).is_file())
+        stamp = datetime.now().strftime("%H%M%S")
+        post_work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
+        post_work_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = _outputs_dir()
+
+        # Resolve locked reference voice (花花干声) for voice cloning
+        ref_audio = (req.ref_audio_path or "").strip()
+        if not ref_audio:
+            raw_refs = state.get("references") or {}
+            ref_audio = str(raw_refs.get("reference_audio") or "").strip()
+        if not ref_audio:
+            for item in state.get("locked_refs") or []:
+                if isinstance(item, dict) and item.get("slot") == "reference_audio":
+                    ref_audio = str(item.get("path") or "").strip()
+                    break
+        if ref_audio and not Path(ref_audio).is_file():
+            ref_audio = ""
+
+        # Trim ref audio to <= 29s if needed for Seed Audio 1.5 (2..30s constraint)
+        if ref_audio and req.use_ref_voice:
+            prep_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"seedaudio.prep_ref.{job_id}",
+                    payload={
+                        "operation": "prepare_reference_audio",
+                        "file_path": ref_audio,
+                        "output_dir": str(post_work_dir),
+                        "max_sec": 29.0,
+                    },
+                    input_files=[ref_audio],
+                    idempotent=True,
+                ),
+                budget_state={},
+            )
+            ref_audio = str(prep_res.data.get("output_path") or ref_audio)
+
+        project_id = str(state.get("libtv_project_id") or "")
+        primary_prompt = (req.prompt or "").strip()
+        if not primary_prompt:
+            if mode in {"dialogue", "dialogue_and_sfx"}:
+                primary_prompt = str(job.get("copywriting") or "").strip()
+            elif mode == "sfx":
+                primary_prompt = "高端翡翠珠宝展厅轻柔环境氛围音，搭配清脆温润的翡翠手镯轻碰与翻动精美画册纸页拟音"
+            else:
+                primary_prompt = "轻奢东方温润质感纯音乐背景配乐，钢琴与清雅弦乐点缀，舒缓克制不抢人声"
+        if not primary_prompt:
+            raise HTTPException(status_code=400, detail="请填写对白文案或音效/配乐描述")
+
+        async def _call_seed_audio(
+            *,
+            tag: str,
+            audio_tool: str,
+            prompt_txt: str,
+            use_video: bool,
+            use_voice: bool,
+        ) -> str:
+            nonlocal project_id
+            mode_type = "text2audio"
+            vid_arg = ""
+            aud_arg = ""
+            if use_video and has_video:
+                mode_type = "video2audio"
+                vid_arg = src_video
+            elif use_voice and ref_audio:
+                mode_type = "audio2audio"
+                aud_arg = ref_audio
+            a_out = post_work_dir / f"{job_id}_{tag}_{stamp}.mp3"
+            a_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.AUDIO_GENERATE,
+                    run_id=run_id,
+                    node_name=f"seedaudio.{tag}.{job_id}",
+                    payload={
+                        "action": "seed_audio_15",
+                        "project_id": project_id,
+                        "node_name": f"SA15-{tag}-{job_id[:6]}-{stamp}",
+                        "audio_tool": audio_tool,
+                        "mode_type": mode_type,
+                        "prompt": prompt_txt,
+                        "video_path": vid_arg,
+                        "ref_audio_path": aud_arg,
+                        "expression": req.expression,
+                        "language": req.language,
+                        "speed": req.speed,
+                        "pitch": req.pitch,
+                        "vol": req.vol,
+                        "output_path": str(a_out),
+                        "work_dir": str(post_work_dir),
+                    },
+                    input_files=[p for p in (vid_arg, aud_arg) if p],
+                    preferred_provider=req.audio_provider,
+                    idempotent=False,
+                    timeout_sec=360,
+                ),
+                budget_state=rec["budget"],
+            )
+            if a_res.data.get("project_id"):
+                project_id = str(a_res.data["project_id"])
+            return str(a_res.data.get("output_path") or a_out)
+
+        if mode == "dialogue":
+            final_audio = await _call_seed_audio(
+                tag="dialogue",
+                audio_tool="speech",
+                prompt_txt=primary_prompt,
+                use_video=req.use_video_ref,
+                use_voice=req.use_ref_voice,
+            )
+            label = "Seed Audio 1.5 重配对白"
+        elif mode == "sfx":
+            final_audio = await _call_seed_audio(
+                tag="sfx",
+                audio_tool="soundEffect",
+                prompt_txt=primary_prompt,
+                use_video=True if has_video else False,
+                use_voice=False,
+            )
+            label = "Seed Audio 1.5 重配音效"
+        elif mode == "music":
+            final_audio = await _call_seed_audio(
+                tag="music",
+                audio_tool="music",
+                prompt_txt=primary_prompt,
+                use_video=False,
+                use_voice=False,
+            )
+            label = "Seed Audio 1.5 配背景音乐"
+        else:
+            voice_audio = await _call_seed_audio(
+                tag="dialogue",
+                audio_tool="speech",
+                prompt_txt=primary_prompt,
+                use_video=False,
+                use_voice=req.use_ref_voice,
+            )
+            sfx_desc = (req.sfx_prompt or "").strip() or (
+                "高端翡翠珠宝展厅轻柔环境氛围与玉石轻碰、翻动画册纸页拟音，自然柔和不盖过人声"
+            )
+            sfx_audio = await _call_seed_audio(
+                tag="sfx",
+                audio_tool="soundEffect",
+                prompt_txt=sfx_desc,
+                use_video=has_video,
+                use_voice=False,
+            )
+            mixed_wav = post_work_dir / f"{job_id}_mixed_{stamp}.wav"
+            mix_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"seedaudio.mix.{job_id}",
+                    payload={
+                        "operation": "mix_with_ducking",
+                        "file_path": voice_audio,
+                        "bgm_path": sfx_audio,
+                        "output_path": str(mixed_wav),
+                        "target_lufs": -14.0,
+                    },
+                    input_files=[voice_audio, sfx_audio],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            final_audio = str(mix_res.data.get("output_path") or mixed_wav)
+            label = "Seed Audio 1.5 对白+音效闪避混音"
+
+        if project_id:
+            state["libtv_project_id"] = project_id
+        job["audio_path"] = final_audio
+
+        new_video_path: str | None = None
+        if has_video and req.replace_video_audio:
+            if not job.get("original_output_path"):
+                job["original_output_path"] = src_video
+            src_path = Path(src_video)
+            base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+            audio_to_mux = final_audio
+            if req.mix_with_original and mode in {"sfx", "music"}:
+                orig_probe = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=run_id,
+                        node_name=f"seedaudio.probe_orig.{job_id}",
+                        payload={"operation": "probe", "file_path": src_video},
+                        input_files=[src_video],
+                        idempotent=False,
+                    ),
+                    budget_state={},
+                )
+                if orig_probe.data.get("has_audio"):
+                    mixed_orig = post_work_dir / f"{job_id}_mixorig_{stamp}.wav"
+                    mix_r = await rt.executor.execute(
+                        CapabilityRequest(
+                            capability=CapabilityType.MEDIA_PROCESS,
+                            run_id=run_id,
+                            node_name=f"seedaudio.mixorig.{job_id}",
+                            payload={
+                                "operation": "mix_with_ducking",
+                                "file_path": src_video,
+                                "bgm_path": final_audio,
+                                "output_path": str(mixed_orig),
+                                "target_lufs": -14.0,
+                            },
+                            input_files=[src_video, final_audio],
+                            idempotent=False,
+                        ),
+                        budget_state={},
+                    )
+                    audio_to_mux = str(mix_r.data.get("output_path") or final_audio)
+
+            out_mp4 = out_dir / f"{base_stem}_seedaudio_{stamp}.mp4"
+            mux_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"seedaudio.mux.{job_id}",
+                    payload={
+                        "operation": "mux_audio_video",
+                        "file_path": src_video,
+                        "audio_path": audio_to_mux,
+                        "output_path": str(out_mp4),
+                        "normalize_loudness": req.normalize_loudness,
+                    },
+                    input_files=[src_video, audio_to_mux],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            new_video_path = str(mux_res.data.get("output_path") or out_mp4)
+            job["output_path"] = new_video_path
+            label = f"{label}并合成成片"
+
+        job["detail"] = f"音频处理完成：{label}"
+        history = list(job.get("post_history") or [])
+        history.append(label)
+        job["post_history"] = history[-10:]
+        jobs[target_idx] = job
+        state["jobs"] = jobs
+        await rt.store.update_run(
+            run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
+        )
+        updated = await rt.store.get_run(run_id)
+        return {
+            "ok": True,
+            "mode": mode,
+            "audio_path": final_audio,
+            "output_path": new_video_path or job.get("output_path"),
+            "job": job,
+            "batch": _format_batch_record(updated) if updated else None,
+        }
 
     @router.get("/chat/{session_id}")
     async def studio_chat_history(session_id: str, request: Request) -> dict[str, Any]:
@@ -589,15 +1634,19 @@ def build_studio_router() -> APIRouter:
                 "- 活人口播：前 3 秒（前 16 字内）必带明确地区/城市标识；写 4–6 句带「？/！/。」"
                 "完整情绪短句，每条聚焦 1 个钩子，禁止电报体；禁用词：中国台湾/四会/图册/A货/溢价/"
                 "评论区扣/千平/工厂价/家人们及阿拉伯数字；结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
-                "- 24 套终版母版库（P01–P12 老彭 + Z01–Z12 张圆圆）与 3/4 要素灵活兼容，"
-                "支持 11 个海外市场与 5 款 LibTV 视频模型（seedance_2_5 / flash / draft / magi_2 / wan_3_0）。\n"
+                "- 香港专属语言：香港地区文案与分镜旁白必须全程使用地道香港繁体粤语（广东话），"
+                "并在 video_prompt 显式注明粤语配音，严禁写成普通话书面语。\n"
+                "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"
+                "支持 11 个海外市场与 5 款 LibTV 视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
+                "音频开启 / 单条出片；亦支持 seedance_2_5 / flash / draft / magi_2）。\n"
                 "- 支持微内核热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
                 "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
                 "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如28), "
-                "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量)。\n"
+                "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量), "
+                "wardrobe_mode('sequential'顺序轮换 或 'random'随机穿搭，控制花花衣柜每条视频切换一套衣服)。\n"
                 "2. update_job_script：payload_json 含 job_id, copywriting, video_prompt。\n"
                 "3. launch_adk：payload_json 含 plan_only(bool，true=只出文案不扣费，false=生视频), "
                 "可选 regions, brand_brief。\n\n"

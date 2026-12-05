@@ -272,6 +272,14 @@ class StateStore:
             rows = await cur.fetchall()
         return [dict(r) for r in rows]
 
+    async def delete_run(self, run_id: str) -> bool:
+        async with self._write_lock, self._connect() as db:
+            cur = await db.execute("DELETE FROM runs WHERE run_id = ?", (run_id,))
+            await db.execute("DELETE FROM traces WHERE run_id = ?", (run_id,))
+            await db.execute("DELETE FROM approvals WHERE run_id = ?", (run_id,))
+            await db.commit()
+            return (cur.rowcount or 0) > 0
+
     # ---------- 缓存 ----------
     async def get_cache(self, cache_key: str) -> dict[str, Any] | None:
         async with self._connect() as db:

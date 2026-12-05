@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
 import signal
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from kernel.models import CapabilityRequest, CapabilityResult
@@ -80,6 +82,37 @@ class MediaProcessPool:
                 return (
                     proc.returncode if proc.returncode is not None else -1,
                     out_b.decode("utf-8", errors="replace"),
+                    err_b.decode("utf-8", errors="replace"),
+                )
+            finally:
+                self.active_workers -= 1
+
+    async def _run_cmd_bytes(self, cmd: list[str], *, timeout_sec: float | None = None) -> tuple[int, bytes, str]:
+        timeout = timeout_sec or self.default_timeout_sec
+        async with self._sem:
+            self.active_workers += 1
+            self.peak_workers = max(self.peak_workers, self.active_workers)
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    start_new_session=True,
+                )
+                try:
+                    out_b, err_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+                except TimeoutError as exc:
+                    if proc.returncode is None and proc.pid:
+                        try:
+                            os.killpg(proc.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    await proc.communicate()
+                    raise RetryableTransportError(f"Media command timed out after {timeout}s") from exc
+
+                return (
+                    proc.returncode if proc.returncode is not None else -1,
+                    out_b,
                     err_b.decode("utf-8", errors="replace"),
                 )
             finally:
@@ -504,6 +537,438 @@ class MediaProcessPool:
         meta = await self.probe(dst)
         return {"output_path": str(dst), "probe": meta}
 
+    @staticmethod
+    def _build_layout_boxes(layout_key: str) -> tuple[list[tuple[float, float, float, float]], int, int]:
+        """
+        Return normalized cell boxes `[(x0, y0, x1, y1), ...]` in `[0, 1] x [0, 1]` plus `(cols_hint, rows_hint)`.
+        Supports uniform `CxR` (2x1, 1x2, 3x1, 1x3, 2x2, 3x2, 2x3, 4x2, 2x4, 3x3),
+        row-grouped `A+B` (2+1, 1+2, 2+3, 3+2), and column-grouped `A|B` (1|2, 2|1, 2|3, 3|2).
+        """
+        key = layout_key.strip().lower()
+        m_rect = re.fullmatch(r"(\d+)\s*[x×]\s*(\d+)", key)
+        if m_rect:
+            cols = max(1, min(6, int(m_rect.group(1))))
+            rows = max(1, min(6, int(m_rect.group(2))))
+            boxes: list[tuple[float, float, float, float]] = []
+            for r in range(rows):
+                for c in range(cols):
+                    boxes.append((c / cols, r / rows, (c + 1) / cols, (r + 1) / rows))
+            return boxes, cols, rows
+
+        m_row = re.fullmatch(r"(\d+)\+(\d+)", key)
+        if m_row:
+            top_c = max(1, min(5, int(m_row.group(1))))
+            bot_c = max(1, min(5, int(m_row.group(2))))
+            boxes = []
+            for c in range(top_c):
+                boxes.append((c / top_c, 0.0, (c + 1) / top_c, 0.5))
+            for c in range(bot_c):
+                boxes.append((c / bot_c, 0.5, (c + 1) / bot_c, 1.0))
+            return boxes, max(top_c, bot_c), 2
+
+        m_col = re.fullmatch(r"(\d+)\|(\d+)", key)
+        if m_col:
+            left_r = max(1, min(5, int(m_col.group(1))))
+            right_r = max(1, min(5, int(m_col.group(2))))
+            boxes = []
+            for r in range(left_r):
+                boxes.append((0.0, r / left_r, 0.5, (r + 1) / left_r))
+            for r in range(right_r):
+                boxes.append((0.5, r / right_r, 1.0, (r + 1) / right_r))
+            return boxes, 2, max(left_r, right_r)
+
+        return [(0.0, 0.0, 0.5, 0.5), (0.5, 0.0, 1.0, 0.5), (0.0, 0.5, 0.5, 1.0), (0.5, 0.5, 1.0, 1.0)], 2, 2
+
+    @staticmethod
+    def _analyze_gray_grid_layout(
+        gray: bytes,
+        aw: int,
+        ah: int,
+        orig_w: int,
+        orig_h: int,
+        target_count: int = 0,
+    ) -> dict[str, Any]:
+        """
+        Deterministic computer-vision grid layout detector for 2/3/4/5/6/8/9-grid clothing collages.
+        Combines solid gutter detection (low line std) + borderless seam jump detection (full-span gradient spike).
+        """
+
+        def _line_stats(
+            vertical: bool, b0: int, b1: int, s0: int, s1: int
+        ) -> tuple[list[float], list[float], list[float]]:
+            b_len = max(1, b1 - b0)
+            s_len = max(1, s1 - s0)
+            stds: list[float] = [0.0] * s_len
+            diffs: list[float] = [0.0] * s_len
+            means: list[float] = [0.0] * s_len
+            prev_vals: list[int] | None = None
+            for si in range(s_len):
+                pos = s0 + si
+                if vertical:
+                    vals = [gray[y * aw + pos] for y in range(b0, b1)]
+                else:
+                    row_off = pos * aw
+                    vals = list(gray[row_off + b0 : row_off + b1])
+                mean_v = sum(vals) / b_len
+                var_v = sum((v - mean_v) * (v - mean_v) for v in vals) / b_len
+                means[si] = mean_v
+                stds[si] = math.sqrt(var_v)
+                if prev_vals is not None:
+                    diffs[si] = sum(abs(a - b) for a, b in zip(vals, prev_vals)) / b_len
+                prev_vals = vals
+            return stds, diffs, means
+
+        def _band_coverage(vertical: bool, b0: int, b1: int, pos: int, thresh: float) -> float:
+            if pos <= 0:
+                return 0.0
+            b_len = max(1, b1 - b0)
+            hits = 0
+            if vertical:
+                for y in range(b0, b1):
+                    idx = y * aw + pos
+                    if abs(gray[idx] - gray[idx - 1]) > thresh:
+                        hits += 1
+            else:
+                r1 = pos * aw
+                r0 = (pos - 1) * aw
+                for x in range(b0, b1):
+                    if abs(gray[r1 + x] - gray[r0 + x]) > thresh:
+                        hits += 1
+            return hits / b_len
+
+        # 1. Detect outer uniform frame margins (up to 8% per edge) on textured images
+        full_x_std, _, full_x_mean = _line_stats(True, 0, ah, 0, aw)
+        full_y_std, _, full_y_mean = _line_stats(False, 0, aw, 0, ah)
+        overall_std = max(median(full_x_std), median(full_y_std))
+        ix0, ix1, iy0, iy1 = 0, aw, 0, ah
+        if overall_std > 6.0:
+            max_mx = max(1, int(aw * 0.08))
+            max_my = max(1, int(ah * 0.08))
+            while ix0 < max_mx and full_x_std[ix0] < 3.5 and abs(full_x_mean[ix0] - full_x_mean[0]) < 12.0:
+                ix0 += 1
+            while (
+                aw - ix1 < max_mx
+                and full_x_std[ix1 - 1] < 3.5
+                and abs(full_x_mean[ix1 - 1] - full_x_mean[aw - 1]) < 12.0
+            ):
+                ix1 -= 1
+            while iy0 < max_my and full_y_std[iy0] < 3.5 and abs(full_y_mean[iy0] - full_y_mean[0]) < 12.0:
+                iy0 += 1
+            while (
+                ah - iy1 < max_my
+                and full_y_std[iy1 - 1] < 3.5
+                and abs(full_y_mean[iy1 - 1] - full_y_mean[ah - 1]) < 12.0
+            ):
+                iy1 -= 1
+        if ix1 - ix0 < max(12, aw // 2):
+            ix0, ix1 = 0, aw
+        if iy1 - iy0 < max(12, ah // 2):
+            iy0, iy1 = 0, ah
+
+        def _axis_fit_map(vertical: bool, b0: int, b1: int, s0: int, s1: int) -> dict[int, float]:
+            span = max(1, s1 - s0)
+            stds, diffs, _ = _line_stats(vertical, b0, b1, s0, s1)
+            med_std = median(stds) if stds else 0.0
+            rad = max(2, round(span * 0.028))
+
+            def _seam_at(frac: float) -> float:
+                center = round(frac * span)
+                lo = max(1, center - rad)
+                hi = min(span - 1, center + rad)
+                if hi < lo:
+                    return 0.0
+
+                # Signal A: uniform solid gutter / divider strip
+                gutter_score = 0.0
+                if med_std > 6.5:
+                    win_stds = stds[lo : hi + 1]
+                    min_s = min(win_stds)
+                    thresh_s = max(3.5, 0.28 * med_std)
+                    if min_s < thresh_s:
+                        gutter_score = max(0.0, min(1.0, 1.0 - min_s / max(6.0, 0.36 * med_std)))
+
+                # Signal B: sharp cross-boundary jump across the band (borderless collages)
+                jump_score = 0.0
+                peak_si = max(range(lo, hi + 1), key=lambda i: diffs[i])
+                peak_d = diffs[peak_si]
+                bg_lo = max(1, center - 4 * rad)
+                bg_hi = min(span - 1, center + 4 * rad)
+                bg_vals = [diffs[i] for i in range(bg_lo, bg_hi + 1) if i < lo or i > hi]
+                local_base = median(bg_vals) if bg_vals else (median(diffs[1:]) if len(diffs) > 1 else 1.0)
+                ratio_d = peak_d / max(1.8, local_base)
+                if peak_d > 5.0 and ratio_d > 1.65:
+                    cov = _band_coverage(vertical, b0, b1, s0 + peak_si, max(6.0, 1.35 * local_base))
+                    if cov > 0.30:
+                        amp = max(0.0, min(1.0, (ratio_d - 1.4) / 2.8))
+                        cov_f = max(0.0, min(1.0, cov / 0.65))
+                        jump_score = amp * cov_f
+
+                return max(gutter_score, jump_score)
+
+            s_half = _seam_at(0.5)
+            s_t1 = _seam_at(1.0 / 3.0)
+            s_t2 = _seam_at(2.0 / 3.0)
+            s_q1 = _seam_at(0.25)
+            s_q3 = _seam_at(0.75)
+
+            s3_min = min(s_t1, s_t2)
+            s3_avg = 0.5 * (s_t1 + s_t2)
+            s4_min = min(s_q1, s_half, s_q3)
+            s4_avg = (s_q1 + s_half + s_q3) / 3.0
+            s_quarter_pair = min(s_q1, s_q3)
+
+            strongest = max(s_half, s3_min, s4_min)
+            return {
+                1: 0.86 - 1.50 * strongest,
+                2: s_half - 0.85 * max(0.0, s_quarter_pair - 0.28),
+                3: 0.85 * s3_min + 0.15 * s3_avg,
+                4: 0.85 * s4_min + 0.15 * s4_avg,
+            }
+
+        fx = _axis_fit_map(True, iy0, iy1, ix0, ix1)
+        fy = _axis_fit_map(False, ix0, ix1, iy0, iy1)
+
+        mid_y = (iy0 + iy1) // 2
+        mid_x = (ix0 + ix1) // 2
+        top_x = _axis_fit_map(True, iy0, mid_y, ix0, ix1)
+        bot_x = _axis_fit_map(True, mid_y, iy1, ix0, ix1)
+        left_y = _axis_fit_map(False, ix0, mid_x, iy0, iy1)
+        right_y = _axis_fit_map(False, mid_x, ix1, iy0, iy1)
+
+        eff_w = max(1.0, (ix1 - ix0) / aw * orig_w)
+        eff_h = max(1.0, (iy1 - iy0) / ah * orig_h)
+
+        def _aspect_bonus(layout_key: str) -> float:
+            boxes, _, _ = MediaProcessPool._build_layout_boxes(layout_key)
+            errs = []
+            for x0, y0, x1, y1 in boxes:
+                tw = max(1.0, (x1 - x0) * eff_w)
+                th = max(1.0, (y1 - y0) * eff_h)
+                errs.append(abs(math.log((tw / th) / 0.78)))
+            avg_err = sum(errs) / max(1, len(errs))
+            return max(-0.06, 0.06 - 0.05 * avg_err)
+
+        # Evaluate 2-row and 2-col uniform grids using half-band scores on the exact same scale as asymmetric grids
+        score_2x2 = 0.5 * (
+            (fy[2] + 0.5 * (top_x[2] + bot_x[2])) + (fx[2] + 0.5 * (left_y[2] + right_y[2]))
+        )
+        candidates: list[tuple[str, int, float]] = [
+            # Uniform rectangular layouts (2, 3, 4, 6, 8, 9)
+            ("2x1", 2, fx[2] + fy[1] + 0.04),
+            ("1x2", 2, fx[1] + fy[2] + 0.04),
+            ("3x1", 3, fx[3] + fy[1] + 0.04),
+            ("1x3", 3, fx[1] + fy[3] + 0.04),
+            ("2x2", 4, score_2x2 + 0.04),
+            ("3x2", 6, fy[2] + 0.5 * (top_x[3] + bot_x[3]) + 0.04),
+            ("2x3", 6, fx[2] + 0.5 * (left_y[3] + right_y[3]) + 0.04),
+            ("4x2", 8, fy[2] + 0.5 * (top_x[4] + bot_x[4]) + 0.04),
+            ("2x4", 8, fx[2] + 0.5 * (left_y[4] + right_y[4]) + 0.04),
+            ("3x3", 9, fx[3] + fy[3] + 0.04),
+            # Row-asymmetric layouts (3-grid: 2+1 / 1+2, 5-grid: 2+3 / 3+2)
+            ("2+1", 3, fy[2] + 0.5 * (top_x[2] + bot_x[1])),
+            ("1+2", 3, fy[2] + 0.5 * (top_x[1] + bot_x[2])),
+            ("2+3", 5, fy[2] + 0.5 * (top_x[2] + bot_x[3])),
+            ("3+2", 5, fy[2] + 0.5 * (top_x[3] + bot_x[2])),
+            # Column-asymmetric layouts (3-grid: 1|2 / 2|1, 5-grid: 2|3 / 3|2)
+            ("1|2", 3, fx[2] + 0.5 * (left_y[1] + right_y[2])),
+            ("2|1", 3, fx[2] + 0.5 * (left_y[2] + right_y[1])),
+            ("2|3", 5, fx[2] + 0.5 * (left_y[2] + right_y[3])),
+            ("3|2", 5, fx[2] + 0.5 * (left_y[3] + right_y[2])),
+        ]
+
+        if target_count in {2, 3, 4, 5, 6, 8, 9}:
+            filtered = [c for c in candidates if c[1] == target_count]
+        else:
+            filtered = candidates
+
+        scored = sorted(
+            [(key, cnt, raw_s + _aspect_bonus(key)) for key, cnt, raw_s in filtered],
+            key=lambda item: item[2],
+            reverse=True,
+        )
+        best_key, best_count, best_score = scored[0]
+        second_score = scored[1][2] if len(scored) > 1 else (best_score - 0.5)
+        margin = best_score - second_score
+        if best_score >= 1.15 and margin >= 0.12:
+            confidence = "high"
+        elif best_score >= 0.75:
+            confidence = "medium"
+        else:
+            confidence = "low"
+
+        return {
+            "layout": best_key,
+            "count": best_count,
+            "score": round(best_score, 3),
+            "confidence": confidence,
+            "content_box": (ix0 / aw, iy0 / ah, ix1 / aw, iy1 / ah),
+        }
+
+    async def detect_image_grid_layout(
+        self,
+        image_path: str | Path,
+        *,
+        target_count: int = 0,
+    ) -> dict[str, Any]:
+        """Auto-detect 2/3/4/5/6/8/9-grid clothing collage layout via FFmpeg grayscale seam analysis."""
+        src = Path(image_path)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Grid image file not found: {src}")
+        meta = await self.probe(src)
+        orig_w = int(meta.get("width") or 0)
+        orig_h = int(meta.get("height") or 0)
+        if orig_w <= 0 or orig_h <= 0:
+            raise NonRetryableTransportError(f"Unable to read image dimensions: {src}")
+
+        scale = min(1.0, 360.0 / max(orig_w, orig_h))
+        aw = max(16, round(orig_w * scale))
+        ah = max(16, round(orig_h * scale))
+        ffmpeg = resolve_media_binary("ffmpeg")
+        code, raw_gray, stderr = await self._run_cmd_bytes(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-i",
+                str(src),
+                "-vf",
+                f"scale={aw}:{ah}",
+                "-frames:v",
+                "1",
+                "-pix_fmt",
+                "gray",
+                "-f",
+                "rawvideo",
+                "pipe:1",
+            ]
+        )
+        if code != 0 or len(raw_gray) < aw * ah:
+            raise NonRetryableTransportError(f"ffmpeg grayscale decode failed: {stderr[-250:]}")
+
+        return self._analyze_gray_grid_layout(
+            raw_gray[: aw * ah],
+            aw,
+            ah,
+            orig_w,
+            orig_h,
+            target_count=target_count,
+        )
+
+    async def split_image_grid(
+        self,
+        image_path: str | Path,
+        out_dir: str | Path,
+        *,
+        grid_count: int = 0,
+        layout: str = "auto",
+        trim_ratio: float = 0.02,
+        name_prefix: str = "",
+    ) -> dict[str, Any]:
+        """
+        Deterministically detect and slice a 2/3/4/5/6/8/9-grid clothing collage into individual PNG garment images.
+        - `grid_count == 0` & `layout == "auto"`: auto-detects across 2/3/4/5/6/8/9 (uniform & asymmetric 2+3/3+2/etc.)
+        - `grid_count in {2,3,4,5,6,8,9}` & `layout == "auto"`: auto-detects best orientation/arrangement for that count
+        - explicit `layout` (`2x2`, `3x2`, `2+3`, `3+2`, `1|2`, `4x2`, `3x3`, etc.): uses exact requested layout
+        """
+        src = Path(image_path)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Grid image file not found: {src}")
+        meta = await self.probe(src)
+        width = int(meta.get("width") or 0)
+        height = int(meta.get("height") or 0)
+        if width <= 0 or height <= 0:
+            raise NonRetryableTransportError(f"Unable to read image dimensions: {src}")
+
+        raw_layout = str(layout or "auto").strip().lower()
+        auto_detected = False
+        detect_confidence = "manual"
+        content_box = (0.0, 0.0, 1.0, 1.0)
+
+        if re.fullmatch(r"\d+\s*(?:[x×+|\|])\s*\d+", raw_layout):
+            eff_layout = re.sub(r"\s+", "", raw_layout).replace("×", "x")
+        else:
+            auto_detected = True
+            target_cnt = int(grid_count or 0)
+            det = await self.detect_image_grid_layout(src, target_count=target_cnt)
+            eff_layout = str(det["layout"])
+            detect_confidence = str(det["confidence"])
+            content_box = tuple(det.get("content_box") or (0.0, 0.0, 1.0, 1.0))  # type: ignore[assignment]
+
+        boxes, cols_hint, rows_hint = self._build_layout_boxes(eff_layout)
+        total_cells = len(boxes)
+        eff_trim = max(0.0, min(0.12, float(trim_ratio)))
+        target_dir = Path(out_dir)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        prefix = name_prefix.strip() or src.stem or "服装"
+        safe_stem = re.sub(r"[^\w\u4e00-\u9fff-]+", "_", prefix)[:24] or "grid"
+        safe_layout_tag = eff_layout.replace("|", "v").replace("+", "p")
+
+        bx0, by0, bx1, by1 = content_box
+        base_x = bx0 * width
+        base_y = by0 * height
+        eff_w = max(1.0, (bx1 - bx0) * width)
+        eff_h = max(1.0, (by1 - by0) * height)
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        split_labels = "".join(f"[s{i}]" for i in range(total_cells))
+        filter_parts = [f"[0:v]split={total_cells}{split_labels}"]
+        map_args: list[str] = []
+        cells: list[dict[str, Any]] = []
+
+        for idx, (nx0, ny0, nx1, ny1) in enumerate(boxes):
+            raw_x0 = max(0, min(width - 1, round(base_x + nx0 * eff_w)))
+            raw_x1 = max(raw_x0 + 1, min(width, round(base_x + nx1 * eff_w)))
+            raw_y0 = max(0, min(height - 1, round(base_y + ny0 * eff_h)))
+            raw_y1 = max(raw_y0 + 1, min(height, round(base_y + ny1 * eff_h)))
+            cell_w = max(1, raw_x1 - raw_x0)
+            cell_h = max(1, raw_y1 - raw_y0)
+            pad_x = min(int(cell_w * eff_trim), max(0, (cell_w - 16) // 2))
+            pad_y = min(int(cell_h * eff_trim), max(0, (cell_h - 16) // 2))
+            x = raw_x0 + pad_x
+            y = raw_y0 + pad_y
+            cw = max(1, cell_w - 2 * pad_x)
+            ch = max(1, cell_h - 2 * pad_y)
+
+            cell_path = target_dir / f"{safe_stem}_g{safe_layout_tag}_{idx + 1:02d}.png"
+            filter_parts.append(f"[s{idx}]crop={cw}:{ch}:{x}:{y}[o{idx}]")
+            map_args.extend(["-map", f"[o{idx}]", "-frames:v", "1", str(cell_path)])
+            cells.append(
+                {
+                    "index": idx + 1,
+                    "name": f"{prefix}-{idx + 1}",
+                    "path": str(cell_path),
+                    "width": cw,
+                    "height": ch,
+                }
+            )
+
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-filter_complex",
+            ";".join(filter_parts),
+            *map_args,
+        ]
+        code, _, stderr = await self._run_cmd(cmd)
+        if code != 0 or not all(Path(c["path"]).is_file() for c in cells):
+            raise NonRetryableTransportError(f"ffmpeg split_image_grid failed: {stderr[-300:]}")
+        return {
+            "source_path": str(src),
+            "source_width": width,
+            "source_height": height,
+            "cols": cols_hint,
+            "rows": rows_hint,
+            "layout": eff_layout,
+            "count": total_cells,
+            "auto_detected": auto_detected,
+            "confidence": detect_confidence,
+            "cells": cells,
+            "output_path": cells[0]["path"],
+        }
+
     async def mix_with_ducking(
         self,
         voice_path: str | Path,
@@ -763,7 +1228,7 @@ class MediaProcessPool:
         dur = float(meta.get("duration_sec") or 0.0)
         if dur < 1.5:
             raise NonRetryableTransportError(f"参考音频时长过短（{dur:.1f}s），至少需要 2 秒")
-        if dur <= 30.0:
+        if dur <= max_sec:
             return {"output_path": str(src), "trimmed": False, "duration_sec": dur}
         out_root = Path(out_dir)
         out_root.mkdir(parents=True, exist_ok=True)
@@ -828,6 +1293,337 @@ class MediaProcessPool:
             raise NonRetryableTransportError(f"normalize_video_loudness failed: {stderr.strip()[:300]}")
         meta = await self.probe(out)
         return {"output_path": str(out), "duration_sec": meta.get("duration_sec", 0.0)}
+
+    async def mute_video(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        keep_silent_track: bool = True,
+    ) -> dict[str, Any]:
+        """Mute video audio (either strip audio stream or replace with silent AAC track for player compatibility)."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        ffmpeg = resolve_media_binary("ffmpeg")
+        if keep_silent_track:
+            cmd = [
+                ffmpeg,
+                "-y",
+                "-hide_banner",
+                "-i",
+                str(src),
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-map",
+                "0:v:0",
+                "-map",
+                "1:a:0",
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-shortest",
+                "-movflags",
+                "+faststart",
+                str(dst),
+            ]
+        else:
+            cmd = [
+                ffmpeg,
+                "-y",
+                "-hide_banner",
+                "-i",
+                str(src),
+                "-c:v",
+                "copy",
+                "-an",
+                "-movflags",
+                "+faststart",
+                str(dst),
+            ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg mute_video failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "probe": meta, "muted": True}
+
+    async def trim_and_crop(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        start_sec: float = 0.0,
+        end_sec: float | None = None,
+        crop_top_ratio: float = 0.0,
+        crop_bottom_ratio: float = 0.0,
+    ) -> dict[str, Any]:
+        """Trim start/end seconds and optionally crop top/bottom margins cleanly via FFmpeg."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src_meta = await self.probe(src)
+        total_dur = float(src_meta.get("duration_sec") or 0.0)
+        s = max(0.0, float(start_sec))
+        e = float(end_sec) if end_sec is not None and float(end_sec) > 0 else total_dur
+        if total_dur > 0:
+            e = min(total_dur, e)
+        if e <= s + 0.2:
+            raise NonRetryableTransportError(f"剪裁区间无效：起始 {s:.1f}s 必须小于结束 {e:.1f}s")
+
+        top_r = max(0.0, min(0.35, float(crop_top_ratio)))
+        bot_r = max(0.0, min(0.35, float(crop_bottom_ratio)))
+        if top_r + bot_r >= 0.65:
+            raise NonRetryableTransportError("上下裁切比例合计不可超过 65%")
+
+        vf_parts: list[str] = []
+        if top_r > 0.0 or bot_r > 0.0:
+            keep_h = max(0.35, 1.0 - top_r - bot_r)
+            vf_parts.append(f"crop=iw:trunc(ih*{keep_h:.4f}/2)*2:0:trunc(ih*{top_r:.4f}/2)*2")
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-ss",
+            f"{s:.3f}",
+            "-to",
+            f"{e:.3f}",
+            "-i",
+            str(src),
+            *(["-vf", ",".join(vf_parts)] if vf_parts else []),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            *(["-c:a", "aac", "-b:a", "192k"] if src_meta.get("has_audio") else ["-an"]),
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg trim_and_crop failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "probe": meta, "start_sec": s, "end_sec": e}
+
+    async def blur_subtitle_region(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        bottom_ratio: float = 0.16,
+        blur_strength: int = 12,
+    ) -> dict[str, Any]:
+        """Zero-cost FFmpeg bottom subtitle region blur (keeps video resolution & audio intact)."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        ratio = max(0.06, min(0.35, float(bottom_ratio)))
+        rad = max(3, min(25, int(blur_strength)))
+        y_frac = 1.0 - ratio
+        fc = (
+            f"[0:v]split=2[base][sub];"
+            f"[sub]crop=iw:trunc(ih*{ratio:.4f}/2)*2:0:trunc(ih*{y_frac:.4f}/2)*2,"
+            f"boxblur={rad}:2[blurred];"
+            f"[base][blurred]overlay=0:trunc(H*{y_frac:.4f}/2)*2[outv]"
+        )
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-filter_complex",
+            fc,
+            "-map",
+            "[outv]",
+            "-map",
+            "0:a?",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg blur_subtitle_region failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "probe": meta, "bottom_ratio": ratio}
+
+    @staticmethod
+    def _build_ass_from_copywriting(
+        text: str,
+        duration_sec: float,
+        *,
+        play_res_x: int = 720,
+        play_res_y: int = 1280,
+        font_size: int = 38,
+        margin_v: int = 110,
+    ) -> str:
+        """Auto-segment Chinese/Cantonese copywriting proportionally into crisp styled ASS subtitles."""
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        if not cleaned:
+            raise NonRetryableTransportError("字幕文案不能为空")
+
+        raw_chunks = [c.strip() for c in re.split(r"(?<=[。！？?!，,；;])", cleaned) if c.strip()]
+        chunks: list[str] = []
+        for seg in raw_chunks:
+            seg = seg.rstrip("，,；;")
+            if not seg:
+                continue
+            if len(seg) <= 16:
+                chunks.append(seg)
+            else:
+                # Split long clauses cleanly into balanced <=14-char lines
+                step = 13
+                for i in range(0, len(seg), step):
+                    part = seg[i : i + step].strip()
+                    if part:
+                        chunks.append(part)
+        if not chunks:
+            chunks = [cleaned[:16]]
+
+        speak_span = max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2))
+        weights = [max(2, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
+        total_w = max(1, sum(weights))
+
+        def _fmt_ass_time(sec: float) -> str:
+            total_cs = max(0, round(sec * 100))
+            cs = total_cs % 100
+            total_s = total_cs // 100
+            s = total_s % 60
+            total_m = total_s // 60
+            m = total_m % 60
+            h = total_m // 60
+            return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+
+        header = (
+            "[Script Info]\n"
+            "ScriptType: v4.00+\n"
+            f"PlayResX: {play_res_x}\n"
+            f"PlayResY: {play_res_y}\n"
+            "WrapStyle: 2\n"
+            "ScaledBorderAndShadow: yes\n\n"
+            "[V4+ Styles]\n"
+            "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+            "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+            "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            f"Style: Default,PingFang SC,{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,"
+            f"-1,0,0,0,100,100,1,0,1,3,1,2,36,36,{margin_v},1\n\n"
+            "[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        )
+        lines = [header]
+        cursor = 0.0
+        for seg, w in zip(chunks, weights, strict=True):
+            seg_dur = speak_span * (w / total_w)
+            t0 = cursor
+            t1 = min(duration_sec, cursor + max(0.35, seg_dur))
+            cursor = t1
+            safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
+            lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
+        return "".join(lines)
+
+    async def burn_styled_subtitles(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        text: str,
+        font_size: int = 38,
+        margin_v: int = 110,
+        mask_bottom_ratio: float = 0.0,
+    ) -> dict[str, Any]:
+        """Auto-time copywriting into ASS captions and burn onto video via FFmpeg libass."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        meta = await self.probe(src)
+        dur = float(meta.get("duration_sec") or 10.0)
+        w = int(meta.get("width") or 720)
+        h = int(meta.get("height") or 1280)
+        scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
+        scale_mv = max(36, round(margin_v * (h / 1280.0)))
+
+        ass_path = dst.with_suffix(".ass")
+        ass_content = self._build_ass_from_copywriting(
+            text,
+            dur,
+            play_res_x=w,
+            play_res_y=h,
+            font_size=scale_fs,
+            margin_v=scale_mv,
+        )
+        ass_path.write_text(ass_content, encoding="utf-8")
+
+        filters: list[str] = []
+        if mask_bottom_ratio > 0.0:
+            ratio = min(0.35, max(0.05, float(mask_bottom_ratio)))
+            filters.append(f"drawbox=x=0:y=ih*(1-{ratio:.3f}):w=iw:h=ih*{ratio:.3f}:color=black@0.70:t=fill")
+        escaped_ass = str(ass_path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+        filters.append(f"ass='{escaped_ass}'")
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-vf",
+            ",".join(filters),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg burn_styled_subtitles failed: {stderr[-300:]}")
+        out_meta = await self.probe(dst)
+        return {
+            "output_path": str(dst),
+            "ass_path": str(ass_path),
+            "probe": out_meta,
+            "subtitle_mode": "burned_ass",
+        }
 
 
 class MediaPoolProvider(BaseProvider):
@@ -921,6 +1717,46 @@ class MediaPoolProvider(BaseProvider):
                 req.payload["output_path"],
                 target_lufs=float(req.payload.get("target_lufs", -14.0)),
                 true_peak=float(req.payload.get("true_peak", -1.5)),
+            )
+        elif op == "mute_video":
+            data = await self.pool.mute_video(
+                file_path,
+                req.payload["output_path"],
+                keep_silent_track=bool(req.payload.get("keep_silent_track", True)),
+            )
+        elif op == "trim_and_crop":
+            data = await self.pool.trim_and_crop(
+                file_path,
+                req.payload["output_path"],
+                start_sec=float(req.payload.get("start_sec", 0.0)),
+                end_sec=req.payload.get("end_sec"),
+                crop_top_ratio=float(req.payload.get("crop_top_ratio", 0.0)),
+                crop_bottom_ratio=float(req.payload.get("crop_bottom_ratio", 0.0)),
+            )
+        elif op == "blur_subtitle_region":
+            data = await self.pool.blur_subtitle_region(
+                file_path,
+                req.payload["output_path"],
+                bottom_ratio=float(req.payload.get("bottom_ratio", 0.16)),
+                blur_strength=int(req.payload.get("blur_strength", 12)),
+            )
+        elif op == "burn_styled_subtitles":
+            data = await self.pool.burn_styled_subtitles(
+                file_path,
+                req.payload["output_path"],
+                text=str(req.payload.get("text") or ""),
+                font_size=int(req.payload.get("font_size", 38)),
+                margin_v=int(req.payload.get("margin_v", 110)),
+                mask_bottom_ratio=float(req.payload.get("mask_bottom_ratio", 0.0)),
+            )
+        elif op == "split_image_grid":
+            data = await self.pool.split_image_grid(
+                file_path,
+                req.payload["output_dir"],
+                grid_count=int(req.payload.get("grid_count", 0)),
+                layout=str(req.payload.get("layout", "auto")),
+                trim_ratio=float(req.payload.get("trim_ratio", 0.02)),
+                name_prefix=str(req.payload.get("name_prefix", "")),
             )
         else:
             raise NonRetryableTransportError(f"Unsupported media operation: {op}")

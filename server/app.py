@@ -147,6 +147,12 @@ def create_control_plane_app(
                 runtime.heartbeat.start(),
                 name="control_plane_dual_heartbeat",
             )
+        # Auto-resume any in-flight RUNNING/QUEUED runs seamlessly after daemon/machine restart
+        for resume_status in (RunStatus.RUNNING.value, RunStatus.QUEUED.value):
+            for rec in await runtime.store.list_runs(status=resume_status, limit=100):
+                wf = str(rec.get("workflow") or "")
+                if wf in runtime.scheduler.graphs and rec.get("current_node"):
+                    runtime.scheduler.submit_background(str(rec["run_id"]))
         try:
             yield
         finally:

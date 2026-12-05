@@ -353,6 +353,14 @@ class CliSubprocessProvider(BaseProvider):
             tmp_schema_path = Path(tmp_sname)
             tmp_schema_path.write_text(schema_json, encoding="utf-8")
 
+        tmp_clean_cwd: Path | None = None
+        effective_cwd = self.cwd
+        if effective_cwd is None and self.parser_name in {"agy_print", "codex_exec"} and not req.input_files:
+            # Pure-text structured generation: run in an empty scratch dir so `agy`/`codex`
+            # never ingest tens of KB of repo GEMINI.md/AGENTS.md architecture docs.
+            tmp_clean_cwd = Path(tempfile.mkdtemp(prefix="agent_cli_cwd_"))
+            effective_cwd = str(tmp_clean_cwd)
+
         try:
             base_cmd = self._apply_runtime_overrides(self.command, req)
             rendered_cmd: list[str] = []
@@ -373,7 +381,7 @@ class CliSubprocessProvider(BaseProvider):
                 stdin=asyncio.subprocess.PIPE if stdin_bytes is not None else asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                cwd=self.cwd,
+                cwd=effective_cwd,
                 env=self._build_env(),
                 start_new_session=True,
             )
@@ -411,6 +419,8 @@ class CliSubprocessProvider(BaseProvider):
                 tmp_output_path.unlink(missing_ok=True)
             if tmp_schema_path is not None and tmp_schema_path.exists():
                 tmp_schema_path.unlink(missing_ok=True)
+            if tmp_clean_cwd is not None and tmp_clean_cwd.exists():
+                shutil.rmtree(tmp_clean_cwd, ignore_errors=True)
 
     async def _invoke_edge(self, req: CapabilityRequest) -> CapabilityResult:
         if not self.edge_url:

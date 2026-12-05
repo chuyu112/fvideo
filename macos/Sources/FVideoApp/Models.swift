@@ -45,6 +45,194 @@ struct LockedReference: Codable, Equatable {
     var warning: String?
 }
 
+enum WardrobeMode: String, CaseIterable, Codable, Identifiable {
+    case sequential
+    case random
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sequential: return "顺序轮换"
+        case .random: return "随机穿搭"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .sequential: return "顺序"
+        case .random: return "随机"
+        }
+    }
+}
+
+struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {
+    let id: String
+    var name: String
+    var path: String
+    var filename: String
+    var sourceGarmentPath: String? = nil
+    var sourceDesc: String? = nil
+    var generatedByModel: String? = nil
+}
+
+struct GarmentDraftItem: Identifiable, Equatable {
+    let id: String
+    var name: String
+    var garmentPath: String
+    var filename: String
+    var note: String = ""
+    var enabled: Bool = true
+}
+
+struct WardrobeStorage: Codable {
+    var mode: WardrobeMode
+    var nextSequentialIndex: Int
+    var basePortraitPath: String?
+    var outfits: [WardrobeOutfit]
+}
+
+struct ImageModelSpec: Identifiable, Codable, Hashable {
+    let id: String
+    let key: String
+    let name: String
+    let label: String
+    let qualities: [String]
+    let defaultQuality: String
+    let ratios: [String]
+    let counts: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case id, key, name, label, qualities, ratios, counts
+        case defaultQuality = "default_quality"
+    }
+
+    init(
+        id: String,
+        key: String,
+        name: String,
+        label: String,
+        qualities: [String],
+        defaultQuality: String,
+        ratios: [String],
+        counts: [Int]
+    ) {
+        self.id = id
+        self.key = key
+        self.name = name
+        self.label = label
+        self.qualities = qualities
+        self.defaultQuality = defaultQuality
+        self.ratios = ratios
+        self.counts = counts
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        key = try c.decode(String.self, forKey: .key)
+        name = try c.decode(String.self, forKey: .name)
+        label = try c.decode(String.self, forKey: .label)
+        qualities = (try? c.decode([String].self, forKey: .qualities)) ?? ["2K"]
+        defaultQuality = (try? c.decode(String.self, forKey: .defaultQuality)) ?? qualities.first ?? "2K"
+        ratios = (try? c.decode([String].self, forKey: .ratios)) ?? ["9:16", "3:4", "1:1"]
+        counts = (try? c.decode([Int].self, forKey: .counts)) ?? [1, 2, 4]
+    }
+
+    static let defaults: [ImageModelSpec] = [
+        ImageModelSpec(
+            id: "seedream_5_5",
+            key: "doubao-seedream-5-5",
+            name: "Seedream 5.5",
+            label: "Seedream 5.5（默认推荐 · 真实质感换装）",
+            qualities: ["1.5K", "2K", "3K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "general_pro",
+            key: "nebula-ultra",
+            name: "General image Pro",
+            label: "General image Pro（最强编辑 · 高一致性）",
+            qualities: ["1K", "2K", "4K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "general_v2_1",
+            key: "nebula-2.1",
+            name: "General image V2.1",
+            label: "General image V2.1（多图参考一致）",
+            qualities: ["1K", "2K", "4K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "seedream_5_0_pro",
+            key: "doubao-seedream-5-0-pro",
+            name: "Seedream 5.0 Pro",
+            label: "Seedream 5.0 Pro（精准交互编辑）",
+            qualities: ["1K", "2K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "seedream_4_6",
+            key: "jimeng-4.6",
+            name: "Seedream 4.6",
+            label: "Seedream 4.6（人像一致性优化）",
+            qualities: ["2K", "4K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "genesis_f3",
+            key: "flux-3-image",
+            name: "Genesis F.3",
+            label: "Genesis F.3（角色稳定一致）",
+            qualities: ["1k", "2k", "4k"],
+            defaultQuality: "2k",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "kling_image_4_0",
+            key: "kling-image-4.0",
+            name: "Kling Image 4.0",
+            label: "Kling Image 4.0（写实细腻质感）",
+            qualities: ["2k", "4k"],
+            defaultQuality: "2k",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "minimax_h3_image",
+            key: "minimax-h3-image",
+            name: "MiniMax H3 Image",
+            label: "MiniMax H3 Image（多图参考编辑）",
+            qualities: ["1K", "2K", "4K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "lib_image_2_6_pro",
+            key: "lib-image-2.6-s",
+            name: "Lib Image 2.6 Pro",
+            label: "Lib Image 2.6 Pro（精细细节还原）",
+            qualities: ["1K", "2K", "4K"],
+            defaultQuality: "2K",
+            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+            counts: [1, 2, 4]
+        )
+    ]
+}
+
 struct MasterTemplateSummary: Identifiable, Codable, Hashable {
     let id: String
     let series: String
@@ -112,7 +300,7 @@ struct RegionOption: Identifiable, Codable, Hashable {
     static let fallbackPresets: [RegionOption] = [
         RegionOption(id: "tw", name: "台湾", flag: "🇹🇼", scriptType: "繁體中文", currency: "新台幣", toneGuide: "台灣親切自然生活口語", localCues: "台北101/騎樓 · 三百坪展廳", defaultSelected: true),
         RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: true),
-        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "港式精煉高質口感", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: true),
+        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "地道香港粵語（廣東話）口播", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: true),
         RegionOption(id: "my", name: "马来西亚", flag: "🇲🇾", scriptType: "简体中文", currency: "马币", toneGuide: "大马华人热情接地气", localCues: "吉隆坡双峰塔/槟城 · 包清关", defaultSelected: false),
         RegionOption(id: "vn", name: "越南", flag: "🇻🇳", scriptType: "简体中文", currency: "美金锚点", toneGuide: "直击假货痛点强调真货", localCues: "胡志明市/河内 · 权威证书", defaultSelected: false),
         RegionOption(id: "th", name: "泰国", flag: "🇹🇭", scriptType: "简体中文", currency: "泰铢", toneGuide: "温和真诚重护身寓意", localCues: "曼谷暹罗/湄南河 · 观音佛公", defaultSelected: false),
@@ -193,12 +381,26 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
 
     static let defaults: [VideoModelSpec] = [
         VideoModelSpec(
+            id: "wan_3_0",
+            key: "wanx3.0",
+            name: "Wan 3.0",
+            label: "Wan 3.0（480P 默认 · 2–30s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
             id: "seedance_2_5",
             key: "star-video2.5",
             name: "Seedance 2.5",
-            label: "Seedance 2.5（全能参考 · 推荐）",
+            label: "Seedance 2.5（全能参考）",
             resolutions: ["480p", "720p", "1080p", "4k"],
-            defaultResolution: "720p",
+            defaultResolution: "480p",
             minDuration: 4,
             maxDuration: 30,
             ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
@@ -212,7 +414,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             name: "Seedance 2.5 Flash",
             label: "Seedance 2.5 Flash（高性价比）",
             resolutions: ["480p", "720p"],
-            defaultResolution: "720p",
+            defaultResolution: "480p",
             minDuration: 4,
             maxDuration: 30,
             ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
@@ -224,7 +426,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             id: "seedance_2_5_draft",
             key: "star-video2.5-draft",
             name: "Seedance 2.5（样片模式）",
-            label: "Seedance 2.5 样片模式（480P试片）",
+            label: "Seedance 2.5 样片（480P）",
             resolutions: ["480p"],
             defaultResolution: "480p",
             minDuration: 4,
@@ -238,7 +440,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             id: "magi_2",
             key: "magi-2",
             name: "MAGI-2",
-            label: "MAGI-2（1080P · 稳控多角色手拿翡翠）",
+            label: "MAGI-2（1080P）",
             resolutions: ["1080p"],
             defaultResolution: "1080p",
             minDuration: 4,
@@ -246,20 +448,6 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
             counts: [1, 2, 4],
             supportsSoundToggle: false,
-            supportsPortraitCheck: false
-        ),
-        VideoModelSpec(
-            id: "wan_3_0",
-            key: "wanx3.0",
-            name: "Wan 3.0",
-            label: "Wan 3.0（长提示词 · 全能参考）",
-            resolutions: ["480P", "720P", "1080P"],
-            defaultResolution: "720P",
-            minDuration: 2,
-            maxDuration: 30,
-            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
             supportsPortraitCheck: false
         )
     ]
@@ -324,21 +512,33 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var detail: String
     var outputPath: String?
     var outputPaths: [String]?
+    var originalOutputPath: String?
+    var audioPath: String?
+    var postHistory: [String]?
     var taskId: String?
     var error: String?
     var gateCheck: GateCheckResult?
     var adkStage: String?
     var qualityNotes: String?
+    var outfitId: String?
+    var outfitName: String?
+    var outfitPath: String?
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
         case outputPaths = "output_paths"
+        case originalOutputPath = "original_output_path"
+        case audioPath = "audio_path"
+        case postHistory = "post_history"
         case taskId = "task_id"
         case gateCheck = "gate_check"
         case adkStage = "adk_stage"
         case qualityNotes = "quality_notes"
+        case outfitId = "outfit_id"
+        case outfitName = "outfit_name"
+        case outfitPath = "outfit_path"
     }
 }
 
@@ -347,6 +547,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var name: String
     let createdAt: String
     var status: String
+    var runStatus: String?
     var modelId: String
     var modelName: String
     var ratio: String
@@ -362,10 +563,53 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var enableSound: Bool?
     var count: Int?
     var enablePortraitCheck: Bool?
+    var wardrobeMode: String?
+    var wardrobeCount: Int?
     var jobs: [BatchJob]
+
+    private func parsedCreatedDate() -> Date? {
+        let f1 = ISO8601DateFormatter()
+        f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f1.date(from: createdAt) { return d }
+        let f2 = ISO8601DateFormatter()
+        f2.formatOptions = [.withInternetDateTime]
+        return f2.date(from: createdAt)
+    }
+
+    var formattedCreatedAt: String {
+        guard let d = parsedCreatedDate() else { return String(createdAt.prefix(16)) }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = .current
+        fmt.dateFormat = "yyyy-MM-dd HH:mm"
+        return fmt.string(from: d)
+    }
+
+    var fullCreatedAt: String {
+        guard let d = parsedCreatedDate() else { return String(createdAt.prefix(19)) }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "zh_CN")
+        fmt.timeZone = .current
+        fmt.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return fmt.string(from: d)
+    }
+
+    var shortStatusLabel: String {
+        if runStatus == "RUNNING" || runStatus == "QUEUED" || status == "running" {
+            return "生成中"
+        }
+        switch status {
+        case "done": return "已完成"
+        case "planned": return "文案"
+        case "partial": return "部分完成"
+        case "failed": return "失败"
+        default: return status
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, ratio, duration, resolution, concurrency, jobs, count
+        case runStatus = "run_status"
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"
@@ -377,6 +621,8 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case reasoningEffort = "reasoning_effort"
         case enableSound = "enable_sound"
         case enablePortraitCheck = "enable_portrait_check"
+        case wardrobeMode = "wardrobe_mode"
+        case wardrobeCount = "wardrobe_count"
     }
 }
 

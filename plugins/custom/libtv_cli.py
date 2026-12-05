@@ -5,6 +5,8 @@ import json
 import os
 import re
 import shutil
+import time
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -14,15 +16,153 @@ from transports.base import BaseProvider, NonRetryableTransportError, RetryableT
 
 MIN_VIDEO_COUNT = 1
 MAX_VIDEO_COUNT = 20
+DEFAULT_VIDEO_MODEL_ID = "wan_3_0"
+DEFAULT_VIDEO_RATIO = "9:16"
+DEFAULT_VIDEO_RESOLUTION = "480P"
+DEFAULT_ENABLE_SOUND = True
+
+DEFAULT_IMAGE_MODEL_ID = "seedream_5_5"
+DEFAULT_IMAGE_RATIO = "9:16"
+DEFAULT_IMAGE_QUALITY = "2K"
+
+LIBTV_IMAGE_MODELS: dict[str, dict[str, Any]] = {
+    "seedream_5_5": {
+        "id": "seedream_5_5",
+        "key": "doubao-seedream-5-5",
+        "name": "Seedream 5.5",
+        "label": "Seedream 5.5（默认推荐 · 真实质感换装）",
+        "quality_param": "quality",
+        "qualities": ["1.5K", "2K", "3K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {"background": "auto"},
+    },
+    "general_pro": {
+        "id": "general_pro",
+        "key": "nebula-ultra",
+        "name": "General image Pro",
+        "label": "General image Pro（最强编辑 · 高一致性）",
+        "quality_param": "quality",
+        "qualities": ["1K", "2K", "4K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "general_v2_1": {
+        "id": "general_v2_1",
+        "key": "nebula-2.1",
+        "name": "General image V2.1",
+        "label": "General image V2.1（多图参考一致）",
+        "quality_param": "quality",
+        "qualities": ["1K", "2K", "4K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "seedream_5_0_pro": {
+        "id": "seedream_5_0_pro",
+        "key": "doubao-seedream-5-0-pro",
+        "name": "Seedream 5.0 Pro",
+        "label": "Seedream 5.0 Pro（精准交互编辑）",
+        "quality_param": "quality",
+        "qualities": ["1K", "2K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "seedream_4_6": {
+        "id": "seedream_4_6",
+        "key": "jimeng-4.6",
+        "name": "Seedream 4.6",
+        "label": "Seedream 4.6（人像一致性优化）",
+        "quality_param": "quality",
+        "qualities": ["2K", "4K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {"sequential": "0"},
+    },
+    "genesis_f3": {
+        "id": "genesis_f3",
+        "key": "flux-3-image",
+        "name": "Genesis F.3",
+        "label": "Genesis F.3（角色稳定一致）",
+        "quality_param": "quality",
+        "qualities": ["1k", "2k", "4k"],
+        "default_quality": "2k",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "kling_image_4_0": {
+        "id": "kling_image_4_0",
+        "key": "kling-image-4.0",
+        "name": "Kling Image 4.0",
+        "label": "Kling Image 4.0（写实细腻质感）",
+        "quality_param": "resolution",
+        "qualities": ["2k", "4k"],
+        "default_quality": "2k",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+        "counts": [1, 2, 4],
+        "extra_settings": {"result_type": "single"},
+    },
+    "minimax_h3_image": {
+        "id": "minimax_h3_image",
+        "key": "minimax-h3-image",
+        "name": "MiniMax H3 Image",
+        "label": "MiniMax H3 Image（多图参考编辑）",
+        "quality_param": "quality",
+        "qualities": ["1K", "2K", "4K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "lib_image_2_6_pro": {
+        "id": "lib_image_2_6_pro",
+        "key": "lib-image-2.6-s",
+        "name": "Lib Image 2.6 Pro",
+        "label": "Lib Image 2.6 Pro（精细细节还原）",
+        "quality_param": "resolution",
+        "qualities": ["1K", "2K", "4K"],
+        "default_quality": "2K",
+        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+        "counts": [1, 2, 4],
+        "extra_settings": {"quality": "high"},
+    },
+}
 
 LIBTV_MODELS: dict[str, dict[str, Any]] = {
+    "wan_3_0": {
+        "id": "wan_3_0",
+        "key": "wanx3.0",
+        "name": "Wan 3.0",
+        "label": "Wan 3.0（480P 默认 · 2–30s）",
+        "resolutions": ["480P", "720P", "1080P"],
+        "default_resolution": "480P",
+        "min_duration": 2,
+        "max_duration": 30,
+        "max_ref_audio_sec": 14.0,
+        "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
+        "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
+        "supports_audio": True,
+        "supports_sound_toggle": True,
+        "supports_portrait_check": False,
+        "prompt_limit": 20000,
+    },
     "seedance_2_5": {
         "id": "seedance_2_5",
         "key": "star-video2.5",
         "name": "Seedance 2.5",
-        "label": "Seedance 2.5（全能参考 · 音画同步 · 推荐）",
+        "label": "Seedance 2.5（全能参考）",
         "resolutions": ["480p", "720p", "1080p", "4k"],
-        "default_resolution": "720p",
+        "default_resolution": "480p",
         "min_duration": 4,
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
@@ -38,9 +178,9 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "id": "seedance_2_5_flash",
         "key": "star-video2.5-flash",
         "name": "Seedance 2.5 Flash",
-        "label": "Seedance 2.5 Flash（高性价比 · 快速全能参考）",
+        "label": "Seedance 2.5 Flash（高性价比）",
         "resolutions": ["480p", "720p"],
-        "default_resolution": "720p",
+        "default_resolution": "480p",
         "min_duration": 4,
         "max_duration": 30,
         "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
@@ -56,7 +196,7 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "id": "seedance_2_5_draft",
         "key": "star-video2.5-draft",
         "name": "Seedance 2.5（样片模式）",
-        "label": "Seedance 2.5 样片模式（480P 低成本试片）",
+        "label": "Seedance 2.5 样片（480P）",
         "resolutions": ["480p"],
         "default_resolution": "480p",
         "min_duration": 4,
@@ -74,7 +214,7 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "id": "magi_2",
         "key": "magi-2",
         "name": "MAGI-2",
-        "label": "MAGI-2（1080P · 稳控多角色与手拿翡翠分镜）",
+        "label": "MAGI-2（1080P）",
         "resolutions": ["1080p"],
         "default_resolution": "1080p",
         "min_duration": 4,
@@ -87,24 +227,6 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "supports_sound_toggle": False,
         "supports_portrait_check": False,
         "prompt_limit": 15000,
-    },
-    "wan_3_0": {
-        "id": "wan_3_0",
-        "key": "wanx3.0",
-        "name": "Wan 3.0",
-        "label": "Wan 3.0（长提示词 · 全能参考）",
-        "resolutions": ["480P", "720P", "1080P"],
-        "default_resolution": "720P",
-        "min_duration": 2,
-        "max_duration": 30,
-        "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
-        "counts": [1, 2, 4],
-        "min_count": MIN_VIDEO_COUNT,
-        "max_count": MAX_VIDEO_COUNT,
-        "supports_audio": True,
-        "supports_sound_toggle": True,
-        "supports_portrait_check": False,
-        "prompt_limit": 20000,
     },
 }
 
@@ -187,9 +309,8 @@ def plan_libtv_count_chunks(total_count: int, allowed: list[int] | None = None) 
     return chunks
 
 
-def _extract_downloaded_videos(dl_dir: Path) -> list[Path]:
-    """Collect direct video files and safely unpack any ZIP bundles created for count > 1."""
-    video_exts = {".mp4", ".mov", ".webm"}
+def _extract_downloaded_media(dl_dir: Path, exts: set[str]) -> list[Path]:
+    """Collect direct media files and safely unpack any ZIP bundles."""
     for zip_path in sorted(dl_dir.glob("*.zip")):
         extract_dir = dl_dir / f"unzipped_{zip_path.stem}"
         extract_dir.mkdir(parents=True, exist_ok=True)
@@ -207,8 +328,217 @@ def _extract_downloaded_videos(dl_dir: Path) -> list[Path]:
     return sorted(
         p
         for p in dl_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in video_exts and not p.name.startswith("._")
+        if p.is_file() and p.suffix.lower() in exts and not p.name.startswith("._")
     )
+
+
+def _extract_downloaded_videos(dl_dir: Path) -> list[Path]:
+    """Collect direct video files and safely unpack any ZIP bundles created for count > 1."""
+    return _extract_downloaded_media(dl_dir, {".mp4", ".mov", ".webm"})
+
+
+def _extract_downloaded_audios(dl_dir: Path) -> list[Path]:
+    """Collect direct audio files generated by Seed Audio 1.5."""
+    return _extract_downloaded_media(dl_dir, {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"})
+
+
+def _extract_downloaded_images(dl_dir: Path) -> list[Path]:
+    """Collect direct image files generated by LibTV image models (Seedream / General / Kling / etc.)."""
+    return _extract_downloaded_media(dl_dir, {".png", ".jpg", ".jpeg", ".webp"})
+
+
+def normalize_image_ratio(model_id: str, ratio: str) -> str:
+    spec = LIBTV_IMAGE_MODELS.get(model_id) or LIBTV_IMAGE_MODELS[DEFAULT_IMAGE_MODEL_ID]
+    cleaned = ratio.strip().lower()
+    if cleaned in ("auto", "adaptive", "自适应"):
+        return "auto" if "auto" in spec["ratios"] else DEFAULT_IMAGE_RATIO
+    for r in spec["ratios"]:
+        if r.lower() == cleaned:
+            return str(r)
+    return DEFAULT_IMAGE_RATIO if DEFAULT_IMAGE_RATIO in spec["ratios"] else str(spec["ratios"][0])
+
+
+def normalize_image_quality(model_id: str, quality: str) -> str:
+    spec = LIBTV_IMAGE_MODELS.get(model_id) or LIBTV_IMAGE_MODELS[DEFAULT_IMAGE_MODEL_ID]
+    cleaned = quality.strip().lower()
+    for q in spec["qualities"]:
+        if str(q).lower() == cleaned:
+            return str(q)
+    return str(spec["default_quality"])
+
+
+def build_image_node_args(
+    *,
+    model_id: str,
+    prompt: str,
+    project_id: str,
+    node_name: str,
+    ratio: str = DEFAULT_IMAGE_RATIO,
+    quality: str = DEFAULT_IMAGE_QUALITY,
+    count: int = 1,
+    ref_node_keys: list[str] | None = None,
+) -> list[str]:
+    """Build exact `libtv node create` args for LibTV image generation / virtual try-on models."""
+    spec = LIBTV_IMAGE_MODELS.get(model_id)
+    if not spec:
+        raise ValueError(f"不支持的 LibTV 生图模型：{model_id}")
+    clean_prompt = prompt.strip()
+    if not clean_prompt:
+        raise ValueError("生图提示词不能为空")
+    norm_ratio = normalize_image_ratio(model_id, ratio)
+    norm_quality = normalize_image_quality(model_id, quality)
+    valid_counts = spec.get("counts") or [1, 2, 4]
+    eff_count = count if count in valid_counts else 1
+    refs = [str(k) for k in (ref_node_keys or []) if str(k)]
+
+    args = [
+        "node",
+        "create",
+        node_name,
+        "-p",
+        project_id,
+        "-t",
+        "image",
+        "--prompt",
+        clean_prompt,
+        "-s",
+        f"model={spec['name']}",
+        "-s",
+        "modeType=image2image",
+        "-s",
+        f"{spec['quality_param']}={norm_quality}",
+        "-s",
+        f"ratio={norm_ratio}",
+        "-s",
+        f"count={eff_count}",
+    ]
+    for extra_k, extra_v in (spec.get("extra_settings") or {}).items():
+        args.extend(["-s", f"{extra_k}={extra_v}"])
+    for ref_key in refs:
+        args.extend(["--left", ref_key])
+    return args
+
+
+def build_seed_audio_node_args(
+    *,
+    prompt: str,
+    project_id: str,
+    node_name: str,
+    audio_tool: str = "speech",
+    mode_type: str = "text2audio",
+    ref_node_keys: list[str] | None = None,
+    expression: str = "自然",
+    language: str = "zh",
+    speed: int = 0,
+    pitch: int = 0,
+    vol: int = 0,
+) -> list[str]:
+    """Build exact `libtv node create` args for LibTV Seed Audio 1.5 (`seed-audio-1.5`)."""
+    clean_prompt = prompt.strip()
+    if not clean_prompt:
+        raise ValueError("Seed Audio 1.5 提示词/台词不能为空")
+    if len(clean_prompt) > 2000:
+        clean_prompt = clean_prompt[:2000]
+
+    tool_map = {
+        "speech": "Text-to-Speech",
+        "soundEffect": "Sound-Effect",
+        "sfx": "Sound-Effect",
+        "music": "Music",
+    }
+    scene = tool_map.get(audio_tool, "Text-to-Speech")
+    valid_modes = {"text2audio", "audio2audio", "video2audio"}
+    eff_mode = mode_type if mode_type in valid_modes else "text2audio"
+    refs = [str(k) for k in (ref_node_keys or []) if str(k)]
+    if eff_mode != "text2audio" and not refs:
+        eff_mode = "text2audio"
+
+    args = [
+        "node",
+        "create",
+        node_name,
+        "-p",
+        project_id,
+        "-t",
+        "audio",
+        "--prompt",
+        clean_prompt,
+        "-s",
+        "model=Seed Audio 1.5",
+        "-s",
+        f"modeType={eff_mode}",
+        "-s",
+        f"scene={scene}",
+    ]
+    if scene == "Text-to-Speech":
+        exp = expression if expression in {"平静", "自然", "丰富"} else "自然"
+        args.extend(
+            [
+                "-s",
+                f"expression={exp}",
+                "-s",
+                f"language={language or 'zh'}",
+                "-s",
+                f"speed={max(-50, min(100, int(speed)))}",
+                "-s",
+                f"pitch={max(-12, min(12, int(pitch)))}",
+                "-s",
+                f"vol={max(-50, min(100, int(vol)))}",
+            ]
+        )
+    elif scene == "Music":
+        args.extend(["-s", "force_instrumental=1"])
+
+    for ref_key in refs:
+        args.extend(["--left", ref_key])
+    return args
+
+
+def build_subtitle_removal_args(
+    *,
+    project_id: str,
+    node_name: str,
+    source_video_node_key: str,
+    resolution: str = "480p",
+    enable_sound: bool = True,
+    model_id: str = "seedance_2_5_flash",
+    custom_prompt: str = "",
+) -> list[str]:
+    """Build exact `libtv node create` args for LibTV AI subtitle/watermark removal (`videoEdit2video`)."""
+    spec = LIBTV_MODELS.get(model_id) or LIBTV_MODELS["seedance_2_5_flash"]
+    norm_res = normalize_resolution(spec["id"], resolution)
+    prompt = custom_prompt.strip() or (
+        "智能精准抹除原视频画面中的全部硬字幕、文字标签与角落水印，自然无缝修复原背景纹理与光影，"
+        "严格保持人物五官神态、动作节奏、商品细节与画面构图100%原样不变。"
+    )
+    args = [
+        "node",
+        "create",
+        node_name,
+        "-p",
+        project_id,
+        "-t",
+        "video",
+        "--prompt",
+        prompt,
+        "-s",
+        f"model={spec['name']}",
+        "-s",
+        "modeType=videoEdit2video",
+        "-s",
+        f"resolution={norm_res}",
+        "-s",
+        "ratio_auto=adaptive",
+        "-s",
+        "duration_auto=0",
+        "--left",
+        source_video_node_key,
+    ]
+    if spec.get("supports_sound_toggle", False):
+        args.extend(["-s", f"enableSound={'on' if enable_sound else 'off'}"])
+    if spec.get("supports_portrait_check", False):
+        args.extend(["-s", "enablePortraitCheck=1"])
+    return args
 
 
 def build_video_node_args(
@@ -306,9 +636,19 @@ async def run_libtv_cli(
         env=_clean_env(),
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
     try:
         stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+    except asyncio.CancelledError:
+        if proc.returncode is None:
+            proc.terminate()
+            try:
+                await asyncio.wait_for(proc.communicate(), timeout=3.0)
+            except TimeoutError:
+                proc.kill()
+                await proc.communicate()
+        raise
     except TimeoutError as exc:
         proc.kill()
         await proc.communicate()
@@ -318,8 +658,8 @@ async def run_libtv_cli(
     stderr = stderr_b.decode("utf-8", errors="replace")
     if proc.returncode != 0:
         msg = safe_error(stderr or stdout)
-        if any(tok in msg.lower() for tok in ("401", "未登录", "登录", "unauthorized")):
-            raise NonRetryableTransportError(f"LibTV 登录态已过期，请点击「登录 LibTV」重新授权：{msg}")
+        if any(tok in msg.lower() for tok in ("401", "10001", "未登录", "未授权", "未授權", "登录", "unauthorized")):
+            raise NonRetryableTransportError(f"LibTV 登录态已过期或未授权，请点击右上角「登录 LibTV」完成授权：{msg}")
         raise RetryableTransportError(msg or f"LibTV CLI 退出码 {proc.returncode}")
     if not expect_json:
         return stdout
@@ -349,8 +689,109 @@ async def check_libtv_auth(cwd: str | Path) -> dict[str, Any]:
 
 
 async def run_libtv_login(cwd: str | Path) -> dict[str, Any]:
-    await run_libtv_cli(["login"], cwd=cwd, expect_json=False, timeout_sec=180.0)
+    try:
+        await run_libtv_cli(["login", "web", "--open"], cwd=cwd, expect_json=False, timeout_sec=240.0)
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "unknown command" in msg or "unknown option" in msg or "未知命令" in msg:
+            await run_libtv_cli(["login"], cwd=cwd, expect_json=False, timeout_sec=240.0)
+        else:
+            raise
     return await check_libtv_auth(cwd)
+
+
+async def fetch_libtv_node_failure_reason(node_id: str, project_id: str, cwd: str | Path) -> str | None:
+    """Best-effort read-only lookup of `data.taskInfo.failedReason` when a LibTV node finishes with status=3."""
+    if not node_id or not project_id:
+        return None
+    try:
+        detail = await run_libtv_cli(["node", node_id, "-p", project_id], cwd=cwd, expect_json=True, timeout_sec=20.0)
+        if isinstance(detail, dict):
+            task_info = (detail.get("data") or {}).get("taskInfo") or {}
+            reason = str(task_info.get("failedReason") or task_info.get("errorMsg") or "").strip()
+            if reason:
+                return reason
+    except Exception:
+        return None
+    return None
+
+
+def _read_ckpt(ckpt_file: Path | None) -> dict[str, Any] | None:
+    if ckpt_file is None or not ckpt_file.is_file():
+        return None
+    try:
+        data = json.loads(ckpt_file.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _write_ckpt(ckpt_file: Path | None, data: dict[str, Any]) -> None:
+    if ckpt_file is None:
+        return
+    try:
+        ckpt_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp = ckpt_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, ckpt_file)
+    except Exception:
+        pass
+
+
+def _clear_ckpt(ckpt_file: Path | None) -> None:
+    if ckpt_file is not None and ckpt_file.is_file():
+        try:
+            ckpt_file.unlink()
+        except Exception:
+            pass
+
+
+async def _poll_existing_libtv_node(
+    node_id: str,
+    project_id: str,
+    cwd: str | Path,
+    *,
+    timeout_sec: float = 600.0,
+    poll_interval_sec: float = 6.0,
+) -> tuple[str, dict[str, Any]]:
+    """
+    Read-only cloud status check/poll for an already-created LibTV node (0 credits).
+    Returns:
+      - ("done", detail)        when cloud rendering succeeded (status == 2 with urls)
+      - ("failed", detail)      when cloud rendering failed (status == 3)
+      - ("not_started", detail) when node exists but has never been submitted for run
+    """
+    deadline = time.monotonic() + max(30.0, timeout_sec)
+    last_detail: dict[str, Any] = {}
+    while True:
+        detail = await run_libtv_cli(
+            ["node", node_id, "-p", project_id],
+            cwd=cwd,
+            expect_json=True,
+            timeout_sec=30.0,
+        )
+        if not isinstance(detail, dict):
+            return ("not_started", {})
+        last_detail = detail
+        data_obj = detail.get("data") or {}
+        task_info = data_obj.get("taskInfo") or {}
+        status_val = task_info.get("status")
+        loading = bool(task_info.get("loading"))
+        task_id = str(task_info.get("taskId") or "").strip()
+        urls = data_obj.get("url") or []
+
+        if status_val == 2 and urls:
+            return ("done", detail)
+        if status_val == 2 and not urls and not loading:
+            return ("failed", detail)
+        if status_val == 3:
+            return ("failed", detail)
+        if not task_id and not loading and status_val is None:
+            return ("not_started", detail)
+        if time.monotonic() >= deadline:
+            raise RetryableTransportError(f"等待云端 LibTV 节点 {node_id} 超时（>{int(timeout_sec)}s）")
+        await asyncio.sleep(poll_interval_sec)
+    return ("not_started", last_detail)
 
 
 class LibTvCliProvider(BaseProvider):
@@ -388,13 +829,22 @@ class LibTvCliProvider(BaseProvider):
                     raise RetryableTransportError("LibTV 项目创建未返回有效项目 ID")
 
             uploaded: dict[str, str] = dict(payload.get("existing_uploaded_refs") or {})
+            uploaded_hashes: dict[str, str] = dict(payload.get("existing_uploaded_ref_hashes") or {})
             refs: list[dict[str, str]] = list(payload.get("refs") or [])
             for idx, ref in enumerate(refs, start=1):
                 slot = str(ref["slot"])
-                if slot in uploaded:
+                cur_sha = str(ref.get("sha256") or "")
+                if slot in uploaded and cur_sha and uploaded_hashes.get(slot) == cur_sha:
                     continue
+                if slot in uploaded and not cur_sha and slot != "reference_audio":
+                    continue
+                upload_label = (
+                    f"参考{idx}-{ref['label']}-{cur_sha[:6] or uuid.uuid4().hex[:4]}"
+                    if slot in uploaded
+                    else f"参考{idx}-{ref['label']}"
+                )
                 res = await run_libtv_cli(
-                    ["upload", f"参考{idx}-{ref['label']}", "-p", project_id, "-f", ref["path"], "-t", ref["kind"]],
+                    ["upload", upload_label, "-p", project_id, "-f", ref["path"], "-t", ref["kind"]],
                     cwd=work_dir,
                     expect_json=True,
                     timeout_sec=120.0,
@@ -403,10 +853,337 @@ class LibTvCliProvider(BaseProvider):
                 if not node_key:
                     raise RetryableTransportError(f"LibTV 上传「{ref['label']}」未返回节点 key")
                 uploaded[slot] = node_key
+                if cur_sha:
+                    uploaded_hashes[slot] = cur_sha
             return CapabilityResult(
                 status="completed",
                 provider=self.name,
-                data={"project_id": project_id, "uploaded_refs": uploaded},
+                data={"project_id": project_id, "uploaded_refs": uploaded, "uploaded_ref_hashes": uploaded_hashes},
+            )
+
+        if action in {"seed_audio_15", "audio_generate"} or req.capability in {
+            CapabilityType.AUDIO_GENERATE,
+            CapabilityType.AUDIO_DUB,
+        }:
+            project_id = str(payload.get("project_id") or "").strip()
+            if not project_id:
+                created = await run_libtv_cli(
+                    ["project", "create", f"FVideo Audio · {req.run_id}"],
+                    cwd=work_dir,
+                    expect_json=True,
+                    timeout_sec=60.0,
+                )
+                project_id = str((created.get("projectMeta") or {}).get("uuid") or "")
+                if not project_id:
+                    raise RetryableTransportError("LibTV 音频项目创建未返回有效项目 ID")
+
+            ref_node_keys: list[str] = [str(k) for k in (payload.get("ref_node_keys") or []) if str(k)]
+            video_path = str(payload.get("video_path") or "").strip()
+            ref_audio_path = str(payload.get("ref_audio_path") or "").strip()
+            mode_type = str(payload.get("mode_type") or "").strip()
+
+            if not ref_node_keys:
+                if video_path and Path(video_path).is_file() and mode_type in {"", "video2audio"}:
+                    up = await run_libtv_cli(
+                        ["upload", f"视频参考-{req.node_name[:12]}", "-p", project_id, "-f", video_path, "-t", "video"],
+                        cwd=work_dir,
+                        expect_json=True,
+                        timeout_sec=120.0,
+                    )
+                    vk = str(up.get("nodeKey") or "")
+                    if not vk:
+                        raise RetryableTransportError("LibTV 上传参考视频失败，未返回节点 key")
+                    ref_node_keys.append(vk)
+                    mode_type = "video2audio"
+                elif ref_audio_path and Path(ref_audio_path).is_file() and mode_type in {"", "audio2audio"}:
+                    up = await run_libtv_cli(
+                        [
+                            "upload",
+                            f"音色参考-{req.node_name[:12]}",
+                            "-p",
+                            project_id,
+                            "-f",
+                            ref_audio_path,
+                            "-t",
+                            "audio",
+                        ],
+                        cwd=work_dir,
+                        expect_json=True,
+                        timeout_sec=120.0,
+                    )
+                    ak = str(up.get("nodeKey") or "")
+                    if not ak:
+                        raise RetryableTransportError("LibTV 上传参考音频失败，未返回节点 key")
+                    ref_node_keys.append(ak)
+                    mode_type = "audio2audio"
+                else:
+                    mode_type = mode_type or "text2audio"
+
+            audio_node_name = str(payload.get("node_name") or f"SeedAudio15-{req.node_name[:18]}")
+            audio_args = build_seed_audio_node_args(
+                prompt=str(payload.get("prompt") or ""),
+                project_id=project_id,
+                node_name=audio_node_name,
+                audio_tool=str(payload.get("audio_tool") or "speech"),
+                mode_type=mode_type,
+                ref_node_keys=ref_node_keys,
+                expression=str(payload.get("expression") or "自然"),
+                language=str(payload.get("language") or "zh"),
+                speed=int(payload.get("speed", 0)),
+                pitch=int(payload.get("pitch", 0)),
+                vol=int(payload.get("vol", 0)),
+            )
+            created_node = await run_libtv_cli(audio_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+            audio_node_id = str(created_node.get("newNodeKey") or "")
+            if not audio_node_id:
+                raise RetryableTransportError("Seed Audio 1.5 创建音频节点未返回有效 ID")
+
+            run_res = await run_libtv_cli(
+                ["node", audio_node_id, "-p", project_id, "--run"],
+                cwd=work_dir,
+                expect_json=True,
+                timeout_sec=max(300.0, float(req.timeout_sec or 300.0)),
+            )
+            task_info = (run_res.get("data") or {}).get("taskInfo") or {}
+            status_val = run_res.get("status")
+            if status_val is None:
+                status_val = task_info.get("status")
+            if status_val == 3:
+                raise RetryableTransportError("Seed Audio 1.5 远端音频生成失败（status=3）")
+
+            dl_dir = work_dir / f"dl_audio_{audio_node_id}"
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            await run_libtv_cli(
+                ["download", "-n", audio_node_id, "-p", project_id, "-o", str(dl_dir)],
+                cwd=work_dir,
+                expect_json=False,
+                timeout_sec=180.0,
+            )
+            audios = _extract_downloaded_audios(dl_dir)
+            if not audios:
+                raise RetryableTransportError("Seed Audio 1.5 下载目录未找到音频文件")
+
+            src_audio = audios[0]
+            dest_audio = Path(
+                str(payload.get("output_path") or (work_dir / f"{req.node_name}{src_audio.suffix}"))
+            )
+            if dest_audio.suffix.lower() != src_audio.suffix.lower():
+                dest_audio = dest_audio.with_suffix(src_audio.suffix)
+            dest_audio.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_audio, dest_audio)
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": str(dest_audio),
+                    "project_id": project_id,
+                    "node_id": audio_node_id,
+                    "task_id": str(run_res.get("taskId") or task_info.get("taskId") or ""),
+                    "model": "Seed Audio 1.5",
+                    "mode_type": mode_type,
+                    "audio_tool": str(payload.get("audio_tool") or "speech"),
+                },
+                artifact_uri=str(dest_audio),
+            )
+
+        if action == "remove_subtitles":
+            src_video_path = str(payload.get("video_path") or "").strip()
+            if not src_video_path or not Path(src_video_path).is_file():
+                raise NonRetryableTransportError("智能去字幕缺少有效源视频文件")
+            project_id = str(payload.get("project_id") or "").strip()
+            if not project_id:
+                created = await run_libtv_cli(
+                    ["project", "create", f"FVideo CleanSub · {req.run_id}"],
+                    cwd=work_dir,
+                    expect_json=True,
+                    timeout_sec=60.0,
+                )
+                project_id = str((created.get("projectMeta") or {}).get("uuid") or "")
+                if not project_id:
+                    raise RetryableTransportError("LibTV 去字幕项目创建未返回有效项目 ID")
+
+            up = await run_libtv_cli(
+                ["upload", f"去字幕源片-{req.node_name[:12]}", "-p", project_id, "-f", src_video_path, "-t", "video"],
+                cwd=work_dir,
+                expect_json=True,
+                timeout_sec=180.0,
+            )
+            src_node_key = str(up.get("nodeKey") or "")
+            if not src_node_key:
+                raise RetryableTransportError("LibTV 上传待去字幕视频未返回节点 key")
+
+            edit_args = build_subtitle_removal_args(
+                project_id=project_id,
+                node_name=str(payload.get("node_name") or f"CleanSub-{req.node_name[:14]}"),
+                source_video_node_key=src_node_key,
+                resolution=str(payload.get("resolution") or "480p"),
+                enable_sound=bool(payload.get("enable_sound", True)),
+                model_id=str(payload.get("model_id") or "seedance_2_5_flash"),
+                custom_prompt=str(payload.get("prompt") or ""),
+            )
+            created_edit = await run_libtv_cli(edit_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+            edit_node_id = str(created_edit.get("newNodeKey") or "")
+            if not edit_node_id:
+                raise RetryableTransportError("LibTV 智能去字幕未返回有效节点 ID")
+
+            run_res = await run_libtv_cli(
+                ["node", edit_node_id, "-p", project_id, "--run"],
+                cwd=work_dir,
+                expect_json=True,
+                timeout_sec=max(600.0, float(req.timeout_sec or 600.0)),
+            )
+            task_info = (run_res.get("data") or {}).get("taskInfo") or {}
+            status_val = run_res.get("status")
+            if status_val is None:
+                status_val = task_info.get("status")
+            if status_val == 3:
+                raise RetryableTransportError("LibTV 智能去字幕远端任务失败（status=3）")
+
+            dl_dir = work_dir / f"dl_cleansub_{edit_node_id}"
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            await run_libtv_cli(
+                ["download", "-n", edit_node_id, "-p", project_id, "-o", str(dl_dir)],
+                cwd=work_dir,
+                expect_json=False,
+                timeout_sec=240.0,
+            )
+            videos = _extract_downloaded_videos(dl_dir)
+            if not videos:
+                raise RetryableTransportError("LibTV 智能去字幕下载目录未找到视频文件")
+            dest_mp4 = Path(str(payload.get("output_path") or (work_dir / f"{req.node_name}_clean.mp4")))
+            dest_mp4.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(videos[0], dest_mp4)
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": str(dest_mp4),
+                    "project_id": project_id,
+                    "node_id": edit_node_id,
+                    "task_id": str(run_res.get("taskId") or task_info.get("taskId") or ""),
+                },
+                artifact_uri=str(dest_mp4),
+            )
+
+        if action == "image_generate" or req.capability == CapabilityType.IMAGE_GENERATE:
+            img_model_id = str(payload.get("model_id") or DEFAULT_IMAGE_MODEL_ID)
+            if img_model_id not in LIBTV_IMAGE_MODELS:
+                raise NonRetryableTransportError(f"不支持的 LibTV 生图模型：{img_model_id}")
+            img_spec = LIBTV_IMAGE_MODELS[img_model_id]
+            project_id = str(payload.get("project_id") or "").strip()
+            if not project_id:
+                created = await run_libtv_cli(
+                    ["project", "create", f"FVideo Wardrobe · {req.run_id}"],
+                    cwd=work_dir,
+                    expect_json=True,
+                    timeout_sec=60.0,
+                )
+                project_id = str((created.get("projectMeta") or {}).get("uuid") or "")
+                if not project_id:
+                    raise RetryableTransportError("LibTV 试衣间项目创建未返回有效项目 ID")
+
+            ref_node_keys: list[str] = [str(k) for k in (payload.get("ref_node_keys") or []) if str(k)]
+            if not ref_node_keys:
+                ref_paths = [str(p).strip() for p in (payload.get("ref_image_paths") or []) if str(p).strip()]
+                for r_idx, r_path in enumerate(ref_paths, start=1):
+                    if not Path(r_path).is_file():
+                        raise NonRetryableTransportError(f"生图参考文件不存在：{r_path}")
+                    up = await run_libtv_cli(
+                        [
+                            "upload",
+                            f"参考图{r_idx}-{req.node_name[:12]}-{uuid.uuid4().hex[:4]}",
+                            "-p",
+                            project_id,
+                            "-f",
+                            r_path,
+                            "-t",
+                            "image",
+                        ],
+                        cwd=work_dir,
+                        expect_json=True,
+                        timeout_sec=120.0,
+                    )
+                    nk = str(up.get("nodeKey") or "")
+                    if not nk:
+                        raise RetryableTransportError(f"LibTV 上传参考图 {r_idx} 未返回节点 key")
+                    ref_node_keys.append(nk)
+
+            img_node_name = str(payload.get("node_name") or f"Wardrobe-{req.node_name[:18]}-{uuid.uuid4().hex[:4]}")
+            img_ratio = normalize_image_ratio(img_model_id, str(payload.get("ratio") or DEFAULT_IMAGE_RATIO))
+            img_quality = normalize_image_quality(
+                img_model_id, str(payload.get("quality") or img_spec["default_quality"])
+            )
+            img_count = int(payload.get("count", 1))
+            img_args = build_image_node_args(
+                model_id=img_model_id,
+                prompt=str(payload.get("prompt") or ""),
+                project_id=project_id,
+                node_name=img_node_name,
+                ratio=img_ratio,
+                quality=img_quality,
+                count=img_count,
+                ref_node_keys=ref_node_keys,
+            )
+            created_img = await run_libtv_cli(img_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+            img_node_id = str(created_img.get("newNodeKey") or "")
+            if not img_node_id:
+                raise RetryableTransportError(f"{img_spec['name']} 创建生图节点未返回有效 ID")
+
+            run_res = await run_libtv_cli(
+                ["node", img_node_id, "-p", project_id, "--run"],
+                cwd=work_dir,
+                expect_json=True,
+                timeout_sec=max(240.0, float(req.timeout_sec or 240.0)),
+            )
+            task_info = (run_res.get("data") or {}).get("taskInfo") or {}
+            status_val = run_res.get("status")
+            if status_val is None:
+                status_val = task_info.get("status")
+            if status_val == 3:
+                raise RetryableTransportError(f"{img_spec['name']} 远端生图失败（status=3）")
+
+            dl_dir = work_dir / f"dl_img_{img_node_id}"
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            await run_libtv_cli(
+                ["download", "-n", img_node_id, "-p", project_id, "-o", str(dl_dir)],
+                cwd=work_dir,
+                expect_json=False,
+                timeout_sec=180.0,
+            )
+            images = _extract_downloaded_images(dl_dir)
+            if not images:
+                raise RetryableTransportError(f"{img_spec['name']} 下载目录未找到图片文件")
+
+            base_dest = Path(str(payload.get("output_path") or (work_dir / f"{req.node_name}{images[0].suffix}")))
+            base_dest.parent.mkdir(parents=True, exist_ok=True)
+            saved_paths: list[str] = []
+            for i_idx, src_img in enumerate(images, start=1):
+                if i_idx == 1:
+                    target_img = (
+                        base_dest
+                        if base_dest.suffix.lower() == src_img.suffix.lower()
+                        else base_dest.with_suffix(src_img.suffix)
+                    )
+                else:
+                    target_img = base_dest.with_name(f"{base_dest.stem}_v{i_idx}{src_img.suffix}")
+                shutil.copy2(src_img, target_img)
+                saved_paths.append(str(target_img))
+
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "output_path": saved_paths[0],
+                    "output_paths": saved_paths,
+                    "project_id": project_id,
+                    "node_id": img_node_id,
+                    "task_id": str(run_res.get("taskId") or task_info.get("taskId") or ""),
+                    "model_id": img_model_id,
+                    "model_name": img_spec["name"],
+                    "ratio": img_ratio,
+                    "quality": img_quality,
+                },
+                artifact_uri=saved_paths[0],
             )
 
         if req.capability != CapabilityType.VIDEO_GENERATE:
@@ -416,30 +1193,34 @@ class LibTvCliProvider(BaseProvider):
         if not project_id:
             raise NonRetryableTransportError(f"{self.name}: project_id is required")
 
-        model_id = str(payload.get("model_id") or "seedance_2_5")
+        model_id = str(payload.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         spec = LIBTV_MODELS.get(model_id)
         if not spec:
             raise NonRetryableTransportError(f"不支持的 LibTV 模型：{model_id}")
         prompt = str(payload.get("prompt") or "")
-        resolution = str(payload.get("resolution") or spec.get("default_resolution", "720p"))
-        ratio = str(payload.get("ratio") or "9:16")
+        resolution = str(payload.get("resolution") or spec.get("default_resolution", DEFAULT_VIDEO_RESOLUTION))
+        ratio = str(payload.get("ratio") or DEFAULT_VIDEO_RATIO)
         duration = int(payload.get("duration", 21))
         node_name = str(payload.get("node_name") or f"FVideo-{req.node_name}")
         ref_node_keys = [str(k) for k in (payload.get("ref_node_keys") or []) if str(k)]
         dest_path = Path(str(payload.get("output_path") or (work_dir / f"{req.node_name}.mp4")))
-        enable_sound = bool(payload.get("enable_sound", True))
+        enable_sound = bool(payload.get("enable_sound", DEFAULT_ENABLE_SOUND))
         requested_count = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(payload.get("count", 1))))
         enable_portrait_check = bool(payload.get("enable_portrait_check", True))
 
         chunks = plan_libtv_count_chunks(requested_count, spec.get("counts"))
         existing_node_id = str(payload.get("existing_node_id") or "").strip() if len(chunks) == 1 else ""
+        ckpt_key = str(payload.get("checkpoint_key") or "").strip()
         node_ids: list[str] = []
         task_ids: list[str] = []
         downloaded_videos: list[Path] = []
+        chunk_ckpts: list[Path | None] = []
         per_chunk_timeout = max(600.0, float(req.timeout_sec or 600.0) / max(1, len(chunks)))
 
         for c_idx, chunk_count in enumerate(chunks, start=1):
             chunk_node_name = node_name if len(chunks) == 1 else f"{node_name}-b{c_idx}"
+            ckpt_file = (work_dir / f"ckpt_{ckpt_key}_c{c_idx}.json") if ckpt_key else None
+            chunk_ckpts.append(ckpt_file)
             create_args = build_video_node_args(
                 model_id=model_id,
                 prompt=prompt,
@@ -454,21 +1235,91 @@ class LibTvCliProvider(BaseProvider):
                 enable_portrait_check=enable_portrait_check,
             )
 
+            resumed_from_ckpt = False
             chunk_node_id = existing_node_id if c_idx == 1 and existing_node_id else ""
+            if chunk_node_id:
+                resumed_from_ckpt = True
+            elif ckpt_file is not None:
+                saved = _read_ckpt(ckpt_file)
+                if (
+                    saved
+                    and saved.get("project_id") == project_id
+                    and saved.get("model_id") == model_id
+                    and saved.get("node_id")
+                ):
+                    chunk_node_id = str(saved["node_id"])
+                    resumed_from_ckpt = True
+
+            run_res: dict[str, Any] | None = None
+            if resumed_from_ckpt and chunk_node_id:
+                try:
+                    cloud_state, cloud_detail = await _poll_existing_libtv_node(
+                        chunk_node_id,
+                        project_id,
+                        work_dir,
+                        timeout_sec=per_chunk_timeout,
+                    )
+                    if cloud_state == "done":
+                        run_res = cloud_detail
+                    elif cloud_state == "failed":
+                        _clear_ckpt(ckpt_file)
+                        chunk_node_id = ""
+                        resumed_from_ckpt = False
+                except Exception:
+                    # Node might have been deleted on cloud; fall back to creating fresh node
+                    _clear_ckpt(ckpt_file)
+                    chunk_node_id = ""
+                    resumed_from_ckpt = False
+
             if not chunk_node_id:
-                created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                try:
+                    created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                except RetryableTransportError as exc:
+                    if any(tok in str(exc).lower() for tok in ("exist", "duplicate", "已存在", "重名", "唯一")):
+                        retry_args = list(create_args)
+                        retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
+                        created = await run_libtv_cli(retry_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                    else:
+                        raise
                 chunk_node_id = str(created.get("newNodeKey") or "")
                 if not chunk_node_id:
                     raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批未返回有效视频节点 ID")
+                _write_ckpt(
+                    ckpt_file,
+                    {
+                        "project_id": project_id,
+                        "node_id": chunk_node_id,
+                        "model_id": model_id,
+                        "submitted": False,
+                    },
+                )
             node_ids.append(chunk_node_id)
 
-            # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
-            run_res = await run_libtv_cli(
-                ["node", chunk_node_id, "-p", project_id, "--run"],
-                cwd=work_dir,
-                expect_json=True,
-                timeout_sec=per_chunk_timeout,
-            )
+            if run_res is None:
+                _write_ckpt(
+                    ckpt_file,
+                    {
+                        "project_id": project_id,
+                        "node_id": chunk_node_id,
+                        "model_id": model_id,
+                        "submitted": True,
+                    },
+                )
+                # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
+                try:
+                    run_res = await run_libtv_cli(
+                        ["node", chunk_node_id, "-p", project_id, "--run"],
+                        cwd=work_dir,
+                        expect_json=True,
+                        timeout_sec=per_chunk_timeout,
+                    )
+                except RetryableTransportError as exc:
+                    if "status=3" in str(exc):
+                        _clear_ckpt(ckpt_file)
+                        reason = await fetch_libtv_node_failure_reason(chunk_node_id, project_id, work_dir)
+                        if reason:
+                            raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}") from exc
+                    raise
             task_info = (run_res.get("data") or {}).get("taskInfo") or {}
             chunk_task_id = str(run_res.get("taskId") or task_info.get("taskId") or "")
             if chunk_task_id:
@@ -477,6 +1328,12 @@ class LibTvCliProvider(BaseProvider):
             if status_val is None:
                 status_val = task_info.get("status")
             if status_val == 3:
+                _clear_ckpt(ckpt_file)
+                reason = str(task_info.get("failedReason") or "").strip() or (
+                    await fetch_libtv_node_failure_reason(chunk_node_id, project_id, work_dir)
+                )
+                if reason:
+                    raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}")
                 raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批远端任务生成失败（status=3）")
 
             dl_dir = work_dir / f"dl_{chunk_node_id}"
@@ -504,6 +1361,8 @@ class LibTvCliProvider(BaseProvider):
             shutil.copy2(src_video, tmp_path)
             os.replace(tmp_path, target_path)
             saved_paths.append(str(target_path))
+        for ckpt_f in chunk_ckpts:
+            _clear_ckpt(ckpt_f)
 
         return CapabilityResult(
             status="completed",

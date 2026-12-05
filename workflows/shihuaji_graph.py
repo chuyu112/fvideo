@@ -17,9 +17,12 @@ from pathlib import Path
 from typing import Any
 
 from kernel.graph import ExecutionContext, WorkflowGraph
-from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome
+from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome, RunStatus
 from kernel.skills import SkillLoader
 from plugins.custom.libtv_cli import (
+    DEFAULT_ENABLE_SOUND,
+    DEFAULT_VIDEO_MODEL_ID,
+    DEFAULT_VIDEO_RATIO,
     LIBTV_MODELS,
     MAX_VIDEO_COUNT,
     MIN_VIDEO_COUNT,
@@ -30,6 +33,7 @@ from plugins.custom.libtv_cli import (
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
+    DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
     SINGLE_REGION_SCHEMA,
@@ -39,7 +43,12 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_master_template,
     get_region_profile,
+    is_cantonese_profile,
+    normalize_prompt_audio_mentions,
+    normalize_wardrobe_items,
+    normalize_wardrobe_mode,
     resolve_llm_route,
+    select_wardrobe_outfits,
     sync_prompt_duration_spec,
     validate_sop_item,
 )
@@ -62,6 +71,19 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
     @graph.node("lock_references")
     async def lock_references(ctx: ExecutionContext) -> NodeOutcome:
         raw_refs: dict[str, str] = dict(ctx.state.get("references") or {})
+        wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode"))
+        wardrobe_items = normalize_wardrobe_items(
+            ctx.state.get("protagonist_wardrobe"),
+            fallback_protagonist_path=str(raw_refs.get("protagonist") or ""),
+            require_existing=True,
+        )
+        if wardrobe_items and (
+            not str(raw_refs.get("protagonist") or "").strip()
+            or not Path(str(raw_refs.get("protagonist") or "")).is_file()
+        ):
+            raw_refs["protagonist"] = wardrobe_items[0]["path"]
+            ctx.state["references"] = raw_refs
+
         plan_only = bool(ctx.state.get("plan_only", False))
         work_dir = Path(str(ctx.state.get("work_dir") or f"workspace/shihuaji_{ctx.run_id}"))
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -78,6 +100,11 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ]
         resolved: list[dict[str, str]] = []
         missing_labels: list[str] = []
+
+        model_id_for_refs = str(ctx.state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
+        if model_id_for_refs not in LIBTV_MODELS:
+            model_id_for_refs = DEFAULT_VIDEO_MODEL_ID
+        max_ref_audio_sec = float(LIBTV_MODELS[model_id_for_refs].get("max_ref_audio_sec", 29.0))
 
         for slot, label, kind in slots:
             src = str(raw_refs.get(slot) or "").strip()
@@ -98,7 +125,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             "operation": "prepare_reference_audio",
                             "file_path": src,
                             "output_dir": str(shared_audio_dir),
-                            "max_sec": 29.0,
+                            "max_sec": max_ref_audio_sec,
                         },
                         input_files=[src],
                         idempotent=True,
@@ -118,17 +145,46 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             resolved.append(ref_record)
             await ctx.store.put_fact("assets.shihuaji_refs", slot, ref_record, run_id=ctx.run_id)
 
+        primary_protagonist_sha = next((r["sha256"] for r in resolved if r["slot"] == "protagonist"), "")
+        wardrobe_refs: list[dict[str, str]] = []
+        for w_item in wardrobe_items:
+            w_sha = await asyncio.to_thread(_sha256_file, w_item["path"])
+            w_slot = "protagonist" if w_sha == primary_protagonist_sha else f"protagonist_w_{w_sha[:10]}"
+            wardrobe_refs.append(
+                {
+                    "id": w_item["id"],
+                    "name": w_item["name"],
+                    "path": w_item["path"],
+                    "sha256": w_sha,
+                    "slot": w_slot,
+                }
+            )
+        ctx.state["wardrobe_refs"] = wardrobe_refs
+        ctx.state["wardrobe_mode"] = wardrobe_mode
+        if wardrobe_refs:
+            await ctx.store.put_fact(
+                "assets.shihuaji_refs",
+                "protagonist_wardrobe",
+                {"mode": wardrobe_mode, "outfits": wardrobe_refs},
+                run_id=ctx.run_id,
+            )
+
         ctx.state["locked_refs"] = resolved
         ctx.state["missing_refs"] = missing_labels
+        wardrobe_note = (
+            f" · 花花衣柜 {len(wardrobe_refs)} 套（{'随机穿搭' if wardrobe_mode == 'random' else '顺序轮换'}）"
+            if len(wardrobe_refs) > 1
+            else ""
+        )
         await ctx.store.emit_trace(
             ctx.run_id,
             "studio_stage",
             node_name="lock_references",
             detail={
                 "message": (
-                    f"参考素材校验完成（已锁定 {len(resolved)} 份）"
+                    f"参考素材校验完成（已锁定 {len(resolved)} 份{wardrobe_note}）"
                     if not (plan_only and missing_labels)
-                    else f"先看文案模式：暂跳过未上传素材（{', '.join(missing_labels)}）"
+                    else f"先看文案模式：暂跳过未上传素材（{', '.join(missing_labels)}）{wardrobe_note}"
                 )
             },
         )
@@ -146,9 +202,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         )
         duration = int(ctx.state.get("duration", 28))
         auto_duration = bool(ctx.state.get("auto_duration", True))
-        model_id = str(ctx.state.get("model_id") or "seedance_2_5")
+        model_id = str(ctx.state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         if model_id not in LIBTV_MODELS:
-            model_id = "seedance_2_5"
+            model_id = DEFAULT_VIDEO_MODEL_ID
         model_min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
         model_max_dur = int(LIBTV_MODELS[model_id]["max_duration"])
         max_dur_cap = max(model_min_dur, min(model_max_dur, duration))
@@ -340,9 +396,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             )
 
                         if not issues:
+                            canto_gate_tag = " + 地道香港粤语门控" if is_cantonese_profile(profile) else ""
                             chunk_note = (
                                 f"拾花集 2.1 SOP 质检通过（{res.provider}｜"
-                                "前3秒地区标识 + 活人口播防电报体 + 翡翠/和田玉隔离 + 3/4参考绑定）"
+                                f"前3秒地区标识{canto_gate_tag} + 活人口播防电报体 + 翡翠/和田玉隔离 + 3/4参考绑定）"
                             )
                             await ctx.store.emit_trace(
                                 ctx.run_id,
@@ -415,7 +472,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "detail": (
                             f"微内核 2.1 SOP 文案与分镜已就绪（{llm_label}）"
                             if plan_only
-                            else "等待微内核调度提交 LibTV…"
+                            else "正在提交 LibTV 生视频…"
                         ),
                         "output_path": None,
                         "output_paths": [],
@@ -425,7 +482,37 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "gate_check": None,
                         "adk_stage": "assembled",
                         "quality_notes": qnote,
+                        "outfit_id": None,
+                        "outfit_name": None,
+                        "outfit_path": None,
                     }
+                )
+
+        wardrobe_refs = list(ctx.state.get("wardrobe_refs") or [])
+        wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
+        wardrobe_start_index = int(ctx.state.get("wardrobe_start_index") or 0)
+        if wardrobe_refs and jobs:
+            assigned_outfits = select_wardrobe_outfits(
+                wardrobe_refs,
+                len(jobs),
+                mode=wardrobe_mode,
+                start_index=wardrobe_start_index,
+            )
+            for job, outfit in zip(jobs, assigned_outfits):
+                job["outfit_id"] = outfit.get("id")
+                job["outfit_name"] = outfit.get("name")
+                job["outfit_path"] = outfit.get("path")
+            if len(wardrobe_refs) > 1:
+                mode_zh = "随机穿搭" if wardrobe_mode == "random" else "顺序轮换"
+                await ctx.store.emit_trace(
+                    ctx.run_id,
+                    "studio_stage",
+                    node_name="prepare_plan",
+                    detail={
+                        "message": (
+                            f"花花衣柜已按「{mode_zh}」为 {len(jobs)} 条视频分配 {len(wardrobe_refs)} 套穿搭"
+                        )
+                    },
                 )
 
         ctx.state["jobs"] = jobs
@@ -447,7 +534,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 approval_reason=f"确认提交 {len(jobs)} 条拾花集视频至 LibTV 生成（高成本外部调用）",
                 approval_payload={
                     "job_count": len(jobs),
-                    "model_id": ctx.state.get("model_id", "seedance_2_5"),
+                    "model_id": ctx.state.get("model_id", DEFAULT_VIDEO_MODEL_ID),
                     "titles": [j["title"] for j in jobs],
                 },
             )
@@ -461,6 +548,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             return NodeOutcome(next_node=None)
 
         only_job_id = str(ctx.state.get("only_job_id") or "").strip() or None
+        raw_only_ids = ctx.state.get("only_job_ids")
+        target_job_ids: set[str] | None = None
+        if isinstance(raw_only_ids, list) and raw_only_ids:
+            cleaned_ids = {str(x).strip() for x in raw_only_ids if str(x).strip()}
+            if cleaned_ids:
+                target_job_ids = cleaned_ids
+        elif only_job_id:
+            target_job_ids = {only_job_id}
         work_dir = Path(str(ctx.state.get("work_dir") or f"workspace/shihuaji_{ctx.run_id}"))
         outputs_dir = Path(str(ctx.state.get("outputs_dir") or (work_dir / "outputs")))
         outputs_dir.mkdir(parents=True, exist_ok=True)
@@ -476,10 +571,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             if core_slot not in refs_by_slot:
                 raise RuntimeError(f"缺少核心参考素材「{core_label}」，请先在左侧上传并锁定")
 
-        model_id = str(ctx.state.get("model_id") or "seedance_2_5")
+        model_id = str(ctx.state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         if model_id not in LIBTV_MODELS:
-            model_id = "seedance_2_5"
-        ratio = normalize_ratio(model_id, str(ctx.state.get("ratio") or "9:16"))
+            model_id = DEFAULT_VIDEO_MODEL_ID
+        ratio = normalize_ratio(model_id, str(ctx.state.get("ratio") or DEFAULT_VIDEO_RATIO))
         resolution = normalize_resolution(
             model_id,
             str(ctx.state.get("resolution") or LIBTV_MODELS[model_id]["default_resolution"]),
@@ -487,7 +582,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         model_min_dur = int(LIBTV_MODELS[model_id]["min_duration"])
         model_max_dur = int(LIBTV_MODELS[model_id]["max_duration"])
         batch_duration = max(model_min_dur, min(model_max_dur, int(ctx.state.get("duration", 30))))
-        enable_sound = bool(ctx.state.get("enable_sound", True))
+        enable_sound = bool(ctx.state.get("enable_sound", DEFAULT_ENABLE_SOUND))
         count = max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(ctx.state.get("count", 1))))
         chunks = plan_libtv_count_chunks(count, LIBTV_MODELS[model_id].get("counts"))
         enable_portrait_check = bool(ctx.state.get("enable_portrait_check", True))
@@ -495,7 +590,139 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         video_provider = str(ctx.state.get("video_provider") or "libtv.cli")
         concurrency = max(1, min(4, int(ctx.state.get("concurrency", 2))))
 
-        # Upload locked references once into shared LibTV project (idempotent across resumes)
+        # Ensure reference audio obeys the active model's duration cap (e.g., Wan 3.0 <= 14s, Seedance <= 29s)
+        max_ref_audio_sec = float(LIBTV_MODELS[model_id].get("max_ref_audio_sec", 29.0))
+        if "reference_audio" in refs_by_slot:
+            aud_ref = dict(refs_by_slot["reference_audio"])
+            aud_src = str(aud_ref.get("original_path") or aud_ref.get("path") or "")
+            if aud_src and Path(aud_src).is_file():
+                shared_audio_dir = outputs_dir.parent / "prepared_audio"
+                shared_audio_dir.mkdir(parents=True, exist_ok=True)
+                trim_res = await ctx.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=ctx.run_id,
+                        node_name="produce_videos.prepare_audio",
+                        payload={
+                            "operation": "prepare_reference_audio",
+                            "file_path": aud_src,
+                            "output_dir": str(shared_audio_dir),
+                            "max_sec": max_ref_audio_sec,
+                        },
+                        input_files=[aud_src],
+                        idempotent=True,
+                    ),
+                    ctx.budget,
+                )
+                trimmed_path = str(trim_res.data.get("output_path") or aud_src)
+                if trimmed_path != aud_ref.get("path") or not aud_ref.get("sha256"):
+                    aud_ref["path"] = trimmed_path
+                    aud_ref["sha256"] = await asyncio.to_thread(_sha256_file, trimmed_path)
+                    refs_by_slot["reference_audio"] = aud_ref
+                    locked_refs = [aud_ref if r.get("slot") == "reference_audio" else r for r in locked_refs]
+                    ctx.state["locked_refs"] = locked_refs
+
+        # Ensure every locked reference carries a content hash so changed/trimmed refs always re-upload
+        refreshed_refs: list[dict[str, str]] = []
+        for ref_item in locked_refs:
+            r_copy = dict(ref_item)
+            if not r_copy.get("sha256") and r_copy.get("path") and Path(str(r_copy["path"])).is_file():
+                r_copy["sha256"] = await asyncio.to_thread(_sha256_file, str(r_copy["path"]))
+            refreshed_refs.append(r_copy)
+        locked_refs = refreshed_refs
+        refs_by_slot = {r["slot"]: r for r in locked_refs}
+        ctx.state["locked_refs"] = locked_refs
+
+        # Resolve per-job protagonist wardrobe outfits (sequential / random / manual per-job override)
+        primary_protagonist_ref = refs_by_slot["protagonist"]
+        primary_protagonist_path = str(primary_protagonist_ref["path"])
+        primary_protagonist_sha = str(primary_protagonist_ref.get("sha256") or "")
+        wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
+        wardrobe_start_index = int(ctx.state.get("wardrobe_start_index") or 0)
+        raw_wardrobe_src = ctx.state.get("wardrobe_refs") or ctx.state.get("protagonist_wardrobe")
+        normalized_wardrobe = normalize_wardrobe_items(
+            raw_wardrobe_src,
+            fallback_protagonist_path=primary_protagonist_path,
+            require_existing=True,
+        )
+        wardrobe_refs: list[dict[str, str]] = []
+        for w_item in normalized_wardrobe:
+            w_sha = await asyncio.to_thread(_sha256_file, w_item["path"])
+            w_slot = "protagonist" if w_sha == primary_protagonist_sha else f"protagonist_w_{w_sha[:10]}"
+            wardrobe_refs.append(
+                {
+                    "id": w_item["id"],
+                    "name": w_item["name"],
+                    "path": w_item["path"],
+                    "sha256": w_sha,
+                    "slot": w_slot,
+                }
+            )
+        ctx.state["wardrobe_refs"] = wardrobe_refs
+        ctx.state["wardrobe_mode"] = wardrobe_mode
+
+        active_jobs_needing_outfit = [
+            j
+            for j in jobs
+            if (target_job_ids is None or j["id"] in target_job_ids)
+            and not (j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file())
+            and not (str(j.get("outfit_path") or "").strip() and Path(str(j.get("outfit_path") or "")).is_file())
+        ]
+        if active_jobs_needing_outfit and wardrobe_refs:
+            auto_assigned = select_wardrobe_outfits(
+                wardrobe_refs,
+                len(active_jobs_needing_outfit),
+                mode=wardrobe_mode,
+                start_index=wardrobe_start_index,
+            )
+            for j, outfit in zip(active_jobs_needing_outfit, auto_assigned):
+                j["outfit_id"] = outfit["id"]
+                j["outfit_name"] = outfit["name"]
+                j["outfit_path"] = outfit["path"]
+
+        # Map every distinct protagonist outfit image actually used by targeted jobs to an upload slot
+        upload_refs_by_slot: dict[str, dict[str, str]] = {r["slot"]: dict(r) for r in locked_refs}
+        job_protagonist_slot_map: dict[str, tuple[str, str]] = {}
+        distinct_outfit_slots: set[str] = set()
+        for j in jobs:
+            if target_job_ids is not None and j["id"] not in target_job_ids:
+                continue
+            if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
+                continue
+            j_path = str(j.get("outfit_path") or "").strip()
+            if j_path and Path(j_path).is_file():
+                j_sha = await asyncio.to_thread(_sha256_file, j_path)
+                j_slot = "protagonist" if j_sha == primary_protagonist_sha else f"protagonist_w_{j_sha[:10]}"
+                if j_slot not in upload_refs_by_slot:
+                    j_label_name = str(j.get("outfit_name") or Path(j_path).stem or "穿搭")[:14]
+                    upload_refs_by_slot[j_slot] = {
+                        "slot": j_slot,
+                        "label": f"花花穿搭-{j_label_name}",
+                        "kind": "image",
+                        "path": j_path,
+                        "original_path": j_path,
+                        "sha256": j_sha,
+                    }
+                job_protagonist_slot_map[j["id"]] = (j_slot, j_path)
+                distinct_outfit_slots.add(j_slot)
+            else:
+                job_protagonist_slot_map[j["id"]] = ("protagonist", primary_protagonist_path)
+                distinct_outfit_slots.add("protagonist")
+
+        refs_to_upload = list(upload_refs_by_slot.values())
+
+        # Upload locked references (plus any extra protagonist wardrobe outfits) once into shared LibTV project
+        for j in jobs:
+            if (target_job_ids is None or j["id"] in target_job_ids) and j.get("status") == "pending":
+                j["detail"] = "正在同步参考素材到 LibTV（即将开始生视频）…"
+        ctx.state["jobs"] = jobs
+        await ctx.store.update_run(
+            ctx.run_id,
+            status=RunStatus.RUNNING,
+            current_node="produce_videos",
+            state=ctx.state,
+            budget=ctx.budget,
+        )
         upload_res = await ctx.executor.execute(
             CapabilityRequest(
                 capability=CapabilityType.VIDEO_GENERATE,
@@ -506,7 +733,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     "batch_name": str(ctx.state.get("batch_name") or ctx.run_id),
                     "project_id": ctx.state.get("libtv_project_id") or "",
                     "existing_uploaded_refs": ctx.state.get("uploaded_refs") or {},
-                    "refs": locked_refs,
+                    "existing_uploaded_ref_hashes": ctx.state.get("uploaded_ref_hashes") or {},
+                    "refs": refs_to_upload,
                     "work_dir": str(work_dir),
                 },
                 preferred_provider=video_provider,
@@ -517,13 +745,15 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         )
         project_id = str(upload_res.data.get("project_id") or "")
         uploaded_refs: dict[str, str] = dict(upload_res.data.get("uploaded_refs") or {})
+        uploaded_ref_hashes: dict[str, str] = dict(upload_res.data.get("uploaded_ref_hashes") or {})
         ctx.state["libtv_project_id"] = project_id
         ctx.state["uploaded_refs"] = uploaded_refs
+        ctx.state["uploaded_ref_hashes"] = uploaded_ref_hashes
 
         sem = asyncio.Semaphore(concurrency)
 
         async def _run_one_job(job: dict[str, Any]) -> None:
-            if only_job_id and job["id"] != only_job_id:
+            if target_job_ids is not None and job["id"] not in target_job_ids:
                 return
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
                 return
@@ -531,13 +761,36 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             needed_slots = detect_prompt_ref_slots(str(job.get("video_prompt") or ""))
             if "storefront" in needed_slots and "storefront" not in uploaded_refs:
                 needed_slots = ["protagonist", "lobby", "reference_audio"]
-            ref_keys = [uploaded_refs[s] for s in needed_slots if s in uploaded_refs]
-            ref_files = [refs_by_slot[s]["path"] for s in needed_slots if s in refs_by_slot]
+            j_prot_slot, j_prot_path = job_protagonist_slot_map.get(
+                job["id"], ("protagonist", primary_protagonist_path)
+            )
+            ref_keys: list[str] = []
+            ref_files: list[str] = []
+            for s in needed_slots:
+                if s == "protagonist":
+                    eff_slot = j_prot_slot if j_prot_slot in uploaded_refs else "protagonist"
+                    if eff_slot in uploaded_refs:
+                        ref_keys.append(uploaded_refs[eff_slot])
+                    ref_files.append(j_prot_path)
+                else:
+                    if s in uploaded_refs:
+                        ref_keys.append(uploaded_refs[s])
+                    if s in refs_by_slot:
+                        ref_files.append(refs_by_slot[s]["path"])
+
+            outfit_badge = (
+                f"穿搭「{job['outfit_name']}」· "
+                if (len(wardrobe_refs) > 1 or len(distinct_outfit_slots) > 1) and job.get("outfit_name")
+                else ""
+            )
 
             raw_job_dur = int(job.get("duration") or batch_duration)
             job_duration = max(model_min_dur, min(model_max_dur, raw_job_dur))
             job["duration"] = job_duration
-            final_prompt = sync_prompt_duration_spec(str(job.get("video_prompt") or ""), job_duration)
+            final_prompt = normalize_prompt_audio_mentions(
+                sync_prompt_duration_spec(str(job.get("video_prompt") or ""), job_duration),
+                model_id,
+            )
             job["video_prompt"] = final_prompt
             safe_region = (
                 "".join(ch for ch in str(job["region"]) if ch.isalnum() or "\u4e00" <= ch <= "\u9fff") or "region"
@@ -557,8 +810,16 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
-                    f"微内核已提交 {LIBTV_MODELS[model_id]['name']}"
-                    f"（{job_duration}s · {len(ref_keys)}要素参考{chunk_hint}）…"
+                    f"已提交 {LIBTV_MODELS[model_id]['name']} 生成中"
+                    f"（{job_duration}s · {outfit_badge}{len(ref_keys)}要素参考{chunk_hint}）…"
+                )
+                ctx.state["jobs"] = jobs
+                await ctx.store.update_run(
+                    ctx.run_id,
+                    status=RunStatus.RUNNING,
+                    current_node="produce_videos",
+                    state=ctx.state,
+                    budget=ctx.budget,
                 )
                 await ctx.store.emit_trace(
                     ctx.run_id,
@@ -586,7 +847,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 "enable_sound": enable_sound,
                                 "count": count,
                                 "enable_portrait_check": enable_portrait_check,
-                                "existing_node_id": job.get("node_id") or "",
+                                "checkpoint_key": job_fp,
+                                "existing_node_id": (
+                                    job.get("node_id") or "" if job.get("node_fp") == job_fp else ""
+                                ),
                             },
                             input_files=ref_files,
                             preferred_provider=video_provider,
@@ -606,6 +870,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     job["cached"] = bool(vid_res.cached)
                     job["task_id"] = vid_res.data.get("task_id") or job.get("task_id")
                     job["node_id"] = vid_res.data.get("node_id") or job.get("node_id")
+                    job["node_fp"] = job_fp
 
                     if normalize_loudness:
                         norm_paths: list[str] = []
@@ -661,11 +926,22 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         if job["cached"]
                         else f"微内核生成完成{multi_note}并通过体检"
                     )
+                except asyncio.CancelledError:
+                    # Keep running/pending state intact for seamless cloud checkpoint resume on restart
+                    raise
                 except Exception as exc:
                     job["status"] = "failed"
                     job["error"] = str(exc)
                     job["detail"] = f"生成失败：{exc}"
 
+                ctx.state["jobs"] = jobs
+                await ctx.store.update_run(
+                    ctx.run_id,
+                    status=RunStatus.RUNNING,
+                    current_node="produce_videos",
+                    state=ctx.state,
+                    budget=ctx.budget,
+                )
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",
@@ -676,6 +952,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         await asyncio.gather(*[_run_one_job(j) for j in jobs])
         ctx.state["jobs"] = jobs
         ctx.state.pop("only_job_id", None)
+        ctx.state.pop("only_job_ids", None)
         done_n = sum(1 for j in jobs if j.get("status") == "done")
         fail_n = sum(1 for j in jobs if j.get("status") == "failed")
         if done_n == len(jobs):
