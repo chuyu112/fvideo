@@ -346,6 +346,44 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert any("展厅地点与所选地区不符" in issue for issue in issues)
 
 
+def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
+    profile = get_region_profile("台湾")
+    instruction = build_shihuaji_director_prompt(
+        profile=profile,
+        variants=1,
+        duration=22,
+        ratio="9:16",
+        brand_brief="",
+        model_name="Seedance 2.5",
+        master_tpl=None,
+        revision_feedback="",
+    )
+    assert "来台湾开展会" in instruction
+    assert "有没有处理过" in instruction
+
+    [item] = build_fallback_sop_items(profile, 1, 22, "9:16")
+    bad = {
+        **item,
+        "copywriting": (
+            "台灣的姐姐們，飄花手鐲是真的有心動啦，可是有沒有處理過，妳光看水頭哪看得出來？"
+            "確認清楚了，妳再決定要不要帶回家。拾花集珠寶，拾花集裡，拾美好。"
+        ),
+    }
+    issues = validate_sop_item(bad, 1, profile, item["duration"])
+    assert any("这句不能这么说" in issue for issue in issues)
+
+    fair = {
+        **item,
+        "copywriting": (
+            "台灣的姐姐們，廣東四會的拾花集珠寶來台灣開展會，這麼可能是處理過的翡翠？"
+            "想看最新畫冊，底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
+        ),
+    }
+    fair_issues = validate_sop_item(fair, 1, profile, item["duration"])
+    assert not any("这句不能这么说" in issue for issue in fair_issues)
+    assert not any("四会" in issue or "四會" in issue for issue in fair_issues)
+
+
 def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
     profile = get_region_profile("美国")
     instruction = build_shihuaji_director_prompt(
