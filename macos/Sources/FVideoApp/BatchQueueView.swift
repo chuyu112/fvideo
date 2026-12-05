@@ -1109,7 +1109,7 @@ private struct VideoPostEditSheet: View {
 
     private var seedAudioPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("Seed Audio 1.5 重新配对白 / 音效 / BGM（已直连 LibTV）", systemImage: "waveform.circle.fill")) {
+            GroupBox(label: Label("Seed Audio 1.5 重新配对白 / 音效 / BGM（已直连即梦 CLI）", systemImage: "waveform.circle.fill")) {
                 VStack(alignment: .leading, spacing: 10) {
                     Picker("音频模式", selection: $vm.postAudioMode) {
                         Text("重配对白").tag("dialogue")
@@ -1138,7 +1138,7 @@ private struct VideoPostEditSheet: View {
                                 .font(.caption)
                                 .toggleStyle(.checkbox)
                             if hasVideo && vm.postAudioMode == "dialogue" {
-                                Toggle("按视频画面同步配音 (video2audio)", isOn: $vm.postUseVideoRef)
+                                Toggle("同步参考当前视频画面（可与花花音色叠加）", isOn: $vm.postUseVideoRef)
                                     .font(.caption)
                                     .toggleStyle(.checkbox)
                             }
@@ -1209,8 +1209,8 @@ private struct VideoPostEditSheet: View {
                         }) {
                             Label(
                                 hasVideo && vm.postReplaceVideoAudio
-                                    ? "Seed Audio 1.5 生成并合成到视频"
-                                    : "Seed Audio 1.5 生成配音",
+                                    ? "即梦 Seed Audio 1.5 生成并合成到视频"
+                                    : "即梦 Seed Audio 1.5 生成配音",
                                 systemImage: "waveform.badge.plus"
                             )
                             .font(.caption.bold())

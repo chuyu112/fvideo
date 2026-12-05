@@ -145,11 +145,11 @@ routes:
     - libtv.seedance25
     - libtv.magi2
   audio.generate:
-    - libtv.cli
     - jimeng.seed_audio_15
+    - libtv.cli
   audio.dub:
-    - libtv.cli
     - jimeng.seed_audio_15
+    - libtv.cli
   media.process:
     - local.ffmpeg_pool
 

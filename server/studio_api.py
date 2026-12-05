@@ -25,6 +25,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
+from plugins.custom.jimeng_audio import check_jimeng_auth
 from plugins.custom.libtv_cli import (
     DEFAULT_ENABLE_SOUND,
     DEFAULT_IMAGE_MODEL_ID,
@@ -257,7 +258,9 @@ class SeedAudioRedubReq(BaseModel):
     replace_video_audio: bool = True
     mix_with_original: bool = False
     normalize_loudness: bool = True
-    audio_provider: str = "libtv.cli"
+    duration: int | None = None
+    credit_ceiling: int | None = None
+    audio_provider: str = "jimeng.seed_audio_15"
 
 
 class StudioChatReq(BaseModel):
@@ -329,7 +332,10 @@ def build_studio_router() -> APIRouter:
         codex_ok = bool(codex_bin and Path(codex_bin).is_file())
         agy_ok = bool(agy_bin and Path(agy_bin).is_file())
         ffmpeg_ok = bool(ffmpeg_bin and (Path(ffmpeg_bin).is_file() or shutil.which(ffmpeg_bin)))
-        libtv_info = await check_libtv_auth(root)
+        libtv_info, jimeng_info = await asyncio.gather(
+            check_libtv_auth(root),
+            check_jimeng_auth(),
+        )
 
         router_status = rt.router.get_status()
         active_providers = set((router_status.get("providers") or {}).keys())
@@ -348,6 +354,7 @@ def build_studio_router() -> APIRouter:
                 "microkernel": {"ok": True, "version": f"v1 · {len(workflows)} workflows"},
                 "memory_chat": {"ok": True, "detail": "ContextCompiler + 有界长记忆"},
                 "libtv": libtv_info,
+                "jimeng": jimeng_info,
             },
             "outputs_dir": str(_outputs_dir()),
             "regions": list_preset_regions(),
@@ -1328,7 +1335,10 @@ def build_studio_router() -> APIRouter:
             )
             ref_audio = str(prep_res.data.get("output_path") or ref_audio)
 
-        project_id = str(state.get("libtv_project_id") or "")
+        is_jimeng = req.audio_provider.strip() == "jimeng.seed_audio_15"
+        project_state_key = "jimeng_project_id" if is_jimeng else "libtv_project_id"
+        project_id = str(state.get(project_state_key) or "")
+        canvas_url = str(state.get("jimeng_canvas_url") or "")
         primary_prompt = (req.prompt or "").strip()
         if not primary_prompt:
             if mode in {"dialogue", "dialogue_and_sfx"}:
@@ -1348,39 +1358,55 @@ def build_studio_router() -> APIRouter:
             use_video: bool,
             use_voice: bool,
         ) -> str:
-            nonlocal project_id
+            nonlocal project_id, canvas_url
             mode_type = "text2audio"
             vid_arg = ""
             aud_arg = ""
-            if use_video and has_video:
-                mode_type = "video2audio"
-                vid_arg = src_video
-            elif use_voice and ref_audio:
-                mode_type = "audio2audio"
-                aud_arg = ref_audio
+            if is_jimeng:
+                # Jimeng Seed Audio 1.5 (`omni-dubbing`) natively supports combining video + audio refs!
+                if use_video and has_video:
+                    vid_arg = src_video
+                if use_voice and ref_audio:
+                    aud_arg = ref_audio
+                mode_type = "omni-dubbing" if audio_tool != "music" else "music"
+            else:
+                if use_video and has_video:
+                    mode_type = "video2audio"
+                    vid_arg = src_video
+                elif use_voice and ref_audio:
+                    mode_type = "audio2audio"
+                    aud_arg = ref_audio
             a_out = post_work_dir / f"{job_id}_{tag}_{stamp}.mp3"
+            req_payload: dict[str, Any] = {
+                "action": "seed_audio_15",
+                "project_id": project_id,
+                "node_name": f"SA15-{tag}-{job_id[:6]}-{stamp}",
+                "audio_tool": audio_tool,
+                "mode_type": mode_type,
+                "prompt": prompt_txt,
+                "video_path": vid_arg,
+                "ref_audio_path": aud_arg,
+                "expression": req.expression,
+                "language": req.language,
+                "speed": req.speed,
+                "pitch": req.pitch,
+                "vol": req.vol,
+                "output_path": str(a_out),
+                "work_dir": str(post_work_dir),
+            }
+            if req.duration is not None:
+                req_payload["duration"] = req.duration
+            elif audio_tool == "music":
+                req_payload["duration"] = max(30, int(job.get("duration") or 30))
+            if req.credit_ceiling is not None:
+                req_payload["credit_ceiling"] = req.credit_ceiling
+
             a_res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.AUDIO_GENERATE,
                     run_id=run_id,
                     node_name=f"seedaudio.{tag}.{job_id}",
-                    payload={
-                        "action": "seed_audio_15",
-                        "project_id": project_id,
-                        "node_name": f"SA15-{tag}-{job_id[:6]}-{stamp}",
-                        "audio_tool": audio_tool,
-                        "mode_type": mode_type,
-                        "prompt": prompt_txt,
-                        "video_path": vid_arg,
-                        "ref_audio_path": aud_arg,
-                        "expression": req.expression,
-                        "language": req.language,
-                        "speed": req.speed,
-                        "pitch": req.pitch,
-                        "vol": req.vol,
-                        "output_path": str(a_out),
-                        "work_dir": str(post_work_dir),
-                    },
+                    payload=req_payload,
                     input_files=[p for p in (vid_arg, aud_arg) if p],
                     preferred_provider=req.audio_provider,
                     idempotent=False,
@@ -1390,8 +1416,11 @@ def build_studio_router() -> APIRouter:
             )
             if a_res.data.get("project_id"):
                 project_id = str(a_res.data["project_id"])
+            if a_res.data.get("canvas_url"):
+                canvas_url = str(a_res.data["canvas_url"])
             return str(a_res.data.get("output_path") or a_out)
 
+        engine_prefix = "即梦 Seed Audio 1.5" if is_jimeng else "Seed Audio 1.5"
         if mode == "dialogue":
             final_audio = await _call_seed_audio(
                 tag="dialogue",
@@ -1400,7 +1429,7 @@ def build_studio_router() -> APIRouter:
                 use_video=req.use_video_ref,
                 use_voice=req.use_ref_voice,
             )
-            label = "Seed Audio 1.5 重配对白"
+            label = f"{engine_prefix} 重配对白"
         elif mode == "sfx":
             final_audio = await _call_seed_audio(
                 tag="sfx",
@@ -1409,7 +1438,7 @@ def build_studio_router() -> APIRouter:
                 use_video=True if has_video else False,
                 use_voice=False,
             )
-            label = "Seed Audio 1.5 重配音效"
+            label = f"{engine_prefix} 重配音效"
         elif mode == "music":
             final_audio = await _call_seed_audio(
                 tag="music",
@@ -1418,7 +1447,7 @@ def build_studio_router() -> APIRouter:
                 use_video=False,
                 use_voice=False,
             )
-            label = "Seed Audio 1.5 配背景音乐"
+            label = f"{engine_prefix} 配背景音乐"
         else:
             voice_audio = await _call_seed_audio(
                 tag="dialogue",
@@ -1428,7 +1457,7 @@ def build_studio_router() -> APIRouter:
                 use_voice=req.use_ref_voice,
             )
             sfx_desc = (req.sfx_prompt or "").strip() or (
-                "高端翡翠珠宝展厅轻柔环境氛围与玉石轻碰、翻动画册纸页拟音，自然柔和不盖过人声"
+                "高端翡翠珠宝展厅轻柔环境氛围与翡翠轻碰、翻动画册纸页拟音，自然柔和不盖过人声"
             )
             sfx_audio = await _call_seed_audio(
                 tag="sfx",
@@ -1456,10 +1485,12 @@ def build_studio_router() -> APIRouter:
                 budget_state={},
             )
             final_audio = str(mix_res.data.get("output_path") or mixed_wav)
-            label = "Seed Audio 1.5 对白+音效闪避混音"
+            label = f"{engine_prefix} 对白+音效闪避混音"
 
         if project_id:
-            state["libtv_project_id"] = project_id
+            state[project_state_key] = project_id
+        if canvas_url and is_jimeng:
+            state["jimeng_canvas_url"] = canvas_url
         job["audio_path"] = final_audio
 
         new_video_path: str | None = None
@@ -1537,6 +1568,8 @@ def build_studio_router() -> APIRouter:
         return {
             "ok": True,
             "mode": mode,
+            "provider": req.audio_provider,
+            "canvas_url": canvas_url or None,
             "audio_path": final_audio,
             "output_path": new_video_path or job.get("output_path"),
             "job": job,

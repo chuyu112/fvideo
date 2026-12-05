@@ -1818,7 +1818,7 @@ final class AppViewModel: ObservableObject {
         if let refPath = lockedRefs[.referenceAudio]?.path, !refPath.isEmpty {
             body["ref_audio_path"] = refPath
         }
-        showNotice("已提交 Seed Audio 1.5 生成音频并合成，请稍候…", isError: false)
+        showNotice("已通过即梦 CLI（dreamina-canvas）提交 Seed Audio 1.5，请稍候…", isError: false)
         do {
             let obj = try await apiRequest(
                 method: "POST",
@@ -1834,11 +1834,11 @@ final class AppViewModel: ObservableObject {
             if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
                 previewVideoPath = outPath
             }
-            let detail = ((obj["job"] as? [String: Any])?["detail"] as? String) ?? "Seed Audio 1.5 配音完成"
+            let detail = ((obj["job"] as? [String: Any])?["detail"] as? String) ?? "即梦 Seed Audio 1.5 配音完成"
             showNotice(detail, isError: false)
             return true
         } catch {
-            showNotice("Seed Audio 1.5 配音失败：\(error.localizedDescription)", isError: true)
+            showNotice("即梦 Seed Audio 1.5 配音失败：\(error.localizedDescription)", isError: true)
             return false
         }
     }

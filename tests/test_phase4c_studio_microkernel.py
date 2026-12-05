@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
 from plugins.custom import libtv_cli
+from plugins.custom.jimeng_audio import JimengAudioProvider
 from plugins.custom.libtv_cli import (
     DEFAULT_ENABLE_SOUND,
     DEFAULT_VIDEO_MODEL_ID,
@@ -29,7 +30,7 @@ from plugins.custom.libtv_cli import (
     plan_libtv_count_chunks,
 )
 from server.app import create_control_plane_app
-from transports.base import BaseProvider
+from transports.base import BaseProvider, NonRetryableTransportError
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
     HOOK_ARCHETYPES,
@@ -560,6 +561,33 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert plan_libtv_count_chunks(20, [1, 2, 4]) == [4, 4, 4, 4, 4]
 
 
+class _MockJimengAudioProvider(BaseProvider):
+    def __init__(self) -> None:
+        self.name = "jimeng.seed_audio_15"
+        self.audio_calls = 0
+        self.recorded_payloads: list[dict[str, Any]] = []
+
+    async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
+        self.audio_calls += 1
+        self.recorded_payloads.append(dict(req.payload))
+        out_mp3 = Path(str(req.payload["output_path"]))
+        _make_mp3(out_mp3, seconds=3)
+        return CapabilityResult(
+            status="completed",
+            provider=self.name,
+            data={
+                "output_path": str(out_mp3),
+                "project_id": "11111111-1111-4111-8111-111111111111",
+                "canvas_url": "https://jimeng.jianying.com/ai-tool/canvas/11111111-1111-4111-8111-111111111111",
+                "node_id": f"node_jm_{self.audio_calls}",
+                "submit_id": f"sub_jm_{self.audio_calls}",
+                "resource_id": f"res_jm_{self.audio_calls}",
+                "model": "seed_audio_v1_5",
+            },
+            artifact_uri=str(out_mp3),
+        )
+
+
 def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
     reg_copy = tmp_path / "registry.yaml"
     shutil.copy2("plugins/registry.yaml", reg_copy)
@@ -572,6 +600,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
     )
 
     mock_libtv = _MockLibTvCliProvider()
+    mock_jimeng = _MockJimengAudioProvider()
     mock_llm = _MockDirectorLLMProvider("agy.claude_opus")
 
     huahua = _make_dummy_png(tmp_path / "huahua.png")
@@ -582,6 +611,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
     with TestClient(app) as client:
         rt = app.state.runtime
         rt.router.register_provider("libtv.cli", mock_libtv)
+        rt.router.register_provider("jimeng.seed_audio_15", mock_jimeng)
         rt.router.register_provider("agy.claude_opus", mock_llm)
         rt.router.reload_from_yaml()
 
@@ -905,7 +935,9 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
             },
         )
         assert r_sa.status_code == 200
-        assert mock_libtv.audio_calls == 2
+        assert r_sa.json()["provider"] == "jimeng.seed_audio_15"
+        assert mock_jimeng.audio_calls == 2
+        assert mock_libtv.audio_calls == 0
         assert Path(r_sa.json()["audio_path"]).is_file()
         assert Path(r_sa.json()["output_path"]).is_file()
 
@@ -1376,3 +1408,174 @@ def test_wardrobe_ai_tryon_all_modes_and_auto_grid_detection(tmp_path: Path) -> 
         assert all(Path(g["path"]).is_file() for g in grid_gen_data["generated"])
         assert all(g["name"].startswith("五宫格春装-") for g in grid_gen_data["generated"])
         assert mock_libtv.image_calls == 2 + 5
+
+
+def test_jimeng_seed_audio_15_cli_e2e_upload_run_wait_download(tmp_path: Path) -> None:
+    """Verify JimengAudioProvider executes official `dreamina-canvas` CLI end-to-end for Seed Audio 1.5."""
+    ref_audio = _make_mp3(tmp_path / "huahua_ref.mp3", seconds=3)
+    src_video = _make_mp4(tmp_path / "clip.mp4", seconds=2.5)
+    out_speech = tmp_path / "sa15_speech.mp3"
+    out_music = tmp_path / "sa15_music.mp3"
+
+    canvas_uuid = "11111111-1111-4111-8111-111111111111"
+    aud_rid = "22222222-2222-4222-8222-222222222222"
+    vid_rid = "33333333-3333-4333-8333-333333333333"
+    out_rid = "44444444-4444-4444-8444-444444444444"
+    sub_uuid = "55555555-5555-4555-8555-555555555555"
+
+    cmds: list[list[str]] = []
+    trigger_credit_gate = False
+
+    async def _fake_runner(cmd: list[str], _timeout: float) -> tuple[int, str, str]:
+        cmds.append(list(cmd))
+        if cmd[-2:] == ["canvas", "current"]:
+            return 0, json.dumps({"ok": True, "data": {"currentCanvas": None}}), ""
+        if "canvas" in cmd and "create" in cmd:
+            return (
+                0,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "data": {
+                            "project": {
+                                "projectId": canvas_uuid,
+                                "webUrl": f"https://jimeng.jianying.com/ai-tool/canvas/{canvas_uuid}",
+                            }
+                        },
+                    }
+                ),
+                "",
+            )
+        if "resource" in cmd and "upload" in cmd:
+            mtype = cmd[cmd.index("--type") + 1]
+            rid = aud_rid if mtype == "audio" else vid_rid
+            return 0, json.dumps({"ok": True, "data": {"resourceId": rid, "mediaType": mtype}}), ""
+        if "node" in cmd and "create" in cmd and "audio" in cmd:
+            if trigger_credit_gate:
+                return (
+                    10,
+                    json.dumps(
+                        {
+                            "schemaVersion": "2",
+                            "error": {"code": 40018, "message": "Approval required"},
+                            "creditConfirmation": {"reason": "unconfirmed", "minimumCreditCeiling": 40},
+                            "partialData": {"items": [{"nodeId": "node_cc", "submitId": sub_uuid}]},
+                        }
+                    ),
+                    "",
+                )
+            return (
+                0,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "data": {
+                            "node": {"nodeId": "node_sa15_1"},
+                            "submission": {"submitId": sub_uuid},
+                        },
+                    }
+                ),
+                "",
+            )
+        if "operation" in cmd and "wait" in cmd:
+            return (
+                0,
+                json.dumps(
+                    {
+                        "ok": True,
+                        "data": {
+                            "operationRef": sub_uuid,
+                            "state": "succeeded",
+                            "resources": [{"resourceId": out_rid, "state": "succeeded"}],
+                        },
+                    }
+                ),
+                "",
+            )
+        if "resource" in cmd and "download" in cmd:
+            target = Path(cmd[cmd.index("--output") + 1])
+            target.write_bytes(b"ID3MOCK_JIMENG_SEED_AUDIO_15")
+            return 0, json.dumps({"ok": True, "data": {"resourceId": out_rid, "path": str(target), "size": 28}}), ""
+        raise AssertionError(f"Unexpected dreamina-canvas cmd: {cmd}")
+
+    provider = JimengAudioProvider(runner=_fake_runner)
+
+    # 1. Dialogue with BOTH voice clone (audio ref) and video sync (video ref) -> seed_audio_v1_5 omni-dubbing
+    res = asyncio.run(
+        provider.invoke(
+            CapabilityRequest(
+                capability=CapabilityType.AUDIO_GENERATE,
+                run_id="r_sa15_1",
+                node_name="dialogue",
+                payload={
+                    "action": "seed_audio_15",
+                    "audio_tool": "speech",
+                    "prompt": "台灣懂翡翠的姊妹快看过来！",
+                    "ref_audio_path": str(ref_audio),
+                    "video_path": str(src_video),
+                    "expression": "丰富",
+                    "speed": 10,
+                    "output_path": str(out_speech),
+                    "work_dir": str(tmp_path),
+                },
+            )
+        )
+    )
+    assert res.status == "completed"
+    assert out_speech.is_file()
+    assert res.data["project_id"] == canvas_uuid
+    assert res.data["model"] == "seed_audio_v1_5"
+    assert res.data["refs_used"] == [f"res:{aud_rid}", f"res:{vid_rid}"]
+    create_cmd = next(c for c in cmds if "node" in c and "create" in c)
+    assert "--model" in create_cmd and create_cmd[create_cmd.index("--model") + 1] == "seed_audio_v1_5"
+    assert "--scenario" in create_cmd and create_cmd[create_cmd.index("--scenario") + 1] == "omni-dubbing"
+    assert f"res:{aud_rid}" in create_cmd and f"res:{vid_rid}" in create_cmd
+
+    # 2. Music mode -> seed_music_1.0 with duration clamped >= 30s and reusing canvas UUID
+    cmds.clear()
+    res_m = asyncio.run(
+        provider.invoke(
+            CapabilityRequest(
+                capability=CapabilityType.AUDIO_GENERATE,
+                run_id="r_sa15_2",
+                node_name="music",
+                payload={
+                    "action": "seed_audio_15",
+                    "project_id": canvas_uuid,
+                    "audio_tool": "music",
+                    "prompt": "轻奢东方钢琴配乐",
+                    "duration": 22,
+                    "output_path": str(out_music),
+                    "work_dir": str(tmp_path),
+                },
+            )
+        )
+    )
+    assert res_m.status == "completed"
+    assert out_music.is_file()
+    assert not any("canvas" in c for c in cmds)  # Reused existing canvas UUID!
+    m_cmd = next(c for c in cmds if "node" in c and "create" in c)
+    assert m_cmd[m_cmd.index("--mode") + 1] == "music"
+    assert m_cmd[m_cmd.index("--model") + 1] == "seed_music_1.0"
+    assert m_cmd[m_cmd.index("--duration") + 1] == "30"
+
+    # 3. Exit code 10 (credit confirmation HITL) surfaces clear NonRetryableTransportError
+    trigger_credit_gate = True
+    with pytest.raises(NonRetryableTransportError, match="40 积分"):
+        asyncio.run(
+            provider.invoke(
+                CapabilityRequest(
+                    capability=CapabilityType.AUDIO_GENERATE,
+                    run_id="r_sa15_3",
+                    node_name="credit_gate",
+                    payload={
+                        "action": "seed_audio_15",
+                        "project_id": canvas_uuid,
+                        "audio_tool": "speech",
+                        "prompt": "积分确认测试",
+                        "output_path": str(tmp_path / "cc.mp3"),
+                        "work_dir": str(tmp_path),
+                    },
+                )
+            )
+        )
