@@ -1,158 +1,158 @@
 {
-  "mode": "sequential",
-  "nextSequentialIndex": 0,
-  "basePortraitPath": "assets_library/refs/wardrobe_base.png",
-  "outfits": [
+  "basePortraitPath" : "assets_library\/refs\/wardrobe_base.png",
+  "mode" : "random",
+  "nextSequentialIndex" : 0,
+  "outfits" : [
     {
-      "occasion": "适合高端晚宴、私享品鉴会、收藏级满绿高货讲解与品牌形象片",
-      "filename": "01_protagonist.png",
-      "id": "outfit_4cf59c5e",
-      "path": "assets_library/wardrobe/01_protagonist.png",
-      "name": "黑丝绒V领镶钻鱼尾礼服"
+      "filename" : "01_protagonist.png",
+      "id" : "outfit_4cf59c5e",
+      "name" : "黑丝绒V领镶钻鱼尾礼服",
+      "occasion" : "适合高端晚宴、私享品鉴会、收藏级满绿高货讲解与品牌形象片",
+      "path" : "assets_library\/wardrobe\/01_protagonist.png"
     },
     {
-      "occasion": "适合正式商务洽谈、展厅主理人出镜、专业翡翠干货与源头选货口播",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "02_gen_seedream_5_5_9af8b510d3b8.png",
-      "id": "outfit_30ac2235",
-      "path": "assets_library/wardrobe/02_gen_seedream_5_5_9af8b510d3b8.png",
-      "name": "黑西装香槟缎内搭微喇裤套装"
+      "filename" : "02_gen_seedream_5_5_9af8b510d3b8.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_30ac2235",
+      "name" : "黑西装香槟缎内搭微喇裤套装",
+      "occasion" : "适合正式商务洽谈、展厅主理人出镜、专业翡翠干货与源头选货口播",
+      "path" : "assets_library\/wardrobe\/02_gen_seedream_5_5_9af8b510d3b8.png"
     },
     {
-      "occasion": "适合干练职场通勤、高阶鉴宝解析、企业访谈与轻正式展厅接待",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "03_gen_seedream_5_5_51bb4236f525.png",
-      "id": "outfit_73f29332",
-      "path": "assets_library/wardrobe/03_gen_seedream_5_5_51bb4236f525.png",
-      "name": "炭灰翻领双排扣束腰西装裙"
+      "filename" : "03_gen_seedream_5_5_51bb4236f525.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_73f29332",
+      "name" : "炭灰翻领双排扣束腰西装裙",
+      "occasion" : "适合干练职场通勤、高阶鉴宝解析、企业访谈与轻正式展厅接待",
+      "path" : "assets_library\/wardrobe\/03_gen_seedream_5_5_51bb4236f525.png"
     },
     {
-      "occasion": "适合日常温柔探店、春季轻奢品鉴、亲和力闺蜜聊翠与高性价比好物推荐",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "04_gen_seedream_5_5_98f246a49734.png",
-      "id": "outfit_e6cb13b8",
-      "path": "assets_library/wardrobe/04_gen_seedream_5_5_98f246a49734.png",
-      "name": "燕麦卡其短袖翻领系带连衣裙"
+      "filename" : "04_gen_seedream_5_5_98f246a49734.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_e6cb13b8",
+      "name" : "燕麦卡其短袖翻领系带连衣裙",
+      "occasion" : "适合日常温柔探店、春季轻奢品鉴、亲和力闺蜜聊翠与高性价比好物推荐",
+      "path" : "assets_library\/wardrobe\/04_gen_seedream_5_5_98f246a49734.png"
     },
     {
-      "occasion": "适合高频展厅出镜、简洁专业口播、夏季日常穿搭与百搭高水头吊坠展示",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "05_gen_seedream_5_5_42442fef9ba5.png",
-      "id": "outfit_032b3dba",
-      "path": "assets_library/wardrobe/05_gen_seedream_5_5_42442fef9ba5.png",
-      "name": "经典黑立领小V短袖一步裙"
+      "filename" : "05_gen_seedream_5_5_42442fef9ba5.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_032b3dba",
+      "name" : "经典黑立领小V短袖一步裙",
+      "occasion" : "适合高频展厅出镜、简洁专业口播、夏季日常穿搭与百搭高水头吊坠展示",
+      "path" : "assets_library\/wardrobe\/05_gen_seedream_5_5_42442fef9ba5.png"
     },
     {
-      "occasion": "适合沉稳商务会客、高端客户一对一选品、权威鉴别与信赖感强背书视频",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "06_gen_seedream_5_5_519597ae4d78.png",
-      "id": "outfit_2d51e898",
-      "path": "assets_library/wardrobe/06_gen_seedream_5_5_519597ae4d78.png",
-      "name": "藏青七分袖翻领收腰西装裙"
+      "filename" : "06_gen_seedream_5_5_519597ae4d78.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_2d51e898",
+      "name" : "藏青七分袖翻领收腰西装裙",
+      "occasion" : "适合沉稳商务会客、高端客户一对一选品、权威鉴别与信赖感强背书视频",
+      "path" : "assets_library\/wardrobe\/06_gen_seedream_5_5_519597ae4d78.png"
     },
     {
-      "occasion": "适合凸显锁骨与满绿吊坠特写、法式优雅品鉴、日常约会与精致悦己主题",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "07_gen_seedream_5_5_83e563ab0583.png",
-      "id": "outfit_76a3d0c8",
-      "path": "assets_library/wardrobe/07_gen_seedream_5_5_83e563ab0583.png",
-      "name": "经典黑方领五分袖赫本连衣裙"
+      "filename" : "07_gen_seedream_5_5_83e563ab0583.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_76a3d0c8",
+      "name" : "经典黑方领五分袖赫本连衣裙",
+      "occasion" : "适合凸显锁骨与满绿吊坠特写、法式优雅品鉴、日常约会与精致悦己主题",
+      "path" : "assets_library\/wardrobe\/07_gen_seedream_5_5_83e563ab0583.png"
     },
     {
-      "occasion": "适合温润知性茶席、走心悦己情感共鸣、文雅日常通勤与春夏展厅漫步",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "08_gen_seedream_5_5_d49628bb0bed.png",
-      "id": "outfit_e658b132",
-      "path": "assets_library/wardrobe/08_gen_seedream_5_5_d49628bb0bed.png",
-      "name": "灰米色七分袖裹身系带长裙"
+      "filename" : "08_gen_seedream_5_5_d49628bb0bed.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_e658b132",
+      "name" : "灰米色七分袖裹身系带长裙",
+      "occasion" : "适合温润知性茶席、走心悦己情感共鸣、文雅日常通勤与春夏展厅漫步",
+      "path" : "assets_library\/wardrobe\/08_gen_seedream_5_5_d49628bb0bed.png"
     },
     {
-      "occasion": "适合夏日知性职场、优雅下午茶、海外客户日常问候与轻商务品鉴",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "09_gen_seedream_5_5_8905db7f0270.png",
-      "id": "outfit_9e058f84",
-      "path": "assets_library/wardrobe/09_gen_seedream_5_5_8905db7f0270.png",
-      "name": "深海蓝短袖翻领收腰中长裙"
+      "filename" : "09_gen_seedream_5_5_8905db7f0270.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_9e058f84",
+      "name" : "深海蓝短袖翻领收腰中长裙",
+      "occasion" : "适合夏日知性职场、优雅下午茶、海外客户日常问候与轻商务品鉴",
+      "path" : "assets_library\/wardrobe\/09_gen_seedream_5_5_8905db7f0270.png"
     },
     {
-      "occasion": "适合清爽夏日外景、自然光实拍验货、年轻轻盈感种草与高冰/阳绿搭配",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "10_gen_seedream_5_5_87bcba3d535f.png",
-      "id": "outfit_6e361782",
-      "path": "assets_library/wardrobe/10_gen_seedream_5_5_87bcba3d535f.png",
-      "name": "象牙白无袖立领镂空直筒裙"
+      "filename" : "10_gen_seedream_5_5_87bcba3d535f.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_6e361782",
+      "name" : "象牙白无袖立领镂空直筒裙",
+      "occasion" : "适合清爽夏日外景、自然光实拍验货、年轻轻盈感种草与高冰\/阳绿搭配",
+      "path" : "assets_library\/wardrobe\/10_gen_seedream_5_5_87bcba3d535f.png"
     },
     {
-      "occasion": "适合利落都市通勤、展厅快速带逛、高效选品攻略与强节奏信息差口播",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "11_gen_seedream_5_5_5d88b480b088.png",
-      "id": "outfit_20573d6f",
-      "path": "assets_library/wardrobe/11_gen_seedream_5_5_5d88b480b088.png",
-      "name": "无领黑西装白内搭九分烟管裤"
+      "filename" : "11_gen_seedream_5_5_5d88b480b088.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_20573d6f",
+      "name" : "无领黑西装白内搭九分烟管裤",
+      "occasion" : "适合利落都市通勤、展厅快速带逛、高效选品攻略与强节奏信息差口播",
+      "path" : "assets_library\/wardrobe\/11_gen_seedream_5_5_5d88b480b088.png"
     },
     {
-      "occasion": "适合秋冬正式会议、高端展会开幕、资深主理人权威背书与暖色调展厅拍摄",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "12_gen_seedream_5_5_83c623579523.png",
-      "id": "outfit_0717d7ac",
-      "path": "assets_library/wardrobe/12_gen_seedream_5_5_83c623579523.png",
-      "name": "暖咖西装黑高领包臀套裙"
+      "filename" : "12_gen_seedream_5_5_83c623579523.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_0717d7ac",
+      "name" : "暖咖西装黑高领包臀套裙",
+      "occasion" : "适合秋冬正式会议、高端展会开幕、资深主理人权威背书与暖色调展厅拍摄",
+      "path" : "assets_library\/wardrobe\/12_gen_seedream_5_5_83c623579523.png"
     },
     {
-      "occasion": "适合大女主气场出镜、源头大仓实力展示、高货谈价实战与行业深度观点",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "13_gen_seedream_5_5_103f44730e00.png",
-      "id": "outfit_8da0097f",
-      "path": "assets_library/wardrobe/13_gen_seedream_5_5_103f44730e00.png",
-      "name": "炭灰细条纹西装阔腿裤套装"
+      "filename" : "13_gen_seedream_5_5_103f44730e00.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_8da0097f",
+      "name" : "炭灰细条纹西装阔腿裤套装",
+      "occasion" : "适合大女主气场出镜、源头大仓实力展示、高货谈价实战与行业深度观点",
+      "path" : "assets_library\/wardrobe\/13_gen_seedream_5_5_103f44730e00.png"
     },
     {
-      "occasion": "适合现代摩登派对、极简高级感大片、突出帝王绿吊坠与手镯吸睛特写",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "14_gen_seedream_5_5_a70c882da61c.png",
-      "id": "outfit_871d2e41",
-      "path": "assets_library/wardrobe/14_gen_seedream_5_5_a70c882da61c.png",
-      "name": "极简黑V领无袖阔腿连体感套装"
+      "filename" : "14_gen_seedream_5_5_a70c882da61c.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_871d2e41",
+      "name" : "极简黑V领无袖阔腿连体感套装",
+      "occasion" : "适合现代摩登派对、极简高级感大片、突出帝王绿吊坠与手镯吸睛特写",
+      "path" : "assets_library\/wardrobe\/14_gen_seedream_5_5_a70c882da61c.png"
     },
     {
-      "occasion": "适合名媛下午茶、轻奢老钱风展示、高端私域种草与港台新马精致圈层沟通",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "15_gen_seedream_5_5_282e2201f421.png",
-      "id": "outfit_d1aa8f44",
-      "path": "assets_library/wardrobe/15_gen_seedream_5_5_282e2201f421.png",
-      "name": "米白撞边小香风外套黑裤套装"
+      "filename" : "15_gen_seedream_5_5_282e2201f421.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_d1aa8f44",
+      "name" : "米白撞边小香风外套黑裤套装",
+      "occasion" : "适合名媛下午茶、轻奢老钱风展示、高端私域种草与港台新马精致圈层沟通",
+      "path" : "assets_library\/wardrobe\/15_gen_seedream_5_5_282e2201f421.png"
     },
     {
-      "occasion": "适合优雅艺术展、知性日常讲解、温婉亲和互动与中式温润玉石品鉴",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "16_gen_seedream_5_5_6eb04c78daeb.png",
-      "id": "outfit_87a316a4",
-      "path": "assets_library/wardrobe/16_gen_seedream_5_5_6eb04c78daeb.png",
-      "name": "藏青V领衬衫配黑伞裙套装"
+      "filename" : "16_gen_seedream_5_5_6eb04c78daeb.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_87a316a4",
+      "name" : "藏青V领衬衫配黑伞裙套装",
+      "occasion" : "适合优雅艺术展、知性日常讲解、温婉亲和互动与中式温润玉石品鉴",
+      "path" : "assets_library\/wardrobe\/16_gen_seedream_5_5_6eb04c78daeb.png"
     },
     {
-      "occasion": "适合正式沙龙酒会、气质主理人专访、高端定制揭秘与修长优雅全身镜头",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "17_gen_seedream_5_5_6cd7ee8ef5f0.png",
-      "id": "outfit_889c4acf",
-      "path": "assets_library/wardrobe/17_gen_seedream_5_5_6cd7ee8ef5f0.png",
-      "name": "全黑丝质衬衫鱼尾长裙套装"
+      "filename" : "17_gen_seedream_5_5_6cd7ee8ef5f0.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_889c4acf",
+      "name" : "全黑丝质衬衫鱼尾长裙套装",
+      "occasion" : "适合正式沙龙酒会、气质主理人专访、高端定制揭秘与修长优雅全身镜头",
+      "path" : "assets_library\/wardrobe\/17_gen_seedream_5_5_6cd7ee8ef5f0.png"
     },
     {
-      "occasion": "适合极简画廊风拍摄、高饱和满绿翡翠衬托（黑底显绿）、干练现代时尚大片",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "18_gen_seedream_5_5_1c98870cf04f.png",
-      "id": "outfit_b604c6d0",
-      "path": "assets_library/wardrobe/18_gen_seedream_5_5_1c98870cf04f.png",
-      "name": "极简黑半高领无袖阔腿裤套装"
+      "filename" : "18_gen_seedream_5_5_1c98870cf04f.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_b604c6d0",
+      "name" : "极简黑半高领无袖阔腿裤套装",
+      "occasion" : "适合极简画廊风拍摄、高饱和满绿翡翠衬托（黑底显绿）、干练现代时尚大片",
+      "path" : "assets_library\/wardrobe\/18_gen_seedream_5_5_1c98870cf04f.png"
     },
     {
-      "occasion": "适合松弛感老钱风日常、阳光展厅实拍、亲切日常穿搭分享与高质感显白口播",
-      "generatedByModel": "Seedream 5.5",
-      "filename": "19_gen_seedream_5_5_67664de36419.png",
-      "id": "outfit_b943da53",
-      "path": "assets_library/wardrobe/19_gen_seedream_5_5_67664de36419.png",
-      "name": "黑方领五分袖配米白百褶阔腿裤"
+      "filename" : "19_gen_seedream_5_5_67664de36419.png",
+      "generatedByModel" : "Seedream 5.5",
+      "id" : "outfit_b943da53",
+      "name" : "黑方领五分袖配米白百褶阔腿裤",
+      "occasion" : "适合松弛感老钱风日常、阳光展厅实拍、亲切日常穿搭分享与高质感显白口播",
+      "path" : "assets_library\/wardrobe\/19_gen_seedream_5_5_67664de36419.png"
     }
   ]
 }
