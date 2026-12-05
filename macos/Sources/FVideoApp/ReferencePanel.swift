@@ -374,10 +374,16 @@ private struct WardrobeThumbTile: View {
     }
 }
 
-private struct PreviewImageItem: Identifiable {
-    let id = UUID()
+private struct PreviewImageItem: Identifiable, Equatable, Sendable {
+    let id: UUID
     let title: String
     let path: String
+
+    init(title: String, path: String) {
+        self.id = UUID()
+        self.title = title
+        self.path = path
+    }
 }
 
 private struct FullImagePreviewOverlay: View {
@@ -446,6 +452,13 @@ private struct WardrobeManagerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var previewItem: PreviewImageItem? = nil
 
+    private var previewItemBinding: Binding<PreviewImageItem?> {
+        Binding(
+            get: { previewItem },
+            set: { previewItem = $0 }
+        )
+    }
+
     var body: some View {
         ZStack {
             VStack(alignment: .leading, spacing: 12) {
@@ -471,9 +484,9 @@ private struct WardrobeManagerSheet: View {
                 }
 
                 if vm.wardrobeSheetTab == 0 {
-                    WardrobeListTabView(vm: vm, previewItem: $previewItem)
+                    WardrobeListTabView(vm: vm, previewItem: previewItemBinding)
                 } else {
-                    WardrobeTryOnTabView(vm: vm, previewItem: $previewItem)
+                    WardrobeTryOnTabView(vm: vm, previewItem: previewItemBinding)
                 }
             }
             .padding(16)
@@ -882,9 +895,9 @@ private struct WardrobeTryOnTabView: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .onChange(of: vm.wardrobeSelectedImageModelId) { _ in
+                    .onChange(of: vm.wardrobeSelectedImageModelId, perform: { _ in
                         vm.syncImageParamsForSelectedModel()
-                    }
+                    })
 
                     Text("保人脸建议：优先 General image Pro 或 Seedream 5.0 Pro（Seedream 5.5 易轻微美颜改脸）")
                         .font(.system(size: 9.5))

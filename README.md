@@ -14,13 +14,13 @@
   - `grok.3` 是另一条还关着的云端接口（`https://api.x.ai/v1`，`GROK_API_KEY`）。它不是本地 CLI。`kimi.k2`、`glm.4` 也是没配密钥就关闭的云端预留。
 - **媒体插件**（`plugins/custom/`）：LibTV 生图/生视频、即梦 Seed Audio、Flova CLI，再加上本地 FFmpeg 池。
 
-文案模型可以在 Codex、AG 反重力、Grok Build 之间热切换。对话上下文由 `ContextCompiler` 编译，不绑在某一家模型上。
+文案模型可以在 Codex、AG 反重力、Grok Build 之间热切换。左侧文案仍由 `ContextCompiler` 编译，不绑在某一家模型上。
 
-Pi Agent 和 Google ADK 现在都没有接进这条链路。以后如果要做长会话的工具审批，再单独评估 Grok 的 `grok agent stdio`。当前文案、拉片和质检用一次性 `grok -p` 就够。
+右侧导演台是独立的 Pi 对话进程（`director/`，`@earendil-works/pi-coding-agent` 1.8.0），不跟 Studio 后台同生共死。平时它只聊天，不读左侧文件。只有模型判断这是一项任务时，才通过 `127.0.0.1:18765` 联系左侧一次：查询、改设置，或派一批拾花集成片。单次图片、视频、音频是导演台自己的工具。花钱的操作先在右侧出确认卡。说明见 `docs/导演台_Pi独立进程.md`。
 
 ## 快速启动
 
-1. 新机器先跑 `bash scripts/setup_new_mac.sh`。之后双击根目录的 `FVideo.app`，或在终端执行 `open FVideo.app`。
+1. 新机器先跑 `bash scripts/setup_new_mac.sh`。安装 Node.js 22 或更新版本后，双击根目录的 `FVideo.app`，或在终端执行 `open FVideo.app`。App 会拉起 Studio 后台，也会拉起右侧导演台。导演台也可以单独执行 `bash scripts/start_director.sh`。
 2. 顶部如果出现「登录视觉引擎」「登录即梦」「登录 Flova」或「登录 Grok」，点一下，在浏览器里完成官方授权。Grok 也可以在终端执行 `grok login`；没有浏览器就用 `grok login --device-auth`。
 3. 左侧锁定 **主人公·花花**、**门头**、**大厅** 和 **参考音频**。
 4. 勾选地区，选画幅和时长，选文案导演模型，点 **「一键出文案」** 或 **「一键出文案生视频」**。
@@ -49,4 +49,8 @@ bash scripts/build_macos_app.sh
 
 # 接口版本变了之后，换掉正在跑的本机守护进程
 .venv-platform/bin/python scripts/start_microkernel_daemon.py --replace-existing
+
+# 导演台（右侧对话框）。需要 Node.js 22+。脚本会在缺依赖时安装，并保证只有一个进程。
+bash scripts/start_director.sh
+bash scripts/cleanup_director.sh
 ```

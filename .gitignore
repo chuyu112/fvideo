@@ -20,6 +20,7 @@ data/memory/
 
 # Node & Swift build artifacts / macOS app bundle
 pi_agent/node_modules/
+director/node_modules/
 macos/.build/
 macos/.swiftpm/
 FVideo.app/
