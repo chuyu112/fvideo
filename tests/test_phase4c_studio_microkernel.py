@@ -932,6 +932,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                 "sfx_prompt": "展厅轻柔氛围与翡翠轻碰声",
                 "use_ref_voice": True,
                 "replace_video_audio": True,
+                "audio_provider": "libtv.cli",
             },
         )
         assert r_sa.status_code == 200

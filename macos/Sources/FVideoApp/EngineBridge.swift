@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import Foundation
+import ImageIO
 import SwiftUI
 
 @MainActor
@@ -19,35 +20,29 @@ final class AppViewModel: ObservableObject {
     @Published var isGarmentDropTargeted: Bool = false
     @Published var manuallyPinnedOutfitJobIds: Set<String> = []
 
-    // AI Try-On Wardrobe Generator state (Seedream 5.5 / General image Pro / Kling / etc.)
+    // AI Try-On Wardrobe Generator state (General image Pro / Seedream 5.0 Pro / Seedream 5.5 / etc.)
     @Published var imageModels: [ImageModelSpec] = ImageModelSpec.defaults
-    @Published var wardrobeSelectedImageModelId: String = "seedream_5_5"
-    @Published var wardrobeImageRatio: String = "9:16"
+    @Published var wardrobeSelectedImageModelId: String = "general_pro"
+    @Published var wardrobeImageRatio: String = "auto"
+    @Published var wardrobeDetectedRatio: String = "16:9"
+    @Published var wardrobeBaseImageMeta: String = ""
     @Published var wardrobeImageQuality: String = "2K"
     @Published var wardrobeImageCountPerItem: Int = 1
     @Published var wardrobeKeepEmeraldPendant: Bool = true
-    @Published var wardrobeExtraPrompt: String = ""
-    @Published var wardrobeTryOnInputMode: Int = 0 // 0 = 单件/多件服装图, 1 = 服装文字描述, 2 = 4/6/8宫格批量
+    @Published var wardrobeExtraPrompt: String = "" {
+        didSet { UserDefaults.standard.set(wardrobeExtraPrompt, forKey: "fvideo.wardrobeExtraPrompt") }
+    }
+    @Published var wardrobeTryOnInputMode: Int = 0 // 0 = 服装图（单件/宫格自动识别）, 1 = 服装文字描述
     @Published var wardrobeGarmentQueue: [GarmentDraftItem] = []
     @Published var wardrobeTextStylesInput: String = ""
-    @Published var wardrobeGridImagePath: String? = nil
-    @Published var wardrobeGridCount: Int = 0 // 0 = 自动识别 2/3/4/5/6/8/9 宫格
-    @Published var wardrobeGridLayout: String = "auto" // auto | 2x1 | 1x2 | 3x1 | 1x3 | 2+1 | 1+2 | 1|2 | 2|1 | 2x2 | 2+3 | 3+2 | 2|3 | 3|2 | 3x2 | 2x3 | 4x2 | 2x4 | 3x3
-    @Published var wardrobeGridTrimPct: Int = 2 // 0..8%
-    @Published var wardrobeGridNamePrefix: String = ""
-    @Published var wardrobeGridCells: [GarmentDraftItem] = []
-    @Published var wardrobeGridResolvedLayout: String = ""
-    @Published var wardrobeGridAutoDetected: Bool = false
-    @Published var wardrobeGridConfidence: String = ""
     @Published var isSplittingWardrobeGrid: Bool = false
-    @Published var isGridDropTargeted: Bool = false
     @Published var isGeneratingWardrobe: Bool = false
     @Published var wardrobeGenStatus: String = ""
 
     // Region & video config
     @Published var presetRegions: [RegionOption] = RegionOption.fallbackPresets
     @Published var customRegions: [String] = []
-    @Published var selectedRegions: Set<String> = ["台湾", "新加坡", "香港"]
+    @Published var selectedRegions: Set<String> = []
     @Published var customRegionInput: String = ""
 
     // Microkernel hot-swappable LLM model & reasoning effort
@@ -87,9 +82,17 @@ final class AppViewModel: ObservableObject {
     @Published var adkStageLog: [ADKStageEvent] = []
     @Published var isRunningADK: Bool = false
     @Published var isLoggingInLibTV: Bool = false
+    @Published var isLoggingInJimeng: Bool = false
+    @Published var isLoggingInFlova: Bool = false
     @Published var bannerNotice: String?
     @Published var bannerIsError: Bool = false
     @Published var previewVideoPath: String?
+    @Published var previewPlayToken: Int = 0
+
+    func playPreviewVideo(path: String) {
+        previewVideoPath = path
+        previewPlayToken &+= 1
+    }
 
     // Microkernel Director Chat state (ContextCompiler + Bounded Memory)
     @Published var piMessages: [PiChatMessage] = []
@@ -115,11 +118,15 @@ final class AppViewModel: ObservableObject {
     @Published var postSubtitleText: String = ""
     @Published var postSubtitleFontSize: Int = 38
     @Published var postSubtitleMaskBottom: Bool = false
-    @Published var postAudioMode: String = "dialogue"
+    @Published var postAudioProvider: String = "jimeng.seed_audio_15"
+    @Published var postAudioMode: String = "dual_pass"
     @Published var postAudioPrompt: String = ""
     @Published var postSfxPrompt: String = ""
     @Published var postAudioExpression: String = "自然"
     @Published var postAudioSpeed: Double = 0.0
+    @Published var postBgmVolumeDb: Double = -14.0
+    @Published var postSfxVolumeDb: Double = -8.0
+    @Published var postDuckRatio: Double = 4.0
     @Published var postUseRefVoice: Bool = true
     @Published var postUseVideoRef: Bool = false
     @Published var postReplaceVideoAudio: Bool = true
@@ -131,7 +138,8 @@ final class AppViewModel: ObservableObject {
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
             postSubtitleText = j.copywriting
-            postAudioPrompt = j.copywriting
+            postAudioMode = hasVid ? "dual_pass" : "dialogue"
+            postAudioPrompt = hasVid ? "" : j.copywriting
             postSfxPrompt = ""
             postStartSec = 0.0
             postEndSec = 0.0
@@ -198,6 +206,9 @@ final class AppViewModel: ObservableObject {
         if let savedEffort = UserDefaults.standard.string(forKey: "fvideo.reasoningEffort"), !savedEffort.isEmpty {
             self.reasoningEffort = savedEffort
         }
+        if let savedExtra = UserDefaults.standard.string(forKey: "fvideo.wardrobeExtraPrompt") {
+            self.wardrobeExtraPrompt = savedExtra
+        }
         loadLockedReferences()
         loadWardrobe()
 
@@ -215,6 +226,7 @@ final class AppViewModel: ObservableObject {
             await ensureMicrokernelServerRunning()
             await refreshEnvironment()
             await loadBatches()
+            await refreshActiveWardrobeJob()
             await loadPiHistory()
             startEventStream()
         }
@@ -376,11 +388,64 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    // MARK: - Portable Repo-Backed Asset Library (`assets_library/`)
+
+    private var assetsLibraryDir: URL {
+        let dir = projectRoot.appendingPathComponent("assets_library", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private var repoRefsDir: URL {
+        let dir = assetsLibraryDir.appendingPathComponent("refs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private var repoLockedRefsFile: URL {
+        assetsLibraryDir.appendingPathComponent("locked_refs.json")
+    }
+
+    private var repoWardrobeFile: URL {
+        assetsLibraryDir.appendingPathComponent("wardrobe.json")
+    }
+
+    /// Resolve a portable relative path (e.g. `assets_library/wardrobe/...`) or remap a foreign Mac absolute path.
+    private func resolveAssetPath(_ rawPath: String) -> String {
+        let trimmed = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let fm = FileManager.default
+        if !trimmed.hasPrefix("/") {
+            return projectRoot.appendingPathComponent(trimmed).path
+        }
+        if fm.fileExists(atPath: trimmed) {
+            return trimmed
+        }
+        for marker in ["/assets_library/", "/workspace/"] {
+            if let range = trimmed.range(of: marker) {
+                let rel = String(trimmed[trimmed.index(after: range.lowerBound)...])
+                let candidate = projectRoot.appendingPathComponent(rel).path
+                if fm.fileExists(atPath: candidate) {
+                    return candidate
+                }
+            }
+        }
+        return trimmed
+    }
+
+    /// Convert an absolute path inside `projectRoot` into a portable relative path for GitHub sync.
+    private func toPortablePath(_ absPath: String) -> String {
+        let rootPrefix = projectRoot.path.hasSuffix("/") ? projectRoot.path : (projectRoot.path + "/")
+        if absPath.hasPrefix(rootPrefix) {
+            return String(absPath.dropFirst(rootPrefix.count))
+        }
+        return absPath
+    }
+
     // MARK: - Reference Locking
 
     func setReference(slot: ReferenceSlot, sourceURL: URL) {
-        let refsDir = workspaceDir.appendingPathComponent("locked_refs", isDirectory: true)
-        try? FileManager.default.createDirectory(at: refsDir, withIntermediateDirectories: true)
+        let refsDir = repoRefsDir
         let ext = sourceURL.pathExtension.isEmpty ? (slot.isAudio ? "mp3" : "png") : sourceURL.pathExtension
         let dest = refsDir.appendingPathComponent("\(slot.rawValue).\(ext)")
         do {
@@ -441,12 +506,18 @@ final class AppViewModel: ObservableObject {
     }
 
     private func loadLockedReferences() {
-        guard let data = try? Data(contentsOf: lockedRefsFile),
+        let sourceFile = FileManager.default.fileExists(atPath: repoLockedRefsFile.path)
+            ? repoLockedRefsFile
+            : lockedRefsFile
+        guard let data = try? Data(contentsOf: sourceFile),
               let raw = try? JSONDecoder().decode([String: LockedReference].self, from: data) else { return }
         var loaded: [ReferenceSlot: LockedReference] = [:]
         for (k, v) in raw {
-            if let slot = ReferenceSlot(rawValue: k), FileManager.default.fileExists(atPath: v.path) {
-                loaded[slot] = v
+            let resolved = resolveAssetPath(v.path)
+            if let slot = ReferenceSlot(rawValue: k), FileManager.default.fileExists(atPath: resolved) {
+                var item = v
+                item.path = resolved
+                loaded[slot] = item
             }
         }
         lockedRefs = loaded
@@ -454,8 +525,15 @@ final class AppViewModel: ObservableObject {
 
     private func saveLockedReferences() {
         var raw: [String: LockedReference] = [:]
-        for (k, v) in lockedRefs { raw[k.rawValue] = v }
-        if let data = try? JSONEncoder().encode(raw) {
+        for (k, v) in lockedRefs {
+            var portable = v
+            portable.path = toPortablePath(v.path)
+            raw[k.rawValue] = portable
+        }
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? enc.encode(raw) {
+            try? data.write(to: repoLockedRefsFile, options: .atomic)
             try? data.write(to: lockedRefsFile, options: .atomic)
         }
     }
@@ -469,27 +547,41 @@ final class AppViewModel: ObservableObject {
     }
 
     private func wardrobeDirectory() -> URL {
-        let dir = workspaceDir
-            .appendingPathComponent("locked_refs", isDirectory: true)
-            .appendingPathComponent("wardrobe", isDirectory: true)
+        let dir = assetsLibraryDir.appendingPathComponent("wardrobe", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
     private func loadWardrobe() {
         let fm = FileManager.default
-        if let data = try? Data(contentsOf: wardrobeFile),
+        let sourceFile = fm.fileExists(atPath: repoWardrobeFile.path) ? repoWardrobeFile : wardrobeFile
+        if let data = try? Data(contentsOf: sourceFile),
            let stored = try? JSONDecoder().decode(WardrobeStorage.self, from: data) {
-            let valid = stored.outfits.filter { fm.fileExists(atPath: $0.path) }
+            let valid: [WardrobeOutfit] = stored.outfits.compactMap { outfit in
+                let resolved = resolveAssetPath(outfit.path)
+                guard fm.fileExists(atPath: resolved) else { return nil }
+                var copy = outfit
+                copy.path = resolved
+                if let sgp = copy.sourceGarmentPath, !sgp.isEmpty {
+                    copy.sourceGarmentPath = resolveAssetPath(sgp)
+                }
+                return copy
+            }
             wardrobeMode = stored.mode
             wardrobeOutfits = valid
             wardrobeNextIndex = valid.isEmpty ? 0 : (max(0, stored.nextSequentialIndex) % valid.count)
-            if let bp = stored.basePortraitPath, fm.fileExists(atPath: bp) {
-                wardrobeBasePortraitPath = bp
+            if let bpRaw = stored.basePortraitPath {
+                let resolvedBp = resolveAssetPath(bpRaw)
+                if fm.fileExists(atPath: resolvedBp) {
+                    wardrobeBasePortraitPath = resolvedBp
+                } else {
+                    wardrobeBasePortraitPath = valid.first?.path ?? lockedRefs[.protagonist]?.path
+                }
             } else {
                 wardrobeBasePortraitPath = valid.first?.path ?? lockedRefs[.protagonist]?.path
             }
             syncPrimaryProtagonistFromWardrobe()
+            refreshWardrobeAutoRatio()
             return
         }
         // Migrate legacy single protagonist image into Wardrobe outfit #1 & Base Portrait Anchor
@@ -506,19 +598,31 @@ final class AppViewModel: ObservableObject {
             wardrobeMode = .sequential
             wardrobeNextIndex = 0
             saveWardrobe()
+            refreshWardrobeAutoRatio()
         }
     }
 
     private func saveWardrobe() {
         let clampedNext = wardrobeOutfits.isEmpty ? 0 : (max(0, wardrobeNextIndex) % wardrobeOutfits.count)
         wardrobeNextIndex = clampedNext
+        let portableOutfits = wardrobeOutfits.map { outfit -> WardrobeOutfit in
+            var copy = outfit
+            copy.path = toPortablePath(outfit.path)
+            if let sgp = copy.sourceGarmentPath, !sgp.isEmpty {
+                copy.sourceGarmentPath = toPortablePath(sgp)
+            }
+            return copy
+        }
         let payload = WardrobeStorage(
             mode: wardrobeMode,
             nextSequentialIndex: clampedNext,
-            basePortraitPath: wardrobeBasePortraitPath,
-            outfits: wardrobeOutfits
+            basePortraitPath: wardrobeBasePortraitPath.map { toPortablePath($0) },
+            outfits: portableOutfits
         )
-        if let data = try? JSONEncoder().encode(payload) {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? enc.encode(payload) {
+            try? data.write(to: repoWardrobeFile, options: .atomic)
             try? data.write(to: wardrobeFile, options: .atomic)
         }
     }
@@ -527,15 +631,117 @@ final class AppViewModel: ObservableObject {
         imageModels.first(where: { $0.id == wardrobeSelectedImageModelId }) ?? ImageModelSpec.defaults[0]
     }
 
+    var wardrobeRatioOptions: [String] {
+        ["auto"] + currentImageModelSpec.ratios.filter { $0 != "auto" }
+    }
+
+    var resolvedWardrobeImageRatio: String {
+        if wardrobeImageRatio == "auto" {
+            return wardrobeDetectedRatio
+        }
+        return wardrobeImageRatio
+    }
+
+    private static let thumbnailCache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 80
+        c.totalCostLimit = 24 * 1024 * 1024 // Hard 24MB RAM ceiling for UI thumbnails
+        return c
+    }()
+    private static var imageInfoCache: [String: (width: Int, height: Int, ratio: String, label: String)] = [:]
+
+    /// Fast downsampled in-memory thumbnail loader so 2K/4K PNG wardrobes render at 60fps with zero main-thread stutter.
+    static func cachedThumbnail(path: String, maxPixel: Int = 260) -> NSImage? {
+        let cacheKey = "\(path)#\(maxPixel)" as NSString
+        if let hit = thumbnailCache.object(forKey: cacheKey) {
+            return hit
+        }
+        let url = URL(fileURLWithPath: path)
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return nil
+        }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        guard let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else {
+            return nil
+        }
+        let img = NSImage(cgImage: cgImg, size: NSSize(width: cgImg.width, height: cgImg.height))
+        let byteCost = max(1, cgImg.width * cgImg.height * 4)
+        thumbnailCache.setObject(img, forKey: cacheKey, cost: byteCost)
+        return img
+    }
+
+    /// Read actual pixel dimensions (respecting EXIF orientation) and snap to the nearest supported ratio (cached in memory).
+    static func inspectImageInfo(
+        path: String,
+        allowedRatios: [String] = ["16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "1:1", "21:9"]
+    ) -> (width: Int, height: Int, ratio: String, label: String)? {
+        let infoKey = "\(path)|\(allowedRatios.joined(separator: ","))"
+        if let cached = imageInfoCache[infoKey] {
+            return cached
+        }
+        let url = URL(fileURLWithPath: path)
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] else {
+            return nil
+        }
+        var w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
+        var h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
+        let orient = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        if (5...8).contains(orient) {
+            swap(&w, &h)
+        }
+        guard w > 0 && h > 0 else { return nil }
+
+        let candidates = allowedRatios.filter { $0.contains(":") }
+        let actual = Double(w) / Double(h)
+        var bestRatio = candidates.first ?? "16:9"
+        var bestErr = Double.infinity
+        for cand in candidates {
+            let parts = cand.split(separator: ":")
+            if parts.count == 2,
+               let rw = Double(parts[0]),
+               let rh = Double(parts[1]),
+               rw > 0 && rh > 0 {
+                let err = abs(log(actual / (rw / rh)))
+                if err < bestErr {
+                    bestErr = err
+                    bestRatio = cand
+                }
+            }
+        }
+        let result = (width: w, height: h, ratio: bestRatio, label: "\(w)×\(h) · \(bestRatio)")
+        imageInfoCache[infoKey] = result
+        return result
+    }
+
+    func refreshWardrobeAutoRatio(preferredPath: String? = nil) {
+        let spec = currentImageModelSpec
+        let targetPath = preferredPath ?? effectiveBasePortraitPath ?? wardrobeGarmentQueue.first?.garmentPath
+        if let p = targetPath,
+           let info = Self.inspectImageInfo(path: p, allowedRatios: spec.ratios) {
+            wardrobeBaseImageMeta = info.label
+            wardrobeDetectedRatio = info.ratio
+        } else {
+            wardrobeBaseImageMeta = ""
+            wardrobeDetectedRatio = spec.ratios.contains("16:9") ? "16:9" : (spec.ratios.first(where: { $0.contains(":") }) ?? "16:9")
+        }
+    }
+
     func syncImageParamsForSelectedModel() {
         let spec = currentImageModelSpec
+        refreshWardrobeAutoRatio()
         if let matchedQ = spec.qualities.first(where: { $0.lowercased() == wardrobeImageQuality.lowercased() }) {
             wardrobeImageQuality = matchedQ
         } else {
             wardrobeImageQuality = spec.defaultQuality
         }
-        if !spec.ratios.contains(wardrobeImageRatio) {
-            wardrobeImageRatio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
+        if wardrobeImageRatio != "auto" && !spec.ratios.contains(wardrobeImageRatio) {
+            wardrobeImageRatio = "auto"
         }
         if !spec.counts.contains(wardrobeImageCountPerItem) {
             wardrobeImageCountPerItem = 1
@@ -576,10 +782,9 @@ final class AppViewModel: ObservableObject {
 
     func setWardrobeBasePortrait(url: URL) {
         let fm = FileManager.default
-        let refsDir = workspaceDir.appendingPathComponent("locked_refs", isDirectory: true)
-        try? fm.createDirectory(at: refsDir, withIntermediateDirectories: true)
+        let refsDir = repoRefsDir
         let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension.lowercased()
-        let dest = refsDir.appendingPathComponent("wardrobe_base_\(UUID().uuidString.prefix(6).lowercased()).\(ext)")
+        let dest = refsDir.appendingPathComponent("wardrobe_base.\(ext)")
         do {
             if fm.fileExists(atPath: dest.path) {
                 try fm.removeItem(at: dest)
@@ -600,17 +805,23 @@ final class AppViewModel: ObservableObject {
                 syncPrimaryProtagonistFromWardrobe()
             }
             saveWardrobe()
-            showNotice("已锁定花花基准角色图：\(url.lastPathComponent)", isError: false)
+            refreshWardrobeAutoRatio(preferredPath: dest.path)
+            let dimTag = wardrobeBaseImageMeta.isEmpty ? "" : "（自动识别 \(wardrobeBaseImageMeta)）"
+            showNotice("已锁定花花基准角色图：\(url.lastPathComponent)\(dimTag)", isError: false)
         } catch {
             showNotice("设置基准角色图失败：\(error.localizedDescription)", isError: true)
         }
     }
 
+    /// Unified garment importer: accepts ANY mix of single-garment images and multi-outfit collages
+    /// (2x1 / 3x1 / 4x1 / 2x2 / 3x2 / 2+3 / 3x3 etc.), automatically detects 1x1 vs multi-grid via backend,
+    /// and expands collages into individual selectable items in-place while keeping single garments untouched.
     func addGarmentsToQueue(urls: [URL]) {
         let fm = FileManager.default
         let dir = garmentsDirectory()
         let allowedExts: Set<String> = ["png", "jpg", "jpeg", "webp", "heic", "bmp", "tiff"]
-        var added = 0
+        var staged: [(id: String, groupId: String, name: String, path: String, filename: String)] = []
+
         for url in urls {
             let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension.lowercased()
             guard allowedExts.contains(ext) else { continue }
@@ -622,23 +833,102 @@ final class AppViewModel: ObservableObject {
                 }
                 try fm.copyItem(at: url, to: dest)
                 let stem = url.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedName = stem.isEmpty ? "新衣服 \(wardrobeGarmentQueue.count + 1)" : stem
                 wardrobeGarmentQueue.append(
                     GarmentDraftItem(
                         id: gid,
-                        name: stem.isEmpty ? "新衣服 \(wardrobeGarmentQueue.count + 1)" : stem,
+                        name: resolvedName,
                         garmentPath: dest.path,
                         filename: url.lastPathComponent,
-                        note: ""
+                        note: "",
+                        enabled: true,
+                        sourceImagePath: dest.path,
+                        sourceGroupId: gid,
+                        sourceName: resolvedName,
+                        detectedLayout: "识别中…"
                     )
                 )
-                added += 1
+                staged.append((id: gid, groupId: gid, name: resolvedName, path: dest.path, filename: url.lastPathComponent))
             } catch {
                 showNotice("导入衣服图「\(url.lastPathComponent)」失败：\(error.localizedDescription)", isError: true)
             }
         }
-        if added > 0 {
-            wardrobeTryOnInputMode = 0
-            showNotice("已添加 \(added) 件衣服到试衣间待生成队列", isError: false)
+
+        guard !staged.isEmpty else { return }
+        wardrobeTryOnInputMode = 0
+        if effectiveBasePortraitPath == nil {
+            refreshWardrobeAutoRatio(preferredPath: wardrobeGarmentQueue.first?.garmentPath)
+        }
+
+        isSplittingWardrobeGrid = true
+        wardrobeGenStatus = "正在自动识别 \(staged.count) 张服装图（单件 / 宫格拼图自动拆分）…"
+
+        Task {
+            defer { self.isSplittingWardrobeGrid = false }
+            var totalResolved = 0
+            var splitSummary: [String] = []
+
+            for item in staged {
+                let body: [String: Any] = [
+                    "image_path": item.path,
+                    "grid_count": 0,
+                    "layout": "auto",
+                    "allow_single": true,
+                    "trim_ratio": 0.02,
+                    "name_prefix": item.name
+                ]
+                do {
+                    let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/split-grid", body: body)
+                    let layout = (obj["layout"] as? String) ?? "1x1"
+                    let rawCells = (obj["cells"] as? [[String: Any]]) ?? []
+                    var expanded: [GarmentDraftItem] = []
+                    for c in rawCells {
+                        guard let p = c["path"] as? String,
+                              FileManager.default.fileExists(atPath: p) else { continue }
+                        let cIdx = (c["index"] as? Int) ?? (expanded.count + 1)
+                        let cName = (c["name"] as? String) ?? "\(item.name)-\(cIdx)"
+                        expanded.append(
+                            GarmentDraftItem(
+                                id: "gitem_\(cIdx)_\(UUID().uuidString.prefix(6).lowercased())",
+                                name: cName,
+                                garmentPath: p,
+                                filename: URL(fileURLWithPath: p).lastPathComponent,
+                                note: "",
+                                enabled: true,
+                                sourceImagePath: item.path,
+                                sourceGroupId: item.groupId,
+                                sourceName: item.name,
+                                detectedLayout: layout
+                            )
+                        )
+                    }
+                    if expanded.count >= 2,
+                       let curIdx = wardrobeGarmentQueue.firstIndex(where: { $0.id == item.id }) {
+                        wardrobeGarmentQueue.replaceSubrange(curIdx...curIdx, with: expanded)
+                        totalResolved += expanded.count
+                        splitSummary.append("\(item.name)(\(layout)→\(expanded.count)件)")
+                    } else {
+                        if let curIdx = wardrobeGarmentQueue.firstIndex(where: { $0.id == item.id }) {
+                            wardrobeGarmentQueue[curIdx].detectedLayout = "1x1"
+                        }
+                        totalResolved += 1
+                    }
+                } catch {
+                    if let curIdx = wardrobeGarmentQueue.firstIndex(where: { $0.id == item.id }) {
+                        wardrobeGarmentQueue[curIdx].detectedLayout = "1x1"
+                    }
+                    totalResolved += 1
+                }
+            }
+
+            if splitSummary.isEmpty {
+                wardrobeGenStatus = "已导入 \(staged.count) 张单件服装图，可勾选后一键批量生成"
+            } else {
+                let joined = splitSummary.prefix(3).joined(separator: "、")
+                let suffix = splitSummary.count > 3 ? " 等" : ""
+                wardrobeGenStatus = "已导入 \(staged.count) 张图 → 自动展开为 \(totalResolved) 件单品（切格：\(joined)\(suffix)）"
+            }
+            showNotice(wardrobeGenStatus, isError: false)
         }
     }
 
@@ -646,80 +936,109 @@ final class AppViewModel: ObservableObject {
         wardrobeGarmentQueue.removeAll { $0.id == id }
     }
 
-    func setWardrobeGridImage(url: URL) {
-        let fm = FileManager.default
-        let dir = garmentsDirectory()
-        let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension.lowercased()
-        let dest = dir.appendingPathComponent("grid_src_\(UUID().uuidString.prefix(8).lowercased()).\(ext)")
-        do {
-            if fm.fileExists(atPath: dest.path) {
-                try fm.removeItem(at: dest)
-            }
-            try fm.copyItem(at: url, to: dest)
-            wardrobeGridImagePath = dest.path
-            let stem = url.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-            wardrobeGridNamePrefix = stem.isEmpty ? "宫格穿搭" : stem
-            wardrobeTryOnInputMode = 2
-            resplitWardrobeGrid()
-        } catch {
-            showNotice("导入宫格拼图失败：\(error.localizedDescription)", isError: true)
+    func clearGarmentQueue() {
+        wardrobeGarmentQueue.removeAll()
+        wardrobeGenStatus = ""
+    }
+
+    func toggleAllGarmentsEnabled(_ enabled: Bool) {
+        for idx in wardrobeGarmentQueue.indices {
+            wardrobeGarmentQueue[idx].enabled = enabled
         }
     }
 
-    func clearWardrobeGrid() {
-        wardrobeGridImagePath = nil
-        wardrobeGridCells = []
-        wardrobeGridResolvedLayout = ""
-        wardrobeGridAutoDetected = false
-        wardrobeGridConfidence = ""
-    }
+    /// Manual override for any garment item or auto-split group:
+    /// - gridCount == 1: collapse all sibling cells from the same source image back into 1 unsplit original image.
+    /// - gridCount == 0: re-run auto detection (allow_single=true).
+    /// - gridCount >= 2: force split original source image into N cells (2/3/4/5/6/8/9) and replace the group in-place.
+    func resplitGarmentItem(id: String, gridCount: Int) {
+        guard let targetIdx = wardrobeGarmentQueue.firstIndex(where: { $0.id == id }) else { return }
+        let target = wardrobeGarmentQueue[targetIdx]
+        let groupKey = target.sourceGroupId ?? target.id
+        let origPath = target.sourceImagePath ?? target.garmentPath
+        let baseName = target.sourceName.isEmpty ? target.name : target.sourceName
+        guard FileManager.default.fileExists(atPath: origPath) else { return }
 
-    func resplitWardrobeGrid() {
-        guard let srcPath = wardrobeGridImagePath,
-              FileManager.default.fileExists(atPath: srcPath) else { return }
+        func replaceGroup(with replacement: [GarmentDraftItem]) {
+            let matchingIndices = wardrobeGarmentQueue.indices.filter { idx in
+                let it = wardrobeGarmentQueue[idx]
+                return (it.sourceGroupId ?? it.id) == groupKey
+            }
+            guard let firstIdx = matchingIndices.first else { return }
+            for idx in matchingIndices.reversed() {
+                wardrobeGarmentQueue.remove(at: idx)
+            }
+            wardrobeGarmentQueue.insert(contentsOf: replacement, at: firstIdx)
+        }
+
+        if gridCount == 1 {
+            let restored = GarmentDraftItem(
+                id: "garment_\(UUID().uuidString.prefix(8).lowercased())",
+                name: baseName,
+                garmentPath: origPath,
+                filename: URL(fileURLWithPath: origPath).lastPathComponent,
+                note: target.note,
+                enabled: true,
+                sourceImagePath: origPath,
+                sourceGroupId: groupKey,
+                sourceName: baseName,
+                detectedLayout: "1x1"
+            )
+            replaceGroup(with: [restored])
+            wardrobeGenStatus = "已将「\(baseName)」还原为单件原图（1×1）"
+            showNotice(wardrobeGenStatus, isError: false)
+            return
+        }
+
         isSplittingWardrobeGrid = true
+        wardrobeGenStatus = gridCount == 0
+            ? "正在重新自动识别「\(baseName)」…"
+            : "正在将「\(baseName)」按 \(gridCount) 宫格重新切分…"
+
         let body: [String: Any] = [
-            "image_path": srcPath,
-            "grid_count": wardrobeGridCount,
-            "layout": wardrobeGridLayout,
-            "trim_ratio": Double(wardrobeGridTrimPct) / 100.0,
-            "name_prefix": wardrobeGridNamePrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+            "image_path": origPath,
+            "grid_count": gridCount,
+            "layout": "auto",
+            "allow_single": gridCount == 0,
+            "trim_ratio": 0.02,
+            "name_prefix": baseName
         ]
         Task {
             defer { self.isSplittingWardrobeGrid = false }
             do {
                 let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/split-grid", body: body)
-                let layout = (obj["layout"] as? String) ?? "auto"
-                let autoDet = (obj["auto_detected"] as? Bool) ?? false
-                let conf = (obj["confidence"] as? String) ?? ""
+                let layout = (obj["layout"] as? String) ?? (gridCount == 0 ? "1x1" : "\(gridCount)宫")
                 let rawCells = (obj["cells"] as? [[String: Any]]) ?? []
-                var parsed: [GarmentDraftItem] = []
+                var expanded: [GarmentDraftItem] = []
                 for c in rawCells {
                     guard let p = c["path"] as? String,
                           FileManager.default.fileExists(atPath: p) else { continue }
-                    let idx = (c["index"] as? Int) ?? (parsed.count + 1)
-                    let name = (c["name"] as? String) ?? "\(wardrobeGridNamePrefix)-\(idx)"
-                    parsed.append(
+                    let cIdx = (c["index"] as? Int) ?? (expanded.count + 1)
+                    let cName = (c["name"] as? String) ?? "\(baseName)-\(cIdx)"
+                    expanded.append(
                         GarmentDraftItem(
-                            id: "gcell_\(idx)_\(UUID().uuidString.prefix(5).lowercased())",
-                            name: name,
-                            garmentPath: p,
-                            filename: URL(fileURLWithPath: p).lastPathComponent,
-                            note: "",
-                            enabled: true
+                            id: "gitem_\(cIdx)_\(UUID().uuidString.prefix(6).lowercased())",
+                            name: rawCells.count == 1 ? baseName : cName,
+                            garmentPath: rawCells.count == 1 ? origPath : p,
+                            filename: URL(fileURLWithPath: rawCells.count == 1 ? origPath : p).lastPathComponent,
+                            note: target.note,
+                            enabled: true,
+                            sourceImagePath: origPath,
+                            sourceGroupId: groupKey,
+                            sourceName: baseName,
+                            detectedLayout: layout
                         )
                     )
                 }
-                wardrobeGridCells = parsed
-                wardrobeGridResolvedLayout = layout
-                wardrobeGridAutoDetected = autoDet
-                wardrobeGridConfidence = conf
-                let detLabel = (wardrobeGridCount == 0 && autoDet)
-                    ? "已自动识别为 \(parsed.count) 宫格（\(layout)）并切分"
-                    : "已按 \(parsed.count) 宫格（\(layout)）切分"
-                wardrobeGenStatus = "\(detLabel)，确认后点下方一键批量生成 \(parsed.count) 套花花角色图"
+                if !expanded.isEmpty {
+                    replaceGroup(with: expanded)
+                    wardrobeGenStatus = expanded.count == 1
+                        ? "「\(baseName)」识别为单件图（1×1）"
+                        : "已将「\(baseName)」按 \(layout) 切分为 \(expanded.count) 件单品"
+                    showNotice(wardrobeGenStatus, isError: false)
+                }
             } catch {
-                wardrobeGenStatus = "宫格切分失败：\(error.localizedDescription)"
+                wardrobeGenStatus = "重新切格失败：\(error.localizedDescription)"
                 showNotice(wardrobeGenStatus, isError: true)
             }
         }
@@ -732,8 +1051,8 @@ final class AppViewModel: ObservableObject {
             return
         }
 
-        var itemsPayload: [[String: Any]] = []
-        let inputMode = wardrobeTryOnInputMode // 0 = 单件/多件图, 1 = 文字, 2 = 4/6/8宫格
+        var queuedItems: [(queueId: String?, payload: [String: Any])] = []
+        let inputMode = wardrobeTryOnInputMode // 0 = 服装图（单件/宫格自动识别）, 1 = 服装文字描述
         if inputMode == 1 {
             let lines = wardrobeTextStylesInput
                 .split(whereSeparator: \.isNewline)
@@ -741,46 +1060,43 @@ final class AppViewModel: ObservableObject {
                 .filter { !$0.isEmpty }
             for (idx, line) in lines.enumerated() {
                 let shortName = String(line.prefix(12))
-                itemsPayload.append([
-                    "name": shortName.isEmpty ? "风格穿搭\(idx + 1)" : shortName,
-                    "outfit_desc": line
-                ])
-            }
-        } else if inputMode == 2 {
-            for cell in wardrobeGridCells where cell.enabled && FileManager.default.fileExists(atPath: cell.garmentPath) {
-                itemsPayload.append([
-                    "name": cell.name,
-                    "garment_path": cell.garmentPath,
-                    "outfit_desc": cell.note
-                ])
+                queuedItems.append((
+                    queueId: nil,
+                    payload: [
+                        "name": shortName.isEmpty ? "风格穿搭\(idx + 1)" : shortName,
+                        "outfit_desc": line
+                    ]
+                ))
             }
         } else {
-            for g in wardrobeGarmentQueue where FileManager.default.fileExists(atPath: g.garmentPath) {
-                itemsPayload.append([
-                    "name": g.name,
-                    "garment_path": g.garmentPath,
-                    "outfit_desc": g.note
-                ])
+            for g in wardrobeGarmentQueue where g.enabled && FileManager.default.fileExists(atPath: g.garmentPath) {
+                queuedItems.append((
+                    queueId: g.id,
+                    payload: [
+                        "name": g.name,
+                        "garment_path": g.garmentPath,
+                        "outfit_desc": g.note
+                    ]
+                ))
             }
         }
 
-        guard !itemsPayload.isEmpty else {
-            let errMsg: String
-            switch inputMode {
-            case 1: errMsg = "请至少输入 1 行穿搭风格描述"
-            case 2: errMsg = "请先上传 4/6/8 宫格服装拼图并勾选至少 1 个格子"
-            default: errMsg = "请先上传至少 1 张衣服图片"
-            }
+        guard !queuedItems.isEmpty else {
+            let errMsg = inputMode == 1
+                ? "请至少输入 1 行穿搭风格描述"
+                : "请先上传并勾选至少 1 件服装图片"
             showNotice(errMsg, isError: true)
             return
         }
 
         let spec = currentImageModelSpec
+        let effectiveRatio = resolvedWardrobeImageRatio
+        let totalCount = queuedItems.count
         let body: [String: Any] = [
             "base_protagonist_path": basePath,
-            "items": itemsPayload,
+            "items": queuedItems.map(\.payload),
             "model_id": spec.id,
-            "ratio": wardrobeImageRatio,
+            "ratio": effectiveRatio,
             "quality": wardrobeImageQuality,
             "extra_prompt": wardrobeExtraPrompt,
             "keep_emerald_pendant": wardrobeKeepEmeraldPendant,
@@ -788,68 +1104,46 @@ final class AppViewModel: ObservableObject {
         ]
 
         isGeneratingWardrobe = true
-        wardrobeGenStatus = "正在用 \(spec.name) 批量生成 \(itemsPayload.count) 套花花换装角色图…"
+        wardrobeGenStatus = "已提交到后台服务（\(spec.name) · \(effectiveRatio) · 共 \(totalCount) 套），App 零卡顿且关闭窗口也会继续生成…"
         showNotice(wardrobeGenStatus, isError: false)
 
         Task {
-            defer {
-                self.isGeneratingWardrobe = false
-            }
             do {
-                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/generate", body: body)
-                let rawGenerated = (obj["generated"] as? [[String: Any]]) ?? []
-                let rawErrors = (obj["errors"] as? [[String: Any]]) ?? []
-                var addedCount = 0
-                var failedNames: Set<String> = []
-                for err in rawErrors {
-                    if let n = err["name"] as? String { failedNames.insert(n) }
-                }
-
-                for item in rawGenerated {
-                    guard let path = item["path"] as? String,
-                          FileManager.default.fileExists(atPath: path) else { continue }
-                    let oid = (item["id"] as? String) ?? "outfit_\(UUID().uuidString.prefix(8).lowercased())"
-                    let name = (item["name"] as? String) ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                    let filename = (item["filename"] as? String) ?? URL(fileURLWithPath: path).lastPathComponent
-                    let outfit = WardrobeOutfit(
-                        id: oid,
-                        name: name,
-                        path: path,
-                        filename: filename,
-                        sourceGarmentPath: item["garment_path"] as? String,
-                        sourceDesc: item["outfit_desc"] as? String,
-                        generatedByModel: (item["model_name"] as? String) ?? spec.name
-                    )
-                    wardrobeOutfits.append(outfit)
-                    addedCount += 1
-                }
-
-                if addedCount > 0 {
-                    syncPrimaryProtagonistFromWardrobe()
-                    saveWardrobe()
-                    applyWardrobeToCurrentBatch(onlyUnpinned: true)
-                    if inputMode == 0 {
-                        wardrobeGarmentQueue.removeAll { !failedNames.contains($0.name) }
-                    } else if inputMode == 1 && failedNames.isEmpty {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/jobs", body: body)
+                if (obj["ok"] as? Bool) == true {
+                    if inputMode == 1 {
                         wardrobeTextStylesInput = ""
-                    } else if inputMode == 2 && failedNames.isEmpty {
-                        clearWardrobeGrid()
+                    } else {
+                        wardrobeGarmentQueue.removeAll { $0.enabled }
                     }
-                    wardrobeSheetTab = 0
-                }
-
-                if !rawErrors.isEmpty {
-                    let firstErr = (rawErrors.first?["error"] as? String) ?? "部分失败"
-                    wardrobeGenStatus = "完成：成功 \(addedCount) 套，失败 \(rawErrors.count) 套（\(firstErr)）"
-                    showNotice(wardrobeGenStatus, isError: addedCount == 0)
+                    wardrobeGenStatus = "后台换装任务已启动（0/\(totalCount)），完成后自动逐套写入衣柜…"
                 } else {
-                    wardrobeGenStatus = "已批量生成 \(addedCount) 套花花新穿搭并自动加入衣柜（\(spec.name)）！"
-                    showNotice(wardrobeGenStatus, isError: false)
+                    self.isGeneratingWardrobe = false
                 }
             } catch {
-                wardrobeGenStatus = "AI 换装生图失败：\(error.localizedDescription)"
+                self.isGeneratingWardrobe = false
+                wardrobeGenStatus = "提交后台换装任务失败：\(error.localizedDescription)"
                 showNotice(wardrobeGenStatus, isError: true)
             }
+        }
+    }
+
+    func refreshActiveWardrobeJob() async {
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/wardrobe/jobs/active")
+            if let active = obj["active_job"] as? [String: Any],
+               (active["status"] as? String) == "running" {
+                let done = (active["completed"] as? Int) ?? 0
+                let total = (active["total"] as? Int) ?? 0
+                let modelName = (active["model_name"] as? String) ?? ""
+                isGeneratingWardrobe = true
+                wardrobeGenStatus = "后台换装进行中（\(modelName) · \(done)/\(total)），完成后自动入柜…"
+            } else if isGeneratingWardrobe {
+                isGeneratingWardrobe = false
+                loadWardrobe()
+            }
+        } catch {
+            // ignore transient check failure
         }
     }
 
@@ -871,11 +1165,12 @@ final class AppViewModel: ObservableObject {
         }
 
         let spec = currentImageModelSpec
+        let effectiveRatio = resolvedWardrobeImageRatio
         let body: [String: Any] = [
             "base_protagonist_path": basePath,
             "items": [itemObj],
             "model_id": spec.id,
-            "ratio": wardrobeImageRatio,
+            "ratio": effectiveRatio,
             "quality": wardrobeImageQuality,
             "extra_prompt": wardrobeExtraPrompt,
             "keep_emerald_pendant": wardrobeKeepEmeraldPendant,
@@ -957,6 +1252,7 @@ final class AppViewModel: ObservableObject {
         }
         syncPrimaryProtagonistFromWardrobe()
         saveWardrobe()
+        refreshWardrobeAutoRatio()
         applyWardrobeToCurrentBatch(onlyUnpinned: true)
         showNotice("已添加 \(added) 套衣服到花花衣柜（共 \(wardrobeOutfits.count) 套 · \(wardrobeMode.title)）", isError: false)
     }
@@ -980,6 +1276,7 @@ final class AppViewModel: ObservableObject {
         }
         syncPrimaryProtagonistFromWardrobe()
         saveWardrobe()
+        refreshWardrobeAutoRatio()
         applyWardrobeToCurrentBatch(onlyUnpinned: true)
         showNotice("已从花花衣柜移除「\(removed.name)」（剩余 \(wardrobeOutfits.count) 套）", isError: false)
     }
@@ -1000,6 +1297,13 @@ final class AppViewModel: ObservableObject {
                 upsertBatch(batch)
             }
         }
+    }
+
+    func updateWardrobeOutfitOccasion(id: String, newOccasion: String) {
+        guard let idx = wardrobeOutfits.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = newOccasion.trimmingCharacters(in: .whitespacesAndNewlines)
+        wardrobeOutfits[idx].occasion = trimmed.isEmpty ? nil : trimmed
+        saveWardrobe()
     }
 
     func moveWardrobeOutfit(id: String, offset: Int) {
@@ -1169,29 +1473,41 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private func pingServerHealth() async -> Bool {
+    private static let requiredBackendBuild = "2026.12.05.4"
+
+    private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
         req.timeoutInterval = 2.0
         do {
-            let (_, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             if let http = resp as? HTTPURLResponse, http.statusCode == 200 {
-                return true
+                let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                let build = (obj?["api_build"] as? String) ?? ""
+                return (true, build)
             }
         } catch {
             // not running yet
         }
-        return false
+        return (false, "")
+    }
+
+    private func pingServerHealth() async -> Bool {
+        let status = await fetchServerHealthBuild()
+        return status.alive && status.apiBuild == Self.requiredBackendBuild
     }
 
     func ensureMicrokernelServerRunning() async {
-        if await pingServerHealth() {
+        let isLocal = serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost"
+        let current = await fetchServerHealthBuild()
+        if current.alive && (!isLocal || current.apiBuild == Self.requiredBackendBuild) {
             return
         }
-        guard serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost" else {
+        guard isLocal else {
             showNotice("无法连接远程微内核控制面：\(serverBaseURL.absoluteString)", isError: true)
             return
         }
-        if managedServerProcess == nil || !(managedServerProcess?.isRunning ?? false) {
+        let needsReplace = current.alive && current.apiBuild != Self.requiredBackendBuild
+        if needsReplace || managedServerProcess == nil || !(managedServerProcess?.isRunning ?? false) {
             let port = serverBaseURL.port ?? 18765
             let daemonScript = projectRoot.appendingPathComponent("scripts/start_microkernel_daemon.py")
             let logFile = workspaceDir.appendingPathComponent("microkernel_server.log")
@@ -1199,7 +1515,7 @@ final class AppViewModel: ObservableObject {
             let proc = Process()
             proc.executableURL = URL(fileURLWithPath: platformPythonExecutable())
             if FileManager.default.fileExists(atPath: daemonScript.path) {
-                proc.arguments = [
+                var args = [
                     daemonScript.path,
                     "--host", "127.0.0.1",
                     "--port", "\(port)",
@@ -1207,6 +1523,10 @@ final class AppViewModel: ObservableObject {
                     "--log-file", logFile.path,
                     "--pid-file", pidFile.path
                 ]
+                if needsReplace {
+                    args.append("--replace-existing")
+                }
+                proc.arguments = args
             } else {
                 proc.arguments = [
                     "-m", "uvicorn", "server.app:app",
@@ -1248,6 +1568,7 @@ final class AppViewModel: ObservableObject {
         let url = serverBaseURL.appendingPathComponent(cleanPath)
         var req = URLRequest(url: url)
         req.httpMethod = method
+        req.timeoutInterval = 300
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1291,6 +1612,7 @@ final class AppViewModel: ObservableObject {
                             await self.handleSSETrace(jsonStr)
                         }
                     }
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
                 } catch {
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }
@@ -1328,6 +1650,55 @@ final class AppViewModel: ObservableObject {
                         previewVideoPath = path
                     }
                 }
+            }
+
+        case "wardrobe_item":
+            let done = (detail["completed"] as? Int) ?? 0
+            let total = (detail["total"] as? Int) ?? 0
+            let itemName = (detail["item_name"] as? String) ?? ""
+            if let rawOutfits = detail["outfits"] as? [[String: Any]] {
+                var appended = false
+                for item in rawOutfits {
+                    guard let path = item["path"] as? String,
+                          FileManager.default.fileExists(atPath: path),
+                          !wardrobeOutfits.contains(where: { $0.path == path }) else { continue }
+                    let oid = (item["id"] as? String) ?? "outfit_\(UUID().uuidString.prefix(8).lowercased())"
+                    let name = (item["name"] as? String) ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                    let filename = (item["filename"] as? String) ?? URL(fileURLWithPath: path).lastPathComponent
+                    wardrobeOutfits.append(
+                        WardrobeOutfit(
+                            id: oid,
+                            name: name,
+                            path: path,
+                            filename: filename,
+                            occasion: item["occasion"] as? String,
+                            sourceGarmentPath: item["garment_path"] as? String,
+                            sourceDesc: item["outfit_desc"] as? String,
+                            generatedByModel: item["model_name"] as? String
+                        )
+                    )
+                    appended = true
+                }
+                if appended {
+                    syncPrimaryProtagonistFromWardrobe()
+                    applyWardrobeToCurrentBatch(onlyUnpinned: true)
+                }
+            }
+            wardrobeGenStatus = "后台换装进度：\(done)/\(total)（已完成「\(itemName)」并自动入柜）"
+
+        case "wardrobe_done":
+            isGeneratingWardrobe = false
+            loadWardrobe()
+            let added = (detail["added"] as? Int) ?? 0
+            let modelName = (detail["model_name"] as? String) ?? ""
+            let errs = (detail["errors"] as? [[String: Any]]) ?? []
+            if !errs.isEmpty {
+                let firstErr = (errs.first?["error"] as? String) ?? "部分失败"
+                wardrobeGenStatus = "后台换装完成：成功入柜 \(added) 套，失败 \(errs.count) 套（\(firstErr)）"
+                showNotice(wardrobeGenStatus, isError: added == 0)
+            } else {
+                wardrobeGenStatus = "后台换装全部完成：已自动入柜 \(added) 套（\(modelName)）！"
+                showNotice(wardrobeGenStatus, isError: false)
             }
 
         case "plan_ready":
@@ -1405,6 +1776,16 @@ final class AppViewModel: ObservableObject {
                     health.libtvLoggedIn = (libtv["logged_in"] as? Bool) ?? false
                     health.libtvDetail = (libtv["detail"] as? String) ?? ""
                 }
+                if let jimeng = tools["jimeng"] as? [String: Any] {
+                    health.jimengInstalled = (jimeng["installed"] as? Bool) ?? false
+                    health.jimengLoggedIn = (jimeng["logged_in"] as? Bool) ?? false
+                    health.jimengDetail = (jimeng["detail"] as? String) ?? ""
+                }
+                if let flova = tools["flova"] as? [String: Any] {
+                    health.flovaInstalled = (flova["installed"] as? Bool) ?? false
+                    health.flovaLoggedIn = (flova["logged_in"] as? Bool) ?? false
+                    health.flovaDetail = (flova["detail"] as? String) ?? ""
+                }
             }
             if let outDir = obj["outputs_dir"] as? String {
                 health.outputsDir = outDir
@@ -1469,7 +1850,7 @@ final class AppViewModel: ObservableObject {
     func triggerLibTVLogin() {
         guard !isLoggingInLibTV else { return }
         isLoggingInLibTV = true
-        showNotice("正在打开 LibTV 浏览器登录页，请在浏览器完成授权…", isError: false)
+        showNotice("正在打开视觉引擎浏览器登录页，请在浏览器完成授权…", isError: false)
         Task {
             defer { self.isLoggingInLibTV = false }
             do {
@@ -1478,10 +1859,52 @@ final class AppViewModel: ObservableObject {
                 let errDetail = (obj["error"] as? String)
                     ?? ((obj["libtv"] as? [String: Any])?["detail"] as? String)
                     ?? ""
-                let failMsg = errDetail.isEmpty ? "LibTV 登录未完成，请重试" : "LibTV 登录未完成：\(errDetail)"
-                showNotice(ok ? "LibTV 登录成功，可一键批量生视频！" : failMsg, isError: !ok)
+                let failMsg = errDetail.isEmpty ? "视觉引擎登录未完成，请重试" : "视觉引擎登录未完成：\(errDetail)"
+                showNotice(ok ? "视觉引擎登录成功，可一键批量生视频！" : failMsg, isError: !ok)
             } catch {
-                showNotice("LibTV 登录出错：\(error.localizedDescription)", isError: true)
+                showNotice("视觉引擎登录出错：\(error.localizedDescription)", isError: true)
+            }
+            await self.refreshEnvironment()
+        }
+    }
+
+    func triggerJimengLogin() {
+        guard !isLoggingInJimeng else { return }
+        isLoggingInJimeng = true
+        showNotice("正在打开即梦 CLI（dreamina-canvas）浏览器授权页，请在浏览器完成登录…", isError: false)
+        Task {
+            defer { self.isLoggingInJimeng = false }
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/jimeng/login")
+                let ok = (obj["ok"] as? Bool) ?? false
+                let errDetail = (obj["error"] as? String)
+                    ?? ((obj["jimeng"] as? [String: Any])?["detail"] as? String)
+                    ?? ""
+                let failMsg = errDetail.isEmpty ? "即梦授权未完成，请重试" : "即梦授权未完成：\(errDetail)"
+                showNotice(ok ? "即梦 CLI 登录成功，已就绪 Seed Audio 1.5 自动化音频生产！" : failMsg, isError: !ok)
+            } catch {
+                showNotice("即梦 CLI 登录出错：\(error.localizedDescription)", isError: true)
+            }
+            await self.refreshEnvironment()
+        }
+    }
+
+    func triggerFlovaLogin() {
+        guard !isLoggingInFlova else { return }
+        isLoggingInFlova = true
+        showNotice("正在打开 Flova CLI 浏览器授权页，请在浏览器完成登录…", isError: false)
+        Task {
+            defer { self.isLoggingInFlova = false }
+            do {
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/flova/login")
+                let ok = (obj["ok"] as? Bool) ?? false
+                let errDetail = (obj["error"] as? String)
+                    ?? ((obj["flova"] as? [String: Any])?["detail"] as? String)
+                    ?? ""
+                let failMsg = errDetail.isEmpty ? "Flova 授权未完成，请重试" : "Flova 授权未完成：\(errDetail)"
+                showNotice(ok ? "Flova CLI 登录成功，已接入微内核视频平台！" : failMsg, isError: !ok)
+            } catch {
+                showNotice("Flova CLI 登录出错：\(error.localizedDescription)", isError: true)
             }
             await self.refreshEnvironment()
         }
@@ -1523,17 +1946,38 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func refreshBatch(runId: String, expandPlanned: Bool = false) async {
+    var isCurrentBatchRunning: Bool {
+        guard let cur = currentBatch else { return isRunningADK }
+        let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
+        return (activeRunId == cur.id && isRunningADK)
+            || activeStates.contains(cur.runStatus ?? "")
+            || cur.status == "running"
+    }
+
+    var backgroundRunningBatch: BatchRecord? {
+        let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
+        return batches.first(where: { b in
+            b.id != currentBatch?.id
+                && (activeStates.contains(b.runStatus ?? "") || b.status == "running" || (activeRunId == b.id && isRunningADK))
+        })
+    }
+
+    private func refreshBatch(runId: String, expandPlanned: Bool = false, forceSelect: Bool = false) async {
         do {
             let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches/\(runId)")
             if let rawBatch = obj["batch"],
                let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
                let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                currentBatch = decoded
                 upsertBatch(decoded)
-                if expandPlanned && decoded.status == "planned" {
-                    for job in decoded.jobs.prefix(4) {
-                        expandedJobIds.insert(job.id)
+                let shouldUpdateCurrent = forceSelect || currentBatch == nil || currentBatch?.id == decoded.id
+                if shouldUpdateCurrent {
+                    if currentBatch != decoded {
+                        currentBatch = decoded
+                    }
+                    if expandPlanned && decoded.status == "planned" {
+                        for job in decoded.jobs.prefix(4) {
+                            expandedJobIds.insert(job.id)
+                        }
                     }
                 }
                 if let runStatus = (rawBatch as? [String: Any])?["run_status"] as? String,
@@ -1563,7 +2007,7 @@ final class AppViewModel: ObservableObject {
         activeRunPollTask = Task { [weak self] in
             guard let self else { return }
             while !Task.isCancelled && self.activeRunId == runId {
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
                 if Task.isCancelled || self.activeRunId != runId { break }
                 await self.refreshBatch(runId: runId, expandPlanned: true)
             }
@@ -1702,7 +2146,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func deleteJobs(jobIds: [String]) {
-        guard !isRunningADK, !isPostEditing, let batch = currentBatch else { return }
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return }
         let uniqueIds = Array(Set(jobIds)).filter { !$0.isEmpty }
         guard !uniqueIds.isEmpty else { return }
         Task {
@@ -1716,9 +2160,12 @@ final class AppViewModel: ObservableObject {
                 if let rawBatch = obj["batch"],
                    let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
                    let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                    currentBatch = decoded
                     upsertBatch(decoded)
+                    if currentBatch?.id == decoded.id {
+                        currentBatch = decoded
+                    }
                     if let curPreview = previewVideoPath,
+                       currentBatch?.id == decoded.id,
                        !decoded.jobs.contains(where: { $0.outputPath == curPreview }) {
                         previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath
                     }
@@ -1735,12 +2182,18 @@ final class AppViewModel: ObservableObject {
     }
 
     func deleteCurrentBatch() {
-        guard !isRunningADK, !isPostEditing, let batch = currentBatch else { return }
+        guard !isPostEditing, let batch = currentBatch else { return }
         let targetId = batch.id
         let targetName = batch.name
         Task {
             do {
                 _ = try await apiRequest(method: "DELETE", path: "/api/v1/studio/batches/\(targetId)")
+                if activeRunId == targetId {
+                    activeRunId = nil
+                    isRunningADK = false
+                    activeRunPollTask?.cancel()
+                    activeRunPollTask = nil
+                }
                 batches.removeAll { $0.id == targetId }
                 currentBatch = batches.first
                 selectedJobIds.removeAll()
@@ -1755,7 +2208,7 @@ final class AppViewModel: ObservableObject {
 
     @discardableResult
     func postEditJob(jobId: String, operation: String, extraParams: [String: Any] = [:]) async -> Bool {
-        guard !isRunningADK, !isPostEditing, let batch = currentBatch else { return false }
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
         isPostEditing = true
         defer { isPostEditing = false }
 
@@ -1771,8 +2224,10 @@ final class AppViewModel: ObservableObject {
             if let rawBatch = obj["batch"],
                let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
                let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                currentBatch = decoded
                 upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
             }
             if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
                 previewVideoPath = outPath
@@ -1797,9 +2252,13 @@ final class AppViewModel: ObservableObject {
         expression: String = "自然",
         speed: Int = 0,
         replaceVideoAudio: Bool = true,
-        mixWithOriginal: Bool = false
+        mixWithOriginal: Bool = false,
+        audioProvider: String = "jimeng.seed_audio_15",
+        bgmVolumeDb: Double = -14.0,
+        sfxVolumeDb: Double = -8.0,
+        duckRatio: Double = 4.0
     ) async -> Bool {
-        guard !isRunningADK, !isPostEditing, let batch = currentBatch else { return false }
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
         isPostEditing = true
         defer { isPostEditing = false }
 
@@ -1813,12 +2272,17 @@ final class AppViewModel: ObservableObject {
             "speed": speed,
             "replace_video_audio": replaceVideoAudio,
             "mix_with_original": mixWithOriginal,
-            "normalize_loudness": true
+            "normalize_loudness": true,
+            "audio_provider": audioProvider,
+            "bgm_volume_db": bgmVolumeDb,
+            "sfx_volume_db": sfxVolumeDb,
+            "duck_ratio": duckRatio
         ]
         if let refPath = lockedRefs[.referenceAudio]?.path, !refPath.isEmpty {
             body["ref_audio_path"] = refPath
         }
-        showNotice("已通过即梦 CLI（dreamina-canvas）提交 Seed Audio 1.5，请稍候…", isError: false)
+        let engineLabel = audioProvider.hasPrefix("jimeng") ? "即梦 CLI（dreamina-canvas）" : "云端引擎"
+        showNotice("已通过\(engineLabel)提交 Seed Audio 1.5（\(mode.uppercased())），请稍候…", isError: false)
         do {
             let obj = try await apiRequest(
                 method: "POST",
@@ -1828,8 +2292,10 @@ final class AppViewModel: ObservableObject {
             if let rawBatch = obj["batch"],
                let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
                let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                currentBatch = decoded
                 upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
             }
             if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
                 previewVideoPath = outPath
@@ -1900,7 +2366,7 @@ final class AppViewModel: ObservableObject {
         let targetHint = !cleanedJobIds.isEmpty
             ? "已选 \(cleanedJobIds.count) 条"
             : (onlyJobId != nil ? "当前 1 条" : "全部未完成项")
-        showNotice("正在通过微内核调度提交 LibTV 生视频（\(targetHint) · \(currentModelSpec.name) \(resolution)）…", isError: false)
+        showNotice("正在通过微内核调度提交生视频（\(targetHint) · \(currentModelSpec.name) \(resolution)）…", isError: false)
         Task {
             do {
                 _ = try await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(batch.id)/produce", body: body)
@@ -2140,6 +2606,7 @@ final class AppViewModel: ObservableObject {
 
     private func upsertBatch(_ batch: BatchRecord) {
         if let idx = batches.firstIndex(where: { $0.id == batch.id }) {
+            if batches[idx] == batch { return }
             batches[idx] = batch
         } else {
             batches.insert(batch, at: 0)

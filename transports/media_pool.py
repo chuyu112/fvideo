@@ -346,6 +346,352 @@ class MediaProcessPool:
         meta = await self.probe(dst)
         return {"output_path": str(dst), "probe": meta}
 
+    async def demux_audio(
+        self,
+        video_path: str | Path,
+        out_wav: str | Path,
+        *,
+        sample_rate: int = 48000,
+        channels: int = 2,
+    ) -> dict[str, Any]:
+        """Stage 1.2: Losslessly extract original vocal/audio track as 48kHz stereo PCM WAV."""
+        src = Path(video_path)
+        dst = Path(out_wav)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        src_meta = await self.probe(src)
+        if not src_meta.get("has_audio"):
+            return {"output_path": None, "has_audio": False, "probe": src_meta}
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-vn",
+            "-c:a",
+            "pcm_s16le",
+            "-ar",
+            str(int(sample_rate)),
+            "-ac",
+            str(int(channels)),
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg demux_audio failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "has_audio": True, "probe": meta}
+
+    async def create_silent_proxy(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        max_width: int = 720,
+        crf: int = 28,
+        preset: str = "veryfast",
+    ) -> dict[str, Any]:
+        """Stage 1.3: Export a 720p silent proxy MP4 (`-an`) for Seed Audio 1.5 to prevent ghost voice bleed."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        ffmpeg = resolve_media_binary("ffmpeg")
+        w_cap = max(240, int(max_width))
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-an",
+            "-vf",
+            f"scale='min({w_cap},iw)':-2",
+            "-c:v",
+            "libx264",
+            "-preset",
+            str(preset),
+            "-crf",
+            str(int(crf)),
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg create_silent_proxy failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        if meta.get("has_audio"):
+            raise NonRetryableTransportError("Silent proxy unexpectedly retained an audio stream")
+        return {"output_path": str(dst), "probe": meta}
+
+    async def qa_audio_track(
+        self,
+        audio_path: str | Path,
+        *,
+        expected_duration_sec: float | None = None,
+        warn_duration_drift_sec: float = 0.3,
+        max_duration_drift_sec: float = 1.0,
+        min_mean_volume_db: float = -60.0,
+        max_peak_volume_db: float = -0.5,
+    ) -> dict[str, Any]:
+        """
+        Stage 4: Automated audio QA gate before mixing.
+        Detects empty/silent tracks (`mean_volume < -60dB`), clipping (`max_volume > -0.5dB`),
+        and duration drift (`<= 0.3s` ideal, `> 1.0s` reject for retry).
+        """
+        src = Path(audio_path)
+        if not src.is_file() or src.stat().st_size == 0:
+            return {
+                "passed": False,
+                "issues": ["file_missing_or_empty"],
+                "warnings": [],
+                "duration_sec": 0.0,
+                "duration_diff_sec": None,
+                "mean_volume_db": None,
+                "max_volume_db": None,
+                "is_empty": True,
+                "needs_pre_attenuation": False,
+                "recommended_attenuation_db": 0.0,
+            }
+        meta = await self.probe(src)
+        issues: list[str] = []
+        warnings: list[str] = []
+        dur = float(meta.get("duration_sec") or 0.0)
+        if not meta.get("has_audio") or dur <= 0.0:
+            issues.append("missing_audio_stream")
+
+        dur_diff: float | None = None
+        if expected_duration_sec is not None and expected_duration_sec > 0:
+            dur_diff = round(abs(dur - float(expected_duration_sec)), 3)
+            if dur_diff > float(max_duration_drift_sec):
+                issues.append(f"duration_drift_exceeded:{dur_diff}s>{max_duration_drift_sec}s")
+            elif dur_diff > float(warn_duration_drift_sec):
+                warnings.append(f"duration_minor_drift:{dur_diff}s")
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        code, _, stderr = await self._run_cmd(
+            [ffmpeg, "-hide_banner", "-i", str(src), "-af", "volumedetect", "-f", "null", "-"]
+        )
+        if code != 0:
+            raise NonRetryableTransportError(f"ffmpeg volumedetect failed: {stderr[-300:]}")
+
+        mean_m = re.search(r"mean_volume:\s*(-?[0-9.]+)\s*dB", stderr)
+        max_m = re.search(r"max_volume:\s*(-?[0-9.]+)\s*dB", stderr)
+        mean_db = round(float(mean_m.group(1)), 2) if mean_m else None
+        max_db = round(float(max_m.group(1)), 2) if max_m else None
+
+        is_empty = mean_db is None or mean_db < float(min_mean_volume_db)
+        if is_empty:
+            issues.append(f"empty_or_silent_track:mean={mean_db}dB<{min_mean_volume_db}dB")
+
+        needs_pre_atten = max_db is not None and max_db > float(max_peak_volume_db)
+        rec_atten_db = round(-(max_db + 1.5), 2) if (needs_pre_atten and max_db is not None) else 0.0
+        if needs_pre_atten:
+            warnings.append(f"clipping_risk:max={max_db}dB>{max_peak_volume_db}dB;pre_gain={rec_atten_db}dB")
+
+        return {
+            "passed": len(issues) == 0,
+            "issues": issues,
+            "warnings": warnings,
+            "duration_sec": round(dur, 3),
+            "duration_diff_sec": dur_diff,
+            "mean_volume_db": mean_db,
+            "max_volume_db": max_db,
+            "is_empty": is_empty,
+            "needs_pre_attenuation": needs_pre_atten,
+            "recommended_attenuation_db": rec_atten_db,
+            "probe": meta,
+        }
+
+    async def gate_sfx_windows(
+        self,
+        sfx_path: str | Path,
+        out_wav: str | Path,
+        *,
+        windows: list[tuple[float, float]] | list[list[float]],
+        pad_before_sec: float = 0.2,
+        pad_after_sec: float = 0.3,
+    ) -> dict[str, Any]:
+        """Section 5 fault tolerance: hard-gate an SFX track to keep only [start-0.2s, end+0.3s] action windows."""
+        src = Path(sfx_path)
+        dst = Path(out_wav)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"SFX audio not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        kept: list[tuple[float, float]] = []
+        for win in windows:
+            if len(win) >= 2:
+                s = max(0.0, float(win[0]) - float(pad_before_sec))
+                e = max(s + 0.05, float(win[1]) + float(pad_after_sec))
+                kept.append((round(s, 3), round(e, 3)))
+
+        if kept:
+            expr = "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in kept)
+            af = f"volume='if(gt({expr},0),1,0)':eval=frame"
+        else:
+            af = "volume=0"
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-af",
+            af,
+            "-c:a",
+            "pcm_s16le",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg gate_sfx_windows failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "windows_kept": kept, "probe": meta}
+
+    async def mix_commercial_tracks(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        vocal_path: str | Path | None = None,
+        bgm_path: str | Path | None = None,
+        sfx_path: str | Path | None = None,
+        single_audio_path: str | Path | None = None,
+        vocal_lufs: float = -16.0,
+        bgm_lufs: float = -16.0,
+        sfx_lufs: float = -18.0,
+        bgm_volume_db: float = -14.0,
+        sfx_volume_db: float = -8.0,
+        bgm_pre_gain_db: float = 0.0,
+        sfx_pre_gain_db: float = 0.0,
+        single_pre_gain_db: float = 0.0,
+        duck_threshold: float = 0.03,
+        duck_ratio: float = 4.0,
+        duck_attack_ms: float = 30.0,
+        duck_release_ms: float = 350.0,
+        vocal_highpass_hz: int = 80,
+    ) -> dict[str, Any]:
+        """
+        Stage 5: Commercial 3-track (DUAL_PASS) / 2-track (BGM_ONLY) / 1-track (SINGLE_PASS & FULL_DUB)
+        loudness-normalized mix with vocal sidechain ducking, `normalize=0`, `alimiter`, and `-c:v copy`.
+        """
+        v_src = Path(video_path)
+        dst = Path(out_mp4)
+        if not v_src.is_file():
+            raise NonRetryableTransportError(f"Master video not found: {v_src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        v_meta = await self.probe(v_src)
+        dur = max(0.2, float(v_meta.get("duration_sec") or 1.0))
+
+        has_vocal = bool(vocal_path and Path(vocal_path).is_file())
+        has_bgm = bool(bgm_path and Path(bgm_path).is_file())
+        has_sfx = bool(sfx_path and Path(sfx_path).is_file())
+        has_single = bool(single_audio_path and Path(single_audio_path).is_file())
+
+        inputs: list[str] = ["-i", str(v_src)]
+        mix_mode = "single"
+
+        def _pre_gain(db: float) -> str:
+            return f"volume={db:.2f}dB," if abs(db) >= 0.05 else ""
+
+        pad_trim = f"apad=whole_dur={dur:.3f},atrim=0:{dur:.3f},asetpts=PTS-STARTPTS"
+
+        if has_vocal and has_bgm and has_sfx:
+            mix_mode = "dual_pass"
+            inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path), "-i", str(sfx_path)])
+            fc = (
+                f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,asplit=2[v_mix][v_sc];"
+                f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,volume={bgm_volume_db:.1f}dB[bgm_base];"
+                f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
+                f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
+                f"[3:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                "[v_mix][bgm_ducked][sfx_lvl]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.95[a_out]"
+            )
+        elif has_vocal and has_bgm:
+            mix_mode = "bgm_only"
+            inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path)])
+            fc = (
+                f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,asplit=2[v_mix][v_sc];"
+                f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,volume={bgm_volume_db:.1f}dB[bgm_base];"
+                f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
+                f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
+                "[v_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.95[a_out]"
+            )
+        elif has_vocal and has_sfx:
+            mix_mode = "vocal_sfx"
+            inputs.extend(["-i", str(vocal_path), "-i", str(sfx_path)])
+            fc = (
+                f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11[v_mix];"
+                f"[2:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                "[v_mix][sfx_lvl]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.95[a_out]"
+            )
+        else:
+            chosen = single_audio_path if has_single else (bgm_path or sfx_path or vocal_path)
+            if not chosen or not Path(chosen).is_file():
+                raise NonRetryableTransportError("mix_commercial_tracks requires at least one valid audio track")
+            mix_mode = "single_track"
+            pre_db = single_pre_gain_db if has_single else (bgm_pre_gain_db if has_bgm else sfx_pre_gain_db)
+            inputs.extend(["-i", str(chosen)])
+            fc = (
+                f"[1:a]{_pre_gain(pre_db)}{pad_trim},"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,alimiter=limit=0.95[a_out]"
+            )
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            *inputs,
+            "-filter_complex",
+            fc,
+            "-map",
+            "0:v:0",
+            "-map",
+            "[a_out]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-ar",
+            "48000",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg mix_commercial_tracks failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "mix_mode": mix_mode, "probe": meta}
+
     async def mux_audio_video(
         self,
         video_path: str | Path,
@@ -587,6 +933,7 @@ class MediaProcessPool:
         orig_w: int,
         orig_h: int,
         target_count: int = 0,
+        allow_single: bool = False,
     ) -> dict[str, Any]:
         """
         Deterministic computer-vision grid layout detector for 2/3/4/5/6/8/9-grid clothing collages.
@@ -668,7 +1015,8 @@ class MediaProcessPool:
         def _axis_fit_map(vertical: bool, b0: int, b1: int, s0: int, s1: int) -> dict[int, float]:
             span = max(1, s1 - s0)
             stds, diffs, _ = _line_stats(vertical, b0, b1, s0, s1)
-            med_std = median(stds) if stds else 0.0
+            sorted_stds = sorted(stds) if stds else [0.0]
+            ref_std = sorted_stds[int(0.85 * (len(sorted_stds) - 1))]
             rad = max(2, round(span * 0.028))
 
             def _seam_at(frac: float) -> float:
@@ -680,12 +1028,12 @@ class MediaProcessPool:
 
                 # Signal A: uniform solid gutter / divider strip
                 gutter_score = 0.0
-                if med_std > 6.5:
+                if ref_std > 6.5:
                     win_stds = stds[lo : hi + 1]
                     min_s = min(win_stds)
-                    thresh_s = max(3.5, 0.28 * med_std)
+                    thresh_s = max(3.5, 0.25 * ref_std)
                     if min_s < thresh_s:
-                        gutter_score = max(0.0, min(1.0, 1.0 - min_s / max(6.0, 0.36 * med_std)))
+                        gutter_score = max(0.0, min(1.0, 1.0 - min_s / max(6.0, 0.34 * ref_std)))
 
                 # Signal B: sharp cross-boundary jump across the band (borderless collages)
                 jump_score = 0.0
@@ -748,6 +1096,13 @@ class MediaProcessPool:
             avg_err = sum(errs) / max(1, len(errs))
             return max(-0.06, 0.06 - 0.05 * avg_err)
 
+        # Regime A (unified single/multi-garment auto-detection):
+        # On clean studio backdrops (uniform corners), count distinct separated garment objects directly!
+        if allow_single and target_count == 0:
+            studio_det = MediaProcessPool._detect_studio_garment_objects(gray, aw, ah)
+            if studio_det is not None:
+                return studio_det
+
         # Evaluate 2-row and 2-col uniform grids using half-band scores on the exact same scale as asymmetric grids
         score_2x2 = 0.5 * (
             (fy[2] + 0.5 * (top_x[2] + bot_x[2])) + (fx[2] + 0.5 * (left_y[2] + right_y[2]))
@@ -758,6 +1113,8 @@ class MediaProcessPool:
             ("1x2", 2, fx[1] + fy[2] + 0.04),
             ("3x1", 3, fx[3] + fy[1] + 0.04),
             ("1x3", 3, fx[1] + fy[3] + 0.04),
+            ("4x1", 4, fx[4] + fy[1] + 0.04),
+            ("1x4", 4, fx[1] + fy[4] + 0.04),
             ("2x2", 4, score_2x2 + 0.04),
             ("3x2", 6, fy[2] + 0.5 * (top_x[3] + bot_x[3]) + 0.04),
             ("2x3", 6, fx[2] + 0.5 * (left_y[3] + right_y[3]) + 0.04),
@@ -775,9 +1132,12 @@ class MediaProcessPool:
             ("2|3", 5, fx[2] + 0.5 * (left_y[2] + right_y[3])),
             ("3|2", 5, fx[2] + 0.5 * (left_y[3] + right_y[2])),
         ]
+        if allow_single:
+            # Conservative bonus on 1x1 so single-garment photos are never falsely sliced in half
+            candidates.insert(0, ("1x1", 1, fx[1] + fy[1] + 0.08))
 
-        if target_count in {2, 3, 4, 5, 6, 8, 9}:
-            filtered = [c for c in candidates if c[1] == target_count]
+        if target_count in {1, 2, 3, 4, 5, 6, 8, 9}:
+            filtered = [c for c in candidates if c[1] == target_count] or candidates
         else:
             filtered = candidates
 
@@ -804,13 +1164,194 @@ class MediaProcessPool:
             "content_box": (ix0 / aw, iy0 / ah, ix1 / aw, iy1 / ah),
         }
 
+    @staticmethod
+    def _detect_studio_garment_objects(gray: bytes, aw: int, ah: int) -> dict[str, Any] | None:
+        """
+        Detect 1 (single) vs N (2..9) distinct garments on a uniform studio/ecommerce backdrop.
+        Handles centered single garments (1x1), horizontal strips (2x1/3x1/4x1), and clean grids (2x2/3x2/3x3),
+        including white-on-cream dresses via combined luminance + local edge energy.
+        """
+        if aw < 32 or ah < 32:
+            return None
+
+        # Sample 4 interior corner patches (3% inset to skip thin frame borders)
+        mx = max(2, int(aw * 0.03))
+        my = max(2, int(ah * 0.03))
+        patch_r = 2
+        corner_centers = [
+            (mx, my),
+            (aw - 1 - mx, my),
+            (mx, ah - 1 - my),
+            (aw - 1 - mx, ah - 1 - my),
+        ]
+        corner_means: list[float] = []
+        corner_stds: list[float] = []
+        for cx, cy in corner_centers:
+            vals = [
+                gray[y * aw + x]
+                for y in range(max(0, cy - patch_r), min(ah, cy + patch_r + 1))
+                for x in range(max(0, cx - patch_r), min(aw, cx + patch_r + 1))
+            ]
+            m = sum(vals) / len(vals)
+            s = math.sqrt(sum((v - m) * (v - m) for v in vals) / len(vals))
+            corner_means.append(m)
+            corner_stds.append(s)
+
+        if max(corner_stds) > 6.0 or (max(corner_means) - min(corner_means)) > 24.0:
+            return None
+
+        bg_luma = median(corner_means)
+        bg_tol = max(7.0, min(15.0, max(corner_stds) * 3.0 + 6.5))
+
+        # Build foreground mask (luminance deviation OR crisp local edge energy for light-on-light garments)
+        fg = bytearray(aw * ah)
+        fg_total = 0
+        for y in range(1, ah - 1):
+            row_off = y * aw
+            up_off = (y - 1) * aw
+            dn_off = (y + 1) * aw
+            for x in range(1, aw - 1):
+                v = gray[row_off + x]
+                # Skip bright white divider gutters (pure 253..255 bars separating gray cells)
+                if bg_luma < 246.0 and v >= 251:
+                    continue
+                if abs(v - bg_luma) > bg_tol:
+                    fg[row_off + x] = 1
+                    fg_total += 1
+                    continue
+                gx = abs(v - gray[row_off + x - 1]) + abs(v - gray[row_off + x + 1])
+                gy = abs(v - gray[up_off + x]) + abs(v - gray[dn_off + x])
+                if gx + gy > 18:
+                    fg[row_off + x] = 1
+                    fg_total += 1
+
+        fg_frac = fg_total / float(aw * ah)
+        # If almost everything is foreground (dense textured photo collage without studio backdrop), defer to seam logic
+        if fg_frac < 0.02 or fg_frac > 0.78:
+            return None
+
+        def _find_bands(
+            profile: list[float],
+            min_val: float,
+            max_gap: int,
+            min_len: int,
+            hard_breaks: set[int] | None = None,
+        ) -> list[tuple[int, int]]:
+            breaks = hard_breaks or set()
+            active = [v >= min_val and (i not in breaks) for i, v in enumerate(profile)]
+            raw_spans: list[tuple[int, int]] = []
+            start: int | None = None
+            for i, on in enumerate(active):
+                if on and start is None:
+                    start = i
+                elif not on and start is not None:
+                    raw_spans.append((start, i))
+                    start = None
+            if start is not None:
+                raw_spans.append((start, len(active)))
+            if not raw_spans:
+                return []
+            merged: list[tuple[int, int]] = [raw_spans[0]]
+            for s, e in raw_spans[1:]:
+                ps, pe = merged[-1]
+                has_break = any(b in breaks for b in range(pe, s))
+                if (not has_break) and (s - pe <= max_gap):
+                    merged[-1] = (ps, e)
+                else:
+                    merged.append((s, e))
+            return [(s, e) for s, e in merged if (e - s) >= min_len]
+
+        # 1. Find vertical row bands of garments (respecting explicit white divider lines)
+        row_prof = [sum(fg[y * aw : (y + 1) * aw]) / float(aw) for y in range(ah)]
+        row_breaks: set[int] = set()
+        if bg_luma < 246.0:
+            for y in range(ah):
+                row_vals = gray[y * aw : (y + 1) * aw]
+                if sum(1 for v in row_vals if v >= 249) / float(aw) > 0.85:
+                    row_prof[y] = 0.0
+                    row_breaks.add(y)
+        row_bands = _find_bands(
+            row_prof,
+            min_val=0.015,
+            max_gap=max(2, int(ah * 0.02)),
+            min_len=max(8, int(ah * 0.12)),
+            hard_breaks=row_breaks,
+        )
+        if not row_bands or len(row_bands) > 4:
+            return None
+
+        # 2. Within each row band, find distinct horizontal garment objects
+        row_cells: list[list[tuple[float, float, float, float]]] = []
+        for r_idx, (ry0, ry1) in enumerate(row_bands):
+            band_h = max(1, ry1 - ry0)
+            col_prof = [sum(fg[y * aw + x] for y in range(ry0, ry1)) / float(band_h) for x in range(aw)]
+            col_breaks: set[int] = set()
+            if bg_luma < 246.0:
+                for x in range(aw):
+                    if sum(1 for y in range(ry0, ry1) if gray[y * aw + x] >= 249) / float(band_h) > 0.85:
+                        col_prof[x] = 0.0
+                        col_breaks.add(x)
+            # Require >= 8% vertical occupancy in a column so soft floor shadows never bridge adjacent garments
+            col_bands = _find_bands(
+                col_prof,
+                min_val=0.08,
+                max_gap=max(2, int(aw * 0.018)),
+                min_len=max(8, int(aw * 0.06)),
+                hard_breaks=col_breaks,
+            )
+            if not col_bands or len(col_bands) > 5:
+                return None
+
+            # Expand each garment box to clean midpoints between neighbors (never clips sleeves/hems!)
+            r_top = 0.0 if r_idx == 0 else 0.5 * (row_bands[r_idx - 1][1] + ry0) / ah
+            r_bot = 1.0 if r_idx == len(row_bands) - 1 else 0.5 * (ry1 + row_bands[r_idx + 1][0]) / ah
+
+            band_boxes: list[tuple[float, float, float, float]] = []
+            for ci, (cx0, cx1) in enumerate(col_bands):
+                c_left = 0.0 if ci == 0 else 0.5 * (col_bands[ci - 1][1] + cx0) / aw
+                c_right = 1.0 if ci == len(col_bands) - 1 else 0.5 * (cx1 + col_bands[ci + 1][0]) / aw
+                band_boxes.append((round(c_left, 4), round(r_top, 4), round(c_right, 4), round(r_bot, 4)))
+            row_cells.append(band_boxes)
+
+        counts_per_row = [len(rc) for rc in row_cells]
+        total_objs = sum(counts_per_row)
+        if total_objs == 1:
+            return {
+                "layout": "1x1",
+                "count": 1,
+                "score": 1.9,
+                "confidence": "high",
+                "content_box": (0.0, 0.0, 1.0, 1.0),
+                "boxes": [(0.0, 0.0, 1.0, 1.0)],
+            }
+        if total_objs > 9:
+            return None
+
+        if len(set(counts_per_row)) == 1:
+            layout_key = f"{counts_per_row[0]}x{len(counts_per_row)}"
+        elif len(counts_per_row) == 2:
+            layout_key = f"{counts_per_row[0]}+{counts_per_row[1]}"
+        else:
+            layout_key = f"{max(counts_per_row)}x{len(counts_per_row)}"
+
+        flat_boxes = [box for rc in row_cells for box in rc]
+        return {
+            "layout": layout_key,
+            "count": total_objs,
+            "score": 1.9,
+            "confidence": "high",
+            "content_box": (0.0, 0.0, 1.0, 1.0),
+            "boxes": flat_boxes,
+        }
+
     async def detect_image_grid_layout(
         self,
         image_path: str | Path,
         *,
         target_count: int = 0,
+        allow_single: bool = False,
     ) -> dict[str, Any]:
-        """Auto-detect 2/3/4/5/6/8/9-grid clothing collage layout via FFmpeg grayscale seam analysis."""
+        """Auto-detect single (1x1) or 2/3/4/5/6/8/9-grid clothing collage layout via FFmpeg seam analysis."""
         src = Path(image_path)
         if not src.is_file():
             raise NonRetryableTransportError(f"Grid image file not found: {src}")
@@ -852,6 +1393,7 @@ class MediaProcessPool:
             orig_w,
             orig_h,
             target_count=target_count,
+            allow_single=allow_single,
         )
 
     async def split_image_grid(
@@ -863,12 +1405,12 @@ class MediaProcessPool:
         layout: str = "auto",
         trim_ratio: float = 0.02,
         name_prefix: str = "",
+        allow_single: bool = False,
     ) -> dict[str, Any]:
         """
-        Deterministically detect and slice a 2/3/4/5/6/8/9-grid clothing collage into individual PNG garment images.
-        - `grid_count == 0` & `layout == "auto"`: auto-detects across 2/3/4/5/6/8/9 (uniform & asymmetric 2+3/3+2/etc.)
-        - `grid_count in {2,3,4,5,6,8,9}` & `layout == "auto"`: auto-detects best orientation/arrangement for that count
-        - explicit `layout` (`2x2`, `3x2`, `2+3`, `3+2`, `1|2`, `4x2`, `3x3`, etc.): uses exact requested layout
+        Deterministically detect and slice a clothing image into individual PNG garment images.
+        - When `allow_single=True` and `grid_count == 0` and `layout == "auto"`, single-garment images
+          resolve to `1x1` (`count == 1`, returning original image directly without cropping).
         """
         src = Path(image_path)
         if not src.is_file():
@@ -884,22 +1426,58 @@ class MediaProcessPool:
         detect_confidence = "manual"
         content_box = (0.0, 0.0, 1.0, 1.0)
 
+        custom_boxes: list[tuple[float, float, float, float]] | None = None
         if re.fullmatch(r"\d+\s*(?:[x×+|\|])\s*\d+", raw_layout):
             eff_layout = re.sub(r"\s+", "", raw_layout).replace("×", "x")
         else:
             auto_detected = True
             target_cnt = int(grid_count or 0)
-            det = await self.detect_image_grid_layout(src, target_count=target_cnt)
+            det = await self.detect_image_grid_layout(
+                src,
+                target_count=target_cnt,
+                allow_single=bool(allow_single and target_cnt == 0),
+            )
             eff_layout = str(det["layout"])
             detect_confidence = str(det["confidence"])
             content_box = tuple(det.get("content_box") or (0.0, 0.0, 1.0, 1.0))  # type: ignore[assignment]
+            raw_boxes = det.get("boxes")
+            if isinstance(raw_boxes, list) and raw_boxes:
+                custom_boxes = [tuple(b) for b in raw_boxes]  # type: ignore[misc]
 
-        boxes, cols_hint, rows_hint = self._build_layout_boxes(eff_layout)
+        prefix = name_prefix.strip() or src.stem or "服装"
+        if eff_layout == "1x1":
+            return {
+                "source_path": str(src),
+                "source_width": width,
+                "source_height": height,
+                "cols": 1,
+                "rows": 1,
+                "layout": "1x1",
+                "count": 1,
+                "auto_detected": auto_detected,
+                "confidence": detect_confidence,
+                "cells": [
+                    {
+                        "index": 1,
+                        "name": prefix,
+                        "path": str(src),
+                        "width": width,
+                        "height": height,
+                    }
+                ],
+                "output_path": str(src),
+            }
+
+        if custom_boxes is not None:
+            boxes = custom_boxes
+            cols_hint = max(1, len({round(b[0], 2) for b in boxes}))
+            rows_hint = max(1, len({round(b[1], 2) for b in boxes}))
+        else:
+            boxes, cols_hint, rows_hint = self._build_layout_boxes(eff_layout)
         total_cells = len(boxes)
         eff_trim = max(0.0, min(0.12, float(trim_ratio)))
         target_dir = Path(out_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
-        prefix = name_prefix.strip() or src.stem or "服装"
         safe_stem = re.sub(r"[^\w\u4e00-\u9fff-]+", "_", prefix)[:24] or "grid"
         safe_layout_tag = eff_layout.replace("|", "v").replace("+", "p")
 
@@ -1661,6 +2239,64 @@ class MediaPoolProvider(BaseProvider):
             )
         elif op == "strip_audio":
             data = await self.pool.strip_audio(file_path, req.payload["output_path"])
+        elif op == "demux_audio":
+            data = await self.pool.demux_audio(
+                file_path,
+                req.payload["output_path"],
+                sample_rate=int(req.payload.get("sample_rate", 48000)),
+                channels=int(req.payload.get("channels", 2)),
+            )
+        elif op == "create_silent_proxy":
+            data = await self.pool.create_silent_proxy(
+                file_path,
+                req.payload["output_path"],
+                max_width=int(req.payload.get("max_width", 720)),
+                crf=int(req.payload.get("crf", 28)),
+                preset=str(req.payload.get("preset", "veryfast")),
+            )
+        elif op == "qa_audio_track":
+            data = await self.pool.qa_audio_track(
+                file_path,
+                expected_duration_sec=(
+                    float(req.payload["expected_duration_sec"])
+                    if req.payload.get("expected_duration_sec") is not None
+                    else None
+                ),
+                warn_duration_drift_sec=float(req.payload.get("warn_duration_drift_sec", 0.3)),
+                max_duration_drift_sec=float(req.payload.get("max_duration_drift_sec", 1.0)),
+                min_mean_volume_db=float(req.payload.get("min_mean_volume_db", -60.0)),
+                max_peak_volume_db=float(req.payload.get("max_peak_volume_db", -0.5)),
+            )
+        elif op == "gate_sfx_windows":
+            data = await self.pool.gate_sfx_windows(
+                file_path,
+                req.payload["output_path"],
+                windows=list(req.payload.get("windows") or []),
+                pad_before_sec=float(req.payload.get("pad_before_sec", 0.2)),
+                pad_after_sec=float(req.payload.get("pad_after_sec", 0.3)),
+            )
+        elif op == "mix_commercial_tracks":
+            data = await self.pool.mix_commercial_tracks(
+                file_path,
+                req.payload["output_path"],
+                vocal_path=req.payload.get("vocal_path"),
+                bgm_path=req.payload.get("bgm_path"),
+                sfx_path=req.payload.get("sfx_path"),
+                single_audio_path=req.payload.get("single_audio_path"),
+                vocal_lufs=float(req.payload.get("vocal_lufs", -16.0)),
+                bgm_lufs=float(req.payload.get("bgm_lufs", -16.0)),
+                sfx_lufs=float(req.payload.get("sfx_lufs", -18.0)),
+                bgm_volume_db=float(req.payload.get("bgm_volume_db", -14.0)),
+                sfx_volume_db=float(req.payload.get("sfx_volume_db", -8.0)),
+                bgm_pre_gain_db=float(req.payload.get("bgm_pre_gain_db", 0.0)),
+                sfx_pre_gain_db=float(req.payload.get("sfx_pre_gain_db", 0.0)),
+                single_pre_gain_db=float(req.payload.get("single_pre_gain_db", 0.0)),
+                duck_threshold=float(req.payload.get("duck_threshold", 0.03)),
+                duck_ratio=float(req.payload.get("duck_ratio", 4.0)),
+                duck_attack_ms=float(req.payload.get("duck_attack_ms", 30.0)),
+                duck_release_ms=float(req.payload.get("duck_release_ms", 350.0)),
+                vocal_highpass_hz=int(req.payload.get("vocal_highpass_hz", 80)),
+            )
         elif op == "mux_audio_video":
             data = await self.pool.mux_audio_video(
                 file_path,
@@ -1757,6 +2393,7 @@ class MediaPoolProvider(BaseProvider):
                 layout=str(req.payload.get("layout", "auto")),
                 trim_ratio=float(req.payload.get("trim_ratio", 0.02)),
                 name_prefix=str(req.payload.get("name_prefix", "")),
+                allow_single=bool(req.payload.get("allow_single", False)),
             )
         else:
             raise NonRetryableTransportError(f"Unsupported media operation: {op}")

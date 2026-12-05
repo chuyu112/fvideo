@@ -71,6 +71,7 @@ struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {
     var name: String
     var path: String
     var filename: String
+    var occasion: String? = nil
     var sourceGarmentPath: String? = nil
     var sourceDesc: String? = nil
     var generatedByModel: String? = nil
@@ -83,6 +84,10 @@ struct GarmentDraftItem: Identifiable, Equatable {
     var filename: String
     var note: String = ""
     var enabled: Bool = true
+    var sourceImagePath: String? = nil
+    var sourceGroupId: String? = nil
+    var sourceName: String = ""
+    var detectedLayout: String = "1x1"
 }
 
 struct WardrobeStorage: Codable {
@@ -141,23 +146,33 @@ struct ImageModelSpec: Identifiable, Codable, Hashable {
 
     static let defaults: [ImageModelSpec] = [
         ImageModelSpec(
-            id: "seedream_5_5",
-            key: "doubao-seedream-5-5",
-            name: "Seedream 5.5",
-            label: "Seedream 5.5（默认推荐 · 真实质感换装）",
-            qualities: ["1.5K", "2K", "3K"],
-            defaultQuality: "2K",
-            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
-            counts: [1, 2, 4]
-        ),
-        ImageModelSpec(
             id: "general_pro",
             key: "nebula-ultra",
             name: "General image Pro",
-            label: "General image Pro（最强编辑 · 高一致性）",
+            label: "General image Pro（人脸锁定最强 · 局部换装推荐）",
             qualities: ["1K", "2K", "4K"],
             defaultQuality: "2K",
-            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+            ratios: ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "auto"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "seedream_5_0_pro",
+            key: "doubao-seedream-5-0-pro",
+            name: "Seedream 5.0 Pro",
+            label: "Seedream 5.0 Pro（精准局部编辑 · 高保真脸型）",
+            qualities: ["1K", "2K"],
+            defaultQuality: "2K",
+            ratios: ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "21:9"],
+            counts: [1, 2, 4]
+        ),
+        ImageModelSpec(
+            id: "seedream_5_5",
+            key: "doubao-seedream-5-5",
+            name: "Seedream 5.5",
+            label: "Seedream 5.5（质感换装 · 需防轻微美颜漂移）",
+            qualities: ["1.5K", "2K", "3K"],
+            defaultQuality: "2K",
+            ratios: ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "21:9"],
             counts: [1, 2, 4]
         ),
         ImageModelSpec(
@@ -167,17 +182,7 @@ struct ImageModelSpec: Identifiable, Codable, Hashable {
             label: "General image V2.1（多图参考一致）",
             qualities: ["1K", "2K", "4K"],
             defaultQuality: "2K",
-            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
-            counts: [1, 2, 4]
-        ),
-        ImageModelSpec(
-            id: "seedream_5_0_pro",
-            key: "doubao-seedream-5-0-pro",
-            name: "Seedream 5.0 Pro",
-            label: "Seedream 5.0 Pro（精准交互编辑）",
-            qualities: ["1K", "2K"],
-            defaultQuality: "2K",
-            ratios: ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+            ratios: ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "auto"],
             counts: [1, 2, 4]
         ),
         ImageModelSpec(
@@ -298,9 +303,9 @@ struct RegionOption: Identifiable, Codable, Hashable {
     }
 
     static let fallbackPresets: [RegionOption] = [
-        RegionOption(id: "tw", name: "台湾", flag: "🇹🇼", scriptType: "繁體中文", currency: "新台幣", toneGuide: "台灣親切自然生活口語", localCues: "台北101/騎樓 · 三百坪展廳", defaultSelected: true),
-        RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: true),
-        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "地道香港粵語（廣東話）口播", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: true),
+        RegionOption(id: "tw", name: "台湾", flag: "🏮", scriptType: "繁體中文", currency: "新台幣", toneGuide: "台灣親切自然生活口語", localCues: "台北101/騎樓 · 三百坪展廳", defaultSelected: false),
+        RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: false),
+        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "地道香港粵語（廣東話）口播", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: false),
         RegionOption(id: "my", name: "马来西亚", flag: "🇲🇾", scriptType: "简体中文", currency: "马币", toneGuide: "大马华人热情接地气", localCues: "吉隆坡双峰塔/槟城 · 包清关", defaultSelected: false),
         RegionOption(id: "vn", name: "越南", flag: "🇻🇳", scriptType: "简体中文", currency: "美金锚点", toneGuide: "直击假货痛点强调真货", localCues: "胡志明市/河内 · 权威证书", defaultSelected: false),
         RegionOption(id: "th", name: "泰国", flag: "🇹🇭", scriptType: "简体中文", currency: "泰铢", toneGuide: "温和真诚重护身寓意", localCues: "曼谷暹罗/湄南河 · 观音佛公", defaultSelected: false),
@@ -308,6 +313,8 @@ struct RegionOption: Identifiable, Codable, Hashable {
         RegionOption(id: "au", name: "澳大利亚", flag: "🇦🇺", scriptType: "简体中文", currency: "澳币", toneGuide: "澳洲华人阳光随和", localCues: "悉尼歌剧院/墨尔本 · 直发", defaultSelected: false),
         RegionOption(id: "us", name: "美国", flag: "🇺🇸", scriptType: "简体中文", currency: "美金", toneGuide: "北美华人爽快种草", localCues: "纽约/洛杉矶/湾区 · 省三分之二", defaultSelected: false),
         RegionOption(id: "uk", name: "英国", flag: "🇬🇧", scriptType: "简体中文", currency: "英镑", toneGuide: "英伦华人从容格调", localCues: "伦敦/曼城 · 全英包清关", defaultSelected: false),
+        RegionOption(id: "jp", name: "日本", flag: "🇯🇵", scriptType: "简体中文", currency: "日元", toneGuide: "在日华人精致细腻分享", localCues: "东京晴空塔/大阪 · 全日包清关", defaultSelected: false),
+        RegionOption(id: "nz", name: "新西兰", flag: "🇳🇿", scriptType: "简体中文", currency: "纽币", toneGuide: "新西兰华人松弛真诚", localCues: "奥克兰/基督城 · 直发包清关", defaultSelected: false),
         RegionOption(id: "global", name: "全球华人", flag: "🌍", scriptType: "简体中文", currency: "专柜三分之一", toneGuide: "海外华人东方翡翠情结共鸣", localCues: "国际都市航拍 · 全球直发", defaultSelected: false)
     ]
 }
@@ -636,6 +643,12 @@ struct ToolHealth: Equatable {
     var libtvInstalled: Bool = false
     var libtvLoggedIn: Bool = false
     var libtvDetail: String = "检查中…"
+    var jimengInstalled: Bool = false
+    var jimengLoggedIn: Bool = false
+    var jimengDetail: String = "检查中…"
+    var flovaInstalled: Bool = false
+    var flovaLoggedIn: Bool = false
+    var flovaDetail: String = "检查中…"
     var outputsDir: String = ""
 }
 

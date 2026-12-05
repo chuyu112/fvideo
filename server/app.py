@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -26,6 +27,8 @@ from server.worker import default_poll_checker, webhook_alert_hook
 from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
+
+STUDIO_API_BUILD = "2026.12.05.4"
 
 
 @dataclass
@@ -177,6 +180,8 @@ def create_control_plane_app(
         hb_alive = rt.heartbeat_task is not None and not rt.heartbeat_task.done()
         return {
             "status": "ok",
+            "api_build": STUDIO_API_BUILD,
+            "pid": os.getpid(),
             "heartbeat_running": hb_alive,
             "workflows": sorted(rt.scheduler.graphs.keys()),
             "router": rt.router.get_status(),

@@ -190,7 +190,7 @@ private struct WardrobePanelCard: View {
                     .onTapGesture { openWardrobePicker() }
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        LazyHStack(spacing: 8) {
                             ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
                                 let isNext = vm.wardrobeMode == .sequential
                                     && vm.wardrobeOutfits.count > 1
@@ -308,17 +308,17 @@ private struct WardrobeThumbTile: View {
     var body: some View {
         VStack(spacing: 3) {
             ZStack(alignment: .top) {
-                if let nsImg = NSImage(contentsOfFile: outfit.path) {
+                if let nsImg = AppViewModel.cachedThumbnail(path: outfit.path, maxPixel: 240) {
                     Image(nsImage: nsImg)
                         .resizable()
-                        .scaledToFill()
-                        .frame(width: 62, height: 68)
-                        .clipped()
+                        .scaledToFit()
+                        .frame(width: 96, height: 64)
+                        .background(Color(NSColor.windowBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 7))
                 } else {
                     RoundedRectangle(cornerRadius: 7)
                         .fill(Color.secondary.opacity(0.15))
-                        .frame(width: 62, height: 68)
+                        .frame(width: 96, height: 64)
                         .overlay(Image(systemName: "photo").foregroundColor(.secondary))
                 }
 
@@ -357,7 +357,7 @@ private struct WardrobeThumbTile: View {
                 }
                 .padding(3)
             }
-            .frame(width: 62, height: 68)
+            .frame(width: 96, height: 64)
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
                     .stroke(isNextSequential ? Color.accentColor : Color.primary.opacity(0.10), lineWidth: isNextSequential ? 1.5 : 0.8)
@@ -369,51 +369,128 @@ private struct WardrobeThumbTile: View {
                 .font(.system(size: 9.5))
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .frame(width: 62)
+                .frame(width: 96)
         }
+    }
+}
+
+private struct PreviewImageItem: Identifiable {
+    let id = UUID()
+    let title: String
+    let path: String
+}
+
+private struct FullImagePreviewOverlay: View {
+    let item: PreviewImageItem
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            // Clicking anywhere outside the image card immediately closes the preview
+            Color.black.opacity(0.52)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { onClose() }
+
+            VStack(spacing: 10) {
+                HStack {
+                    Text(item.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let info = AppViewModel.inspectImageInfo(path: item.path) {
+                        Text(info.label)
+                            .font(.caption.monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14))
+                            .foregroundColor(.accentColor)
+                            .clipShape(Capsule())
+                    }
+                    Spacer()
+                    Button("在访达中显示") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+                    }
+                    .controlSize(.small)
+                    Button("关闭") { onClose() }
+                        .controlSize(.small)
+                        .keyboardShortcut(.cancelAction)
+                }
+
+                if let nsImg = AppViewModel.cachedThumbnail(path: item.path, maxPixel: 1400) {
+                    Image(nsImage: nsImg)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 660, maxHeight: 480)
+                        .background(Color(NSColor.windowBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    Text("图片文件不存在：\(item.path)")
+                        .foregroundColor(.secondary)
+                        .frame(width: 480, height: 320)
+                }
+            }
+            .padding(14)
+            .background(Color(NSColor.windowBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .shadow(color: Color.black.opacity(0.28), radius: 22, y: 8)
+            .padding(24)
+            // Intercept taps inside the card so clicking the image/buttons doesn't fall through to the backdrop
+            .onTapGesture {}
+        }
+        .transition(.opacity)
     }
 }
 
 private struct WardrobeManagerSheet: View {
     @ObservedObject var vm: AppViewModel
     @Environment(\.dismiss) private var dismiss
+    @State private var previewItem: PreviewImageItem? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // Sheet Header + Tab Switcher
-            HStack(spacing: 10) {
-                Label("花花衣柜 & AI 虚拟试衣间", systemImage: "tshirt.fill")
-                    .font(.headline)
+        ZStack {
+            VStack(alignment: .leading, spacing: 12) {
+                // Sheet Header + Tab Switcher
+                HStack(spacing: 10) {
+                    Label("花花衣柜 & AI 虚拟试衣间", systemImage: "tshirt.fill")
+                        .font(.headline)
 
-                Spacer()
+                    Spacer()
 
-                Picker("", selection: $vm.wardrobeSheetTab) {
-                    Text("衣柜列表 (\(vm.wardrobeOutfits.count))").tag(0)
-                    Text("✨ AI 换装生图").tag(1)
+                    Picker("", selection: $vm.wardrobeSheetTab) {
+                        Text("衣柜列表 (\(vm.wardrobeOutfits.count))").tag(0)
+                        Text("✨ AI 换装生图").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 240)
+
+                    Button("完成") {
+                        dismiss()
+                    }
+                    .controlSize(.small)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 240)
 
-                Button("完成") {
-                    dismiss()
+                if vm.wardrobeSheetTab == 0 {
+                    WardrobeListTabView(vm: vm, previewItem: $previewItem)
+                } else {
+                    WardrobeTryOnTabView(vm: vm, previewItem: $previewItem)
                 }
-                .controlSize(.small)
             }
+            .padding(16)
 
-            if vm.wardrobeSheetTab == 0 {
-                WardrobeListTabView(vm: vm)
-            } else {
-                WardrobeTryOnTabView(vm: vm)
+            if let item = previewItem {
+                FullImagePreviewOverlay(item: item) {
+                    previewItem = nil
+                }
             }
         }
-        .padding(16)
-        .frame(width: 680, height: 600)
+        .frame(width: 740, height: 640)
     }
 }
 
 private struct WardrobeListTabView: View {
     @ObservedObject var vm: AppViewModel
+    @Binding var previewItem: PreviewImageItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -538,17 +615,22 @@ private struct WardrobeListTabView: View {
                                     .background(isNext ? Color.accentColor : Color.primary.opacity(0.07))
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                                if let nsImg = NSImage(contentsOfFile: outfit.path) {
+                                if let nsImg = AppViewModel.cachedThumbnail(path: outfit.path, maxPixel: 260) {
                                     Image(nsImage: nsImg)
                                         .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 52, height: 68)
-                                        .clipped()
+                                        .scaledToFit()
+                                        .frame(width: 104, height: 60)
+                                        .background(Color(NSColor.windowBackgroundColor))
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            previewItem = PreviewImageItem(title: outfit.name, path: outfit.path)
+                                        }
+                                        .help("点击查看大图")
                                 } else {
                                     RoundedRectangle(cornerRadius: 8)
                                         .fill(Color.secondary.opacity(0.15))
-                                        .frame(width: 52, height: 68)
+                                        .frame(width: 104, height: 60)
                                 }
 
                                 VStack(alignment: .leading, spacing: 4) {
@@ -566,6 +648,16 @@ private struct WardrobeListTabView: View {
                                         )
                                         .textFieldStyle(.roundedBorder)
                                         .font(.subheadline.bold())
+
+                                        if let dim = AppViewModel.inspectImageInfo(path: outfit.path) {
+                                            Text(dim.label)
+                                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 2)
+                                                .background(Color.accentColor.opacity(0.12))
+                                                .foregroundColor(.accentColor)
+                                                .clipShape(Capsule())
+                                        }
 
                                         if let genModel = outfit.generatedByModel {
                                             Text("✨ \(genModel)")
@@ -591,22 +683,39 @@ private struct WardrobeListTabView: View {
                                     HStack(spacing: 6) {
                                         if let gp = outfit.sourceGarmentPath,
                                            FileManager.default.fileExists(atPath: gp),
-                                           let gImg = NSImage(contentsOfFile: gp) {
+                                           let gImg = AppViewModel.cachedThumbnail(path: gp, maxPixel: 120) {
                                             Image(nsImage: gImg)
                                                 .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 16, height: 16)
-                                                .clipped()
+                                                .scaledToFit()
+                                                .frame(width: 22, height: 18)
+                                                .background(Color(NSColor.windowBackgroundColor))
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
-                                            Text("由衣服图换装生成")
-                                                .font(.caption2)
-                                                .foregroundColor(.secondary)
+                                                .onTapGesture {
+                                                    previewItem = PreviewImageItem(title: "\(outfit.name)（原衣服图）", path: gp)
+                                                }
+                                                .help("点击查看原服装图")
                                         } else {
-                                            Text(outfit.filename)
-                                                .font(.caption2.monospaced())
+                                            Image(systemName: "tag")
+                                                .font(.system(size: 10))
                                                 .foregroundColor(.secondary)
-                                                .lineLimit(1)
                                         }
+
+                                        TextField(
+                                            "添加服装场合简介（如：适合商务洽谈、展厅接待、高端品鉴）",
+                                            text: Binding(
+                                                get: {
+                                                    vm.wardrobeOutfits.first(where: { $0.id == outfit.id })?.occasion
+                                                        ?? outfit.occasion
+                                                        ?? ""
+                                                },
+                                                set: { newVal in
+                                                    vm.updateWardrobeOutfitOccasion(id: outfit.id, newOccasion: newVal)
+                                                }
+                                            )
+                                        )
+                                        .textFieldStyle(.plain)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
                                     }
                                 }
 
@@ -623,11 +732,12 @@ private struct WardrobeListTabView: View {
                                 }
 
                                 if vm.wardrobeMode == .sequential && !isNext && vm.wardrobeOutfits.count > 1 {
-                                    Button("设为下套") {
+                                    Button("下条穿这套") {
                                         vm.setWardrobeStartIndex(idx)
                                     }
                                     .font(.caption2)
                                     .controlSize(.small)
+                                    .help("在「顺序轮换」模式下，指定下一条生成的视频从这套衣服开始穿，之后继续按顺序往后轮换")
                                 }
 
                                 HStack(spacing: 4) {
@@ -677,6 +787,7 @@ private struct WardrobeListTabView: View {
 
 private struct WardrobeTryOnTabView: View {
     @ObservedObject var vm: AppViewModel
+    @Binding var previewItem: PreviewImageItem?
 
     private let stylePresets: [String] = [
         "浅绿真丝新中式旗袍，温婉显白",
@@ -695,68 +806,19 @@ private struct WardrobeTryOnTabView: View {
                 .filter { !$0.isEmpty }
                 .count
         }
-        if vm.wardrobeTryOnInputMode == 2 {
-            return vm.wardrobeGridCells.filter(\.enabled).count
-        }
-        return vm.wardrobeGarmentQueue.count
-    }
-
-    private var gridPreviewColumns: [GridItem] {
-        let cellCount = vm.wardrobeGridCells.count
-        let colCount: Int
-        if cellCount <= 2 {
-            colCount = 2
-        } else if cellCount == 4 {
-            colCount = 2
-        } else if cellCount == 8 {
-            colCount = 4
-        } else {
-            colCount = 3
-        }
-        return Array(repeating: GridItem(.flexible(), spacing: 8), count: colCount)
-    }
-
-    private func gridLayoutOptions(for count: Int) -> [(String, String)] {
-        switch count {
-        case 2:
-            return [("auto", "自动识别"), ("2x1", "左右 2×1"), ("1x2", "上下 1×2")]
-        case 3:
-            return [
-                ("auto", "自动识别"),
-                ("3x1", "横排 3×1"),
-                ("1x3", "竖排 1×3"),
-                ("2+1", "上2下1"),
-                ("1+2", "上1下2"),
-                ("1|2", "左1右2"),
-                ("2|1", "左2右1")
-            ]
-        case 5:
-            return [
-                ("auto", "自动识别"),
-                ("2+3", "上2下3"),
-                ("3+2", "上3下2"),
-                ("2|3", "左2右3"),
-                ("3|2", "左3右2")
-            ]
-        case 6:
-            return [("auto", "自动识别"), ("3x2", "横版 3×2"), ("2x3", "竖版 2×3")]
-        case 8:
-            return [("auto", "自动识别"), ("4x2", "横版 4×2"), ("2x4", "竖版 2×4")]
-        default:
-            return []
-        }
+        return vm.wardrobeGarmentQueue.filter(\.enabled).count
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // 1. Base Portrait Anchor + Image Model Settings
             HStack(alignment: .top, spacing: 12) {
-                // Base Character Portrait (五官与身材锚点)
-                VStack(spacing: 6) {
+                // Base Character Portrait (五官与身材锚点，完整适配 16:9 三视图/定妆照不裁切)
+                VStack(spacing: 5) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 10)
                             .fill(Color(NSColor.windowBackgroundColor))
-                            .frame(width: 78, height: 100)
+                            .frame(width: 136, height: 80)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
                                     .strokeBorder(
@@ -766,13 +828,12 @@ private struct WardrobeTryOnTabView: View {
                             )
 
                         if let basePath = vm.effectiveBasePortraitPath,
-                           let nsImg = NSImage(contentsOfFile: basePath) {
+                           let nsImg = AppViewModel.cachedThumbnail(path: basePath, maxPixel: 300) {
                             Image(nsImage: nsImg)
                                 .resizable()
-                                .scaledToFill()
-                                .frame(width: 78, height: 100)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .scaledToFit()
+                                .frame(width: 132, height: 76)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                         } else {
                             VStack(spacing: 4) {
                                 Image(systemName: "person.crop.rectangle.badge.plus")
@@ -787,18 +848,25 @@ private struct WardrobeTryOnTabView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { openBasePortraitPicker() }
 
+                    if !vm.wardrobeBaseImageMeta.isEmpty {
+                        Text(vm.wardrobeBaseImageMeta)
+                            .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                            .foregroundColor(.green)
+                            .lineLimit(1)
+                    }
+
                     Button(vm.effectiveBasePortraitPath == nil ? "上传基准图" : "更换基准图") {
                         openBasePortraitPicker()
                     }
                     .font(.caption2)
                     .buttonStyle(.link)
                 }
-                .frame(width: 84)
+                .frame(width: 140)
 
                 // Model, Ratio, Quality, Count controls
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        Text("生图模型（LibTV 实时直连）")
+                        Text("生图模型")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
                         Spacer()
@@ -818,17 +886,22 @@ private struct WardrobeTryOnTabView: View {
                         vm.syncImageParamsForSelectedModel()
                     }
 
+                    Text("保人脸建议：优先 General image Pro 或 Seedream 5.0 Pro（Seedream 5.5 易轻微美颜改脸）")
+                        .font(.system(size: 9.5))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+
                     HStack(spacing: 12) {
                         HStack(spacing: 4) {
                             Text("画幅").font(.caption).foregroundColor(.secondary)
                             Picker("", selection: $vm.wardrobeImageRatio) {
-                                ForEach(vm.currentImageModelSpec.ratios, id: \.self) { r in
-                                    Text(r == "auto" ? "自动" : r).tag(r)
+                                ForEach(vm.wardrobeRatioOptions, id: \.self) { r in
+                                    Text(r == "auto" ? "自动 (\(vm.wardrobeDetectedRatio))" : r).tag(r)
                                 }
                             }
                             .labelsHidden()
                             .controlSize(.small)
-                            .frame(width: 78)
+                            .frame(width: 106)
                         }
 
                         HStack(spacing: 4) {
@@ -856,7 +929,7 @@ private struct WardrobeTryOnTabView: View {
                         }
                     }
 
-                    Toggle("锁定花花颈间满绿翡翠吊坠 & 展厅柔光背景（推荐，适配 2.1 SOP）", isOn: $vm.wardrobeKeepEmeraldPendant)
+                    Toggle("保持原图多视图构图与背景，并锁定花花颈间满绿翡翠吊坠", isOn: $vm.wardrobeKeepEmeraldPendant)
                         .font(.caption)
                         .toggleStyle(.checkbox)
                 }
@@ -865,28 +938,31 @@ private struct WardrobeTryOnTabView: View {
             .background(Color(NSColor.controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            // 2. Garment Input Mode Switcher (3 AI generation modes + direct character upload in Tab 0 = all 4 modes!)
-            HStack {
+            // 2. Unified Input Mode Switcher (0 = 单件/宫格自动识别合并入口, 1 = 服装文字描述)
+            HStack(spacing: 8) {
                 Picker("", selection: $vm.wardrobeTryOnInputMode) {
-                    Text("单/多件服装图").tag(0)
+                    Text("服装图（单件/宫格自动识别）").tag(0)
                     Text("服装文字描述").tag(1)
-                    Text("宫格自动切格批量").tag(2)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
 
                 if vm.wardrobeTryOnInputMode == 0 {
                     Button(action: openGarmentPicker) {
-                        Label("批量上传服装图", systemImage: "plus.circle.fill")
+                        Label("上传服装图", systemImage: "plus.circle.fill")
                             .font(.caption.bold())
                     }
                     .controlSize(.small)
-                } else if vm.wardrobeTryOnInputMode == 2 {
-                    Button(action: openGridPicker) {
-                        Label(vm.wardrobeGridImagePath == nil ? "上传宫格拼图" : "更换宫格图", systemImage: "square.grid.3x2.fill")
-                            .font(.caption.bold())
+
+                    if !vm.wardrobeGarmentQueue.isEmpty {
+                        Button("清空") {
+                            vm.clearGarmentQueue()
+                        }
+                        .font(.caption2)
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(vm.isSplittingWardrobeGrid || vm.isGeneratingWardrobe)
                     }
-                    .controlSize(.small)
                 }
             }
 
@@ -908,11 +984,14 @@ private struct WardrobeTryOnTabView: View {
                             Image(systemName: "tshirt.fill")
                                 .font(.system(size: 32))
                                 .foregroundColor(.purple.opacity(0.7))
-                            Text("拖拽或点击上传各种衣服图片（平铺图 / 挂拍 / 电商穿搭图均可，支持多选）")
-                                .font(.subheadline)
+                            Text("拖拽或点击上传单件衣服图或 2/3/4/5/6/8/9 宫格服装拼图")
+                                .font(.subheadline.bold())
+                                .multilineTextAlignment(.center)
+                            Text("支持单件与多宫格混传多张，系统自动识别单件或自动切格展开为独立单品")
+                                .font(.caption)
                                 .foregroundColor(.secondary)
                                 .multilineTextAlignment(.center)
-                            Button("选择 1 张或多张衣服图片", action: openGarmentPicker)
+                            Button("选择 1 张或多张服装图片", action: openGarmentPicker)
                                 .buttonStyle(.borderedProminent)
                                 .tint(.purple)
                                 .controlSize(.small)
@@ -922,44 +1001,130 @@ private struct WardrobeTryOnTabView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { openGarmentPicker() }
                     } else {
-                        ScrollView {
-                            LazyVStack(spacing: 8) {
-                                ForEach($vm.wardrobeGarmentQueue) { $item in
-                                    HStack(spacing: 10) {
-                                        if let nsImg = NSImage(contentsOfFile: item.garmentPath) {
-                                            Image(nsImage: nsImg)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 48, height: 56)
-                                                .clipped()
-                                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                                        } else {
-                                            RoundedRectangle(cornerRadius: 7)
-                                                .fill(Color.secondary.opacity(0.15))
-                                                .frame(width: 48, height: 56)
-                                        }
-
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            TextField("穿搭名称（会显示在衣柜与视频卡片上）", text: $item.name)
-                                                .textFieldStyle(.roundedBorder)
-                                                .font(.caption.bold())
-                                            TextField("可选微调说明（如：改成七分袖、配白色长裤）", text: $item.note)
-                                                .textFieldStyle(.roundedBorder)
-                                                .font(.caption2)
-                                        }
-
-                                        Button(action: { vm.removeGarmentFromQueue(id: item.id) }) {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundColor(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                    .padding(7)
-                                    .background(Color(NSColor.windowBackgroundColor))
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                        VStack(spacing: 0) {
+                            HStack(spacing: 8) {
+                                if vm.isSplittingWardrobeGrid {
+                                    ProgressView().controlSize(.mini)
+                                    Text("正在自动识别单件 / 宫格并切分…")
+                                        .font(.caption2.bold())
+                                        .foregroundColor(.purple)
+                                } else {
+                                    Text("待生成单品：已选 \(vm.wardrobeGarmentQueue.filter(\.enabled).count) / \(vm.wardrobeGarmentQueue.count) 件（支持单件与宫格混传）")
+                                        .font(.caption2.bold())
+                                        .foregroundColor(.secondary)
                                 }
+                                Spacer()
+                                let allSelected = vm.wardrobeGarmentQueue.allSatisfy(\.enabled)
+                                Button(allSelected ? "全不选" : "全选") {
+                                    vm.toggleAllGarmentsEnabled(!allSelected)
+                                }
+                                .font(.caption2)
+                                .buttonStyle(.link)
                             }
-                            .padding(8)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 7)
+                            .padding(.bottom, 4)
+
+                            ScrollView {
+                                LazyVStack(spacing: 7) {
+                                    ForEach($vm.wardrobeGarmentQueue) { $item in
+                                        HStack(spacing: 8) {
+                                            Toggle("", isOn: $item.enabled)
+                                                .toggleStyle(.checkbox)
+                                                .labelsHidden()
+
+                                            if let nsImg = AppViewModel.cachedThumbnail(path: item.garmentPath, maxPixel: 220) {
+                                                Image(nsImage: nsImg)
+                                                    .resizable()
+                                                    .scaledToFit()
+                                                    .frame(width: 88, height: 68)
+                                                    .padding(2)
+                                                    .background(Color(NSColor.textBackgroundColor))
+                                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 7)
+                                                            .stroke(Color.primary.opacity(0.10), lineWidth: 0.8)
+                                                    )
+                                                    .opacity(item.enabled ? 1.0 : 0.4)
+                                                    .contentShape(Rectangle())
+                                                    .onTapGesture {
+                                                        previewItem = PreviewImageItem(title: item.name, path: item.garmentPath)
+                                                    }
+                                                    .help("点击查看完整原图")
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 7)
+                                                    .fill(Color.secondary.opacity(0.15))
+                                                    .frame(width: 88, height: 68)
+                                            }
+
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack(spacing: 5) {
+                                                    TextField("穿搭名称（会显示在衣柜与视频卡片上）", text: $item.name)
+                                                        .textFieldStyle(.roundedBorder)
+                                                        .font(.caption.bold())
+
+                                                    let isMulti = item.detectedLayout != "1x1" && item.detectedLayout != "识别中…"
+                                                    Text(item.detectedLayout == "1x1" ? "单件" : (isMulti ? "自动切格 \(item.detectedLayout)" : item.detectedLayout))
+                                                        .font(.system(size: 9.5, weight: .semibold))
+                                                        .padding(.horizontal, 5)
+                                                        .padding(.vertical, 1.5)
+                                                        .background(isMulti ? Color.purple.opacity(0.15) : Color.green.opacity(0.14))
+                                                        .foregroundColor(isMulti ? .purple : .green)
+                                                        .clipShape(Capsule())
+
+                                                    if let gDim = AppViewModel.inspectImageInfo(path: item.garmentPath) {
+                                                        Text(gDim.label)
+                                                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                                                            .padding(.horizontal, 5)
+                                                            .padding(.vertical, 1.5)
+                                                            .background(Color.secondary.opacity(0.13))
+                                                            .foregroundColor(.secondary)
+                                                            .clipShape(Capsule())
+                                                    }
+                                                }
+                                                TextField("可选微调说明（如：改成七分袖、配白色长裤）", text: $item.note)
+                                                    .textFieldStyle(.roundedBorder)
+                                                    .font(.caption2)
+                                            }
+
+                                            Menu("重切") {
+                                                Button("还原为单件原图 (1×1)") {
+                                                    vm.resplitGarmentItem(id: item.id, gridCount: 1)
+                                                }
+                                                Button("重新自动识别") {
+                                                    vm.resplitGarmentItem(id: item.id, gridCount: 0)
+                                                }
+                                                Divider()
+                                                ForEach([2, 3, 4, 5, 6, 8, 9], id: \.self) { cnt in
+                                                    Button("强制按 \(cnt) 宫格切分") {
+                                                        vm.resplitGarmentItem(id: item.id, gridCount: cnt)
+                                                    }
+                                                }
+                                            }
+                                            .font(.caption2)
+                                            .menuStyle(.borderedButton)
+                                            .controlSize(.mini)
+                                            .frame(width: 52)
+                                            .disabled(vm.isSplittingWardrobeGrid || vm.isGeneratingWardrobe)
+                                            .help("如识别偏差，可一键还原单件原图或指定 2/3/4/5/6/8/9 宫格重切")
+
+                                            Button(action: { vm.removeGarmentFromQueue(id: item.id) }) {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .foregroundColor(.secondary)
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(7)
+                                        .background(Color(NSColor.windowBackgroundColor))
+                                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8)
+                                                .stroke(item.enabled ? Color.primary.opacity(0.08) : Color.clear, lineWidth: 0.8)
+                                        )
+                                    }
+                                }
+                                .padding(8)
+                            }
                         }
                     }
                 }
@@ -969,14 +1134,14 @@ private struct WardrobeTryOnTabView: View {
                         vm.addGarmentsToQueue(urls: urls)
                     }
                 }
-            } else if vm.wardrobeTryOnInputMode == 1 {
+            } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("每行写 1 套穿搭描述（一次可写多行批量生成，也可点下方快捷风格追加）：")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
+                        LazyHStack(spacing: 6) {
                             ForEach(stylePresets, id: \.self) { preset in
                                 Button("+ \(preset)") {
                                     if vm.wardrobeTextStylesInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1000,180 +1165,23 @@ private struct WardrobeTryOnTabView: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12), lineWidth: 1))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                // Mode 2: 2 / 3 / 4 / 5 / 6 / 8 / 9-Grid Clothing Collage Auto-Detect, Auto-Split & Batch Try-On
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 5) {
-                        ForEach([0, 2, 3, 4, 5, 6, 8, 9], id: \.self) { cnt in
-                            let active = vm.wardrobeGridCount == cnt
-                            Button(cnt == 0 ? "自动识别" : "\(cnt)宫") {
-                                vm.wardrobeGridCount = cnt
-                                vm.wardrobeGridLayout = "auto"
-                                vm.resplitWardrobeGrid()
-                            }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10.5, weight: active ? .bold : .medium))
-                            .padding(.horizontal, cnt == 0 ? 8 : 6.5)
-                            .padding(.vertical, 3.5)
-                            .background(active ? Color.purple : Color(NSColor.windowBackgroundColor))
-                            .foregroundColor(active ? .white : .primary)
-                            .clipShape(Capsule())
-                            .overlay(Capsule().stroke(active ? Color.purple : Color.primary.opacity(0.14), lineWidth: 1))
-                        }
-
-                        let opts = gridLayoutOptions(for: vm.wardrobeGridCount)
-                        if !opts.isEmpty {
-                            Picker("", selection: Binding(
-                                get: { vm.wardrobeGridLayout },
-                                set: { newVal in
-                                    vm.wardrobeGridLayout = newVal
-                                    vm.resplitWardrobeGrid()
-                                }
-                            )) {
-                                ForEach(opts, id: \.0) { opt in
-                                    Text(opt.1).tag(opt.0)
-                                }
-                            }
-                            .labelsHidden()
-                            .controlSize(.small)
-                            .frame(width: 84)
-                        }
-
-                        Spacer()
-
-                        Stepper(
-                            "去白边 \(vm.wardrobeGridTrimPct)%",
-                            value: Binding(
-                                get: { vm.wardrobeGridTrimPct },
-                                set: { newVal in
-                                    vm.wardrobeGridTrimPct = min(8, max(0, newVal))
-                                    vm.resplitWardrobeGrid()
-                                }
-                            ),
-                            in: 0...8
-                        )
-                        .font(.caption2.monospacedDigit())
-                        .controlSize(.small)
-                    }
-
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(vm.isGridDropTargeted ? Color.purple.opacity(0.12) : Color(NSColor.controlBackgroundColor))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(
-                                        vm.isGridDropTargeted ? Color.purple : Color.primary.opacity(0.10),
-                                        style: StrokeStyle(lineWidth: vm.isGridDropTargeted ? 2 : 1, dash: vm.wardrobeGridCells.isEmpty ? [5] : [])
-                                    )
-                            )
-
-                        if vm.isSplittingWardrobeGrid {
-                            VStack(spacing: 8) {
-                                ProgressView()
-                                Text(
-                                    vm.wardrobeGridCount == 0
-                                        ? "正在自动识别 2/3/4/5/6/8/9 宫格布局并切分…"
-                                        : "正在按 \(vm.wardrobeGridCount) 宫格切分服装图…"
-                                )
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            }
-                        } else if vm.wardrobeGridCells.isEmpty {
-                            VStack(spacing: 8) {
-                                Image(systemName: "square.grid.3x2.fill")
-                                    .font(.system(size: 32))
-                                    .foregroundColor(.purple.opacity(0.75))
-                                Text("拖拽或点击上传 2 / 3 / 4 / 5 / 6 / 8 / 9 宫格服装拼图")
-                                    .font(.subheadline.bold())
-                                Text("默认自动识别宫格数与横竖/不规则排版（如上2下3）并切格预览，一键批量生成对应套数花花角色图")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.center)
-                                Button("选择宫格服装拼图", action: openGridPicker)
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(.purple)
-                                    .controlSize(.small)
-                            }
-                            .padding(16)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .onTapGesture { openGridPicker() }
-                        } else {
-                            VStack(spacing: 6) {
-                                HStack {
-                                    let autoTag = (vm.wardrobeGridCount == 0 && vm.wardrobeGridAutoDetected) ? "✨ 自动识别为 " : ""
-                                    Text("\(autoTag)\(vm.wardrobeGridCells.count) 宫格（\(vm.wardrobeGridResolvedLayout)）· 已选 \(vm.wardrobeGridCells.filter(\.enabled).count)/\(vm.wardrobeGridCells.count) 套")
-                                        .font(.caption2.bold())
-                                        .foregroundColor(.purple)
-                                    Spacer()
-                                    Button("清空重选") { vm.clearWardrobeGrid() }
-                                        .font(.caption2)
-                                        .buttonStyle(.link)
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.top, 6)
-
-                                ScrollView {
-                                    LazyVGrid(columns: gridPreviewColumns, spacing: 8) {
-                                        ForEach($vm.wardrobeGridCells) { $cell in
-                                            VStack(spacing: 4) {
-                                                ZStack(alignment: .topLeading) {
-                                                    if let nsImg = NSImage(contentsOfFile: cell.garmentPath) {
-                                                        Image(nsImage: nsImg)
-                                                            .resizable()
-                                                            .scaledToFill()
-                                                            .frame(height: 82)
-                                                            .frame(maxWidth: .infinity)
-                                                            .clipped()
-                                                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                                                            .opacity(cell.enabled ? 1.0 : 0.35)
-                                                    }
-                                                    Button(action: { cell.enabled.toggle() }) {
-                                                        Image(systemName: cell.enabled ? "checkmark.circle.fill" : "circle")
-                                                            .font(.system(size: 15))
-                                                            .foregroundStyle(cell.enabled ? .white : .secondary, cell.enabled ? Color.purple : Color.black.opacity(0.45))
-                                                    }
-                                                    .buttonStyle(.plain)
-                                                    .padding(4)
-                                                }
-                                                TextField("名称", text: $cell.name)
-                                                    .textFieldStyle(.roundedBorder)
-                                                    .font(.system(size: 10))
-                                            }
-                                            .padding(5)
-                                            .background(Color(NSColor.windowBackgroundColor))
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 8)
-                                                    .stroke(cell.enabled ? Color.purple.opacity(0.35) : Color.primary.opacity(0.08), lineWidth: 1)
-                                            )
-                                        }
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.bottom, 8)
-                                }
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onDrop(of: [UTType.fileURL], isTargeted: $vm.isGridDropTargeted) { providers in
-                        handleMultiImageDrop(providers) { urls in
-                            if let first = urls.first {
-                                vm.setWardrobeGridImage(url: first)
-                            }
-                        }
-                    }
-                }
             }
 
-            // 4. Optional Global Prompt Tweak
+            // 4. Optional Global Prompt Tweak (persisted across launches + 16:9 3-view preset)
             HStack(spacing: 6) {
                 Text("全局补充")
                     .font(.caption)
                     .foregroundColor(.secondary)
-                TextField("可选（如：改为自然日光窗边背景 / 保持盘发 / 全身站姿）", text: $vm.wardrobeExtraPrompt)
+                TextField("可选（如：生成16:9角色图，白底，1/3 半身大头照，2/3 全身三视图）", text: $vm.wardrobeExtraPrompt)
                     .textFieldStyle(.roundedBorder)
                     .font(.caption)
+                Button("16:9三视图预设") {
+                    vm.wardrobeExtraPrompt = "生成16:9角色图，白底，1/3 半身大头照，2/3 全身三视图"
+                }
+                .font(.caption2)
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+                .help("一键填入 16:9 白底（1/3 半身大头照 + 2/3 全身三视图）布局提示词")
             }
 
             if !vm.wardrobeGenStatus.isEmpty {
@@ -1232,21 +1240,10 @@ private struct WardrobeTryOnTabView: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.title = "选择衣服图片（可一次多选持续添加）"
+        panel.title = "选择单件或宫格服装图片（支持混选多张，自动识别切格）"
         panel.allowedContentTypes = [.png, .jpeg, .webP, .image]
         if panel.runModal() == .OK, !panel.urls.isEmpty {
             vm.addGarmentsToQueue(urls: panel.urls)
-        }
-    }
-
-    private func openGridPicker() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.title = "选择 2/3/4/5/6/8/9 宫格服装拼图"
-        panel.allowedContentTypes = [.png, .jpeg, .webP, .image]
-        if panel.runModal() == .OK, let url = panel.url {
-            vm.setWardrobeGridImage(url: url)
         }
     }
 }
@@ -1288,12 +1285,12 @@ private struct ReferenceSlotCard: View {
                     )
 
                 if let ref = locked {
-                    if let nsImg = NSImage(contentsOfFile: ref.path) {
+                    if let nsImg = AppViewModel.cachedThumbnail(path: ref.path, maxPixel: 320) {
                         Image(nsImage: nsImg)
                             .resizable()
-                            .scaledToFill()
-                            .frame(height: 76)
-                            .clipped()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 74)
+                            .padding(1)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     } else {
                         Text(ref.filename)

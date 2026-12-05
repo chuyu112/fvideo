@@ -42,6 +42,7 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
         "libtv.seedream",
         "libtv.seedance25",
         "libtv.magi2",
+        "flova.cli",
         "local.ffmpeg_pool",
     ):
         assert expected in providers, f"missing expected wired provider: {expected}"
@@ -54,10 +55,10 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     routes = status["routes"]
     assert routes["llm.structured"][0] == "codex.local"
     assert routes["vision.analyze"] == ["agy.neon4"]
-    assert routes["image.generate"] == ["libtv.seedream"]
-    assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2"]
-    assert routes["audio.generate"] == ["jimeng.seed_audio_15"]
-    assert routes["audio.dub"] == ["jimeng.seed_audio_15"]
+    assert routes["image.generate"] == ["libtv.seedream", "flova.cli"]
+    assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2", "flova.cli"]
+    assert routes["audio.generate"] == ["jimeng.seed_audio_15", "libtv.cli"]
+    assert routes["audio.dub"] == ["jimeng.seed_audio_15", "libtv.cli"]
     assert routes["media.process"] == ["local.ffmpeg_pool"]
 
     # 验证 .gitignore 与 .env.example 合规基线

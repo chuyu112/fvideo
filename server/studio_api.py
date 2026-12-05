@@ -25,7 +25,15 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
-from plugins.custom.jimeng_audio import check_jimeng_auth
+from plugins.custom.flova_cli import (
+    check_flova_auth,
+    run_flova_login,
+)
+from plugins.custom.jimeng_audio import (
+    AUDIO_ROUTING_MODES,
+    check_jimeng_auth,
+    run_jimeng_login,
+)
 from plugins.custom.libtv_cli import (
     DEFAULT_ENABLE_SOUND,
     DEFAULT_IMAGE_MODEL_ID,
@@ -39,6 +47,7 @@ from plugins.custom.libtv_cli import (
     MAX_VIDEO_COUNT,
     MIN_VIDEO_COUNT,
     check_libtv_auth,
+    detect_image_aspect_ratio,
     normalize_image_quality,
     normalize_image_ratio,
     normalize_ratio,
@@ -47,6 +56,7 @@ from plugins.custom.libtv_cli import (
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
+from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -244,7 +254,9 @@ class PostEditJobReq(BaseModel):
 
 
 class SeedAudioRedubReq(BaseModel):
-    mode: str = "dialogue"  # dialogue | sfx | music | dialogue_and_sfx
+    # Commercial 5-Stage SOP modes: dual_pass | bgm_only | single_pass | full_dub
+    # Legacy single-track modes: dialogue | sfx | music | dialogue_and_sfx
+    mode: str = "dual_pass"
     prompt: str = ""
     sfx_prompt: str = ""
     use_ref_voice: bool = True
@@ -260,7 +272,36 @@ class SeedAudioRedubReq(BaseModel):
     normalize_loudness: bool = True
     duration: int | None = None
     credit_ceiling: int | None = None
+    auto_approve_credits: bool = False
     audio_provider: str = "jimeng.seed_audio_15"
+    bgm_volume_db: float = -14.0
+    sfx_volume_db: float = -8.0
+    duck_ratio: float = 4.0
+    foley_events: list[dict[str, Any]] | None = None
+    mood_curve: list[dict[str, Any]] | None = None
+    gate_sfx_on_leak: bool = False
+    sfx_windows: list[list[float]] | None = None
+
+
+class StudioAudioProduceReq(BaseModel):
+    video_path: str
+    output_path: str | None = None
+    routing_mode: str = "dual_pass"  # dual_pass | bgm_only | single_pass | full_dub
+    audio_provider: str = "jimeng.seed_audio_15"
+    bgm_style: str = ""
+    sfx_hint: str = ""
+    dialogue_script: str = ""
+    ref_audio_path: str = ""
+    project_id: str = ""
+    bgm_volume_db: float = -14.0
+    sfx_volume_db: float = -8.0
+    duck_ratio: float = 4.0
+    foley_events: list[dict[str, Any]] | None = None
+    mood_curve: list[dict[str, Any]] | None = None
+    gate_sfx_on_leak: bool = False
+    sfx_windows: list[list[float]] | None = None
+    credit_ceiling: int | None = None
+    auto_approve_credits: bool = False
 
 
 class StudioChatReq(BaseModel):
@@ -280,10 +321,11 @@ class WardrobeGenerateItem(BaseModel):
 
 class WardrobeSplitGridReq(BaseModel):
     image_path: str
-    grid_count: int = 0  # 0 = auto-detect across 2/3/4/5/6/8/9
+    grid_count: int = 0  # 0 = auto-detect across (1x1 if allow_single) + 2/3/4/5/6/8/9
     layout: str = "auto"
     trim_ratio: float = 0.02
     name_prefix: str = ""
+    allow_single: bool = False
 
 
 class WardrobeGenerateReq(BaseModel):
@@ -311,6 +353,18 @@ def _sha256_file_sync(path: str | Path) -> str:
     return h.hexdigest()
 
 
+class FlovaRunReq(BaseModel):
+    prompt: str = Field(min_length=1)
+    project_id: str = ""
+    project_name: str = ""
+    files: list[str] = Field(default_factory=list)
+    skill_id: str = ""
+    skill_share_code: str = ""
+    media_mode: str = "video"  # video | image | agent
+    export_video: bool = False
+    output_path: str = ""
+
+
 def build_studio_router() -> APIRouter:
     router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
 
@@ -332,9 +386,10 @@ def build_studio_router() -> APIRouter:
         codex_ok = bool(codex_bin and Path(codex_bin).is_file())
         agy_ok = bool(agy_bin and Path(agy_bin).is_file())
         ffmpeg_ok = bool(ffmpeg_bin and (Path(ffmpeg_bin).is_file() or shutil.which(ffmpeg_bin)))
-        libtv_info, jimeng_info = await asyncio.gather(
+        libtv_info, jimeng_info, flova_info = await asyncio.gather(
             check_libtv_auth(root),
             check_jimeng_auth(),
+            asyncio.to_thread(check_flova_auth),
         )
 
         router_status = rt.router.get_status()
@@ -355,6 +410,7 @@ def build_studio_router() -> APIRouter:
                 "memory_chat": {"ok": True, "detail": "ContextCompiler + 有界长记忆"},
                 "libtv": libtv_info,
                 "jimeng": jimeng_info,
+                "flova": flova_info,
             },
             "outputs_dir": str(_outputs_dir()),
             "regions": list_preset_regions(),
@@ -362,6 +418,35 @@ def build_studio_router() -> APIRouter:
             "master_templates": list_master_template_summaries(),
             "models": list(LIBTV_MODELS.values()),
             "image_models": list(LIBTV_IMAGE_MODELS.values()),
+            "audio_providers": [
+                {
+                    "id": "jimeng.seed_audio_15",
+                    "name": "即梦 CLI · Seed Audio 1.5（推荐默认）",
+                    "installed": bool(jimeng_info.get("installed")),
+                    "logged_in": bool(jimeng_info.get("logged_in")),
+                },
+                {
+                    "id": "libtv.cli",
+                    "name": "LibTV · Seed Audio 1.5（备用）",
+                    "installed": bool(libtv_info.get("installed")),
+                    "logged_in": bool(libtv_info.get("logged_in")),
+                },
+            ],
+            "audio_routing_modes": list(AUDIO_ROUTING_MODES.values()),
+            "video_providers": [
+                {
+                    "id": "libtv.cli",
+                    "name": "云端视觉引擎（默认）",
+                    "installed": bool(libtv_info.get("installed")),
+                    "logged_in": bool(libtv_info.get("logged_in")),
+                },
+                {
+                    "id": "flova.cli",
+                    "name": "Flova Agent CLI（全流程视频导演）",
+                    "installed": bool(flova_info.get("installed")),
+                    "logged_in": bool(flova_info.get("logged_in")),
+                },
+            ],
         }
 
     @router.post("/probe-audio")
@@ -397,6 +482,181 @@ def build_studio_router() -> APIRouter:
         except Exception as exc:
             return {"ok": False, "error": str(exc), "libtv": await check_libtv_auth(_project_root())}
 
+    @router.post("/jimeng/login")
+    async def studio_jimeng_login() -> dict[str, Any]:
+        try:
+            info = await run_jimeng_login()
+            return {"ok": bool(info.get("logged_in")), "jimeng": info}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "jimeng": await check_jimeng_auth()}
+
+    flova_bg_jobs: dict[str, dict[str, Any]] = {}
+    flova_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+
+    @router.post("/flova/login")
+    async def studio_flova_login(no_browser: bool = False) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(run_flova_login, no_browser=no_browser)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "flova": await asyncio.to_thread(check_flova_auth)}
+
+    @router.get("/flova/projects")
+    async def studio_flova_projects(request: Request, page: int = 1, page_size: int = 20) -> dict[str, Any]:
+        rt = _rt(request)
+        res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.VIDEO_GENERATE,
+                run_id="studio_flova_projects",
+                node_name="flova.project_list",
+                payload={"action": "project_list", "page": page, "page_size": page_size},
+                preferred_provider="flova.cli",
+                idempotent=False,
+                timeout_sec=30,
+            ),
+            budget_state={},
+        )
+        return {"ok": True, **res.data}
+
+    @router.get("/flova/jobs/active")
+    async def studio_flova_active_job() -> dict[str, Any]:
+        active = next((j for j in reversed(list(flova_bg_jobs.values())) if j.get("status") == "running"), None)
+        return {"ok": True, "active_job": active, "recent": list(flova_bg_jobs.values())[-10:]}
+
+    @router.post("/flova/run")
+    async def studio_flova_run(req: FlovaRunReq, request: Request) -> dict[str, Any]:
+        """Submit a Flova CLI creative task in the detached background daemon (0% UI CPU)."""
+        rt = _rt(request)
+        job_id = f"flova_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        cap = (
+            CapabilityType.IMAGE_GENERATE
+            if req.media_mode.strip().lower() == "image"
+            else CapabilityType.VIDEO_GENERATE
+        )
+        work_dir = _project_root() / "workspace" / "fvideo_app" / "flova_work" / job_id
+        work_dir.mkdir(parents=True, exist_ok=True)
+        out_path = req.output_path.strip()
+        if not out_path and req.media_mode.strip().lower() in {"video", "image"}:
+            ext = "png" if cap == CapabilityType.IMAGE_GENERATE else "mp4"
+            out_path = str(_outputs_dir() / f"{job_id}.{ext}")
+
+        flova_bg_jobs[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "project_id": req.project_id.strip(),
+            "project_url": "",
+            "output_path": out_path or None,
+            "error": None,
+            "created_at": _utc_now(),
+        }
+
+        async def _runner() -> None:
+            try:
+                res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=cap,
+                        run_id=job_id,
+                        node_name="flova.run",
+                        payload={
+                            "action": "image_generate" if cap == CapabilityType.IMAGE_GENERATE else "video_generate",
+                            "project_id": req.project_id.strip(),
+                            "project_name": req.project_name.strip() or f"FVideo-{job_id}",
+                            "content": req.prompt,
+                            "files": list(req.files),
+                            "skill_id": req.skill_id.strip(),
+                            "skill_share_code": req.skill_share_code.strip(),
+                            "export_video": bool(req.export_video),
+                            "output_path": out_path,
+                            "work_dir": str(work_dir),
+                        },
+                        input_files=[f for f in req.files if Path(f).is_file()],
+                        preferred_provider="flova.cli",
+                        idempotent=False,
+                        timeout_sec=1800,
+                    ),
+                    budget_state={},
+                )
+                flova_bg_jobs[job_id].update(
+                    {
+                        "status": "done",
+                        "project_id": res.data.get("project_id") or flova_bg_jobs[job_id]["project_id"],
+                        "project_url": res.data.get("project_url") or "",
+                        "stream_chat_id": res.data.get("stream_chat_id") or "",
+                        "output_path": res.data.get("output_path"),
+                        "artifacts": res.data.get("artifacts") or [],
+                        "reply_text": res.data.get("reply_text") or "",
+                    }
+                )
+                rt.store.events.publish(
+                    {
+                        "run_id": job_id,
+                        "node_name": "flova",
+                        "event_type": "flova_done",
+                        "detail": dict(flova_bg_jobs[job_id]),
+                        "ts": _utc_now(),
+                    }
+                )
+            except Exception as exc:
+                flova_bg_jobs[job_id]["status"] = "failed"
+                flova_bg_jobs[job_id]["error"] = str(exc)
+                rt.store.events.publish(
+                    {
+                        "run_id": job_id,
+                        "node_name": "flova",
+                        "event_type": "flova_done",
+                        "detail": dict(flova_bg_jobs[job_id]),
+                        "ts": _utc_now(),
+                    }
+                )
+            finally:
+                flova_bg_tasks.pop(job_id, None)
+
+        flova_bg_tasks[job_id] = asyncio.create_task(_runner(), name=f"flova_bg_{job_id}")
+        return {"ok": True, **flova_bg_jobs[job_id]}
+
+    @router.post("/audio/produce")
+    async def studio_audio_produce(req: StudioAudioProduceReq, request: Request) -> dict[str, Any]:
+        """Standalone 5-Stage `fvideo × 即梦 CLI (Seed Audio 1.5)` automated audio production endpoint."""
+        rt = _rt(request)
+        src_path = Path(req.video_path.strip())
+        if not src_path.is_file():
+            raise HTTPException(status_code=404, detail=f"源视频文件不存在：{req.video_path}")
+        mode = req.routing_mode.strip().lower()
+        if mode not in VALID_ROUTING_MODES:
+            raise HTTPException(status_code=400, detail=f"不支持的音频路由模式：{req.routing_mode}")
+
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        run_id = f"sa_{stamp}_{uuid.uuid4().hex[:6]}"
+        work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
+        out_mp4 = (
+            Path(req.output_path.strip())
+            if req.output_path and req.output_path.strip()
+            else (_outputs_dir() / f"{src_path.stem}_{mode}_{stamp}.mp4")
+        )
+        return await run_commercial_seed_audio_pipeline(
+            executor=rt.executor,
+            run_id=run_id,
+            job_tag=run_id[-8:],
+            video_path=str(src_path),
+            work_dir=work_dir,
+            output_mp4=out_mp4,
+            routing_mode=mode,
+            audio_provider=req.audio_provider.strip() or "jimeng.seed_audio_15",
+            bgm_style=req.bgm_style,
+            sfx_hint=req.sfx_hint,
+            dialogue_script=req.dialogue_script,
+            foley_events=req.foley_events,
+            mood_curve=req.mood_curve,
+            ref_audio_path=req.ref_audio_path,
+            project_id=req.project_id,
+            bgm_volume_db=req.bgm_volume_db,
+            sfx_volume_db=req.sfx_volume_db,
+            duck_ratio=req.duck_ratio,
+            gate_sfx_on_leak=req.gate_sfx_on_leak,
+            sfx_windows=req.sfx_windows,
+            credit_ceiling=req.credit_ceiling,
+            auto_approve_credits=req.auto_approve_credits,
+        )
+
     @router.post("/wardrobe/split-grid")
     async def studio_split_wardrobe_grid(req: WardrobeSplitGridReq, request: Request) -> dict[str, Any]:
         rt = _rt(request)
@@ -425,6 +685,7 @@ def build_studio_router() -> APIRouter:
                     "layout": str(req.layout or "auto"),
                     "trim_ratio": float(req.trim_ratio),
                     "name_prefix": str(req.name_prefix or src_path.stem or "宫格穿搭"),
+                    "allow_single": bool(req.allow_single),
                 },
                 input_files=[str(src_path)],
                 idempotent=False,
@@ -433,21 +694,93 @@ def build_studio_router() -> APIRouter:
         )
         return {"ok": True, **res.data}
 
-    @router.post("/wardrobe/generate")
-    async def studio_generate_wardrobe_outfits(req: WardrobeGenerateReq, request: Request) -> dict[str, Any]:
-        rt = _rt(request)
+    wardrobe_bg_jobs: dict[str, dict[str, Any]] = {}
+    wardrobe_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+
+    def _append_outfit_to_wardrobe_json(outfit_rec: dict[str, Any]) -> None:
+        root = _project_root()
+        repo_wf = root / "assets_library" / "wardrobe.json"
+        ws_wf = root / "workspace" / "fvideo_app" / "wardrobe.json"
+        source_wf = repo_wf if repo_wf.is_file() else ws_wf
+        try:
+            current = json.loads(source_wf.read_text(encoding="utf-8")) if source_wf.is_file() else {}
+        except Exception:
+            current = {}
+        outfits = list(current.get("outfits") or [])
+        out_path_obj = Path(str(outfit_rec.get("path") or ""))
+        try:
+            portable_path = str(out_path_obj.resolve().relative_to(root.resolve()))
+        except ValueError:
+            portable_path = str(out_path_obj)
+        existing_paths = {str(o.get("path") or "") for o in outfits}
+        if portable_path and portable_path not in existing_paths:
+            outfits.append(
+                {
+                    "id": outfit_rec["id"],
+                    "name": outfit_rec["name"],
+                    "path": portable_path,
+                    "filename": outfit_rec["filename"],
+                    "sourceGarmentPath": outfit_rec.get("garment_path"),
+                    "sourceDesc": outfit_rec.get("outfit_desc"),
+                    "generatedByModel": outfit_rec.get("model_name"),
+                }
+            )
+            current["outfits"] = outfits
+            current.setdefault("mode", "sequential")
+            current.setdefault("nextSequentialIndex", 0)
+            serialized = json.dumps(current, ensure_ascii=False, indent=2) + "\n"
+            for target_wf in (repo_wf, ws_wf):
+                target_wf.parent.mkdir(parents=True, exist_ok=True)
+                tmp_wf = target_wf.with_suffix(".json.tmp")
+                tmp_wf.write_text(serialized, encoding="utf-8")
+                tmp_wf.replace(target_wf)
+
+    async def _execute_wardrobe_generation(
+        rt: Any,
+        req: WardrobeGenerateReq,
+        *,
+        job_id: str | None = None,
+        persist_to_wardrobe_json: bool = False,
+    ) -> dict[str, Any]:
         base_path = Path(req.base_protagonist_path.strip())
         if not base_path.is_file():
             raise HTTPException(status_code=400, detail="请先锁定一张「花花基准角色图」作为人物五官锚点")
 
         model_id = req.model_id if req.model_id in LIBTV_IMAGE_MODELS else DEFAULT_IMAGE_MODEL_ID
         spec = LIBTV_IMAGE_MODELS[model_id]
-        ratio = normalize_image_ratio(model_id, req.ratio)
+
+        # Probe base protagonist portrait resolution so ratio="auto" (or omitted) matches actual dimensions (e.g. 16:9)
+        base_width: int | None = None
+        base_height: int | None = None
+        try:
+            probe_base = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id="studio_wardrobe_probe",
+                    node_name="probe_base_portrait",
+                    payload={"operation": "probe", "file_path": str(base_path)},
+                    input_files=[str(base_path)],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            base_width = probe_base.data.get("width")
+            base_height = probe_base.data.get("height")
+        except Exception:
+            base_width, base_height = None, None
+
+        detected_ratio = detect_image_aspect_ratio(base_width, base_height, spec["ratios"])
+        ratio = normalize_image_ratio(
+            model_id,
+            req.ratio,
+            source_width=base_width,
+            source_height=base_height,
+        )
         quality = normalize_image_quality(model_id, req.quality)
         valid_counts = spec.get("counts") or [1, 2, 4]
         eff_count = req.count_per_item if req.count_per_item in valid_counts else 1
 
-        wardrobe_dir = _project_root() / "workspace" / "fvideo_app" / "locked_refs" / "wardrobe"
+        wardrobe_dir = _project_root() / "assets_library" / "wardrobe"
         wardrobe_dir.mkdir(parents=True, exist_ok=True)
         work_dir = _project_root() / "workspace" / "fvideo_app" / "wardrobe_work"
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -550,7 +883,7 @@ def build_studio_router() -> APIRouter:
         if not prepared_items:
             raise HTTPException(status_code=400, detail="请至少上传 1 张衣服图片或填写 1 条穿搭描述")
 
-        run_id = f"wardrobe_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        run_id = job_id or f"wardrobe_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
         saved_proj = await rt.store.get_fact("studio.wardrobe", "libtv_project") or {}
         project_id = str(saved_proj.get("project_id") or "")
         existing_uploaded = dict(saved_proj.get("uploaded_refs") or {})
@@ -594,8 +927,11 @@ def build_studio_router() -> APIRouter:
         sem = asyncio.Semaphore(2)
         generated: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
+        total_items = len(prepared_items)
+        completed_items = 0
 
         async def _gen_one(entry: dict[str, Any]) -> None:
+            nonlocal completed_items
             has_garment = bool(entry["garment_path"])
             prompt = build_wardrobe_tryon_prompt(
                 has_garment_image=has_garment,
@@ -653,37 +989,169 @@ def build_studio_router() -> APIRouter:
                         if isinstance(raw_paths, list) and raw_paths
                         else [str(res.data.get("output_path") or res.artifact_uri or out_img)]
                     )
+                    created_for_entry: list[dict[str, Any]] = []
                     for sub_i, p_str in enumerate(out_paths, start=1):
                         p_obj = Path(p_str)
                         display_name = entry["name"] if len(out_paths) == 1 else f"{entry['name']} #{sub_i}"
-                        generated.append(
+                        outfit_rec = {
+                            "id": f"outfit_{uuid.uuid4().hex[:8]}",
+                            "name": display_name,
+                            "path": str(p_obj),
+                            "filename": p_obj.name,
+                            "garment_path": entry["garment_path"],
+                            "outfit_desc": entry["outfit_desc"],
+                            "model_id": model_id,
+                            "model_name": spec["name"],
+                            "prompt": prompt,
+                            "cached": bool(res.cached),
+                        }
+                        generated.append(outfit_rec)
+                        created_for_entry.append(outfit_rec)
+                        if persist_to_wardrobe_json and p_obj.is_file():
+                            await asyncio.to_thread(_append_outfit_to_wardrobe_json, outfit_rec)
+
+                    completed_items += 1
+                    if job_id and job_id in wardrobe_bg_jobs:
+                        wardrobe_bg_jobs[job_id]["completed"] = completed_items
+                        wardrobe_bg_jobs[job_id]["added"] = len(generated)
+                        wardrobe_bg_jobs[job_id]["current_name"] = entry["name"]
+                        rt.store.events.publish(
                             {
-                                "id": f"outfit_{uuid.uuid4().hex[:8]}",
-                                "name": display_name,
-                                "path": str(p_obj),
-                                "filename": p_obj.name,
-                                "garment_path": entry["garment_path"],
-                                "outfit_desc": entry["outfit_desc"],
-                                "model_id": model_id,
-                                "model_name": spec["name"],
-                                "prompt": prompt,
-                                "cached": bool(res.cached),
+                                "run_id": job_id,
+                                "node_name": "wardrobe",
+                                "event_type": "wardrobe_item",
+                                "detail": {
+                                    "job_id": job_id,
+                                    "completed": completed_items,
+                                    "total": total_items,
+                                    "item_name": entry["name"],
+                                    "outfits": created_for_entry,
+                                },
+                                "ts": _utc_now(),
                             }
                         )
                 except Exception as exc:
+                    completed_items += 1
                     errors.append({"name": entry["name"], "error": str(exc)})
+                    if job_id and job_id in wardrobe_bg_jobs:
+                        wardrobe_bg_jobs[job_id]["completed"] = completed_items
+                        wardrobe_bg_jobs[job_id]["errors"] = list(errors)
+                        rt.store.events.publish(
+                            {
+                                "run_id": job_id,
+                                "node_name": "wardrobe",
+                                "event_type": "wardrobe_item",
+                                "detail": {
+                                    "job_id": job_id,
+                                    "completed": completed_items,
+                                    "total": total_items,
+                                    "item_name": entry["name"],
+                                    "error": str(exc),
+                                },
+                                "ts": _utc_now(),
+                            }
+                        )
 
         await asyncio.gather(*[_gen_one(e) for e in prepared_items])
-        if not generated and errors:
-            raise HTTPException(status_code=500, detail=f"AI 换装生图失败：{errors[0]['error']}")
         return {
             "ok": True,
             "model_id": model_id,
             "model_name": spec["name"],
+            "ratio": ratio,
+            "detected_ratio": detected_ratio,
+            "base_resolution": f"{base_width}×{base_height}" if (base_width and base_height) else None,
             "grid": grid_info,
             "generated": generated,
             "errors": errors,
         }
+
+    @router.post("/wardrobe/generate")
+    async def studio_generate_wardrobe_outfits(req: WardrobeGenerateReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        result = await _execute_wardrobe_generation(rt, req, persist_to_wardrobe_json=False)
+        if not result["generated"] and result["errors"]:
+            raise HTTPException(status_code=500, detail=f"AI 换装生图失败：{result['errors'][0]['error']}")
+        return result
+
+    @router.post("/wardrobe/jobs")
+    async def studio_submit_wardrobe_bg_job(req: WardrobeGenerateReq, request: Request) -> dict[str, Any]:
+        """Submit wardrobe try-on batch into the detached daemon so FVideo.app stays 0% CPU and can close freely."""
+        rt = _rt(request)
+        base_path = Path(req.base_protagonist_path.strip())
+        if not base_path.is_file():
+            raise HTTPException(status_code=400, detail="请先锁定一张「花花基准角色图」作为人物五官锚点")
+        if not req.items and not (req.grid_image_path and req.grid_image_path.strip()):
+            raise HTTPException(status_code=400, detail="请至少上传 1 张衣服图片或填写 1 条穿搭描述")
+
+        model_id = req.model_id if req.model_id in LIBTV_IMAGE_MODELS else DEFAULT_IMAGE_MODEL_ID
+        spec = LIBTV_IMAGE_MODELS[model_id]
+        job_id = f"wardrobe_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        wardrobe_bg_jobs[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "model_name": spec["name"],
+            "total": len(req.items),
+            "completed": 0,
+            "added": 0,
+            "current_name": req.items[0].name if req.items else "",
+            "errors": [],
+            "created_at": _utc_now(),
+        }
+
+        async def _runner() -> None:
+            try:
+                res = await _execute_wardrobe_generation(
+                    rt,
+                    req,
+                    job_id=job_id,
+                    persist_to_wardrobe_json=True,
+                )
+                wardrobe_bg_jobs[job_id]["status"] = "done"
+                wardrobe_bg_jobs[job_id]["added"] = len(res["generated"])
+                wardrobe_bg_jobs[job_id]["errors"] = res["errors"]
+                rt.store.events.publish(
+                    {
+                        "run_id": job_id,
+                        "node_name": "wardrobe",
+                        "event_type": "wardrobe_done",
+                        "detail": {
+                            "job_id": job_id,
+                            "status": "done",
+                            "model_name": res["model_name"],
+                            "added": len(res["generated"]),
+                            "errors": res["errors"],
+                        },
+                        "ts": _utc_now(),
+                    }
+                )
+            except Exception as exc:
+                wardrobe_bg_jobs[job_id]["status"] = "failed"
+                wardrobe_bg_jobs[job_id]["errors"] = [{"name": "batch", "error": str(exc)}]
+                rt.store.events.publish(
+                    {
+                        "run_id": job_id,
+                        "node_name": "wardrobe",
+                        "event_type": "wardrobe_done",
+                        "detail": {
+                            "job_id": job_id,
+                            "status": "failed",
+                            "model_name": spec["name"],
+                            "added": wardrobe_bg_jobs[job_id].get("added", 0),
+                            "errors": [{"name": "batch", "error": str(exc)}],
+                        },
+                        "ts": _utc_now(),
+                    }
+                )
+            finally:
+                wardrobe_bg_tasks.pop(job_id, None)
+
+        wardrobe_bg_tasks[job_id] = asyncio.create_task(_runner(), name=f"wardrobe_bg_{job_id}")
+        return {"ok": True, **wardrobe_bg_jobs[job_id]}
+
+    @router.get("/wardrobe/jobs/active")
+    async def studio_get_active_wardrobe_job() -> dict[str, Any]:
+        active = next((j for j in reversed(list(wardrobe_bg_jobs.values())) if j.get("status") == "running"), None)
+        return {"ok": True, "active_job": active}
 
     @router.get("/batches")
     async def studio_list_batches(request: Request, limit: int = 30) -> dict[str, Any]:
@@ -1292,7 +1760,8 @@ def build_studio_router() -> APIRouter:
         job = jobs[target_idx]
 
         mode = req.mode.strip().lower()
-        if mode not in {"dialogue", "sfx", "music", "dialogue_and_sfx"}:
+        allowed_modes = VALID_ROUTING_MODES | {"dialogue", "sfx", "music", "dialogue_and_sfx"}
+        if mode not in allowed_modes:
             raise HTTPException(status_code=400, detail=f"不支持的 Seed Audio 1.5 模式：{mode}")
 
         src_video = str(job.get("output_path") or "").strip()
@@ -1335,8 +1804,85 @@ def build_studio_router() -> APIRouter:
             )
             ref_audio = str(prep_res.data.get("output_path") or ref_audio)
 
-        is_jimeng = req.audio_provider.strip() == "jimeng.seed_audio_15"
+        audio_provider = (req.audio_provider or "jimeng.seed_audio_15").strip()
+        is_jimeng = audio_provider.startswith("jimeng")
         project_state_key = "jimeng_project_id" if is_jimeng else "libtv_project_id"
+
+        # ---- Commercial 5-Stage SOP path (`dual_pass` | `bgm_only` | `single_pass` | `full_dub`) ----
+        if mode in VALID_ROUTING_MODES:
+            if not has_video:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"商业配乐模式（{mode.upper()}）需要先有成片视频，请先生成视频再执行",
+                )
+            if not job.get("original_output_path"):
+                job["original_output_path"] = src_video
+            src_path = Path(src_video)
+            base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+            out_mp4 = out_dir / f"{base_stem}_seedaudio_{stamp}.mp4"
+            sop_res = await run_commercial_seed_audio_pipeline(
+                executor=rt.executor,
+                run_id=run_id,
+                job_tag=f"{job_id[:8]}_{stamp}",
+                video_path=src_video,
+                work_dir=post_work_dir,
+                output_mp4=out_mp4,
+                routing_mode=mode,
+                audio_provider=audio_provider,
+                bgm_style=(req.prompt or "").strip(),
+                sfx_hint=(req.sfx_prompt or "").strip(),
+                dialogue_script=(req.prompt or str(job.get("copywriting") or "")).strip(),
+                foley_events=req.foley_events,
+                mood_curve=req.mood_curve,
+                ref_audio_path=ref_audio if req.use_ref_voice else "",
+                project_id=str(state.get(project_state_key) or ""),
+                bgm_volume_db=req.bgm_volume_db,
+                sfx_volume_db=req.sfx_volume_db,
+                duck_ratio=req.duck_ratio,
+                gate_sfx_on_leak=req.gate_sfx_on_leak,
+                sfx_windows=req.sfx_windows,
+                budget_state=rec["budget"],
+                credit_ceiling=req.credit_ceiling,
+                auto_approve_credits=req.auto_approve_credits,
+            )
+            if sop_res.get("project_id"):
+                state[project_state_key] = str(sop_res["project_id"])
+            if sop_res.get("audio_path"):
+                job["audio_path"] = str(sop_res["audio_path"])
+            new_video_path = str(sop_res["output_path"])
+            job["output_path"] = new_video_path
+            eff = str(sop_res.get("effective_mode") or mode).upper()
+            prov_tag = "即梦 Seed Audio 1.5" if is_jimeng else "LibTV Seed Audio 1.5"
+            degrade_tag = "（SFX降级纯BGM）" if sop_res.get("degraded") else ""
+            label = f"{prov_tag} {eff}{degrade_tag}无损合轨"
+            job["detail"] = f"音频处理完成：{label}"
+            history = list(job.get("post_history") or [])
+            history.append(label)
+            job["post_history"] = history[-10:]
+            jobs[target_idx] = job
+            state["jobs"] = jobs
+            await rt.store.update_run(
+                run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
+            )
+            updated = await rt.store.get_run(run_id)
+            return {
+                "ok": True,
+                "mode": mode,
+                "effective_mode": sop_res.get("effective_mode"),
+                "degraded": sop_res.get("degraded", False),
+                "warnings": sop_res.get("warnings", []),
+                "provider": audio_provider,
+                "audio_path": sop_res.get("audio_path"),
+                "bgm_path": sop_res.get("bgm_path"),
+                "sfx_path": sop_res.get("sfx_path"),
+                "vocal_path": sop_res.get("vocal_path"),
+                "proxy_path": sop_res.get("proxy_path"),
+                "qa": sop_res.get("qa"),
+                "output_path": new_video_path,
+                "job": job,
+                "batch": _format_batch_record(updated) if updated else None,
+            }
+
         project_id = str(state.get(project_state_key) or "")
         canvas_url = str(state.get("jimeng_canvas_url") or "")
         primary_prompt = (req.prompt or "").strip()
@@ -1349,6 +1895,31 @@ def build_studio_router() -> APIRouter:
                 primary_prompt = "轻奢东方温润质感纯音乐背景配乐，钢琴与清雅弦乐点缀，舒缓克制不抢人声"
         if not primary_prompt:
             raise HTTPException(status_code=400, detail="请填写对白文案或音效/配乐描述")
+
+        silent_proxy_for_legacy: str | None = None
+
+        async def _ensure_silent_proxy() -> str:
+            nonlocal silent_proxy_for_legacy
+            if silent_proxy_for_legacy and Path(silent_proxy_for_legacy).is_file():
+                return silent_proxy_for_legacy
+            p_out = post_work_dir / f"{job_id}_proxy_silent_{stamp}.mp4"
+            p_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"seedaudio.proxy.{job_id}",
+                    payload={
+                        "operation": "create_silent_proxy",
+                        "file_path": src_video,
+                        "output_path": str(p_out),
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            silent_proxy_for_legacy = str(p_res.data["output_path"])
+            return silent_proxy_for_legacy
 
         async def _call_seed_audio(
             *,
@@ -1363,12 +1934,12 @@ def build_studio_router() -> APIRouter:
             vid_arg = ""
             aud_arg = ""
             if is_jimeng:
-                # Jimeng Seed Audio 1.5 (`omni-dubbing`) natively supports combining video + audio refs!
+                # Jimeng Seed Audio 1.5 (`omni-dubbing`) uses 720p silent proxy to avoid ghost vocal bleed
                 if use_video and has_video:
-                    vid_arg = src_video
+                    vid_arg = await _ensure_silent_proxy()
                 if use_voice and ref_audio:
                     aud_arg = ref_audio
-                mode_type = "omni-dubbing" if audio_tool != "music" else "music"
+                mode_type = "omni-dubbing" if (vid_arg or audio_tool != "music") else "music"
             else:
                 if use_video and has_video:
                     mode_type = "video2audio"
@@ -1376,7 +1947,7 @@ def build_studio_router() -> APIRouter:
                 elif use_voice and ref_audio:
                     mode_type = "audio2audio"
                     aud_arg = ref_audio
-            a_out = post_work_dir / f"{job_id}_{tag}_{stamp}.mp3"
+            a_out = post_work_dir / f"{job_id}_{tag}_{stamp}.{'wav' if is_jimeng else 'mp3'}"
             req_payload: dict[str, Any] = {
                 "action": "seed_audio_15",
                 "project_id": project_id,
@@ -1393,6 +1964,8 @@ def build_studio_router() -> APIRouter:
                 "vol": req.vol,
                 "output_path": str(a_out),
                 "work_dir": str(post_work_dir),
+                "run": True,
+                "wait_and_download": True,
             }
             if req.duration is not None:
                 req_payload["duration"] = req.duration
@@ -1400,6 +1973,8 @@ def build_studio_router() -> APIRouter:
                 req_payload["duration"] = max(30, int(job.get("duration") or 30))
             if req.credit_ceiling is not None:
                 req_payload["credit_ceiling"] = req.credit_ceiling
+            if req.auto_approve_credits:
+                req_payload["yes"] = True
 
             a_res = await rt.executor.execute(
                 CapabilityRequest(
@@ -1408,7 +1983,7 @@ def build_studio_router() -> APIRouter:
                     node_name=f"seedaudio.{tag}.{job_id}",
                     payload=req_payload,
                     input_files=[p for p in (vid_arg, aud_arg) if p],
-                    preferred_provider=req.audio_provider,
+                    preferred_provider=audio_provider,
                     idempotent=False,
                     timeout_sec=360,
                 ),
@@ -1418,7 +1993,7 @@ def build_studio_router() -> APIRouter:
                 project_id = str(a_res.data["project_id"])
             if a_res.data.get("canvas_url"):
                 canvas_url = str(a_res.data["canvas_url"])
-            return str(a_res.data.get("output_path") or a_out)
+            return str(a_res.data.get("output_path") or a_res.data.get("audio_path") or a_out)
 
         engine_prefix = "即梦 Seed Audio 1.5" if is_jimeng else "Seed Audio 1.5"
         if mode == "dialogue":

@@ -34,7 +34,7 @@ struct ContentView: View {
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {
-                    StatusPill(title: "LibTV 已登录", ok: true)
+                    StatusPill(title: "视觉引擎已登录", ok: true)
                 } else {
                     Button(action: { vm.triggerLibTVLogin() }) {
                         HStack(spacing: 4) {
@@ -43,13 +43,53 @@ struct ContentView: View {
                             } else {
                                 Image(systemName: "person.badge.key.fill")
                             }
-                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录 LibTV")
+                            Text(vm.isLoggingInLibTV ? "登录中…" : "登录视觉引擎")
                                 .font(.caption.bold())
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .controlSize(.small)
+                }
+
+                if vm.health.jimengLoggedIn {
+                    StatusPill(title: "即梦已登录", ok: true)
+                } else {
+                    Button(action: { vm.triggerJimengLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInJimeng {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "waveform.badge.plus")
+                            }
+                            Text(vm.isLoggingInJimeng ? "授权中…" : "登录即梦")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.purple)
+                    .controlSize(.small)
+                    .help(vm.health.jimengDetail)
+                }
+
+                if vm.health.flovaLoggedIn {
+                    StatusPill(title: "Flova 已登录", ok: true)
+                } else {
+                    Button(action: { vm.triggerFlovaLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInFlova {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "film.stack")
+                            }
+                            Text(vm.isLoggingInFlova ? "授权中…" : "登录 Flova")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.indigo)
+                    .controlSize(.small)
+                    .help(vm.health.flovaDetail)
                 }
 
                 Button(action: { vm.openOutputsInFinder() }) {
@@ -62,7 +102,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
                 }
-                .help("刷新工具与 LibTV 登录状态")
+                .help("刷新工具、视觉引擎、即梦与 Flova CLI 登录状态")
                 .controlSize(.small)
             }
             .padding(.horizontal, 14)

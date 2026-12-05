@@ -7,7 +7,12 @@ from kernel.graph import ExecutionContext, WorkflowGraph
 from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome
 from kernel.reviewer import IndependentReviewer
 from kernel.skills import SkillLoader
-from workflows.schemas import BGM_ANALYSIS_SCHEMA, assemble_bgm_timeline_prompt
+from workflows.schemas import (
+    BGM_ANALYSIS_SCHEMA,
+    assemble_bgm_timeline_prompt,
+    compile_bgm_track_prompt,
+    compile_sfx_track_prompt,
+)
 
 
 def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
@@ -43,20 +48,53 @@ def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
         )
         ctx.state["source_probe"] = probe_res.data
 
-        silent_path = str(work_dir / "video_silent.mp4")
-        strip_res = await ctx.executor.execute(
-            CapabilityRequest(
-                capability=CapabilityType.MEDIA_PROCESS,
-                run_id=ctx.run_id,
-                node_name="probe_and_strip.strip",
-                payload={"operation": "strip_audio", "file_path": src_video, "output_path": silent_path},
-                input_files=[src_video],
-                idempotent=True,
-                artifact_path_field="output_path",
-            ),
-            ctx.budget,
-        )
-        ctx.state["silent_video_path"] = strip_res.data["output_path"]
+        routing_mode = str(ctx.state.get("routing_mode") or "").strip().lower()
+        if routing_mode in {"dual_pass", "bgm_only"}:
+            if probe_res.data.get("has_audio"):
+                vocal_wav = str(work_dir / "vocal_raw.wav")
+                demux_res = await ctx.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=ctx.run_id,
+                        node_name="probe_and_strip.demux",
+                        payload={"operation": "demux_audio", "file_path": src_video, "output_path": vocal_wav},
+                        input_files=[src_video],
+                        idempotent=True,
+                        artifact_path_field="output_path",
+                    ),
+                    ctx.budget,
+                )
+                ctx.state["vocal_path"] = demux_res.data.get("output_path")
+            proxy_path = str(work_dir / "proxy_silent.mp4")
+            proxy_res = await ctx.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=ctx.run_id,
+                    node_name="probe_and_strip.proxy",
+                    payload={"operation": "create_silent_proxy", "file_path": src_video, "output_path": proxy_path},
+                    input_files=[src_video],
+                    idempotent=True,
+                    artifact_path_field="output_path",
+                ),
+                ctx.budget,
+            )
+            ctx.state["silent_video_path"] = proxy_res.data["output_path"]
+            ctx.state["proxy_silent_path"] = proxy_res.data["output_path"]
+        else:
+            silent_path = str(work_dir / "video_silent.mp4")
+            strip_res = await ctx.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=ctx.run_id,
+                    node_name="probe_and_strip.strip",
+                    payload={"operation": "strip_audio", "file_path": src_video, "output_path": silent_path},
+                    input_files=[src_video],
+                    idempotent=True,
+                    artifact_path_field="output_path",
+                ),
+                ctx.budget,
+            )
+            ctx.state["silent_video_path"] = strip_res.data["output_path"]
         ctx.state.setdefault("review_round", 0)
         ctx.state.setdefault("blocking_issues", [])
         return NodeOutcome(next_node="analyze_video")
@@ -96,12 +134,28 @@ def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
     async def assemble_prompt(ctx: ExecutionContext) -> NodeOutcome:
         duration_sec = float((ctx.state.get("source_probe") or {}).get("duration_sec", 15.0))
         blocking = list(ctx.state.get("blocking_issues") or [])
-        audio_prompt = assemble_bgm_timeline_prompt(
-            ctx.state["analysis"],
-            duration_sec=duration_sec,
-            blocking_issues=blocking,
-        )
-        ctx.state["audio_prompt"] = audio_prompt
+        analysis = ctx.state["analysis"]
+        routing_mode = str(ctx.state.get("routing_mode") or "").strip().lower()
+        if routing_mode in {"dual_pass", "bgm_only"}:
+            ctx.state["bgm_prompt"] = compile_bgm_track_prompt(
+                duration_sec=duration_sec,
+                style_desc=str(analysis.get("music_style") or ""),
+                mood_curve=analysis.get("mood_curve"),
+                blocking_issues=blocking or None,
+            )
+            ctx.state["sfx_prompt"] = compile_sfx_track_prompt(
+                duration_sec=duration_sec,
+                foley_events=analysis.get("foley_events"),
+                blocking_issues=blocking or None,
+            )
+            ctx.state["audio_prompt"] = ctx.state["bgm_prompt"]
+        else:
+            audio_prompt = assemble_bgm_timeline_prompt(
+                analysis,
+                duration_sec=duration_sec,
+                blocking_issues=blocking,
+            )
+            ctx.state["audio_prompt"] = audio_prompt
         return NodeOutcome(next_node="generate_audio")
 
     @graph.node("generate_audio")
@@ -127,6 +181,72 @@ def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
             return NodeOutcome(next_node="mux_preview")
 
         duration_sec = max(1, round(float((ctx.state.get("source_probe") or {}).get("duration_sec", 15.0))))
+        routing_mode = str(ctx.state.get("routing_mode") or "").strip().lower()
+        if routing_mode in {"dual_pass", "bgm_only"}:
+            import asyncio as _asyncio
+
+            proxy_src = str(ctx.state.get("proxy_silent_path") or ctx.state["silent_video_path"])
+            shared_upload_cache: dict[str, str] = {}
+
+            async def _run_track(track_name: str, prompt_txt: str) -> str:
+                out_wav = str(work_dir / f"{track_name}_r{rev}.wav")
+                t_payload: dict[str, Any] = {
+                    "action": "seed_audio_15",
+                    "track": track_name,
+                    "audio_tool": "soundEffect" if track_name == "sfx" else "music",
+                    "mode": "tts",
+                    "scenario": "omni-dubbing",
+                    "prompt": prompt_txt,
+                    "duration": duration_sec,
+                    "video_path": proxy_src,
+                    "output_path": out_wav,
+                    "work_dir": str(work_dir),
+                    "uploaded_resource_cache": shared_upload_cache,
+                    "run": bool(ctx.state.get("run_external_generation", True)),
+                    "wait_and_download": True,
+                }
+                if ctx.state.get("project_id"):
+                    t_payload["project_id"] = ctx.state["project_id"]
+                t_res = await ctx.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.AUDIO_GENERATE,
+                        run_id=ctx.run_id,
+                        node_name=f"generate_{track_name}_r{rev}",
+                        payload=t_payload,
+                        input_files=[proxy_src],
+                        preferred_provider=ctx.state.get("audio_provider"),
+                        idempotent=True,
+                        artifact_path_field="audio_path",
+                    ),
+                    ctx.budget,
+                )
+                uri = t_res.artifact_uri or t_res.data.get("audio_path") or t_res.data.get("output_path")
+                if not uri:
+                    raise RuntimeError(f"audio.generate ({track_name}) completed without audio_path")
+                return str(uri)
+
+            if routing_mode == "dual_pass":
+                bgm_r, sfx_r = await _asyncio.gather(
+                    _run_track("bgm", str(ctx.state["bgm_prompt"])),
+                    _run_track("sfx", str(ctx.state["sfx_prompt"])),
+                    return_exceptions=True,
+                )
+                if isinstance(bgm_r, BaseException):
+                    raise bgm_r
+                ctx.state["bgm_audio_path"] = bgm_r
+                ctx.state["generated_audio_path"] = bgm_r
+                if isinstance(sfx_r, BaseException):
+                    ctx.state["sfx_audio_path"] = None
+                    ctx.state["sfx_degraded"] = True
+                else:
+                    ctx.state["sfx_audio_path"] = sfx_r
+            else:
+                bgm_uri = await _run_track("bgm", str(ctx.state["bgm_prompt"]))
+                ctx.state["bgm_audio_path"] = bgm_uri
+                ctx.state["generated_audio_path"] = bgm_uri
+                ctx.state["sfx_audio_path"] = None
+            return NodeOutcome(next_node="mux_preview")
+
         target_audio = str(work_dir / f"bgm_foley_r{rev}.wav")
         payload: dict[str, Any] = {
             "mode": str(ctx.state.get("audio_mode") or "tts"),
@@ -176,6 +296,42 @@ def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
         work_dir = _work_dir(ctx)
         rev = int(ctx.state.get("review_round", 0))
         preview_mp4 = str(work_dir / f"preview_r{rev}.mp4")
+        routing_mode = str(ctx.state.get("routing_mode") or "").strip().lower()
+        if routing_mode in {"dual_pass", "bgm_only"}:
+            res = await ctx.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=ctx.run_id,
+                    node_name=f"mux_preview_r{rev}",
+                    payload={
+                        "operation": "mix_commercial_tracks",
+                        "file_path": ctx.state["input_video"],
+                        "output_path": preview_mp4,
+                        "vocal_path": ctx.state.get("vocal_path"),
+                        "bgm_path": ctx.state.get("bgm_audio_path"),
+                        "sfx_path": ctx.state.get("sfx_audio_path"),
+                        "bgm_volume_db": float(ctx.state.get("bgm_volume_db", -14.0)),
+                        "sfx_volume_db": float(ctx.state.get("sfx_volume_db", -8.0)),
+                        "duck_ratio": float(ctx.state.get("duck_ratio", 4.0)),
+                    },
+                    input_files=[
+                        str(p)
+                        for p in (
+                            ctx.state["input_video"],
+                            ctx.state.get("vocal_path"),
+                            ctx.state.get("bgm_audio_path"),
+                            ctx.state.get("sfx_audio_path"),
+                        )
+                        if p
+                    ],
+                    idempotent=True,
+                    artifact_path_field="output_path",
+                ),
+                ctx.budget,
+            )
+            ctx.state["preview_video_path"] = res.data["output_path"]
+            return NodeOutcome(next_node="independent_review")
+
         res = await ctx.executor.execute(
             CapabilityRequest(
                 capability=CapabilityType.MEDIA_PROCESS,
@@ -252,28 +408,63 @@ def build_bgm_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
     async def finalize_and_gate(ctx: ExecutionContext) -> NodeOutcome:
         work_dir = _work_dir(ctx)
         final_mp4 = str(ctx.state.get("output_path") or (work_dir / "final_bgm.mp4"))
+        routing_mode = str(ctx.state.get("routing_mode") or "").strip().lower()
 
-        mux_res = await ctx.executor.execute(
-            CapabilityRequest(
-                capability=CapabilityType.MEDIA_PROCESS,
-                run_id=ctx.run_id,
-                node_name="finalize_and_gate.mux_loudnorm",
-                payload={
-                    "operation": "mux_audio_video",
-                    "file_path": ctx.state["silent_video_path"],
-                    "audio_path": ctx.state["generated_audio_path"],
-                    "output_path": final_mp4,
-                    "normalize_loudness": True,
-                    "target_lufs": -14.0,
-                    "true_peak": -1.5,
-                },
-                input_files=[str(ctx.state["silent_video_path"]), str(ctx.state["generated_audio_path"])],
-                idempotent=True,
-                artifact_path_field="output_path",
-            ),
-            ctx.budget,
-        )
-        final_uri = mux_res.data["output_path"]
+        if routing_mode in {"dual_pass", "bgm_only"}:
+            mux_res = await ctx.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=ctx.run_id,
+                    node_name="finalize_and_gate.mix_commercial",
+                    payload={
+                        "operation": "mix_commercial_tracks",
+                        "file_path": ctx.state["input_video"],
+                        "output_path": final_mp4,
+                        "vocal_path": ctx.state.get("vocal_path"),
+                        "bgm_path": ctx.state.get("bgm_audio_path"),
+                        "sfx_path": ctx.state.get("sfx_audio_path"),
+                        "bgm_volume_db": float(ctx.state.get("bgm_volume_db", -14.0)),
+                        "sfx_volume_db": float(ctx.state.get("sfx_volume_db", -8.0)),
+                        "duck_ratio": float(ctx.state.get("duck_ratio", 4.0)),
+                    },
+                    input_files=[
+                        str(p)
+                        for p in (
+                            ctx.state["input_video"],
+                            ctx.state.get("vocal_path"),
+                            ctx.state.get("bgm_audio_path"),
+                            ctx.state.get("sfx_audio_path"),
+                        )
+                        if p
+                    ],
+                    idempotent=True,
+                    artifact_path_field="output_path",
+                ),
+                ctx.budget,
+            )
+            final_uri = mux_res.data["output_path"]
+        else:
+            mux_res = await ctx.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=ctx.run_id,
+                    node_name="finalize_and_gate.mux_loudnorm",
+                    payload={
+                        "operation": "mux_audio_video",
+                        "file_path": ctx.state["silent_video_path"],
+                        "audio_path": ctx.state["generated_audio_path"],
+                        "output_path": final_mp4,
+                        "normalize_loudness": True,
+                        "target_lufs": -14.0,
+                        "true_peak": -1.5,
+                    },
+                    input_files=[str(ctx.state["silent_video_path"]), str(ctx.state["generated_audio_path"])],
+                    idempotent=True,
+                    artifact_path_field="output_path",
+                ),
+                ctx.budget,
+            )
+            final_uri = mux_res.data["output_path"]
 
         gate_res = await ctx.executor.execute(
             CapabilityRequest(

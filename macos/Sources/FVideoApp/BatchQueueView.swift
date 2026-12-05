@@ -34,34 +34,57 @@ struct BatchQueueView: View {
                     .font(.system(size: 12))
                     .frame(maxWidth: 380)
 
-                    if vm.currentBatch != nil && !vm.isRunningADK && !vm.isPostEditing {
+                    if vm.currentBatch != nil && !vm.isPostEditing {
                         Button(action: { vm.confirmDeleteBatch = true }) {
                             Image(systemName: "trash")
                                 .font(.caption)
                                 .foregroundColor(.red.opacity(0.85))
                         }
                         .buttonStyle(.borderless)
-                        .help("删除当前历史批次")
+                        .help("删除当前历史批次（含卡住的运行中任务）")
+                    }
+
+                    if let bg = vm.backgroundRunningBatch {
+                        Button(action: {
+                            vm.currentBatch = bg
+                            vm.clearJobSelection()
+                        }) {
+                            HStack(spacing: 4) {
+                                ProgressView().controlSize(.mini)
+                                Text("后台生成中")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.blue)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(Color.blue.opacity(0.12)))
+                        }
+                        .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .help("「\(bg.name)」正在后台生成，点击可切过去查看，不点不会自动打断你")
                     }
                 }
 
                 Spacer()
 
-                if let batch = vm.currentBatch, !vm.isRunningADK && !vm.isPostEditing {
+                if let batch = vm.currentBatch, !vm.isCurrentBatchRunning && !vm.isPostEditing {
                     let hasUnfinished = batch.jobs.contains { $0.status != "done" }
                     if hasUnfinished {
                         Button(action: { vm.runCurrentBatchVideos() }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 13, weight: .bold))
+                            HStack(spacing: 5) {
+                                Image(systemName: "video")
+                                    .font(.system(size: 11.5, weight: .medium))
                                 Text(batch.status == "planned" ? "全部生视频" : "继续生视频")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .lineLimit(1)
                             }
                             .foregroundColor(.white)
-                            .padding(.horizontal, 18)
-                            .frame(height: 38)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(Color.blue))
-                            .contentShape(RoundedRectangle(cornerRadius: 9))
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.plain)
                     }
@@ -115,17 +138,19 @@ struct BatchQueueView: View {
                         Button(action: {
                             vm.runCurrentBatchVideos(jobIds: producibleIds)
                         }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "sparkles.tv.fill")
-                                    .font(.system(size: 12, weight: .bold))
+                            HStack(spacing: 4) {
+                                Image(systemName: "video")
+                                    .font(.system(size: 11, weight: .medium))
                                 Text("生视频 (\(producibleIds.count))")
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
                             }
                             .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue.opacity(batchDisabled ? 0.38 : 1.0)))
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue.opacity(batchDisabled ? 0.38 : 1.0)))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.plain)
                         .disabled(batchDisabled)
@@ -136,15 +161,17 @@ struct BatchQueueView: View {
                         }) {
                             HStack(spacing: 4) {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: 11, weight: .medium))
                                 Text("删除 (\(selectedCount))")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
                             }
                             .foregroundColor(.red)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.red.opacity(0.12)))
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
+                            .padding(.horizontal, 11)
+                            .frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.red.opacity(0.12)))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.plain)
                         .disabled(delDisabled)
@@ -236,7 +263,7 @@ struct BatchQueueView: View {
                                     isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(job.id),
                                     isSelected: vm.selectedJobIds.contains(job.id),
                                     isExpanded: vm.expandedJobIds.contains(job.id),
-                                    isBusy: vm.isRunningADK || vm.isPostEditing,
+                                    isBusy: vm.isCurrentBatchRunning || vm.isPostEditing,
                                     onToggleSelect: { vm.toggleJobSelection(job.id) },
                                     onToggleExpand: {
                                         if vm.expandedJobIds.contains(job.id) {
@@ -246,7 +273,7 @@ struct BatchQueueView: View {
                                         }
                                     },
                                     onSelectOutfit: { outfit in vm.assignManualOutfit(jobId: job.id, outfit: outfit) },
-                                    onPlay: { path in vm.previewVideoPath = path },
+                                    onPlay: { path in vm.playPreviewVideo(path: path) },
                                     onReveal: { path in vm.revealInFinder(path: path) },
                                     onRetrySingle: { vm.runCurrentBatchVideos(onlyJobId: job.id) },
                                     onDeleteSingle: { vm.confirmDeleteJobIds = [job.id] },
@@ -267,7 +294,7 @@ struct BatchQueueView: View {
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
-                        Text("默认按低成本配置（Wan 3.0 · 9:16 · 480P · 音频开启）出片；成片支持 FFmpeg 剪裁/静音/压字幕、LibTV AI 智能去字幕，以及 Seed Audio 1.5 重配对白与音效。")
+                        Text("默认按低成本配置（Wan 3.0 · 9:16 · 480P · 音频开启）出片；成片支持 FFmpeg 剪裁/静音/压字幕、AI 智能去字幕，以及 Seed Audio 1.5 重配对白与音效。")
                             .font(.caption)
                             .foregroundColor(.secondary.opacity(0.85))
                             .multilineTextAlignment(.center)
@@ -283,9 +310,9 @@ struct BatchQueueView: View {
                     let vidURL = URL(fileURLWithPath: videoPath)
                     let aspect = videoNaturalAspectRatio(for: vidURL)
                     let isPortrait = aspect < 0.95
-                    let stageW: CGFloat = isPortrait ? 248 : 300
+                    let stageW: CGFloat = isPortrait ? 284 : 330
                     let stageH: CGFloat = isPortrait
-                        ? min(460, max(320, stageW / aspect))
+                        ? min(490, max(340, stageW / aspect))
                         : min(240, max(160, stageW / aspect))
                     let matchedJob = vm.currentBatch?.jobs.first(where: { $0.outputPath == videoPath })
 
@@ -303,14 +330,12 @@ struct BatchQueueView: View {
                             .help("收起预览")
                         }
 
-                        NativeVideoPlayer(url: vidURL)
-                            .frame(width: stageW, height: stageH)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14)
-                                    .stroke(Color.primary.opacity(0.16), lineWidth: 1.5)
-                            )
-                            .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
+                        NativeVideoPlayer(
+                            url: vidURL,
+                            playToken: vm.previewPlayToken,
+                            stageWidth: stageW,
+                            stageHeight: stageH
+                        )
 
                         if let j = matchedJob {
                             Text("#\(j.index) · \(j.region) · \(j.title)")
@@ -328,29 +353,36 @@ struct BatchQueueView: View {
                         HStack(spacing: 8) {
                             if let j = matchedJob {
                                 Button(action: { vm.openPostEditSheet(for: j.id) }) {
-                                    HStack(spacing: 5) {
+                                    HStack(spacing: 4) {
                                         Image(systemName: "slider.horizontal.3")
-                                            .font(.system(size: 12, weight: .bold))
+                                            .font(.system(size: 11, weight: .medium))
                                         Text("后期 / 配音")
-                                            .font(.system(size: 13, weight: .bold))
+                                            .font(.system(size: 12, weight: .medium))
+                                            .lineLimit(1)
                                     }
                                     .foregroundColor(.white)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.indigo))
-                                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                                    .frame(height: 30)
+                                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.indigo))
+                                    .contentShape(RoundedRectangle(cornerRadius: 7))
                                 }
                                 .buttonStyle(.plain)
                             }
 
                             Button(action: { vm.revealInFinder(path: videoPath) }) {
-                                Text("目录")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 34)
-                                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.08)))
-                                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                                HStack(spacing: 4) {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text("目录")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(.primary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 30)
+                                .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.08)))
+                                .contentShape(RoundedRectangle(cornerRadius: 7))
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                             .buttonStyle(.plain)
                         }
@@ -509,12 +541,12 @@ private struct JobCardView: View {
                 HStack(spacing: 6) {
                     if let oPath = job.outfitPath,
                        FileManager.default.fileExists(atPath: oPath),
-                       let thumb = NSImage(contentsOfFile: oPath) {
+                       let thumb = AppViewModel.cachedThumbnail(path: oPath, maxPixel: 120) {
                         Image(nsImage: thumb)
                             .resizable()
-                            .scaledToFill()
-                            .frame(width: 20, height: 20)
-                            .clipped()
+                            .scaledToFit()
+                            .frame(width: 34, height: 20)
+                            .background(Color(NSColor.windowBackgroundColor))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
                     } else {
                         Image(systemName: "tshirt.fill")
@@ -609,97 +641,135 @@ private struct JobCardView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Button(isExpanded ? "收起" : "编辑文案") {
-                    onToggleExpand()
+            HStack(spacing: 7) {
+                Button(action: onToggleExpand) {
+                    HStack(spacing: 3) {
+                        Image(systemName: isExpanded ? "chevron.up" : "square.and.pencil")
+                            .font(.system(size: 10.5, weight: .medium))
+                        Text(isExpanded ? "收起" : "编辑文案")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                    }
                 }
-                .font(.caption)
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(.link)
 
-                Button("复制") {
+                Button(action: {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(job.videoPrompt, forType: .string)
+                }) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "doc.on.doc")
+                            .font(.system(size: 10.5, weight: .medium))
+                        Text("复制")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                    }
                 }
-                .font(.caption)
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(.link)
 
                 if !isBusy {
                     Button(action: onDeleteSingle) {
-                        Label("删除", systemImage: "trash")
-                            .font(.caption)
-                            .foregroundColor(.red.opacity(0.85))
+                        HStack(spacing: 3) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text("删除")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.red.opacity(0.85))
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(.link)
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 if let out = job.outputPath, FileManager.default.fileExists(atPath: out) {
                     Button(action: { onPlay(out) }) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "play.circle.fill")
-                                .font(.system(size: 13, weight: .bold))
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.circle")
+                                .font(.system(size: 11, weight: .medium))
                             Text("播放")
-                                .font(.system(size: 13.5, weight: .bold))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
                         }
                         .foregroundColor(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 34)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue))
-                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
 
                     Button(action: onOpenPostEdit) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 11, weight: .medium))
                             Text("后期/配音")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
                         }
                         .foregroundColor(.indigo)
-                        .padding(.horizontal, 13)
-                        .frame(height: 34)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.indigo.opacity(0.14)))
-                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.indigo.opacity(0.14)))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                     .disabled(isBusy)
 
                     Button(action: { onReveal(out) }) {
-                        Text("目录")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(.primary)
-                            .padding(.horizontal, 11)
-                            .frame(height: 34)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.08)))
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
+                        HStack(spacing: 4) {
+                            Image(systemName: "folder")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("目录")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.08)))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                 } else if !isBusy && ["planned", "failed", "pending"].contains(job.status) {
                     Button(action: onOpenPostEdit) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             Image(systemName: "waveform")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 11, weight: .medium))
                             Text("配音")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
                         }
                         .foregroundColor(.purple)
-                        .padding(.horizontal, 13)
-                        .frame(height: 34)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.purple.opacity(0.12)))
-                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.purple.opacity(0.12)))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
 
                     Button(action: onRetrySingle) {
-                        Text(job.status == "planned" ? "生视频" : "重试")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 16)
-                            .frame(height: 34)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue))
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
+                        HStack(spacing: 4) {
+                            Image(systemName: job.status == "planned" ? "video" : "arrow.clockwise")
+                                .font(.system(size: 11, weight: .medium))
+                            Text(job.status == "planned" ? "生视频" : "重试")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 11)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                 }
@@ -889,7 +959,7 @@ private struct VideoPostEditSheet: View {
                     if vm.isPostEditing {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在处理中（FFmpeg 为秒级完成，LibTV AI 去字幕 / Seed Audio 1.5 约需 1–3 分钟）…")
+                            Text("正在处理中（FFmpeg 为秒级完成，AI 去字幕 / Seed Audio 1.5 约需 1–3 分钟）…")
                                 .font(.caption)
                                 .foregroundColor(.accentColor)
                             Spacer()
@@ -1002,10 +1072,10 @@ private struct VideoPostEditSheet: View {
 
     private var subtitlesPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("去字幕（LibTV AI 无痕擦除 / FFmpeg 零成本模糊）", systemImage: "text.badge.xmark")) {
+            GroupBox(label: Label("去字幕（AI 无痕擦除 / FFmpeg 零成本模糊）", systemImage: "text.badge.xmark")) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("LibTV AI 智能去字幕（Seedance 2.5 Flash 重绘背景）")
+                        Text("AI 智能去字幕（Seedance 2.5 Flash 重绘背景）")
                             .font(.caption.bold())
                         Spacer()
                         Picker("", selection: $vm.postCleanSubResolution) {
@@ -1027,7 +1097,7 @@ private struct VideoPostEditSheet: View {
                                 )
                             }
                         }) {
-                            Label("LibTV 智能去字幕", systemImage: "sparkles")
+                            Label("AI 智能去字幕", systemImage: "sparkles")
                                 .font(.caption.bold())
                         }
                         .buttonStyle(.borderedProminent)
@@ -1107,38 +1177,130 @@ private struct VideoPostEditSheet: View {
         }
     }
 
+    private var isCommercialAudioMode: Bool {
+        ["dual_pass", "bgm_only", "single_pass", "full_dub"].contains(vm.postAudioMode)
+    }
+
     private var seedAudioPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("Seed Audio 1.5 重新配对白 / 音效 / BGM（已直连即梦 CLI）", systemImage: "waveform.circle.fill")) {
+            GroupBox(label: Label("fvideo 微内核 × 即梦 CLI · Seed Audio 1.5 自动化音频台", systemImage: "waveform.circle.fill")) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("音频模式", selection: $vm.postAudioMode) {
-                        Text("重配对白").tag("dialogue")
-                        Text("重配音效").tag("sfx")
-                        Text("配 BGM").tag("music")
-                        Text("对白+音效混音").tag("dialogue_and_sfx")
-                    }
-                    .pickerStyle(.segmented)
+                    // Audio Provider selector + inline auth status
+                    HStack(spacing: 10) {
+                        Picker("执行器", selection: $vm.postAudioProvider) {
+                            Text("即梦 CLI · Seed Audio 1.5（推荐）").tag("jimeng.seed_audio_15")
+                            Text("云端 · Seed Audio 1.5（备用）").tag("libtv.cli")
+                        }
+                        .frame(maxWidth: 280)
 
-                    if vm.postAudioMode == "dialogue" || vm.postAudioMode == "dialogue_and_sfx" {
-                        HStack(spacing: 12) {
-                            Picker("表现力", selection: $vm.postAudioExpression) {
-                                Text("平静").tag("平静")
-                                Text("自然").tag("自然")
-                                Text("丰富").tag("丰富")
+                        if vm.postAudioProvider == "jimeng.seed_audio_15" && !vm.health.jimengLoggedIn {
+                            Button(vm.isLoggingInJimeng ? "授权中…" : "先登录即梦") {
+                                vm.triggerJimengLogin()
                             }
-                            .frame(width: 150)
+                            .buttonStyle(.borderedProminent)
+                            .tint(.purple)
+                            .controlSize(.small)
+                        }
+                        Spacer()
+                    }
 
-                            Text("语速 \(Int(vm.postAudioSpeed))")
+                    // Commercial 5-Stage SOP modes (top row) + legacy direct modes (second row)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("路由模式", selection: $vm.postAudioMode) {
+                            Text("双轨精修 DUAL_PASS").tag("dual_pass")
+                            Text("纯 BGM 跑量").tag("bgm_only")
+                            Text("氛围快测").tag("single_pass")
+                            Text("全量翻配").tag("full_dub")
+                        }
+                        .pickerStyle(.segmented)
+
+                        HStack(spacing: 6) {
+                            Text("单轨直出:")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            ForEach(
+                                [
+                                    ("dialogue", "重配对白"),
+                                    ("sfx", "重配音效"),
+                                    ("music", "纯音乐"),
+                                    ("dialogue_and_sfx", "对白+音效")
+                                ],
+                                id: \.0
+                            ) { tag, title in
+                                Button(title) {
+                                    vm.postAudioMode = tag
+                                    if tag == "dialogue" || tag == "dialogue_and_sfx" {
+                                        if vm.postAudioPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                           let copy = job?.copywriting {
+                                            vm.postAudioPrompt = copy
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                .tint(vm.postAudioMode == tag ? .accentColor : .secondary)
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
+
+                    if isCommercialAudioMode {
+                        Text(
+                            vm.postAudioMode == "dual_pass"
+                                ? "5-Stage SOP：抽离原人声 + 导出 720p 静音代理 → 并发即梦生成纯 BGM + 纯 SFX → QA 防空轨/爆音 → 三轨侧链闪避 -c:v copy 无损合轨。"
+                                : (vm.postAudioMode == "bgm_only"
+                                    ? "5-Stage SOP：保留原人声 + 720p 静音代理调即梦 1 次生成纯 BGM → QA → 两轨侧链闪避无损合轨。"
+                                    : (vm.postAudioMode == "single_pass"
+                                        ? "5-Stage SOP：720p 静音代理 1 次同出 BGM+SFX，适合无口播空镜或快速打样。"
+                                        : "5-Stage SOP：720p 静音代理 + 干声参考音频 1 次重配全部配音与配乐（内置防乱读画面字幕护栏）。"))
+                        )
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    }
+
+                    if vm.postAudioMode == "dual_pass" || vm.postAudioMode == "bgm_only" {
+                        HStack(spacing: 12) {
+                            Text("BGM \(Int(vm.postBgmVolumeDb))dB")
                                 .font(.caption.monospacedDigit())
-                            Slider(value: $vm.postAudioSpeed, in: -40...50, step: 5)
+                                .frame(width: 72, alignment: .leading)
+                            Slider(value: $vm.postBgmVolumeDb, in: -20...(-8), step: 1)
+
+                            if vm.postAudioMode == "dual_pass" {
+                                Text("SFX \(Int(vm.postSfxVolumeDb))dB")
+                                    .font(.caption.monospacedDigit())
+                                    .frame(width: 68, alignment: .leading)
+                                Slider(value: $vm.postSfxVolumeDb, in: -14...(-2), step: 1)
+                            }
+
+                            Text("闪避 \(Int(vm.postDuckRatio)):1")
+                                .font(.caption.monospacedDigit())
+                                .frame(width: 60, alignment: .leading)
+                            Slider(value: $vm.postDuckRatio, in: 2...8, step: 1)
+                                .frame(width: 80)
+                        }
+                    }
+
+                    if vm.postAudioMode == "dialogue" || vm.postAudioMode == "dialogue_and_sfx" || vm.postAudioMode == "full_dub" {
+                        if vm.postAudioMode != "full_dub" {
+                            HStack(spacing: 12) {
+                                Picker("表现力", selection: $vm.postAudioExpression) {
+                                    Text("平静").tag("平静")
+                                    Text("自然").tag("自然")
+                                    Text("丰富").tag("丰富")
+                                }
+                                .frame(width: 150)
+
+                                Text("语速 \(Int(vm.postAudioSpeed))")
+                                    .font(.caption.monospacedDigit())
+                                Slider(value: $vm.postAudioSpeed, in: -40...50, step: 5)
+                            }
                         }
 
                         HStack(spacing: 14) {
-                            Toggle("克隆左侧「花花参考音频」音色", isOn: $vm.postUseRefVoice)
+                            Toggle("克隆左侧「花花参考音频」音色 (@音频1)", isOn: $vm.postUseRefVoice)
                                 .font(.caption)
                                 .toggleStyle(.checkbox)
                             if hasVideo && vm.postAudioMode == "dialogue" {
-                                Toggle("同步参考当前视频画面（可与花花音色叠加）", isOn: $vm.postUseVideoRef)
+                                Toggle("同步参考 720p 静音代理视频画面", isOn: $vm.postUseVideoRef)
                                     .font(.caption)
                                     .toggleStyle(.checkbox)
                             }
@@ -1147,27 +1309,29 @@ private struct VideoPostEditSheet: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(
-                            vm.postAudioMode == "sfx"
-                                ? "音效画面描述（留空默认按展厅珠宝氛围与翻画册拟音生成）"
-                                : (vm.postAudioMode == "music" ? "BGM 音乐风格描述" : "对白口播台词（默认带入本条文案，可直接修改）")
+                            vm.postAudioMode == "dual_pass" || vm.postAudioMode == "bgm_only" || vm.postAudioMode == "single_pass"
+                                ? "BGM 曲风与情绪设定（留空自动套用轻奢商业纯器乐三层时间轴模板，严格禁人声）"
+                                : (vm.postAudioMode == "sfx"
+                                    ? "音效画面描述（留空默认按展厅珠宝氛围与翻画册拟音生成）"
+                                    : (vm.postAudioMode == "music" ? "BGM 音乐风格描述" : "对白口播台词（默认带入本条文案，可直接修改）"))
                         )
                         .font(.caption)
                         .foregroundColor(.secondary)
                         TextEditor(text: $vm.postAudioPrompt)
                             .font(.callout)
-                            .frame(height: 76)
+                            .frame(height: 68)
                             .padding(4)
                             .background(Color(NSColor.textBackgroundColor))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
 
-                    if vm.postAudioMode == "dialogue_and_sfx" {
-                        TextField("音效/环境音描述（可选，留空自动生成展厅氛围+翡翠轻碰拟音）", text: $vm.postSfxPrompt)
+                    if vm.postAudioMode == "dual_pass" || vm.postAudioMode == "dialogue_and_sfx" || vm.postAudioMode == "single_pass" {
+                        TextField("物理动作音效点提示（可选，商业片建议 2–4 个强动作点，留空自动套用极简 SFX 模板）", text: $vm.postSfxPrompt)
                             .textFieldStyle(.roundedBorder)
                             .font(.caption)
                     }
 
-                    if hasVideo {
+                    if hasVideo && !isCommercialAudioMode {
                         HStack(spacing: 14) {
                             Toggle("生成后自动合成到当前视频（FFmpeg -14 LUFS）", isOn: $vm.postReplaceVideoAudio)
                                 .font(.caption)
@@ -1202,21 +1366,28 @@ private struct VideoPostEditSheet: View {
                                     useVideoRef: vm.postUseVideoRef,
                                     expression: vm.postAudioExpression,
                                     speed: Int(vm.postAudioSpeed),
-                                    replaceVideoAudio: hasVideo && vm.postReplaceVideoAudio,
-                                    mixWithOriginal: vm.postMixWithOriginal
+                                    replaceVideoAudio: hasVideo && (isCommercialAudioMode || vm.postReplaceVideoAudio),
+                                    mixWithOriginal: vm.postMixWithOriginal,
+                                    audioProvider: vm.postAudioProvider,
+                                    bgmVolumeDb: vm.postBgmVolumeDb,
+                                    sfxVolumeDb: vm.postSfxVolumeDb,
+                                    duckRatio: vm.postDuckRatio
                                 )
                             }
                         }) {
+                            let engineTag = vm.postAudioProvider == "jimeng.seed_audio_15" ? "即梦" : "云端"
                             Label(
-                                hasVideo && vm.postReplaceVideoAudio
-                                    ? "即梦 Seed Audio 1.5 生成并合成到视频"
-                                    : "即梦 Seed Audio 1.5 生成配音",
+                                isCommercialAudioMode
+                                    ? "\(engineTag) Seed Audio 1.5 执行 \(vm.postAudioMode.uppercased()) 合轨"
+                                    : (hasVideo && vm.postReplaceVideoAudio
+                                        ? "\(engineTag) Seed Audio 1.5 生成并合成到视频"
+                                        : "\(engineTag) Seed Audio 1.5 生成配音"),
                                 systemImage: "waveform.badge.plus"
                             )
                             .font(.caption.bold())
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(vm.isPostEditing)
+                        .disabled(vm.isPostEditing || (isCommercialAudioMode && !hasVideo))
                     }
                 }
                 .padding(8)
@@ -1239,45 +1410,202 @@ private func videoNaturalAspectRatio(for url: URL) -> CGFloat {
     return 9.0 / 16.0
 }
 
-/// Pure AppKit AVPlayerView wrapper (avoids SwiftPM `_AVKit_SwiftUI` metadata crash on newer macOS).
-private struct NativeVideoPlayer: NSViewRepresentable {
-    let url: URL
-
-    final class Coordinator {
-        var currentURL: URL?
-        var player: AVPlayer?
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator()
-    }
+/// Pure AppKit AVPlayerView surface (no cramped native floating bar; paired with full-width scrubber below).
+private struct RawAVPlayerSurface: NSViewRepresentable {
+    let player: AVPlayer
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = AVPlayerView()
-        view.controlsStyle = .inline
-        view.showsFullScreenToggleButton = true
+        view.controlsStyle = .none
         view.videoGravity = .resizeAspect
-        let player = AVPlayer(url: url)
         view.player = player
-        context.coordinator.currentURL = url
-        context.coordinator.player = player
         return view
     }
 
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
-        if context.coordinator.currentURL != url {
-            context.coordinator.player?.pause()
-            let player = AVPlayer(url: url)
+        if nsView.player !== player {
             nsView.player = player
-            context.coordinator.currentURL = url
-            context.coordinator.player = player
         }
     }
 
-    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: Coordinator) {
-        coordinator.player?.pause()
+    static func dismantleNSView(_ nsView: AVPlayerView, coordinator: ()) {
         nsView.player = nil
-        coordinator.player = nil
-        coordinator.currentURL = nil
+    }
+}
+
+/// Video preview player with a full-width scrubber bar, time readout, play/pause, ±1s step, and mute controls.
+private struct NativeVideoPlayer: View {
+    let url: URL
+    var playToken: Int = 0
+    var stageWidth: CGFloat? = nil
+    var stageHeight: CGFloat? = nil
+
+    @State private var player: AVPlayer = AVPlayer()
+    @State private var loadedURL: URL? = nil
+    @State private var isPlaying: Bool = false
+    @State private var isMuted: Bool = false
+    @State private var currentSec: Double = 0
+    @State private var durationSec: Double = 0
+    @State private var isScrubbing: Bool = false
+    @State private var timeObserver: Any? = nil
+
+    private func formatClock(_ sec: Double) -> String {
+        guard sec.isFinite && sec >= 0 else { return "00:00" }
+        let total = Int(sec.rounded(.down))
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
+    private func load(url newURL: URL, autoPlay: Bool = false) {
+        let sameURL = (loadedURL == newURL)
+        if !sameURL {
+            cleanupObserver()
+            player.pause()
+            let item = AVPlayerItem(url: newURL)
+            player.replaceCurrentItem(with: item)
+            player.isMuted = isMuted
+            loadedURL = newURL
+            isPlaying = false
+            currentSec = 0
+            let assetDur = CMTimeGetSeconds(AVURLAsset(url: newURL).duration)
+            durationSec = (assetDur.isFinite && assetDur > 0) ? assetDur : 0
+
+            let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+            timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+                if !isScrubbing {
+                    let s = CMTimeGetSeconds(time)
+                    if s.isFinite && s >= 0 { currentSec = s }
+                }
+                if let dur = player.currentItem?.duration {
+                    let d = CMTimeGetSeconds(dur)
+                    if d.isFinite && d > 0 { durationSec = d }
+                }
+                isPlaying = player.timeControlStatus == .playing
+            }
+        }
+        if autoPlay {
+            if durationSec > 0 && currentSec >= durationSec - 0.2 {
+                seek(to: 0)
+            }
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    private func cleanupObserver() {
+        if let obs = timeObserver {
+            player.removeTimeObserver(obs)
+            timeObserver = nil
+        }
+    }
+
+    private func togglePlay() {
+        if isPlaying {
+            player.pause()
+            isPlaying = false
+        } else {
+            if durationSec > 0 && currentSec >= durationSec - 0.15 {
+                seek(to: 0)
+            }
+            player.play()
+            isPlaying = true
+        }
+    }
+
+    private func seek(to sec: Double) {
+        let clamped = max(0, min(durationSec > 0 ? durationSec : sec, sec))
+        currentSec = clamped
+        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+        player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                RawAVPlayerSurface(player: player)
+                    .contentShape(Rectangle())
+                    .onTapGesture { togglePlay() }
+            }
+            .frame(width: stageWidth, height: stageHeight)
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(Color.primary.opacity(0.16), lineWidth: 1.2)
+            )
+            .shadow(color: Color.black.opacity(0.16), radius: 6, y: 2)
+
+            // Full-width scrubber bar spanning the entire player width
+            VStack(spacing: 4) {
+                Slider(
+                    value: Binding(
+                        get: { min(currentSec, max(0.01, durationSec)) },
+                        set: { newVal in
+                            currentSec = newVal
+                            seek(to: newVal)
+                        }
+                    ),
+                    in: 0...max(0.01, durationSec),
+                    onEditingChanged: { editing in
+                        isScrubbing = editing
+                    }
+                )
+                .controlSize(.small)
+
+                HStack(spacing: 8) {
+                    Button(action: togglePlay) {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                            .background(Color.accentColor.opacity(0.14))
+                            .foregroundColor(.accentColor)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(isPlaying ? "暂停" : "播放")
+
+                    Button(action: { seek(to: currentSec - 1.0) }) {
+                        Image(systemName: "gobackward.5")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("后退 1 秒")
+
+                    Button(action: { seek(to: currentSec + 1.0) }) {
+                        Image(systemName: "goforward.5")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("前进 1 秒")
+
+                    Spacer()
+
+                    Text("\(formatClock(currentSec)) / \(formatClock(durationSec))")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundColor(.secondary)
+
+                    Button(action: {
+                        isMuted.toggle()
+                        player.isMuted = isMuted
+                    }) {
+                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(isMuted ? .orange : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(isMuted ? "取消静音" : "静音")
+                }
+            }
+            .padding(.horizontal, 4)
+            .frame(width: stageWidth)
+        }
+        .onAppear { load(url: url, autoPlay: playToken > 0) }
+        .onChange(of: url) { newURL in load(url: newURL, autoPlay: playToken > 0) }
+        .onChange(of: playToken) { _ in load(url: url, autoPlay: true) }
+        .onDisappear {
+            player.pause()
+            cleanupObserver()
+        }
     }
 }

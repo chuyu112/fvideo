@@ -93,7 +93,7 @@ struct LLMModelPanel: View {
                     .foregroundColor(.secondary)
             }
 
-            Text("已启用：活人口播防电报体门禁 · 前3秒地区标识 · 3/4 要素自动兼容")
+            Text("已启用：活人口播防电报体门禁 · 前3秒地区+人群双标识 · 3/4 要素自动兼容")
                 .font(.caption2)
                 .foregroundColor(.secondary)
 
@@ -209,7 +209,7 @@ struct ControlPanel: View {
                 }
 
                 HStack(spacing: 6) {
-                    TextField("添加其他地区（如：日本、新西兰）", text: $vm.customRegionInput)
+                    TextField("添加其他地区（如：法国、德国、迪拜）", text: $vm.customRegionInput)
                         .textFieldStyle(.roundedBorder)
                         .font(.caption)
                         .onSubmit { vm.addCustomRegion() }
@@ -224,12 +224,12 @@ struct ControlPanel: View {
 
             // 2. LibTV Video Model & Exact LibTV Settings + Brief
             VStack(alignment: .leading, spacing: 10) {
-                Label("LibTV 视频模型 & 成片设置", systemImage: "slider.horizontal.3")
+                Label("视频模型 & 成片设置", systemImage: "slider.horizontal.3")
                     .font(.headline)
 
                 // Video Model Selector (includes Seedance 2.5 / Flash / Draft / MAGI-2 / Wan 3.0)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("视频模型（同步 LibTV 全能参考）").font(.caption).foregroundColor(.secondary)
+                    Text("视频模型").font(.caption).foregroundColor(.secondary)
                     Picker("", selection: $vm.selectedModelId) {
                         ForEach(vm.models) { model in
                             Text(model.label).tag(model.id)

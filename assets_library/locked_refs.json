@@ -1,0 +1,19 @@
+{
+  "protagonist": {
+    "filename": "花花2.png",
+    "path": "assets_library/refs/protagonist.png"
+  },
+  "lobby": {
+    "filename": "大厅2.png",
+    "path": "assets_library/refs/lobby.png"
+  },
+  "storefront": {
+    "filename": "门头2.png",
+    "path": "assets_library/refs/storefront.png"
+  },
+  "reference_audio": {
+    "filename": "花花2.mp3",
+    "path": "assets_library/refs/reference_audio.mp3",
+    "durationSec": 27.672
+  }
+}

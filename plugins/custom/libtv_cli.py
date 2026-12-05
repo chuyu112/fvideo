@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import re
 import shutil
@@ -21,34 +22,46 @@ DEFAULT_VIDEO_RATIO = "9:16"
 DEFAULT_VIDEO_RESOLUTION = "480P"
 DEFAULT_ENABLE_SOUND = True
 
-DEFAULT_IMAGE_MODEL_ID = "seedream_5_5"
-DEFAULT_IMAGE_RATIO = "9:16"
+DEFAULT_IMAGE_MODEL_ID = "general_pro"
+DEFAULT_IMAGE_RATIO = "auto"
 DEFAULT_IMAGE_QUALITY = "2K"
 
 LIBTV_IMAGE_MODELS: dict[str, dict[str, Any]] = {
-    "seedream_5_5": {
-        "id": "seedream_5_5",
-        "key": "doubao-seedream-5-5",
-        "name": "Seedream 5.5",
-        "label": "Seedream 5.5（默认推荐 · 真实质感换装）",
-        "quality_param": "quality",
-        "qualities": ["1.5K", "2K", "3K"],
-        "default_quality": "2K",
-        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
-        "counts": [1, 2, 4],
-        "extra_settings": {"background": "auto"},
-    },
     "general_pro": {
         "id": "general_pro",
         "key": "nebula-ultra",
         "name": "General image Pro",
-        "label": "General image Pro（最强编辑 · 高一致性）",
+        "label": "General image Pro（人脸锁定最强 · 局部换装推荐）",
         "quality_param": "quality",
         "qualities": ["1K", "2K", "4K"],
         "default_quality": "2K",
-        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
+        "ratios": ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "auto"],
         "counts": [1, 2, 4],
         "extra_settings": {},
+    },
+    "seedream_5_0_pro": {
+        "id": "seedream_5_0_pro",
+        "key": "doubao-seedream-5-0-pro",
+        "name": "Seedream 5.0 Pro",
+        "label": "Seedream 5.0 Pro（精准局部编辑 · 高保真脸型）",
+        "quality_param": "quality",
+        "qualities": ["1K", "2K"],
+        "default_quality": "2K",
+        "ratios": ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "21:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
+    "seedream_5_5": {
+        "id": "seedream_5_5",
+        "key": "doubao-seedream-5-5",
+        "name": "Seedream 5.5",
+        "label": "Seedream 5.5（质感换装 · 需防轻微美颜漂移）",
+        "quality_param": "quality",
+        "qualities": ["1.5K", "2K", "3K"],
+        "default_quality": "2K",
+        "ratios": ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "21:9"],
+        "counts": [1, 2, 4],
+        "extra_settings": {"background": "auto"},
     },
     "general_v2_1": {
         "id": "general_v2_1",
@@ -58,19 +71,7 @@ LIBTV_IMAGE_MODELS: dict[str, dict[str, Any]] = {
         "quality_param": "quality",
         "qualities": ["1K", "2K", "4K"],
         "default_quality": "2K",
-        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "auto"],
-        "counts": [1, 2, 4],
-        "extra_settings": {},
-    },
-    "seedream_5_0_pro": {
-        "id": "seedream_5_0_pro",
-        "key": "doubao-seedream-5-0-pro",
-        "name": "Seedream 5.0 Pro",
-        "label": "Seedream 5.0 Pro（精准交互编辑）",
-        "quality_param": "quality",
-        "qualities": ["1K", "2K"],
-        "default_quality": "2K",
-        "ratios": ["9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "16:9", "21:9"],
+        "ratios": ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "auto"],
         "counts": [1, 2, 4],
         "extra_settings": {},
     },
@@ -247,8 +248,13 @@ def resolve_libtv_binary() -> str | None:
         "/usr/local/bin/libtv",
     ]
     for c in candidates:
-        if c and Path(c).is_file() and os.access(c, os.X_OK):
-            return c
+        if not c:
+            continue
+        try:
+            if Path(c).is_file() and os.access(c, os.X_OK):
+                return c
+        except OSError:
+            continue
     return None
 
 
@@ -347,15 +353,63 @@ def _extract_downloaded_images(dl_dir: Path) -> list[Path]:
     return _extract_downloaded_media(dl_dir, {".png", ".jpg", ".jpeg", ".webp"})
 
 
-def normalize_image_ratio(model_id: str, ratio: str) -> str:
+def detect_image_aspect_ratio(
+    width: int | None,
+    height: int | None,
+    allowed_ratios: list[str] | None = None,
+    *,
+    fallback: str = "16:9",
+) -> str:
+    """Detect the closest standard aspect ratio string (e.g. '16:9', '9:16', '3:4') from pixel dimensions."""
+    candidates = [
+        r for r in (allowed_ratios or ["16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "1:1", "21:9"]) if ":" in str(r)
+    ]
+    if not candidates:
+        return fallback
+    if not width or not height or width <= 0 or height <= 0:
+        return fallback if fallback in candidates else candidates[0]
+
+    actual = float(width) / float(height)
+    best_ratio = candidates[0]
+    best_err = float("inf")
+    for r in candidates:
+        parts = str(r).split(":")
+        if len(parts) != 2:
+            continue
+        try:
+            rw, rh = float(parts[0]), float(parts[1])
+            if rw <= 0 or rh <= 0:
+                continue
+        except ValueError:
+            continue
+        err = abs(math.log(actual / (rw / rh)))
+        if err < best_err:
+            best_err = err
+            best_ratio = str(r)
+    return best_ratio
+
+
+def normalize_image_ratio(
+    model_id: str,
+    ratio: str,
+    *,
+    source_width: int | None = None,
+    source_height: int | None = None,
+) -> str:
     spec = LIBTV_IMAGE_MODELS.get(model_id) or LIBTV_IMAGE_MODELS[DEFAULT_IMAGE_MODEL_ID]
-    cleaned = ratio.strip().lower()
-    if cleaned in ("auto", "adaptive", "自适应"):
-        return "auto" if "auto" in spec["ratios"] else DEFAULT_IMAGE_RATIO
+    cleaned = (ratio or "").strip().lower()
+    if not cleaned or cleaned in ("auto", "adaptive", "自适应", "自动"):
+        if source_width and source_height and source_width > 0 and source_height > 0:
+            return detect_image_aspect_ratio(source_width, source_height, spec["ratios"])
+        if "auto" in spec["ratios"]:
+            return "auto"
+        return "16:9" if "16:9" in spec["ratios"] else str(spec["ratios"][0])
     for r in spec["ratios"]:
         if r.lower() == cleaned:
             return str(r)
-    return DEFAULT_IMAGE_RATIO if DEFAULT_IMAGE_RATIO in spec["ratios"] else str(spec["ratios"][0])
+    if source_width and source_height and source_width > 0 and source_height > 0:
+        return detect_image_aspect_ratio(source_width, source_height, spec["ratios"])
+    return "16:9" if "16:9" in spec["ratios"] else str(spec["ratios"][0])
 
 
 def normalize_image_quality(model_id: str, quality: str) -> str:

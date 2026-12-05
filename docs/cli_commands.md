@@ -35,10 +35,16 @@ agy -p "<明确的任务与文件路径，声明仅作只读分析，不执行�
 
 ## 2. 即梦 CLI (`dreamina-canvas`)
 
-- **二进制路径**：`/Users/liukangkang/.local/bin/dreamina-canvas`
+- **二进制路径**：`/Users/Admin/.local/bin/dreamina-canvas`
 - **版本**：`dreamina-canvas 1.5.1 (c252fd2a, public, cn)`
-- **配套 Skill 路径**：`/Users/liukangkang/.agents/skills/dreamina-canvas-cli/SKILL.md`
-- **当前认证状态**：待用户完成网页/扫码授权
+- **配套 Skill 路径**：`/Users/Admin/.agents/skills/dreamina-canvas-cli/SKILL.md`
+- **FVideo 微内核插件**：`plugins/custom/jimeng_audio.py`（注册名 `jimeng.seed_audio_15`，`plugins/registry.yaml` 中已设为 `audio.generate` / `audio.dub` 第一优先路由）
+- **控制面 API**：
+  - `GET /api/v1/studio/bootstrap`：返回 `tools.jimeng` 安装/登录态、`audio_providers` 与 `audio_routing_modes`
+  - `POST /api/v1/studio/jimeng/login`：触发官方设备码授权（`auth login` → `auth wait`）
+  - `POST /api/v1/studio/audio/produce`：对任意本地视频执行 5-Stage `fvideo × 即梦 CLI (Seed Audio 1.5)` 商业音频流水线（`dual_pass` / `bgm_only` / `single_pass` / `full_dub`）
+  - `POST /api/v1/studio/batches/{run_id}/jobs/{job_id}/seed-audio`：对批次内单条视频执行 `dual_pass` / `bgm_only` / `single_pass` / `full_dub` 或单轨重配
+- **当前认证状态**：待用户完成网页/扫码授权（在终端运行 `dreamina-canvas auth login` 或点击 FVideo Studio 顶部「登录即梦」按钮）
 
 ### 2.1 认证与环境查询（只读，不扣费）
 ```bash
@@ -171,3 +177,25 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   open FVideo.app
   ```
 
+
+---
+
+## Flova CLI (`flova`) 视频创作 Agent 平台
+
+- **实测二进制路径**：`/Users/Admin/.local/bin/flova`（已升级至 `v0.0.17`，`ffprobe 9.0.1` 已就绪）
+- **官方 Skill 软链**：`/Users/Admin/.agents/skills/flova -> /Users/Admin/.flova`（保留 `$HOME/.flova` 为唯一真源）
+- **官方登录授权**：
+  ```bash
+  flova auth login            # 浏览器授权登录
+  flova auth status           # 查看本地配置与 profile
+  flova account user          # 验证真实登录态与会员/升级链接
+  ```
+- **微内核插件与路由**：
+  - 自定义插件：[plugins/custom/flova_cli.py](file:///Users/Admin/Documents/fvideo/plugins/custom/flova_cli.py)（Provider ID：`flova.cli`）
+  - 路由挂载：[plugins/registry.yaml](file:///Users/Admin/Documents/fvideo/plugins/registry.yaml)（已注册到 `video.generate` 与 `image.generate` 路由链）
+- **Studio 控制面接口**：
+  - `GET /api/v1/studio/bootstrap`：返回 `tools.flova` 登录态与 `video_providers` 中的 `flova.cli`
+  - `POST /api/v1/studio/flova/login`：唤起浏览器登录授权
+  - `GET /api/v1/studio/flova/projects`：读取 Flova 项目列表
+  - `POST /api/v1/studio/flova/run`：后台异步提交 Flova 创作任务（零前端 CPU 阻塞，SSE 推送 `flova_done`）
+  - `GET /api/v1/studio/flova/jobs/active`：查询后台 Flova 运行状态

@@ -118,6 +118,10 @@ providers:
     type: custom
     enabled: true
 
+  flova.cli:
+    type: custom
+    enabled: true
+
   # --- 本地确定性 FFmpeg 并发计算池 ---
   local.ffmpeg_pool:
     type: media_pool
@@ -141,9 +145,11 @@ routes:
     - agy.neon4
   image.generate:
     - libtv.seedream
+    - flova.cli
   video.generate:
     - libtv.seedance25
     - libtv.magi2
+    - flova.cli
   audio.generate:
     - jimeng.seed_audio_15
     - libtv.cli
@@ -170,4 +176,5 @@ concurrency_limits:
   libtv.seedance25: 5
   libtv.magi2: 3
   libtv.cli: 4
+  flova.cli: 4
   local.ffmpeg_pool: 4
