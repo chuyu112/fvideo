@@ -1494,7 +1494,7 @@ def build_shihuaji_director_prompt(
     target_variants = list(variant_numbers) if variant_numbers else list(range(1, variants + 1))
     batch_size = len(target_variants)
     feedback_block = (
-        f"\n【上一轮微内核 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
+        f"\n【上一轮 FMcore 2.1 SOP 质检门控打回意见（本轮必须逐项 100% 修正）】\n{revision_feedback}\n"
         if revision_feedback
         else ""
     )

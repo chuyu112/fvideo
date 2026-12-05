@@ -477,7 +477,7 @@ def build_studio_router() -> APIRouter:
         dur = float(meta.get("duration_sec") or 0.0)
         warning = None
         if dur > 30.0:
-            warning = f"原音频 {dur:.1f}s 超过 30 秒，微内核生视频前将自动裁剪为 29s 合规副本"
+            warning = f"原音频 {dur:.1f}s 超过 30 秒，FMcore 生视频前将自动裁剪为 29s 合规副本"
         elif dur < 2.0:
             warning = f"音频仅 {dur:.1f}s，建议上传 2–30 秒清晰人声"
         return {"ok": True, "meta": meta, "warning": warning}
@@ -2247,8 +2247,8 @@ def build_studio_router() -> APIRouter:
             history = await rt.store.get_recent_messages(eff_sid, limit=16)
 
             base_system = (
-                "你是 FVideo 自研多模态微内核平台的首席导演对话助手"
-                "（由微内核 ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
+                "你是 FVideo 自研多模态 FMcore 平台的首席导演对话助手"
+                "（由 FMcore ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
                 f"【当前底层大模型】{llm_display}（如用户询问当前模型或推理深度，如实告知）。\n\n"
                 "【拾花集 2.1 SOP 核心规范】\n"
                 f"- 品牌来源与展厅规则：{SHIHUAJI_BRAND_ORIGIN}{SHIHUAJI_SHOWROOM_RULES}\n"
@@ -2264,7 +2264,7 @@ def build_studio_router() -> APIRouter:
                 "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"
                 "支持 11 个海外市场与 5 款 LibTV 视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 seedance_2_5 / flash / draft / magi_2）。\n"
-                "- 支持微内核热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
+                "- 支持 FMcore 热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
@@ -2289,7 +2289,7 @@ def build_studio_router() -> APIRouter:
 
             if req.offline_fallback:
                 structured = {
-                    "reply": f"微内核导演助手已就绪（离线验证模式 · {llm_display}）。",
+                    "reply": f"FMcore 导演助手已就绪（离线验证模式 · {llm_display}）。",
                     "actions": [],
                 }
                 provider_used = preferred_provider

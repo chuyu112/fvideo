@@ -14,7 +14,7 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("FVideo Studio")
                             .font(.headline.bold())
-                        Text("自研多模态微内核平台 × ContextCompiler 长期记忆")
+                        Text("自研多模态 FMcore 平台 × ContextCompiler 长期记忆")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -27,7 +27,7 @@ struct ContentView: View {
                     ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
                 )
                 StatusPill(
-                    title: vm.health.adkReady ? "微内核 \(vm.health.adkVersion)" : "微内核未连接",
+                    title: vm.health.adkReady ? "FMcore \(vm.health.adkVersion)" : "FMcore 未连接",
                     ok: vm.health.adkReady
                 )
                 StatusPill(title: "记忆对话", ok: vm.health.piReady)

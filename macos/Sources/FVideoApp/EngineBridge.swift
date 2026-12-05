@@ -1481,7 +1481,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.1"
+    private static let requiredBackendBuild = "2026.12.06.2"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -1511,7 +1511,7 @@ final class AppViewModel: ObservableObject {
             return
         }
         guard isLocal else {
-            showNotice("无法连接远程微内核控制面：\(serverBaseURL.absoluteString)", isError: true)
+            showNotice("无法连接远程 FMcore 控制面：\(serverBaseURL.absoluteString)", isError: true)
             return
         }
         let needsReplace = current.alive && current.apiBuild != Self.requiredBackendBuild
@@ -1553,7 +1553,7 @@ final class AppViewModel: ObservableObject {
                     managedServerProcess = proc
                 }
             } catch {
-                showNotice("启动本地微内核服务失败：\(error.localizedDescription)", isError: true)
+                showNotice("启动本地 FMcore 服务失败：\(error.localizedDescription)", isError: true)
                 return
             }
         }
@@ -1564,7 +1564,7 @@ final class AppViewModel: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        showNotice("本地微内核控制面启动超时，请查看 workspace/fvideo_app/microkernel_server.log", isError: true)
+        showNotice("本地 FMcore 控制面启动超时，请查看 workspace/fvideo_app/microkernel_server.log", isError: true)
     }
 
     private func apiRequest(
@@ -1723,7 +1723,7 @@ final class AppViewModel: ObservableObject {
                     activeRunPollTask?.cancel()
                     activeRunPollTask = nil
                     if eventType == "run_escalated" {
-                        let errMsg = (detail["error"] as? String) ?? "微内核运行失败，请查看任务卡片提示"
+                        let errMsg = (detail["error"] as? String) ?? "FMcore 运行失败，请查看任务卡片提示"
                         showNotice(errMsg, isError: true)
                     } else if let batch = currentBatch {
                         notifyBatchCompletion(batch)
@@ -1746,9 +1746,9 @@ final class AppViewModel: ObservableObject {
             for job in decoded.jobs.prefix(4) {
                 expandedJobIds.insert(job.id)
             }
-            showNotice("微内核已生成 \(decoded.jobs.count) 条地区文案与分镜（未扣费），满意后点「一键批量生视频」", isError: false)
+            showNotice("FMcore 已生成 \(decoded.jobs.count) 条地区文案与分镜（未扣费），满意后点「一键批量生视频」", isError: false)
         } else if doneCount == decoded.jobs.count && !decoded.jobs.isEmpty {
-            showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过微内核体检", isError: false)
+            showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过 FMcore 体检", isError: false)
         } else if decoded.status == "partial" {
             showNotice("所选视频生成完成！当前批次已完成 \(doneCount)/\(decoded.jobs.count) 条，其余可继续勾选生成", isError: false)
         } else if !decoded.jobs.isEmpty {
@@ -1840,7 +1840,7 @@ final class AppViewModel: ObservableObject {
             }
         } catch {
             health.adkReady = false
-            showNotice("连接微内核控制面失败：\(error.localizedDescription)", isError: true)
+            showNotice("连接 FMcore 控制面失败：\(error.localizedDescription)", isError: true)
         }
     }
 
@@ -1915,7 +1915,7 @@ final class AppViewModel: ObservableObject {
                     ?? ((obj["flova"] as? [String: Any])?["detail"] as? String)
                     ?? ""
                 let failMsg = errDetail.isEmpty ? "Flova 授权未完成，请重试" : "Flova 授权未完成：\(errDetail)"
-                showNotice(ok ? "Flova CLI 登录成功，已接入微内核视频平台！" : failMsg, isError: !ok)
+                showNotice(ok ? "Flova CLI 登录成功，已接入 FMcore 视频平台！" : failMsg, isError: !ok)
             } catch {
                 showNotice("Flova CLI 登录出错：\(error.localizedDescription)", isError: true)
             }
@@ -2023,7 +2023,7 @@ final class AppViewModel: ObservableObject {
                     activeRunPollTask = nil
                     if runStatus == "ESCALATED" {
                         let errDict = (rawBatch as? [String: Any])?["last_error"] as? [String: Any]
-                        let msg = (errDict?["error"] as? String) ?? "微内核任务执行异常"
+                        let msg = (errDict?["error"] as? String) ?? "FMcore 任务执行异常"
                         showNotice(msg, isError: true)
                     } else {
                         notifyBatchCompletion(decoded)
@@ -2104,8 +2104,8 @@ final class AppViewModel: ObservableObject {
         adkStageLog = []
         showNotice(
             planOnly
-                ? "微内核调度已启动（\(activeLLMBadgeText)）：正在为 \(regions.count) 个地区并发创作活人口播与分镜…"
-                : "微内核量产已启动（\(activeLLMBadgeText)）：\(regions.count) 个地区一键导演 → 批量生视频…",
+                ? "FMcore 调度已启动（\(activeLLMBadgeText)）：正在为 \(regions.count) 个地区并发创作活人口播与分镜…"
+                : "FMcore 量产已启动（\(activeLLMBadgeText)）：\(regions.count) 个地区一键导演 → 批量生视频…",
             isError: false
         )
 
@@ -2125,7 +2125,7 @@ final class AppViewModel: ObservableObject {
                 }
             } catch {
                 isRunningADK = false
-                showNotice("提交微内核批次失败：\(error.localizedDescription)", isError: true)
+                showNotice("提交 FMcore 批次失败：\(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -2400,7 +2400,7 @@ final class AppViewModel: ObservableObject {
         let targetHint = !cleanedJobIds.isEmpty
             ? "已选 \(cleanedJobIds.count) 条"
             : (onlyJobId != nil ? "当前 1 条" : "全部未完成项")
-        showNotice("正在通过微内核调度提交生视频（\(targetHint) · \(currentModelSpec.name) \(resolution)）…", isError: false)
+        showNotice("正在通过 FMcore 调度提交生视频（\(targetHint) · \(currentModelSpec.name) \(resolution)）…", isError: false)
         Task {
             do {
                 _ = try await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(batch.id)/produce", body: body)
@@ -2427,7 +2427,7 @@ final class AppViewModel: ObservableObject {
                 await loadBatches()
             }
         }
-        showNotice("已停止当前微内核批次任务（已命中缓存或生成的素材不会重复扣费）", isError: false)
+        showNotice("已停止当前 FMcore 批次任务（已命中缓存或生成的素材不会重复扣费）", isError: false)
     }
 
     // MARK: - Microkernel Director Chat (ContextCompiler + Bounded Memory)
@@ -2449,7 +2449,7 @@ final class AppViewModel: ObservableObject {
         Task {
             _ = try? await apiRequest(method: "DELETE", path: "/api/v1/studio/chat/default")
             self.piMessages = []
-            self.showNotice("已清空当前导演对话上下文（历史消息仍保留在微内核数据库中可检索）", isError: false)
+            self.showNotice("已清空当前导演对话上下文（历史消息仍保留在 FMcore 数据库中可检索）", isError: false)
         }
     }
 
@@ -2608,7 +2608,7 @@ final class AppViewModel: ObservableObject {
                     setWardrobeMode(.sequential)
                 }
             }
-            showNotice("微内核导演助手已同步更新工作台设置", isError: false)
+            showNotice("FMcore 导演助手已同步更新工作台设置", isError: false)
 
         case "update_job_script":
             if let jid = payload["job_id"] as? String, var batch = currentBatch,
@@ -2617,7 +2617,7 @@ final class AppViewModel: ObservableObject {
                 if let p = payload["video_prompt"] as? String { batch.jobs[idx].videoPrompt = p }
                 currentBatch = batch
                 upsertBatch(batch)
-                showNotice("微内核导演助手已精修任务 \(batch.jobs[idx].region) 的文案/提示词", isError: false)
+                showNotice("FMcore 导演助手已精修任务 \(batch.jobs[idx].region) 的文案/提示词", isError: false)
             }
 
         case "launch_adk":

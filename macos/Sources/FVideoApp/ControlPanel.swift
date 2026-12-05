@@ -6,11 +6,11 @@ struct LLMModelPanel: View {
     private var llmEngineCaption: String {
         switch vm.activeLLMProvider {
         case "agy":
-            return "AG 反重力模型（微内核热切换路由）"
+            return "AG 反重力模型（FMcore 热切换路由）"
         case "grok_build":
-            return "Grok Build 模型（微内核热切换路由）"
+            return "Grok Build 模型（FMcore 热切换路由）"
         default:
-            return "Codex 模型（微内核热切换路由）"
+            return "Codex 模型（FMcore 热切换路由）"
         }
     }
 
