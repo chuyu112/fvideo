@@ -105,7 +105,8 @@ providers:
     preset: grok_print
     binary: grok
     model: grok-4.6
-    timeout_sec: 720
+    max_turns: 8
+    timeout_sec: 3600
 
   # --- 自定义薄适配器插件（由 plugins/custom/*.py 自动发现挂载）---
   jimeng.seed_audio_15:

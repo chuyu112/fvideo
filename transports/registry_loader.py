@@ -83,7 +83,8 @@ def instantiate_provider_from_spec(name: str, spec: dict[str, Any]) -> BaseProvi
                 name=name,
                 binary=str(spec.get("binary", "grok")),
                 model=spec.get("model"),
-                timeout_sec=float(spec.get("timeout_sec", 360.0)),
+                timeout_sec=float(spec.get("timeout_sec", 3600.0)),
+                max_turns=int(spec.get("max_turns", 8)),
             )
         else:
             prov = CliSubprocessProvider(

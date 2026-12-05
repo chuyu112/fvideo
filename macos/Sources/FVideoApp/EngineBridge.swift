@@ -53,6 +53,12 @@ final class AppViewModel: ObservableObject {
     @Published var reasoningEffort: String = "xhigh" {
         didSet { UserDefaults.standard.set(reasoningEffort, forKey: "fvideo.reasoningEffort") }
     }
+    @Published var directorLLMModel: String = "gpt-6.2-sol" {
+        didSet { UserDefaults.standard.set(directorLLMModel, forKey: "fvideo.directorLLMModel") }
+    }
+    @Published var directorReasoningEffort: String = "xhigh" {
+        didSet { UserDefaults.standard.set(directorReasoningEffort, forKey: "fvideo.directorReasoningEffort") }
+    }
 
     // 24 Master Templates (P01-P12 + Z01-Z12)
     @Published var masterTemplates: [MasterTemplateSummary] = []
@@ -206,6 +212,12 @@ final class AppViewModel: ObservableObject {
         }
         if let savedEffort = UserDefaults.standard.string(forKey: "fvideo.reasoningEffort"), !savedEffort.isEmpty {
             self.reasoningEffort = savedEffort
+        }
+        if let savedDirectorModel = UserDefaults.standard.string(forKey: "fvideo.directorLLMModel"), !savedDirectorModel.isEmpty {
+            self.directorLLMModel = savedDirectorModel
+        }
+        if let savedDirectorEffort = UserDefaults.standard.string(forKey: "fvideo.directorReasoningEffort"), !savedDirectorEffort.isEmpty {
+            self.directorReasoningEffort = savedDirectorEffort
         }
         if let savedExtra = UserDefaults.standard.string(forKey: "fvideo.wardrobeExtraPrompt") {
             self.wardrobeExtraPrompt = savedExtra
@@ -387,6 +399,17 @@ final class AppViewModel: ObservableObject {
         if minDurationSetting > duration { minDurationSetting = duration }
         generateCount = 1
         variantsPerRegion = min(20, max(1, variantsPerRegion))
+    }
+
+    var directorLLMModelSpec: LLMModelSpec {
+        llmModels.first(where: { $0.id == directorLLMModel }) ?? LLMModelSpec.defaults[0]
+    }
+
+    func syncDirectorReasoningEffort() {
+        let spec = directorLLMModelSpec
+        if !spec.efforts.isEmpty && !spec.efforts.contains(directorReasoningEffort) {
+            directorReasoningEffort = spec.defaultEffort
+        }
     }
 
     func syncReasoningEffortForSelectedLLM() {
@@ -1481,7 +1504,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.3"
+    private static let requiredBackendBuild = "2026.12.06.4"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -1818,6 +1841,10 @@ final class AppViewModel: ObservableObject {
                     selectedLLMModel = decoded[0].id
                 }
                 syncReasoningEffortForSelectedLLM()
+                if !decoded.contains(where: { $0.id == directorLLMModel }) {
+                    directorLLMModel = decoded[0].id
+                }
+                syncDirectorReasoningEffort()
             }
             if let rawTemplates = obj["master_templates"],
                let tData = try? JSONSerialization.data(withJSONObject: rawTemplates),
@@ -2482,6 +2509,8 @@ final class AppViewModel: ObservableObject {
             "selected_regions": orderedSelectedRegions,
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
+            "director_llm_model": directorLLMModel,
+            "director_reasoning_effort": directorReasoningEffort,
             "ratio": ratio,
             "min_duration": minDurationSetting,
             "duration": duration,
@@ -2496,8 +2525,8 @@ final class AppViewModel: ObservableObject {
 
         let body: [String: Any] = [
             "message": text,
-            "llm_model": selectedLLMModel,
-            "reasoning_effort": reasoningEffort,
+            "llm_model": directorLLMModel,
+            "reasoning_effort": directorReasoningEffort,
             "workspace_context": contextDict,
             "distill_memory": true
         ]

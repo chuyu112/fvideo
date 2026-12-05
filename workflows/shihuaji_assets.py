@@ -566,7 +566,7 @@ AGY_FAMILY_META: dict[str, dict[str, Any]] = {entry["family"]: entry for entry i
 # Official `grok` CLI catalog. Default slug is the unauthenticated `grok models` default
 # (grok 1.0.104 / c886b8920efa). grok-4.7 is documented by the same binary as a `-m` id
 # but was not listed until a logged-in `grok models` check. Efforts match `--reasoning-effort`.
-GROK_BUILD_EFFORTS = ["low", "medium", "high"]
+GROK_BUILD_EFFORTS = ["low", "medium", "high", "xhigh"]
 GROK_BUILD_MODEL_CATALOG: list[dict[str, Any]] = [
     {
         "id": "grok:grok-4.6",
@@ -599,7 +599,8 @@ def _clamp_grok_effort(effort: str) -> str:
     eff = (effort or "").strip().lower()
     if eff in GROK_BUILD_EFFORTS:
         return eff
-    # xhigh on grok-4.7 is several minutes per call. The UI's Codex default is xhigh.
+    if eff in {"max", "ultra"}:
+        return "xhigh"
     return "high"
 
 

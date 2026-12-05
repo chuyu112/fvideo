@@ -15,11 +15,12 @@ struct PiChatPanel: View {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label("FMcore 导演对话", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    Label("FMcore 导演台", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .font(.headline)
-                    Text("当前引擎：\(vm.activeLLMBadgeText)")
+                    Text(vm.directorLLMModelSpec.name)
                         .font(.caption2)
                         .foregroundColor(.accentColor)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Button(action: { vm.resetPiContext() }) {
@@ -31,6 +32,36 @@ struct PiChatPanel: View {
             }
             .padding(12)
             .background(Color(NSColor.controlBackgroundColor))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("导演模型")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                Picker("", selection: $vm.directorLLMModel) {
+                    ForEach(vm.llmModels) { model in
+                        Text(model.name).tag(model.id)
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                .onChange(of: vm.directorLLMModel) { _ in
+                    vm.syncDirectorReasoningEffort()
+                }
+                if !vm.directorLLMModelSpec.efforts.isEmpty {
+                    Text("推理档")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $vm.directorReasoningEffort) {
+                        ForEach(vm.directorLLMModelSpec.efforts, id: \.self) { effort in
+                            Text(effort).tag(effort)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
 
             Divider()
 

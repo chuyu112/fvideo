@@ -280,10 +280,9 @@ async def test_grok_print_runtime_model_schema_and_clean_cwd(tmp_path: Path) -> 
     assert "--always-approve" not in preset.command
     assert "--permission-mode" in preset.command
     assert preset.command[preset.command.index("--permission-mode") + 1] == "dontAsk"
-    assert preset.command[preset.command.index("--max-turns") + 1] == "4"
-    assert "--tools" in preset.command
-    assert "--rules" in preset.command
-    assert "Do not call tools" in preset.command[preset.command.index("--rules") + 1]
+    assert preset.command[preset.command.index("--max-turns") + 1] == "8"
+    assert "--tools" not in preset.command
+    assert "look things up" in preset.command[preset.command.index("--rules") + 1]
 
     runner = CliSubprocessProvider(
         name="grok.mock",
@@ -342,7 +341,7 @@ def test_resolve_llm_route_and_catalog_keep_cloud_grok_distinct() -> None:
     prov_default, slug_default, eff_max, _ = resolve_llm_route("grok.build", "ultra")
     assert prov_default == "grok.build"
     assert slug_default == "grok-4.6"
-    assert eff_max == "high"
+    assert eff_max == "xhigh"
 
     cloud_prov, cloud_model, _, cloud_label = resolve_llm_route("grok.3")
     assert cloud_prov == "grok.3"
@@ -448,6 +447,85 @@ def test_studio_bootstrap_exposes_grok_and_models(tmp_path: Path, monkeypatch: p
         assert again["tools"]["grok"]["logged_in"] is True
 
 
+async def test_grok_turn_limit_asks_once_more_without_tools(tmp_path: Path) -> None:
+    fake = tmp_path / "grok_turns.py"
+    fake.write_text(
+        "import json, sys\n"
+        "args = sys.argv[1:]\n"
+        "prompt = sys.stdin.read()\n"
+        "if '--tools' in args:\n"
+        "    print(json.dumps({'type':'result','subtype':'success','is_error':False,"
+        "'structured_output':{'ok':True,'echo':'final','saw_notes':'looked up' in prompt}}))\n"
+        "else:\n"
+        "    print(json.dumps({'type':'result','subtype':'error_max_turns','is_error':True,"
+        "'stopReason':'max_turn_requests','text':'looked up the masters'}))\n"
+        "    raise SystemExit(1)\n",
+        encoding="utf-8",
+    )
+    preset = CliSubprocessProvider.for_grok_print(name="grok.build", model="grok-4.7", max_turns=8)
+    runner = CliSubprocessProvider(
+        name="grok.build",
+        command=[sys.executable, str(fake), *preset.command[1:]],
+        parser="grok_print",
+        stdin_field="prompt",
+        timeout_sec=30.0,
+    )
+    res = await runner.invoke(
+        CapabilityRequest(
+            capability=CapabilityType.LLM_STRUCTURED,
+            run_id="p4f_turns",
+            node_name="draft",
+            payload={"prompt": "write the copy", "model": "grok-4.7", "reasoning_effort": "xhigh"},
+            output_schema={"type": "object"},
+            preferred_provider="grok.build",
+        )
+    )
+    assert res.data["ok"] is True
+    assert res.data["echo"] == "final"
+    assert res.data["saw_notes"] is True
+
+
+async def test_restart_marks_inflight_batch_interrupted(tmp_path: Path) -> None:
+    from kernel.models import RunStatus
+    from kernel.store import StateStore
+
+    db = tmp_path / "restart.db"
+    store = StateStore(db_path=db)
+    await store.init()
+    rid = await store.create_run(
+        "shihuaji",
+        "draft_and_gate_regions",
+        {
+            "batch_status": "running",
+            "regions": ["泰国"],
+            "jobs": [{"id": "j1", "status": "running", "region": "泰国"}],
+        },
+        {},
+    )
+    rec = await store.get_run(rid)
+    assert rec is not None
+    await store.update_run(
+        rid,
+        status=RunStatus.RUNNING,
+        current_node="draft_and_gate_regions",
+        state=rec["state"],
+        budget=rec["budget"],
+    )
+    app = create_control_plane_app(
+        db_path=db,
+        registry_path="plugins/registry.yaml",
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir="plugins/custom",
+        enable_heartbeat=False,
+    )
+    with TestClient(app) as client:
+        body = client.get(f"/api/v1/studio/batches/{rid}").json()["batch"]
+        assert body["run_status"] == "ESCALATED"
+        assert body["status"] == "failed"
+        assert "中断" in body["last_error"]["error"]
+        assert body["jobs"][0]["status"] == "failed"
+
+
 def test_fallback_providers_keep_their_own_model() -> None:
     req = CapabilityRequest(
         capability=CapabilityType.LLM_STRUCTURED,
@@ -470,7 +548,7 @@ def test_fallback_providers_keep_their_own_model() -> None:
     grok = CliSubprocessProvider.for_grok_print(name="grok.build", model="grok-4.6")
     grok_cmd = grok._apply_runtime_overrides(grok.command, req)
     assert grok_cmd[grok_cmd.index("-m") + 1] == "grok-4.7"
-    assert grok_cmd[grok_cmd.index("--reasoning-effort") + 1] == "high"
+    assert grok_cmd[grok_cmd.index("--reasoning-effort") + 1] == "xhigh"
 
 
 def _daemon_module():

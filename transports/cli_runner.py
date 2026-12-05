@@ -179,7 +179,8 @@ def parse_json_stdout(raw: CliRawOutput, _req: CapabilityRequest) -> dict[str, A
     return parsed if isinstance(parsed, dict) else {"result": parsed}
 
 
-_GROK_EFFORTS = ("low", "medium", "high")
+_GROK_EFFORTS = ("low", "medium", "high", "xhigh")
+_GROK_DEFAULT_MAX_TURNS = 8
 _GROK_NONRETRY_MARKERS = (
     "unauthorized",
     "not signed in",
@@ -220,13 +221,49 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*([\s\S]*?)```", re.IGNORECASE)
 
 
 def _clamp_grok_effort(effort: str) -> str:
-    """Grok 4.7 at xhigh takes several minutes per call. Keep the CLI on high."""
+    """Keep the effort the user picked. max/ultra are not grok flags, so they map to xhigh."""
     eff = (effort or "").strip().lower()
     if eff in _GROK_EFFORTS:
         return eff
-    if eff in {"xhigh", "max", "ultra"}:
-        return "high"
+    if eff in {"max", "ultra"}:
+        return "xhigh"
     return ""
+
+
+def _grok_turn_limit_hit(raw: CliRawOutput) -> bool:
+    blob = f"{raw.stdout}\n{raw.stderr}".lower()
+    return any(
+        token in blob
+        for token in ("max turns", "max_turn_requests", "error_max_turns", "maximum number of turns")
+    )
+
+
+def _grok_research_notes(raw: CliRawOutput) -> str:
+    parsed = _extract_json_dict(raw.stdout)
+    parts: list[str] = []
+    if isinstance(parsed, dict):
+        for key in ("text", "result", "thought", "message"):
+            val = parsed.get(key)
+            if isinstance(val, str) and val.strip():
+                parts.append(val.strip())
+    if not parts:
+        leftover = (raw.stdout or raw.stderr or "").strip()
+        if leftover:
+            parts.append(leftover)
+    return "\n".join(parts)[:8000]
+
+
+def _set_cli_flag(cmd: list[str], flag: str, value: str) -> list[str]:
+    out = list(cmd)
+    if flag in out:
+        idx = out.index(flag)
+        if idx + 1 < len(out):
+            out[idx + 1] = value
+        else:
+            out.append(value)
+        return out
+    _insert_before_grok_prompt(out, [flag, value])
+    return out
 
 
 def _insert_before_grok_prompt(cmd: list[str], tokens: list[str]) -> None:
@@ -571,6 +608,7 @@ class CliSubprocessProvider(BaseProvider):
         binary: str = "grok",
         model: str | None = None,
         timeout_sec: float = 360.0,
+        max_turns: int = _GROK_DEFAULT_MAX_TURNS,
     ) -> CliSubprocessProvider:
         """
         Official `grok` headless print preset.
@@ -580,26 +618,29 @@ class CliSubprocessProvider(BaseProvider):
         `prompt is empty`). Do not pass `--json-schema`: a signed-in Cursor-managed
         session rejects it (`outputSchema does not apply to Cursor-managed inference`).
         When `output_schema` is set, the schema is appended to the prompt instead.
-        Do not pass `--always-approve`.
+        Lookups are allowed. `--max-turns` is the research budget (default 8). If that
+        budget ends before a final answer, one last no-tool call asks for the JSON.
+        Do not pass `--always-approve`. The selected reasoning effort, including xhigh, is kept.
         """
+        turns = max(2, int(max_turns))
         cmd = [
             resolve_cli_binary(binary),
             "--output-format",
             "json",
             "--max-turns",
-            "4",
+            str(turns),
             "--no-memory",
             "--no-subagents",
             "--no-plan",
             "--disable-web-search",
             "--permission-mode",
             "dontAsk",
-            # Empty allow-list: do not offer built-in tools. A tool call on turn 1
-            # used to burn `--max-turns 1` before any copy was written.
-            "--tools",
-            "",
             "--rules",
-            "Text only. Do not call tools, read files, or run commands. Reply with the final answer only.",
+            (
+                "You may read references and use tools to look things up. "
+                "Before the turn budget ends, output the final answer in the requested format. "
+                "Do not stop after research."
+            ),
         ]
         if model:
             cmd.extend(["-m", model])
@@ -705,6 +746,13 @@ class CliSubprocessProvider(BaseProvider):
                 "(no markdown fences, no commentary):\n"
                 f"{schema_json}"
             )
+        if self.parser_name == "grok_print" and req.payload.get("_grok_final_pass"):
+            notes = str(req.payload.get("_grok_research_notes") or "").strip()
+            rendered_prompt = (
+                f"{rendered_prompt}\n\n[FINAL ANSWER ONLY]\n"
+                "Do not use tools. Write the final answer now from the research notes below.\n"
+                f"{notes}"
+            )
 
         stdin_bytes: bytes | None = None
         if self.stdin_field == "__json__":
@@ -739,6 +787,7 @@ class CliSubprocessProvider(BaseProvider):
             effective_cwd = str(tmp_clean_cwd)
 
         try:
+            raw: CliRawOutput | None = None
             base_cmd = self._apply_runtime_overrides(self.command, req)
             rendered_cmd: list[str] = []
             for idx, token in enumerate(base_cmd):
@@ -765,6 +814,10 @@ class CliSubprocessProvider(BaseProvider):
                         continue
                     stripped.append(token)
                 rendered_cmd = stripped
+
+            if self.parser_name == "grok_print" and req.payload.get("_grok_final_pass"):
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--max-turns", "1")
+                rendered_cmd = _set_cli_flag(rendered_cmd, "--tools", "")
 
             proc = await asyncio.create_subprocess_exec(
                 *rendered_cmd,
@@ -804,6 +857,18 @@ class CliSubprocessProvider(BaseProvider):
             )
             parsed_data = self.parser_fn(raw, req)
             return CapabilityResult(status="completed", provider=self.name, data=parsed_data)
+        except RetryableTransportError:
+            if (
+                raw is not None
+                and self.parser_name == "grok_print"
+                and not req.payload.get("_grok_final_pass")
+                and _grok_turn_limit_hit(raw)
+            ):
+                final_payload = dict(req.payload)
+                final_payload["_grok_final_pass"] = True
+                final_payload["_grok_research_notes"] = _grok_research_notes(raw)
+                return await self._invoke_local(req.model_copy(update={"payload": final_payload}))
+            raise
         finally:
             if tmp_output_path is not None and tmp_output_path.exists():
                 tmp_output_path.unlink(missing_ok=True)
