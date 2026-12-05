@@ -43,10 +43,10 @@ struct PiChatPanel: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                    .onChange(of: vm.directorLLMModel, perform: { _ in
+                    .onChange(of: vm.directorLLMModel) { _ in
                         vm.syncDirectorReasoningEffort()
                         Task { await vm.pushDirectorSelectionToPi() }
-                    })
+                    }
                 if !vm.directorLLMModelSpec.efforts.isEmpty {
                     Text("推理档")
                         .font(.caption2)
@@ -58,9 +58,9 @@ struct PiChatPanel: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
-                    .onChange(of: vm.directorReasoningEffort, perform: { _ in
+                    .onChange(of: vm.directorReasoningEffort) { _ in
                         Task { await vm.pushDirectorSelectionToPi() }
-                    })
+                    }
                 }
             }
             .padding(.horizontal, 12)

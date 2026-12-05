@@ -1,39 +1,164 @@
 #!/usr/bin/env bash
+# 打包 FVideo.app。只有 Command Line Tools、没有 Xcode 时，macOS 27 SDK 会把
+# SwiftUI 的 @State 编成外部宏，而 CLT 不带 SwiftUIMacros 插件。这时改用已安装的
+# 最新 MacOSX26.x SDK。
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
 APP_BUNDLE="$ROOT_DIR/FVideo.app"
 
-# Clean stale SwiftPM build cache if migrated from a different path/user
-if [ -f "$MACOS_DIR/.build/release.yaml" ] && ! grep -q "$ROOT_DIR" "$MACOS_DIR/.build/release.yaml" 2>/dev/null; then
-  echo "Cleaning stale SwiftPM build cache..."
-  rm -rf "$MACOS_DIR/.build"
-fi
+developer_dir_is_xcode() {
+  local dev_dir="${1:-}"
+  [[ "$dev_dir" == *"/Xcode.app/"* || "$dev_dir" == *"/Xcode.app" ]]
+}
 
-echo "Building FVideoApp (Swift release binary)..."
-cd "$MACOS_DIR"
-swift build -c release
+sdk_requires_swiftui_macros() {
+  local sdk="$1"
+  local framework="$sdk/System/Library/Frameworks/SwiftUI.framework"
+  [[ -d "$framework" ]] || return 1
+  local iface
+  iface="$(find "$framework" -name '*.swiftinterface' -print -quit 2>/dev/null || true)"
+  [[ -n "$iface" ]] || return 1
+  grep -q 'SwiftUIMacros' "$iface"
+}
 
-BIN_PATH="$(swift build -c release --show-bin-path)/FVideoApp"
-if [ ! -x "$BIN_PATH" ]; then
-  echo "ERROR: Compiled binary not found at $BIN_PATH" >&2
-  exit 1
-fi
+swiftui_macros_plugin_present() {
+  local dev_dir="$1"
+  local dir candidate
+  local dirs=(
+    "$dev_dir/usr/lib/swift/host/plugins"
+    "$dev_dir/usr/lib/swift/macosx/plugins"
+  )
+  if [[ -n "${SWIFT_BIN:-}" ]]; then
+    dirs+=("$(cd "$(dirname "$SWIFT_BIN")/.." && pwd)/lib/swift/host/plugins")
+    dirs+=("$(cd "$(dirname "$SWIFT_BIN")/.." && pwd)/lib/swift/macosx/plugins")
+  fi
+  for dir in "${dirs[@]}"; do
+    [[ -d "$dir" ]] || continue
+    for candidate in "$dir"/*SwiftUIMacros*; do
+      if [[ -e "$candidate" ]]; then
+        return 0
+      fi
+    done
+  done
+  return 1
+}
 
-echo "Assembling $APP_BUNDLE ..."
-rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
-cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/FVideoApp"
-chmod +x "$APP_BUNDLE/Contents/MacOS/FVideoApp"
+newest_macosx26_sdk() {
+  local sdks_dir="$1"
+  local best="" best_ver="" sdk name ver chosen
+  [[ -d "$sdks_dir" ]] || return 0
+  shopt -s nullglob
+  for sdk in "$sdks_dir"/MacOSX26*.sdk; do
+    [[ -d "$sdk" && ! -L "$sdk" ]] || continue
+    name="$(basename "$sdk")"
+    ver="${name#MacOSX}"
+    ver="${ver%.sdk}"
+    [[ "$ver" == "26" || "$ver" == 26.* ]] || continue
+    if [[ "$ver" == "26" ]]; then
+      ver="26.0"
+    fi
+    if [[ -z "$best_ver" ]]; then
+      best="$sdk"
+      best_ver="$ver"
+      continue
+    fi
+    chosen="$(printf '%s\n%s\n' "$best_ver" "$ver" | sort -V | tail -n 1)"
+    if [[ "$chosen" == "$ver" ]]; then
+      best="$sdk"
+      best_ver="$ver"
+    fi
+  done
+  shopt -u nullglob
+  printf '%s\n' "$best"
+}
 
-# Generate crisp native macOS AppIcon.icns
-ICON_TMP="$(mktemp -d)"
-trap 'rm -rf "$ICON_TMP"' EXIT
-ICONSET_DIR="$ICON_TMP/AppIcon.iconset"
-mkdir -p "$ICONSET_DIR"
+# 不改环境变量。需要回退时把 SDK 绝对路径打到 stdout；否则什么都不输出。
+resolve_build_sdkroot() {
+  local dev_dir="$1"
+  local default_sdk="$2"
+  local fallback
+  if developer_dir_is_xcode "$dev_dir"; then
+    return 0
+  fi
+  if [[ ! -d "$default_sdk" ]] || ! sdk_requires_swiftui_macros "$default_sdk"; then
+    return 0
+  fi
+  if swiftui_macros_plugin_present "$dev_dir"; then
+    return 0
+  fi
+  fallback="$(newest_macosx26_sdk "$(dirname "$default_sdk")")"
+  printf '%s\n' "$fallback"
+}
 
-swift - "$ICON_TMP/icon_1024.png" <<'SWIFT_ICON'
+prepare_swift_sdk() {
+  if [[ -n "${SDKROOT:-}" ]]; then
+    echo "Using SDKROOT from the environment: $SDKROOT"
+    return 0
+  fi
+  local dev_dir default_sdk chosen
+  dev_dir="$(xcode-select -p 2>/dev/null || true)"
+  default_sdk="$(xcrun --sdk macosx --show-sdk-path 2>/dev/null || true)"
+  if [[ -z "$dev_dir" || -z "$default_sdk" ]]; then
+    return 0
+  fi
+  SWIFT_BIN="$(xcrun --find swift 2>/dev/null || true)"
+  chosen="$(resolve_build_sdkroot "$dev_dir" "$default_sdk")"
+  if [[ -z "$chosen" ]]; then
+    if ! developer_dir_is_xcode "$dev_dir" \
+      && [[ -d "$default_sdk" ]] \
+      && sdk_requires_swiftui_macros "$default_sdk" \
+      && ! swiftui_macros_plugin_present "$dev_dir"; then
+      echo "ERROR: Command Line Tools SDK $(basename "$default_sdk") needs SwiftUIMacros, and no MacOSX26.x SDK is installed." >&2
+      exit 1
+    fi
+    return 0
+  fi
+  export SDKROOT="$chosen"
+  echo "No Xcode selected, and $(basename "$default_sdk") needs the SwiftUIMacros plugin which Command Line Tools does not ship. Using SDKROOT=$SDKROOT"
+}
+
+run_swift() {
+  if [[ -n "${SDKROOT:-}" ]]; then
+    xcrun --sdk "$SDKROOT" swift "$@"
+  else
+    swift "$@"
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # Clean stale SwiftPM build cache if migrated from a different path/user
+  if [ -f "$MACOS_DIR/.build/release.yaml" ] && ! grep -q "$ROOT_DIR" "$MACOS_DIR/.build/release.yaml" 2>/dev/null; then
+    echo "Cleaning stale SwiftPM build cache..."
+    rm -rf "$MACOS_DIR/.build"
+  fi
+
+  prepare_swift_sdk
+
+  echo "Building FVideoApp (Swift release binary)..."
+  cd "$MACOS_DIR"
+  run_swift build -c release
+
+  BIN_PATH="$(run_swift build -c release --show-bin-path)/FVideoApp"
+  if [ ! -x "$BIN_PATH" ]; then
+    echo "ERROR: Compiled binary not found at $BIN_PATH" >&2
+    exit 1
+  fi
+
+  echo "Assembling $APP_BUNDLE ..."
+  rm -rf "$APP_BUNDLE"
+  mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+  cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/FVideoApp"
+  chmod +x "$APP_BUNDLE/Contents/MacOS/FVideoApp"
+
+  # Generate crisp native macOS AppIcon.icns
+  ICON_TMP="$(mktemp -d)"
+  trap 'rm -rf "$ICON_TMP"' EXIT
+  ICONSET_DIR="$ICON_TMP/AppIcon.iconset"
+  mkdir -p "$ICONSET_DIR"
+
+  run_swift - "$ICON_TMP/icon_1024.png" <<'SWIFT_ICON'
 import AppKit
 import Foundation
 
@@ -97,14 +222,14 @@ let pngData = rep.representation(using: .png, properties: [:])!
 try pngData.write(to: URL(fileURLWithPath: outPath))
 SWIFT_ICON
 
-for sz in 16 32 128 256 512; do
-  sips -z "$sz" "$sz" "$ICON_TMP/icon_1024.png" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
-  sz2=$((sz * 2))
-  sips -z "$sz2" "$sz2" "$ICON_TMP/icon_1024.png" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
-done
-iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+  for sz in 16 32 128 256 512; do
+    sips -z "$sz" "$sz" "$ICON_TMP/icon_1024.png" --out "$ICONSET_DIR/icon_${sz}x${sz}.png" >/dev/null
+    sz2=$((sz * 2))
+    sips -z "$sz2" "$sz2" "$ICON_TMP/icon_1024.png" --out "$ICONSET_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
+  cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -139,7 +264,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# Ad-hoc codesign so macOS Gatekeeper / local launch runs smoothly
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+  # Ad-hoc codesign so macOS Gatekeeper / local launch runs smoothly
+  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
-echo "SUCCESS: Built $APP_BUNDLE"
+  echo "SUCCESS: Built $APP_BUNDLE"
+fi

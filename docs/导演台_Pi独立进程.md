@@ -55,4 +55,4 @@ node --test director/test/director.test.mjs
 .venv-platform/bin/pytest tests/test_director_tasks.py -q
 ```
 
-Swift 界面要在 macOS 上用 `bash scripts/build_macos_app.sh` 编译。本仓库的检查环境没有 Mac SDK，所以 App 的点击路径没有在这里实机点过。
+Swift 界面要在 macOS 上用 `bash scripts/build_macos_app.sh` 编译。只有 Command Line Tools、没有 Xcode 时，macOS 27 SDK 会把 SwiftUI 的 `@State` 编成宏，而命令行工具没有 SwiftUIMacros 插件。脚本会自动改用已安装的最新 MacOSX26.x SDK，并打一行说明。本仓库的检查环境没有 Mac SDK，所以 App 的点击路径没有在这里实机点过。
