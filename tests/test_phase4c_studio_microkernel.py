@@ -359,8 +359,8 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
         revision_feedback="",
     )
     assert "全是缅甸源头，天然真翡翠" in instruction
-    assert "产地直营批发价" in instruction
-    assert "有没有处理过" in instruction
+    assert "不要反问" in instruction
+    assert "强信任" in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 22, "9:16")
     bad = {
