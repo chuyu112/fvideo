@@ -4,7 +4,7 @@ Unified Studio Control Plane routes mounted on `server/app.py`.
 Replaces the legacy Google ADK CLI bridge (`backend/fvideo_engine.py`) and Node.js Pi Agent
 (`pi_agent/pi_director_harness.mjs`) with 100% native microkernel execution:
   - Runs persisted in `StateStore` (`runs` table) & scheduled by `GraphScheduler`
-  - Director chat powered by `CanonicalMessage` + `ContextCompiler` + `CuratedMemoryManager` + `AsyncMemoryDistiller`
+  - 右侧导演台已改到独立 Pi 进程。这里的 `/chat` 只留给旧调用；新的查询、改设置和派单走 `/director/*`
   - Model hot-switching & circuit-broken routing via `CapabilityRouter` + `GuardedExecutor`
   - Real-time UI events streamed over existing `/api/v1/events/stream` SSE
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
 import re
 import shutil
 import uuid
@@ -58,6 +59,14 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     run_libtv_login,
 )
+from server.director_tasks import (
+    apply_settings,
+    director_side_busy,
+    merge_dispatch,
+    query_workspace,
+    read_json,
+    release_director_queue,
+)
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
@@ -93,7 +102,15 @@ def _project_root() -> Path:
 
 
 def _outputs_dir() -> Path:
-    d = _project_root() / "workspace" / "fvideo_app" / "outputs"
+    override = os.environ.get("FVIDEO_WORKSPACE", "").strip()
+    d = Path(override) / "outputs" if override else _project_root() / "workspace" / "fvideo_app" / "outputs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _batch_runs_dir() -> Path:
+    override = os.environ.get("FVIDEO_WORKSPACE", "").strip()
+    d = Path(override) / "runs" if override else _project_root() / "workspace" / "fvideo_app" / "runs"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -164,7 +181,8 @@ def director_workbench_selection(workspace: dict[str, Any] | None, director_mode
         f"{copy_line}\n"
         f"{director_line}\n"
         "左侧文案模型和右侧导演台是两套选择，不要混成一个。"
-        "不要读 last_run_config.json、pi_chat_payload.json、manifest.json，也不要使用历史批次里的 llm_model 或 adk_pipeline。"
+        "不要读 last_run_config.json、manifest.json，也不要使用历史批次里的 llm_model 或 adk_pipeline。"
+        "旧的 pi_session.json 和 pi_chat_payload.json 已归档，不能当成当前状态。"
         "那些文件里的模型可能是导演台自己，或更早一次任务，不是左侧文案模型。"
         "本次请求若带 llm_model，那个字段只表示导演台，不表示文案模型。"
         "记录里的 google-adk 是已停用的旧标签，当前流水线是 FMcore，不是 Google ADK。\n"
@@ -396,6 +414,21 @@ class StudioChatReq(BaseModel):
     offline_fallback: bool = False
 
 
+class DirectorSettingsReq(BaseModel):
+    target: str
+    model_id: str | None = None
+    reasoning_effort: str | None = None
+    fields: dict[str, Any] = Field(default_factory=dict)
+
+
+class DirectorDispatchReq(BaseModel):
+    market: str
+    count: int
+    wardrobe: str | None = None
+    plan_only: bool | None = None
+    overrides: dict[str, Any] = Field(default_factory=dict)
+
+
 class WardrobeGenerateItem(BaseModel):
     name: str = ""
     garment_path: str | None = None
@@ -446,6 +479,96 @@ class FlovaRunReq(BaseModel):
     media_mode: str = "video"  # video | image | agent
     export_video: bool = False
     output_path: str = ""
+
+
+async def submit_studio_batch(
+    rt: ControlPlaneRuntime,
+    req: CreateBatchReq,
+    *,
+    director_hold: bool = False,
+) -> dict[str, Any]:
+    if "shihuaji" not in rt.scheduler.graphs:
+        raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
+
+    model_id = req.model_id if req.model_id in LIBTV_MODELS else DEFAULT_VIDEO_MODEL_ID
+    spec = LIBTV_MODELS[model_id]
+    model_min_dur = int(spec["min_duration"])
+    model_max_dur = int(spec["max_duration"])
+    clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
+    clamped_min_dur = (
+        max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
+        if req.min_duration is not None
+        else None
+    )
+    ratio = normalize_ratio(model_id, req.ratio)
+    resolution = normalize_resolution(model_id, req.resolution)
+    run_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    work_dir = _batch_runs_dir() / run_id
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    merged_create_refs = dict(req.references)
+    norm_wardrobe = normalize_wardrobe_items(
+        req.protagonist_wardrobe,
+        fallback_protagonist_path=str(merged_create_refs.get("protagonist") or ""),
+        require_existing=True,
+    )
+    if norm_wardrobe and (
+        not str(merged_create_refs.get("protagonist") or "").strip()
+        or not Path(str(merged_create_refs.get("protagonist") or "")).is_file()
+    ):
+        merged_create_refs["protagonist"] = norm_wardrobe[0]["path"]
+
+    initial_state: dict[str, Any] = {
+        "created_at": _utc_now(),
+        "batch_name": req.batch_name or f"拾花集2.1_{'·'.join(req.regions[:3])}",
+        "work_dir": str(work_dir),
+        "outputs_dir": str(_outputs_dir()),
+        "references": merged_create_refs,
+        "protagonist_wardrobe": norm_wardrobe,
+        "wardrobe_mode": normalize_wardrobe_mode(req.wardrobe_mode),
+        "wardrobe_start_index": max(0, int(req.wardrobe_start_index)),
+        "regions": list(req.regions),
+        "variants_per_region": max(
+            MIN_VARIANTS_PER_REGION,
+            min(MAX_VARIANTS_PER_REGION, int(req.variants_per_region)),
+        ),
+        "template_id": req.template_id.strip().upper(),
+        "direct_load_taiwan_template": req.direct_load_taiwan_template,
+        "llm_model": req.llm_model,
+        "reasoning_effort": req.reasoning_effort,
+        "duration": clamped_max_dur,
+        "min_duration": clamped_min_dur,
+        "auto_duration": req.auto_duration,
+        "ratio": ratio,
+        "model_id": model_id,
+        "resolution": resolution,
+        "enable_sound": req.enable_sound,
+        "count": max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(req.count))),
+        "enable_portrait_check": req.enable_portrait_check,
+        "concurrency": max(1, min(4, req.concurrency)),
+        "brand_brief": req.brand_brief,
+        "normalize_loudness": req.normalize_loudness,
+        "plan_only": req.plan_only,
+        "require_approval": req.require_approval,
+        "use_fallback_planner": req.use_fallback_planner,
+        "video_provider": req.video_provider,
+        "batch_status": "queued" if director_hold else "running",
+        "director_hold": director_hold,
+        "jobs": [],
+    }
+    graph = rt.scheduler.graphs["shihuaji"]
+    await rt.store.create_run(
+        "shihuaji",
+        graph.entry_node,
+        initial_state,
+        budget={"limits": {"hero_video_shots": 300}},
+        priority=80,
+        run_id=run_id,
+    )
+    if not director_hold:
+        rt.scheduler.submit_background(run_id)
+    rec = await rt.store.get_run(run_id)
+    return {"ok": True, "run_id": run_id, "batch": _format_batch_record(rec) if rec else None}
 
 
 def build_studio_router() -> APIRouter:
@@ -1270,87 +1393,7 @@ def build_studio_router() -> APIRouter:
 
     @router.post("/batches")
     async def studio_create_batch(req: CreateBatchReq, request: Request) -> dict[str, Any]:
-        rt = _rt(request)
-        if "shihuaji" not in rt.scheduler.graphs:
-            raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
-
-        model_id = req.model_id if req.model_id in LIBTV_MODELS else DEFAULT_VIDEO_MODEL_ID
-        spec = LIBTV_MODELS[model_id]
-        model_min_dur = int(spec["min_duration"])
-        model_max_dur = int(spec["max_duration"])
-        clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
-        clamped_min_dur = (
-            max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
-            if req.min_duration is not None
-            else None
-        )
-        ratio = normalize_ratio(model_id, req.ratio)
-        resolution = normalize_resolution(model_id, req.resolution)
-        run_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-        work_dir = _project_root() / "workspace" / "fvideo_app" / "runs" / run_id
-        work_dir.mkdir(parents=True, exist_ok=True)
-
-        merged_create_refs = dict(req.references)
-        norm_wardrobe = normalize_wardrobe_items(
-            req.protagonist_wardrobe,
-            fallback_protagonist_path=str(merged_create_refs.get("protagonist") or ""),
-            require_existing=True,
-        )
-        if norm_wardrobe and (
-            not str(merged_create_refs.get("protagonist") or "").strip()
-            or not Path(str(merged_create_refs.get("protagonist") or "")).is_file()
-        ):
-            merged_create_refs["protagonist"] = norm_wardrobe[0]["path"]
-
-        initial_state: dict[str, Any] = {
-            "created_at": _utc_now(),
-            "batch_name": req.batch_name or f"拾花集2.1_{'·'.join(req.regions[:3])}",
-            "work_dir": str(work_dir),
-            "outputs_dir": str(_outputs_dir()),
-            "references": merged_create_refs,
-            "protagonist_wardrobe": norm_wardrobe,
-            "wardrobe_mode": normalize_wardrobe_mode(req.wardrobe_mode),
-            "wardrobe_start_index": max(0, int(req.wardrobe_start_index)),
-            "regions": list(req.regions),
-            "variants_per_region": max(
-                MIN_VARIANTS_PER_REGION,
-                min(MAX_VARIANTS_PER_REGION, int(req.variants_per_region)),
-            ),
-            "template_id": req.template_id.strip().upper(),
-            "direct_load_taiwan_template": req.direct_load_taiwan_template,
-            "llm_model": req.llm_model,
-            "reasoning_effort": req.reasoning_effort,
-            "duration": clamped_max_dur,
-            "min_duration": clamped_min_dur,
-            "auto_duration": req.auto_duration,
-            "ratio": ratio,
-            "model_id": model_id,
-            "resolution": resolution,
-            "enable_sound": req.enable_sound,
-            "count": max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(req.count))),
-            "enable_portrait_check": req.enable_portrait_check,
-            "concurrency": max(1, min(4, req.concurrency)),
-            "brand_brief": req.brand_brief,
-            "normalize_loudness": req.normalize_loudness,
-            "plan_only": req.plan_only,
-            "require_approval": req.require_approval,
-            "use_fallback_planner": req.use_fallback_planner,
-            "video_provider": req.video_provider,
-            "batch_status": "running",
-            "jobs": [],
-        }
-        graph = rt.scheduler.graphs["shihuaji"]
-        await rt.store.create_run(
-            "shihuaji",
-            graph.entry_node,
-            initial_state,
-            budget={"limits": {"hero_video_shots": 300}},
-            priority=80,
-            run_id=run_id,
-        )
-        rt.scheduler.submit_background(run_id)
-        rec = await rt.store.get_run(run_id)
-        return {"ok": True, "run_id": run_id, "batch": _format_batch_record(rec) if rec else None}
+        return await submit_studio_batch(_rt(request), req)
 
     @router.post("/batches/{run_id}/produce")
     async def studio_produce_batch(run_id: str, req: ProduceBatchReq, request: Request) -> dict[str, Any]:
@@ -2449,5 +2492,81 @@ def build_studio_router() -> APIRouter:
             "message": ui_msg,
             "actions": parsed_actions,
         }
+
+    @router.get("/director/query")
+    async def studio_director_query(request: Request, topic: str = "copy_model") -> dict[str, Any]:
+        rt = _rt(request)
+        recent: list[dict[str, Any]] = []
+        queue: dict[str, Any] | None = None
+        if topic == "recent_jobs":
+            for rec in await rt.store.list_runs(limit=20):
+                if rec.get("workflow") != "shihuaji":
+                    continue
+                full = await rt.store.get_run(rec["run_id"])
+                if not full:
+                    continue
+                state = full.get("state") or {}
+                batch = _format_batch_record(full)
+                failed = [
+                    j for j in batch.get("jobs") or []
+                    if j.get("status") == "failed" or j.get("error")
+                ]
+                recent.append(
+                    {
+                        "id": batch["id"],
+                        "status": batch["status"],
+                        "regions": list(state.get("regions") or []),
+                        "variants_per_region": state.get("variants_per_region"),
+                        "wardrobe_mode": state.get("wardrobe_mode"),
+                        "model_at_the_time": batch.get("llm_model"),
+                        "failed_jobs": len(failed),
+                        "note": "这是当时的批次，不是当前文案模型或导演模型。",
+                    }
+                )
+                if len(recent) >= 5:
+                    break
+        if topic == "queue":
+            busy = await director_side_busy(rt)
+            queue = {"busy": bool(busy), "run_id": busy}
+        try:
+            return {"ok": True, **query_workspace(topic, recent_jobs=recent, queue=queue)}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/director/settings")
+    async def studio_director_settings(req: DirectorSettingsReq, request: Request) -> dict[str, Any]:
+        _rt(request)
+        try:
+            return apply_settings(req.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.post("/director/dispatch")
+    async def studio_director_dispatch(req: DirectorDispatchReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        defaults = read_json("left_panel_defaults.json")
+        copy_choice = read_json("copy_model_selection.json")
+        try:
+            merged = merge_dispatch(req.model_dump(exclude_none=True), defaults, copy_choice)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        known = set(CreateBatchReq.model_fields)
+        payload = {key: value for key, value in merged["request"].items() if key in known}
+        batch_req = CreateBatchReq(**payload)
+        busy = await director_side_busy(rt)
+        created = await submit_studio_batch(rt, batch_req, director_hold=bool(busy))
+        return {
+            **created,
+            "queued": bool(busy),
+            "behind": busy,
+            "applied": merged["applied"],
+            "filled_from_defaults": merged["filled_from_defaults"],
+            "queue_policy": "左侧已有批次在跑时，新任务排队，不会并行开第二批。",
+        }
+
+    @router.post("/director/queue/release")
+    async def studio_director_release(request: Request) -> dict[str, Any]:
+        released = await release_director_queue(_rt(request))
+        return released or {"ok": True, "run_id": None}
 
     return router

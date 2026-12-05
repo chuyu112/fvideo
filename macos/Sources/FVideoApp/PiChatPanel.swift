@@ -4,10 +4,9 @@ struct PiChatPanel: View {
     @ObservedObject var vm: AppViewModel
 
     private let quickPrompts = [
-        "把大模型切到 AG 反重力 Claude Opus 5.5，重新生成台湾 21 秒活人口播文案",
-        "用 Z05 掀黑绒布母版裂变新加坡和加拿大 22 秒文案先看效果",
-        "把视频模型切到 MAGI-2，直接载入 P04 台湾终版母版",
-        "检查当前批次的状态和失败原因"
+        "翡翠种水怎么讲才算强信任",
+        "现在文案侧用的是什么模型",
+        "生成泰国的视频 3 条，衣柜随机，其他都默认"
     ]
 
     var body: some View {
@@ -15,9 +14,9 @@ struct PiChatPanel: View {
             // Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label("FMcore 导演台", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    Label("导演台", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .font(.headline)
-                    Text(vm.directorLLMModelSpec.name)
+                    Text("\(vm.directorLLMModelSpec.name) · \(vm.directorReasoningEffort)")
                         .font(.caption2)
                         .foregroundColor(.accentColor)
                         .lineLimit(1)
@@ -27,7 +26,7 @@ struct PiChatPanel: View {
                     Image(systemName: "trash")
                         .font(.caption)
                 }
-                .help("清空导演对话上下文（历史仍保留可检索）")
+                .help("清空这段导演对话")
                 .buttonStyle(.borderless)
             }
             .padding(12)
@@ -44,9 +43,10 @@ struct PiChatPanel: View {
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .onChange(of: vm.directorLLMModel) { _ in
-                    vm.syncDirectorReasoningEffort()
-                }
+                    .onChange(of: vm.directorLLMModel) { _ in
+                        vm.syncDirectorReasoningEffort()
+                        Task { await vm.pushDirectorSelectionToPi() }
+                    }
                 if !vm.directorLLMModelSpec.efforts.isEmpty {
                     Text("推理档")
                         .font(.caption2)
@@ -58,6 +58,9 @@ struct PiChatPanel: View {
                     }
                     .labelsHidden()
                     .controlSize(.small)
+                    .onChange(of: vm.directorReasoningEffort) { _ in
+                        Task { await vm.pushDirectorSelectionToPi() }
+                    }
                 }
             }
             .padding(.horizontal, 12)
@@ -71,9 +74,9 @@ struct PiChatPanel: View {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if vm.piMessages.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("👋 你好，我是 FMcore 首席导演助手。")
+                                Text("你好，我是导演台。")
                                     .font(.subheadline.bold())
-                                Text("由 FMcore ContextCompiler 与有界长期记忆驱动：支持在 Codex 与 AG 反重力之间无损热切换，同步修改左侧母版/地区/参数并触发批量生产。")
+                                Text("平时只在这里聊天。要改左侧设置、查询批次，或按拾花集批量出片，我会先说清楚再去做。花钱的操作会先给出确认卡。")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
 
@@ -101,14 +104,18 @@ struct PiChatPanel: View {
                         }
 
                         ForEach(vm.piMessages) { msg in
-                            PiBubbleView(message: msg)
+                            PiBubbleView(
+                                message: msg,
+                                onConfirm: { vm.confirmDirectorCard(msg.card?.id ?? msg.id) },
+                                onCancel: { vm.cancelDirectorCard(msg.card?.id ?? msg.id) }
+                            )
                                 .id(msg.id)
                         }
 
                         if vm.isPiThinking {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text("FMcore 导演助手正在编译上下文并路由执行…")
+                                Text("导演台正在回答…")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -129,7 +136,7 @@ struct PiChatPanel: View {
 
             // Composer
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("和 FMcore 导演助手聊卖点、切模型/母版，或说「生成文案看看」…", text: $vm.piInput, axis: .vertical)
+                TextField("问种水、问规则，或说清市场和条数再出片…", text: $vm.piInput, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .font(.callout)
@@ -158,35 +165,55 @@ struct PiChatPanel: View {
 
 private struct PiBubbleView: View {
     let message: PiChatMessage
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
 
     private var isUser: Bool { message.role == "user" }
-    private var isSystem: Bool { message.role == "system" }
+    private var isStatus: Bool { message.kind == "status" || message.role == "status" }
+    private var isConfirm: Bool { message.kind == "confirm" }
 
     var body: some View {
         HStack {
             if isUser { Spacer(minLength: 32) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
-                if !message.toolCalls.isEmpty {
-                    HStack(spacing: 4) {
-                        Image(systemName: "wrench.and.screwdriver.fill")
-                            .font(.system(size: 10))
-                        Text("FMcore 动作：\(message.toolCalls.joined(separator: ", "))")
-                            .font(.system(size: 10, weight: .semibold))
+            VStack(alignment: isUser ? .trailing : .leading, spacing: 6) {
+                if isConfirm, let card = message.card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(card.title)
+                            .font(.caption.bold())
+                        Text(message.text)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                        if card.state == "pending" {
+                            HStack(spacing: 8) {
+                                Button("确认", action: onConfirm)
+                                    .buttonStyle(.borderedProminent)
+                                    .controlSize(.small)
+                                Button("取消", action: onCancel)
+                                    .controlSize(.small)
+                            }
+                        } else {
+                            Text(card.state == "cancelled" ? "已取消" : card.state == "failed" ? "没有执行成功" : "已确认")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
-                    .foregroundColor(.purple)
-                }
-                Text(message.text)
-                    .font(.callout)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(
-                        isUser
-                            ? Color.accentColor
-                            : (isSystem ? Color.red.opacity(0.14) : Color(NSColor.controlBackgroundColor))
-                    )
-                    .foregroundColor(isUser ? .white : (isSystem ? .red : .primary))
+                    .padding(10)
+                    .background(Color.orange.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                } else {
+                    Text(message.text)
+                        .font(isStatus ? .caption : .callout)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(
+                            isUser
+                                ? Color.accentColor
+                                : (isStatus ? Color.orange.opacity(0.10) : Color(NSColor.controlBackgroundColor))
+                        )
+                        .foregroundColor(isUser ? .white : .primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
             }
             if !isUser { Spacer(minLength: 24) }
         }

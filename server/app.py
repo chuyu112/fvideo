@@ -22,13 +22,14 @@ from kernel.memory import AsyncMemoryDistiller, CuratedMemoryManager
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
+from server.director_tasks import release_director_queue
 from server.studio_api import build_studio_router
 from server.worker import default_poll_checker, webhook_alert_hook
 from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.06.10"
+STUDIO_API_BUILD = "2026.12.06.11"
 
 
 _RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"
@@ -187,12 +188,27 @@ def create_control_plane_app(
                 runtime.heartbeat.start(),
                 name="control_plane_dual_heartbeat",
             )
+
+        async def _director_queue_pump() -> None:
+            while True:
+                await asyncio.sleep(2.0)
+                try:
+                    await release_director_queue(runtime)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    continue
+
+        director_queue_task = asyncio.create_task(_director_queue_pump(), name="director_queue_pump")
         # A restart kills the in-flight process. Mark those runs interrupted so the
         # app stops showing "生成中" instead of resuming a dead job.
         await _interrupt_runs_after_restart(runtime)
         try:
             yield
         finally:
+            director_queue_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await director_queue_task
             if runtime.heartbeat_task is not None:
                 runtime.heartbeat.stop()
                 runtime.heartbeat_task.cancel()

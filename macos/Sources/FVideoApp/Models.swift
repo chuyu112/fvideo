@@ -658,12 +658,21 @@ struct ToolHealth: Equatable {
     var outputsDir: String = ""
 }
 
+struct PiConfirmCard: Codable, Equatable {
+    let id: String
+    var title: String
+    var detail: String
+    var state: String
+}
+
 struct PiChatMessage: Identifiable, Codable, Equatable {
     let id: String
-    let role: String // "user" | "assistant" | "system"
+    let role: String // "user" | "assistant" | "status"
     var text: String
     let timestamp: String
     var toolCalls: [String] = []
+    var kind: String = "chat" // chat | status | confirm
+    var card: PiConfirmCard? = nil
 }
 
 struct ADKStageEvent: Identifiable, Equatable {

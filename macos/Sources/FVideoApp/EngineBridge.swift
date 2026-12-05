@@ -11,7 +11,9 @@ final class AppViewModel: ObservableObject {
 
     // Protagonist Wardrobe (花花衣柜：多套衣服，每条视频顺序轮换或随机切换一套 + Seedream AI 换装生图)
     @Published var wardrobeOutfits: [WardrobeOutfit] = []
-    @Published var wardrobeMode: WardrobeMode = .sequential
+    @Published var wardrobeMode: WardrobeMode = .sequential {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var wardrobeNextIndex: Int = 0
     @Published var wardrobeBasePortraitPath: String? = nil
     @Published var showWardrobeManager: Bool = false
@@ -42,16 +44,24 @@ final class AppViewModel: ObservableObject {
     // Region & video config
     @Published var presetRegions: [RegionOption] = RegionOption.fallbackPresets
     @Published var customRegions: [String] = []
-    @Published var selectedRegions: Set<String> = []
+    @Published var selectedRegions: Set<String> = [] {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var customRegionInput: String = ""
 
     // Microkernel hot-swappable LLM model & reasoning effort
     @Published var llmModels: [LLMModelSpec] = LLMModelSpec.defaults
     @Published var selectedLLMModel: String = "gpt-6.2-sol" {
-        didSet { UserDefaults.standard.set(selectedLLMModel, forKey: "fvideo.selectedLLMModel") }
+        didSet {
+            UserDefaults.standard.set(selectedLLMModel, forKey: "fvideo.selectedLLMModel")
+            persistSeparatedModelSelections()
+        }
     }
     @Published var reasoningEffort: String = "xhigh" {
-        didSet { UserDefaults.standard.set(reasoningEffort, forKey: "fvideo.reasoningEffort") }
+        didSet {
+            UserDefaults.standard.set(reasoningEffort, forKey: "fvideo.reasoningEffort")
+            persistSeparatedModelSelections()
+        }
     }
     @Published var directorLLMModel: String = "gpt-6.2-sol" {
         didSet { UserDefaults.standard.set(directorLLMModel, forKey: "fvideo.directorLLMModel") }
@@ -62,24 +72,44 @@ final class AppViewModel: ObservableObject {
 
     // 24 Master Templates (P01-P12 + Z01-Z12)
     @Published var masterTemplates: [MasterTemplateSummary] = []
-    @Published var selectedTemplateId: String = ""
+    @Published var selectedTemplateId: String = "" {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var directLoadTaiwanTemplate: Bool = true
 
     // LibTV video model & exact LibTV settings (lowest-cost defaults: Wan 3.0 + 9:16 + 480P + Sound ON + 2-30s)
     @Published var models: [VideoModelSpec] = VideoModelSpec.defaults
-    @Published var selectedModelId: String = "wan_3_0"
-    @Published var ratio: String = "9:16"
+    @Published var selectedModelId: String = "wan_3_0" {
+        didSet { persistSeparatedModelSelections() }
+    }
+    @Published var ratio: String = "9:16" {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var minDurationSetting: Int = 25
-    @Published var duration: Int = 28
-    @Published var autoDuration: Bool = true
-    @Published var resolution: String = "480P"
-    @Published var enableSound: Bool = true
-    @Published var generateCount: Int = 1
+    @Published var duration: Int = 28 {
+        didSet { persistSeparatedModelSelections() }
+    }
+    @Published var autoDuration: Bool = true {
+        didSet { persistSeparatedModelSelections() }
+    }
+    @Published var resolution: String = "480P" {
+        didSet { persistSeparatedModelSelections() }
+    }
+    @Published var enableSound: Bool = true {
+        didSet { persistSeparatedModelSelections() }
+    }
+    @Published var generateCount: Int = 1 {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var enablePortraitCheck: Bool = true
-    @Published var variantsPerRegion: Int = 1
+    @Published var variantsPerRegion: Int = 1 {
+        didSet { persistSeparatedModelSelections() }
+    }
     @Published var concurrency: Int = 2
     @Published var normalizeLoudness: Bool = false
-    @Published var brandBrief: String = ""
+    @Published var brandBrief: String = "" {
+        didSet { persistSeparatedModelSelections() }
+    }
 
     // Microkernel production state
     @Published var health = ToolHealth()
@@ -178,6 +208,7 @@ final class AppViewModel: ObservableObject {
     let projectRoot: URL
     let workspaceDir: URL
     let serverBaseURL: URL
+    let directorBaseURL: URL
     private let lockedRefsFile: URL
     private let wardrobeFile: URL
     private var managedServerProcess: Process?
@@ -205,6 +236,13 @@ final class AppViewModel: ObservableObject {
         } else {
             self.serverBaseURL = URL(string: "http://127.0.0.1:18765")!
         }
+        let directorEnv = ProcessInfo.processInfo.environment["FVIDEO_DIRECTOR_URL"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let raw = directorEnv, !raw.isEmpty, let parsed = URL(string: raw) {
+            self.directorBaseURL = parsed
+        } else {
+            self.directorBaseURL = URL(string: "http://127.0.0.1:18766")!
+        }
 
         try? FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
         if let savedModel = UserDefaults.standard.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
@@ -225,6 +263,7 @@ final class AppViewModel: ObservableObject {
         }
         loadLockedReferences()
         loadWardrobe()
+        persistSeparatedModelSelections()
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification,
@@ -238,6 +277,8 @@ final class AppViewModel: ObservableObject {
 
         Task {
             await ensureMicrokernelServerRunning()
+            await ensureDirectorRunning()
+            await pushDirectorSelectionToPi()
             await refreshEnvironment()
             await loadBatches()
             await refreshActiveWardrobeJob()
@@ -440,7 +481,7 @@ final class AppViewModel: ObservableObject {
         ]
     }
 
-    func persistSeparatedModelSelections(writeRunConfig: Bool = false, writeChatPayload: Bool = false) {
+    func persistSeparatedModelSelections(writeRunConfig: Bool = false) {
         let copy = liveCopySelection()
         let director = liveDirectorSelection()
         writeWorkspaceJSON(copy, name: "copy_model_selection.json")
@@ -451,16 +492,39 @@ final class AppViewModel: ObservableObject {
             record["not_the_director_model"] = true
             writeWorkspaceJSON(record, name: "last_run_config.json")
         }
-        if writeChatPayload {
-            writeWorkspaceJSON(
-                [
-                    "this_file_is": "live_panels_at_question_time",
-                    "copy_storyboard": copy,
-                    "director": director
-                ],
-                name: "pi_chat_payload.json"
-            )
-        }
+        let refsMap: [String: String] = [
+            "protagonist": wardrobeOutfits.first?.path ?? lockedRefs[.protagonist]?.path ?? "",
+            "storefront": lockedRefs[.storefront]?.path ?? "",
+            "lobby": lockedRefs[.lobby]?.path ?? "",
+            "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
+        ]
+        writeWorkspaceJSON(
+            [
+                "regions": orderedSelectedRegions,
+                "ratio": ratio,
+                "resolution": resolution,
+                "duration": duration,
+                "min_duration": min(duration, minDurationSetting),
+                "auto_duration": autoDuration,
+                "model_id": selectedModelId,
+                "llm_model": selectedLLMModel,
+                "reasoning_effort": reasoningEffort,
+                "template_id": selectedTemplateId,
+                "direct_load_taiwan_template": directLoadTaiwanTemplate,
+                "enable_sound": enableSound,
+                "count": generateCount,
+                "variants_per_region": variantsPerRegion,
+                "wardrobe_mode": wardrobeMode.rawValue,
+                "wardrobe_start_index": wardrobeNextIndex,
+                "brand_brief": brandBrief,
+                "enable_portrait_check": enablePortraitCheck,
+                "concurrency": concurrency,
+                "normalize_loudness": normalizeLoudness,
+                "references": refsMap,
+                "protagonist_wardrobe": wardrobePayload
+            ],
+            name: "left_panel_defaults.json"
+        )
     }
 
     private func writeWorkspaceJSON(_ object: [String: Any], name: String) {
@@ -1592,7 +1656,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.10"
+    private static let requiredBackendBuild = "2026.12.06.11"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -2546,26 +2610,104 @@ final class AppViewModel: ObservableObject {
         showNotice("已停止当前 FMcore 批次任务（已命中缓存或生成的素材不会重复扣费）", isError: false)
     }
 
-    // MARK: - Microkernel Director Chat (ContextCompiler + Bounded Memory)
+    // MARK: - 独立 Pi 导演台
+
+    private var directorPollTask: Task<Void, Never>?
+
+    private func directorRequest(
+        method: String,
+        path: String,
+        body: [String: Any]? = nil
+    ) async throws -> [String: Any] {
+        let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let url = directorBaseURL.appendingPathComponent(cleanPath)
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 300
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, resp) = try await apiSession.data(for: req)
+        guard let http = resp as? HTTPURLResponse else {
+            throw URLError(.badServerResponse)
+        }
+        let parsed = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        if !(200...299).contains(http.statusCode) {
+            let detail = (parsed["error"] as? String)
+                ?? (parsed["detail"] as? String)
+                ?? "导演台 HTTP \(http.statusCode)"
+            throw NSError(domain: "FVideoDirector", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: detail])
+        }
+        return parsed
+    }
+
+    private func decodeDirectorMessages(_ obj: [String: Any]) -> [PiChatMessage]? {
+        guard let raw = obj["messages"],
+              let data = try? JSONSerialization.data(withJSONObject: raw) else { return nil }
+        return try? JSONDecoder().decode([PiChatMessage].self, from: data)
+    }
+
+    func ensureDirectorRunning() async {
+        let script = projectRoot.appendingPathComponent("scripts/start_director.sh")
+        guard FileManager.default.isExecutableFile(atPath: script.path) || FileManager.default.fileExists(atPath: script.path) else {
+            showNotice("找不到导演台启动脚本", isError: true)
+            return
+        }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+        proc.arguments = [script.path]
+        proc.currentDirectoryURL = projectRoot
+        proc.environment = enrichedEnvironment()
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            showNotice("启动导演台失败：\(error.localizedDescription)", isError: true)
+            return
+        }
+        if proc.terminationStatus != 0 {
+            showNotice("导演台没有就绪，请查看 workspace/fvideo_app/director.log", isError: true)
+        }
+    }
+
+    func pushDirectorSelectionToPi() async {
+        _ = try? await directorRequest(
+            method: "POST",
+            path: "/v1/model",
+            body: [
+                "model_id": directorLLMModel,
+                "effort": directorReasoningEffort
+            ]
+        )
+    }
 
     func loadPiHistory() async {
         do {
-            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/chat/default")
-            if let raw = obj["messages"],
-               let mData = try? JSONSerialization.data(withJSONObject: raw),
-               let decoded = try? JSONDecoder().decode([PiChatMessage].self, from: mData) {
+            let obj = try await directorRequest(method: "GET", path: "/v1/transcript")
+            if let decoded = decodeDirectorMessages(obj) {
                 piMessages = decoded
             }
         } catch {
-            // ignore on startup
+            // 导演台还没起来时保持空白
         }
     }
 
     func resetPiContext() {
+        directorPollTask?.cancel()
         Task {
-            _ = try? await apiRequest(method: "DELETE", path: "/api/v1/studio/chat/default")
-            self.piMessages = []
-            self.showNotice("已清空当前导演对话上下文（历史消息仍保留在 FMcore 数据库中可检索）", isError: false)
+            do {
+                let obj = try await directorRequest(method: "DELETE", path: "/v1/session")
+                if let decoded = decodeDirectorMessages(obj) {
+                    self.piMessages = decoded
+                } else {
+                    self.piMessages = []
+                }
+                self.showNotice("已清空导演台这段对话", isError: false)
+            } catch {
+                self.showNotice(error.localizedDescription, isError: true)
+            }
         }
     }
 
@@ -2579,99 +2721,104 @@ final class AppViewModel: ObservableObject {
             role: "user",
             text: text,
             timestamp: ISO8601DateFormatter().string(from: Date()),
-            toolCalls: []
+            toolCalls: [],
+            kind: "chat",
+            card: nil
         )
         piMessages.append(optimistic)
         isPiThinking = true
-
-        let contextDict: [String: Any] = [
-            "locked_references": ReferenceSlot.allCases.reduce(into: [String: String]()) { acc, slot in
-                acc[slot.title] = lockedRefs[slot]?.filename ?? "未上传"
-            },
-            "all_four_locked": allFourReferencesLocked,
-            "core_three_locked": coreThreeReferencesLocked,
-            "wardrobe_count": wardrobeOutfits.count,
-            "wardrobe_mode": wardrobeMode.rawValue,
-            "wardrobe_names": wardrobeOutfits.map(\.name),
-            "selected_template_id": selectedTemplateId,
-            "available_template_count": masterTemplates.count,
-            "selected_regions": orderedSelectedRegions,
-            "copy_storyboard": liveCopySelection(),
-            "director": liveDirectorSelection(),
-            "ratio": ratio,
-            "min_duration": minDurationSetting,
-            "duration": duration,
-            "auto_duration": autoDuration,
-            "model_id": selectedModelId,
-            "resolution": resolution,
-            "enable_sound": enableSound,
-            "variants_per_region": variantsPerRegion,
-            "brand_brief": brandBrief,
-            "libtv_logged_in": health.libtvLoggedIn
-        ]
-
-        persistSeparatedModelSelections(writeChatPayload: true)
-        let body: [String: Any] = [
-            "message": text,
-            "llm_model": directorLLMModel,
-            "reasoning_effort": directorReasoningEffort,
-            "llm_model_role": "director",
-            "workspace_context": contextDict,
-            "distill_memory": true
-        ]
+        let modelId = directorLLMModel
+        let effort = directorReasoningEffort
 
         Task {
             defer { self.isPiThinking = false }
             do {
-                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/chat/default", body: body)
-                if let actions = obj["actions"] as? [[String: Any]] {
-                    for act in actions {
-                        applyPiAction(act)
+                let obj = try await directorRequest(
+                    method: "POST",
+                    path: "/v1/turn",
+                    body: [
+                        "text": text,
+                        "model_id": modelId,
+                        "effort": effort
+                    ]
+                )
+                if let decoded = decodeDirectorMessages(obj) {
+                    piMessages = decoded
+                }
+                if let patches = obj["patches"] as? [[String: Any]] {
+                    for patch in patches {
+                        applyDirectorPatch(patch)
                     }
                 }
-                if let rawMsg = obj["message"],
-                   let mData = try? JSONSerialization.data(withJSONObject: rawMsg),
-                   let decoded = try? JSONDecoder().decode(PiChatMessage.self, from: mData) {
-                    piMessages.append(decoded)
-                }
             } catch {
-                let msg = error.localizedDescription
                 piMessages.append(
                     PiChatMessage(
                         id: "err_\(UUID().uuidString)",
-                        role: "system",
-                        text: "错误：\(msg)",
+                        role: "status",
+                        text: "错误：\(error.localizedDescription)",
                         timestamp: ISO8601DateFormatter().string(from: Date()),
-                        toolCalls: []
+                        toolCalls: [],
+                        kind: "status",
+                        card: nil
                     )
                 )
-                showNotice(msg, isError: true)
+                showNotice(error.localizedDescription, isError: true)
             }
         }
     }
 
-    private func applyPiAction(_ actionObj: [String: Any]) {
-        guard let type = actionObj["type"] as? String,
-              let payload = actionObj["payload"] as? [String: Any] else { return }
-        switch type {
-        case "update_settings":
-            if let brief = payload["brand_brief"] as? String {
-                brandBrief = brief
+    func confirmDirectorCard(_ cardId: String) {
+        Task {
+            do {
+                let obj = try await directorRequest(method: "POST", path: "/v1/confirm", body: ["card_id": cardId])
+                if let decoded = decodeDirectorMessages(obj) {
+                    piMessages = decoded
+                }
+                await loadBatches()
+                watchDirectorActivity()
+            } catch {
+                await loadPiHistory()
+                showNotice(error.localizedDescription, isError: true)
             }
-            if let regions = payload["regions"] as? [String], !regions.isEmpty {
-                selectedRegions = Set(regions)
-                for r in regions where !presetRegions.contains(where: { $0.name == r }) && !customRegions.contains(r) {
-                    customRegions.append(r)
+        }
+    }
+
+    func cancelDirectorCard(_ cardId: String) {
+        Task {
+            do {
+                let obj = try await directorRequest(method: "POST", path: "/v1/cancel", body: ["card_id": cardId])
+                if let decoded = decodeDirectorMessages(obj) {
+                    piMessages = decoded
+                }
+            } catch {
+                showNotice(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    private func watchDirectorActivity() {
+        directorPollTask?.cancel()
+        directorPollTask = Task { [weak self] in
+            guard let self else { return }
+            for _ in 0..<90 {
+                if Task.isCancelled { return }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                await self.loadPiHistory()
+                await self.loadBatches()
+                let latest = self.piMessages.last { $0.kind == "status" }?.text ?? ""
+                if latest.contains("：done") || latest.contains("：failed") || latest.contains("：planned")
+                    || latest.contains("已完成") || latest.contains("没有执行") {
+                    return
                 }
             }
-            if let tid = payload["template_id"] as? String {
-                let norm = tid.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-                if norm.isEmpty || masterTemplates.contains(where: { $0.id == norm }) {
-                    selectMasterTemplate(norm)
-                }
-            }
-            if let llmRaw = payload["llm_model"] as? String {
-                let norm = llmRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    private func applyDirectorPatch(_ patch: [String: Any]) {
+        let target = patch["target"] as? String ?? ""
+        if target == "copy" || target == "left" {
+            if let model = patch["model_id"] as? String {
+                let norm = model.trimmingCharacters(in: .whitespacesAndNewlines)
                 if let matched = llmModels.first(where: {
                     $0.id == norm || $0.id == "agy:\(norm)" || $0.id.replacingOccurrences(of: "agy:", with: "") == norm
                 }) {
@@ -2679,81 +2826,41 @@ final class AppViewModel: ObservableObject {
                     syncReasoningEffortForSelectedLLM()
                 }
             }
-            if let eff = payload["reasoning_effort"] as? String {
-                let low = eff.lowercased()
+            if let effort = patch["reasoning_effort"] as? String {
+                let low = effort.lowercased()
                 if currentLLMModelSpec.efforts.contains(low) || LLMModelSpec.allCodexEfforts.contains(low) {
                     reasoningEffort = low
-                    syncReasoningEffortForSelectedLLM()
                 }
             }
-            if let mid = payload["model_id"] as? String, models.contains(where: { $0.id == mid }) {
-                selectedModelId = mid
-                syncVideoParamsForSelectedModel()
+        }
+        if target == "director" {
+            if let model = patch["model_id"] as? String,
+               llmModels.contains(where: { $0.id == model }) {
+                directorLLMModel = model
+                syncDirectorReasoningEffort()
             }
-            if let r = payload["ratio"] as? String {
-                let norm = r.lowercased() == "auto" ? "adaptive" : r
-                if currentModelSpec.ratios.contains(norm) {
-                    ratio = norm
+            if let effort = patch["reasoning_effort"] as? String {
+                let low = effort.lowercased()
+                if directorLLMModelSpec.efforts.contains(low) || LLMModelSpec.allCodexEfforts.contains(low) {
+                    directorReasoningEffort = low
                 }
             }
-            if let res = payload["resolution"] as? String,
-               let matched = currentModelSpec.resolutions.first(where: { $0.lowercased() == res.lowercased() }) {
-                resolution = matched
+            Task { await pushDirectorSelectionToPi() }
+        }
+        if let fields = patch["fields"] as? [String: Any] {
+            if let regions = fields["regions"] as? [String], !regions.isEmpty {
+                selectedRegions = Set(regions)
             }
-            if let ad = payload["auto_duration"] as? Bool {
-                autoDuration = ad
+            if let mode = fields["wardrobe_mode"] as? String {
+                setWardrobeMode(mode.lowercased() == "random" ? .random : .sequential)
             }
-            if let d = payload["duration"] as? Int, (currentModelSpec.minDuration...currentModelSpec.maxDuration).contains(d) {
-                duration = d
-                if minDurationSetting > d { minDurationSetting = d }
-            }
-            if let md = payload["min_duration"] as? Int, (currentModelSpec.minDuration...currentModelSpec.maxDuration).contains(md) {
-                minDurationSetting = min(md, duration)
-            }
-            if let snd = payload["enable_sound"] as? Bool {
-                enableSound = snd
-            }
-            if let v = payload["variants_per_region"] as? Int, (1...20).contains(v) {
-                variantsPerRegion = v
-            } else if let cnt = payload["count"] as? Int, (1...20).contains(cnt) {
-                variantsPerRegion = cnt
-            }
-            if let wm = payload["wardrobe_mode"] as? String {
-                let low = wm.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if ["random", "shuffle", "随机", "随机穿搭"].contains(low) {
-                    setWardrobeMode(.random)
-                } else if ["sequential", "order", "顺序", "顺序轮换"].contains(low) {
-                    setWardrobeMode(.sequential)
-                }
-            }
-            showNotice("FMcore 导演助手已同步更新工作台设置", isError: false)
-
-        case "update_job_script":
-            if let jid = payload["job_id"] as? String, var batch = currentBatch,
-               let idx = batch.jobs.firstIndex(where: { $0.id == jid }) {
-                if let c = payload["copywriting"] as? String { batch.jobs[idx].copywriting = c }
-                if let p = payload["video_prompt"] as? String { batch.jobs[idx].videoPrompt = p }
-                currentBatch = batch
-                upsertBatch(batch)
-                showNotice("FMcore 导演助手已精修任务 \(batch.jobs[idx].region) 的文案/提示词", isError: false)
-            }
-
-        case "launch_adk":
-            if let brief = payload["brand_brief"] as? String, !brief.isEmpty {
+            if let brief = fields["brand_brief"] as? String {
                 brandBrief = brief
             }
-            if let regions = payload["regions"] as? [String], !regions.isEmpty {
-                selectedRegions = Set(regions)
-                for r in regions where !presetRegions.contains(where: { $0.name == r }) && !customRegions.contains(r) {
-                    customRegions.append(r)
-                }
-            }
-            let planOnly = (payload["plan_only"] as? Bool) ?? true
-            launchADKProduction(planOnly: planOnly)
-
-        default:
-            break
         }
+        let report = (patch["report"] as? String) ?? "已按你的要求改了设置"
+        showNotice(report, isError: false)
+        persistSeparatedModelSelections()
     }
 
     private func upsertBatch(_ batch: BatchRecord) {
