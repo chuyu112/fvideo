@@ -925,5 +925,59 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
         assert any("第 2/2 轮 · 6 条" in m for m in wave_msgs), wave_msgs
 
 
+def test_first_3s_strong_hook_gate_blocks_flat_diary_and_allows_warning_hook(library: dict) -> None:
+    tw = assets.get_region_profile("tw")
+    assert tw.showroom_location == "台灣" and tw.showroom_area == "超過九百坪"
+    sk_s04 = library["skeletons"][3]  # S04 内行指路
+
+    # Flat diary opening like "週末在台北百貨看中..." must be rejected
+    flat_item = _copy(sk_s04, market="sg")
+    flat_item["cta_keyword"] = "畫冊"
+    flat_item["hook"] = "週末在台北百貨看中幾萬塊台幣的翡翠平安扣"
+    flat_item["guest_copy"] = (
+        "週末在台北百貨看中幾萬塊台幣的翡翠平安扣，被懂翡翠的老鄰居大姊勸住，帶我去拾花集珠寶展廳。"
+        "在自然光下仔細看種水、量厚度，同樣預算換到冰種晴綠，真慶幸沒多花冤枉錢。"
+    )
+    flat_item["pivot_line"] = "親手驗過才敢推薦，這就是拾花集珠寶。"
+    flat_item["spokesperson_copy"] = (
+        "真心分享給台灣姊姊，緬甸源頭翡翠，沒有中間商層層加價，全場明碼實價。"
+        "留言畫冊，私訊發你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    flat_item["copywriting"] = assets.combine_skeleton_copy(flat_item)
+    flat_issues = assets.validate_stage1_copy(flat_item, tw, sk_s04, library)
+    assert any("流水账" in issue for issue in flat_issues), flat_issues
+
+    # Direct warning hook "台灣的姊姊，千萬不要在台北百貨買翡翠！" must pass cleanly
+    strong_item = dict(
+        flat_item,
+        hook="台灣的姊姊，千萬不要在台北百貨買翡翠！",
+        guest_copy=(
+            "台灣的姊姊，千萬不要在台北百貨買翡翠！上週我差點花幾萬塊台幣買普通平安扣，"
+            "還好懂行的老鄰居一把拉住我，帶我去拾花集珠寶展廳。在自然光下看種水、量厚度，"
+            "同樣預算直接換到冰種晴綠。"
+        ),
+    )
+    strong_item["copywriting"] = assets.combine_skeleton_copy(strong_item)
+    assert assets.validate_stage1_copy(strong_item, tw, sk_s04, library) == []
+
+    # Phenomenon-reveal "地区 + 人群 + 事件" hook must also pass cleanly
+    phenom_item = dict(
+        flat_item,
+        hook="為什麼台灣人都喜歡戴翡翠，我才知道這裡開了一家源頭翡翠直營展廳",
+        guest_copy=(
+            "為什麼台灣人都喜歡戴翡翠，我才知道這裡開了一家源頭翡翠直營展廳，拾花集珠寶。"
+            "在自然光下看種水、量厚度，同樣預算換到冰種晴綠，真讓人心動。"
+        ),
+    )
+    phenom_item["copywriting"] = assets.combine_skeleton_copy(phenom_item)
+    assert assets.validate_stage1_copy(phenom_item, tw, sk_s04, library) == []
+
+    # Compressed jargon "看種水量厚裝" is also caught
+    jargon_item = dict(strong_item, guest_copy=strong_item["guest_copy"].replace("看種水、量厚度", "看種水量厚裝"))
+    jargon_item["copywriting"] = assets.combine_skeleton_copy(jargon_item)
+    assert any("看種水量厚裝" in issue for issue in assets.validate_stage1_copy(jargon_item, tw, sk_s04, library))
+
+
+
 
 
