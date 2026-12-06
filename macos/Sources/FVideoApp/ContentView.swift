@@ -3,7 +3,18 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var vm = AppViewModel()
 
+    private var selectedModelStatus: (ready: Bool, detail: String) {
+        switch vm.activeLLMProvider {
+        case "codex": return (vm.health.codexReady, vm.health.codexPath)
+        case "agy": return (vm.health.agyReady, vm.health.agyPath)
+        case "grok_build": return (vm.health.grokLoggedIn, vm.health.grokDetail)
+        default: return (false, "")
+        }
+    }
+
     var body: some View {
+        let modelStatus = selectedModelStatus
+        let modelBadge = vm.currentLLMModelSpec.id == "agy:gemini-4-neon" ? "anti-gravity · gemini-4" : vm.activeLLMBadgeText
         VStack(spacing: 0) {
             // Top Studio Status Bar
             HStack(spacing: 10) {
@@ -23,18 +34,21 @@ struct ContentView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                 StatusPill(
-                    title: (vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn) ? vm.activeLLMBadgeText : "LLM 未就绪",
-                    ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
+                    title: modelStatus.ready ? modelBadge : "\(modelBadge) · 未就绪",
+                    ok: modelStatus.ready
                 )
-                .help("当前左侧文案模型")
-                StatusPill(
-                    title: vm.health.codexReady ? "Codex 已连接" : "Codex 未就绪",
-                    ok: vm.health.codexReady
-                )
-                .help(vm.health.codexPath.isEmpty ? "本地 Codex CLI Worker" : "本地 Codex CLI：\(vm.health.codexPath)")
-
+                .help(modelStatus.detail.isEmpty ? "当前左侧文案模型" : "当前左侧文案模型 · \(modelStatus.detail)")
+                if vm.activeLLMProvider != "codex" {
+                    StatusPill(
+                        title: vm.health.codexReady ? "Codex 已连接" : "Codex 未就绪",
+                        ok: vm.health.codexReady
+                    )
+                    .help(vm.health.codexPath.isEmpty ? "本地 Codex CLI Worker" : "本地 Codex CLI：\(vm.health.codexPath)")
+                }
                 if vm.health.grokLoggedIn {
-                    StatusPill(title: "Grok 已登录", ok: true)
+                    if vm.activeLLMProvider != "grok_build" {
+                        StatusPill(title: "Grok 已连接", ok: true)
+                    }
                 } else if vm.health.grokInstalled {
                     Button(action: { vm.triggerGrokLogin() }) {
                         HStack(spacing: 4) {
@@ -52,12 +66,13 @@ struct ContentView: View {
                     .controlSize(.small)
                     .help(vm.health.grokDetail)
                 }
-
-                StatusPill(
-                    title: vm.health.agyReady ? "AGY 已连接" : "AGY 未就绪",
-                    ok: vm.health.agyReady
-                )
-                .help(vm.health.agyPath.isEmpty ? "本地 AG 反重力 CLI Worker" : "本地 AG 反重力 CLI：\(vm.health.agyPath)")
+                if vm.activeLLMProvider != "agy" {
+                    StatusPill(
+                        title: vm.health.agyReady ? "anti-gravity 已连接" : "anti-gravity 未就绪",
+                        ok: vm.health.agyReady
+                    )
+                    .help(vm.health.agyPath.isEmpty ? "本地 anti-gravity CLI Worker" : "本地 anti-gravity CLI：\(vm.health.agyPath)")
+                }
                 StatusPill(
                     title: vm.health.adkReady
                         ? "FMcore 后台 \(vm.health.backendBuild.isEmpty ? "版本未知" : vm.health.backendBuild)"
@@ -74,7 +89,7 @@ struct ContentView: View {
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {
-                    StatusPill(title: "LibTV 已登录", ok: true)
+                    StatusPill(title: "LibTV 已连接", ok: true)
                 } else {
                     Button(action: { vm.triggerLibTVLogin() }) {
                         HStack(spacing: 4) {
@@ -94,7 +109,7 @@ struct ContentView: View {
                 }
 
                 if vm.health.jimengLoggedIn {
-                    StatusPill(title: "即梦已登录", ok: true)
+                    StatusPill(title: "即梦 已连接", ok: true)
                 } else {
                     Button(action: { vm.triggerJimengLogin() }) {
                         HStack(spacing: 4) {
@@ -114,7 +129,7 @@ struct ContentView: View {
                 }
 
                 if vm.health.flovaLoggedIn {
-                    StatusPill(title: "Flova 已登录", ok: true)
+                    StatusPill(title: "Flova 已连接", ok: true)
                 } else {
                     Button(action: { vm.triggerFlovaLogin() }) {
                         HStack(spacing: 4) {

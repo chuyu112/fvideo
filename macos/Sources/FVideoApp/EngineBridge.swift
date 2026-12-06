@@ -439,9 +439,9 @@ final class AppViewModel: ObservableObject {
         }
         let cleanId = spec.id.replacingOccurrences(of: "agy:", with: "")
         if spec.efforts.isEmpty {
-            return "AG 反重力 · \(cleanId)"
+            return "anti-gravity · \(cleanId)"
         }
-        return "AG 反重力 · \(cleanId) (\(reasoningEffort))"
+        return "anti-gravity · \(cleanId) (\(reasoningEffort))"
     }
 
     var directorLLMBadgeText: String {
