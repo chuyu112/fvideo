@@ -2328,15 +2328,33 @@ def _validate_skeleton_library(payload: dict[str, Any]) -> dict[str, Any]:
 
 def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
     local = skeleton_workspace(workspace_dir) / "skeletons.json"
-    candidates = [SKELETON_LIBRARY_PATH, local]
-    if local.is_file() and SKELETON_LIBRARY_PATH.is_file():
-        if local.stat().st_mtime > SKELETON_LIBRARY_PATH.stat().st_mtime:
-            candidates = [local, SKELETON_LIBRARY_PATH]
-    for path in candidates:
+    builtin: dict[str, Any] | None = None
+    if SKELETON_LIBRARY_PATH.is_file():
         try:
-            return _validate_skeleton_library(json.loads(path.read_text(encoding="utf-8")))
+            builtin = _validate_skeleton_library(json.loads(SKELETON_LIBRARY_PATH.read_text(encoding="utf-8")))
         except (OSError, ValueError):
-            continue
+            builtin = None
+    if local.is_file():
+        try:
+            local_lib = _validate_skeleton_library(json.loads(local.read_text(encoding="utf-8")))
+            if builtin is None or local.stat().st_mtime > SKELETON_LIBRARY_PATH.stat().st_mtime:
+                if builtin is not None:
+                    # Auto-merge newly shipped official skeletons (e.g. S16-S30) into older local workspace copies.
+                    local_ids = {s["id"] for s in local_lib["skeletons"]}
+                    missing = [s for s in builtin["skeletons"] if s["id"] not in local_ids]
+                    if missing:
+                        merged = dict(local_lib)
+                        merged["skeletons"] = [*local_lib["skeletons"], *missing]
+                        merged["nextCustomSkeletonNumber"] = max(
+                            int(local_lib.get("nextCustomSkeletonNumber", 16)),
+                            int(builtin.get("nextCustomSkeletonNumber", 16)),
+                        )
+                        return _validate_skeleton_library(merged)
+                return local_lib
+        except (OSError, ValueError):
+            pass
+    if builtin is not None:
+        return builtin
     return _validate_skeleton_library(json.loads(SKELETON_LIBRARY_PATH.read_text(encoding="utf-8")))
 
 
@@ -2482,7 +2500,9 @@ def _select_skeletons_for_regions(
         cap = 1 if n_slots <= 3 else (n_slots * 3 // 10)
         shuffled = [rng.sample(pool, len(pool)) for pool in pools]
         uses: Counter[str] = Counter()
-        unique_prefix = len({sk["id"] for pool in pools for sk in pool})
+        unique_pool = {sk["id"]: sk for pool in pools for sk in pool}
+        unique_prefix = len(unique_pool)
+        fam_remaining: Counter[str] = Counter(sk["family"] for sk in unique_pool.values())
 
         def search(position: int, family: str, pivot: str, special: int) -> bool:
             nonlocal remaining
@@ -2491,7 +2511,10 @@ def _select_skeletons_for_regions(
             remaining -= 1
             if remaining < 0:
                 return False
-            candidates = sorted(shuffled[position], key=lambda sk: uses[sk["id"]])
+            candidates = sorted(
+                shuffled[position],
+                key=lambda sk: (uses[sk["id"]], -fam_remaining[sk["family"]] if unique_only else 0),
+            )
             for sk in candidates:
                 if sk["family"] == family or (special >= cap and sk.get("allowSuperCodename")):
                     continue
@@ -2500,12 +2523,17 @@ def _select_skeletons_for_regions(
                 for device in devices(sk):
                     if device == pivot:
                         continue
+                    was_unused = uses[sk["id"]] == 0
                     uses[sk["id"]] += 1
+                    if was_unused:
+                        fam_remaining[sk["family"]] -= 1
                     chosen.append((sk, device))
                     if search(position + 1, sk["family"], device, special + bool(sk.get("allowSuperCodename"))):
                         return True
                     chosen.pop()
                     uses[sk["id"]] -= 1
+                    if was_unused:
+                        fam_remaining[sk["family"]] += 1
                     if remaining < 0:
                         return False
             return False
@@ -2521,7 +2549,10 @@ def _select_skeletons_for_regions(
 
     focuses: Counter[str] = Counter()
     picked = []
-    direct_capable = {"S03", "S05", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15"}
+    direct_capable = {
+        "S03", "S05", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
+        *(f"S{i:02d}" for i in range(16, 51)),
+    }
     prev_modes: list[str] = []
     for idx_slot, (sk, pivot) in enumerate(chosen):
         result = dict(sk, assigned_pivot_device=pivot)

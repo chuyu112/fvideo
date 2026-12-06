@@ -46,11 +46,14 @@ def test_v2_authoritative_data(library: dict) -> None:
     assert len(library["thinkingProtocol"]["steps"]) == 7
     assert len(library["pivotDevices"]) == 7
     skeletons = library["skeletons"]
-    assert [s["id"] for s in skeletons] == [f"S{i:02d}" for i in range(1, 16)]
-    assert Counter(s["family"] for s in skeletons) == dict.fromkeys("ABCDE", 3)
+    assert [s["id"] for s in skeletons] == [f"S{i:02d}" for i in range(1, 51)]
+    assert Counter(s["family"] for s in skeletons) == dict.fromkeys("ABCDE", 10)
     assert all(s.get("structure", library["structure"]["id"]) == "guest_then_spokesperson" for s in skeletons)
     assert "openingExamples" not in json.dumps(library)
-    assert {s["id"] for s in skeletons if s["allowSuperCodename"]} == {"S07", "S09", "S13"}
+    assert {s["id"] for s in skeletons if s["allowSuperCodename"]} == {
+        "S07", "S09", "S13", "S23", "S24", "S28", "S39", "S42", "S47",
+    }
+    assert library["nextCustomSkeletonNumber"] == 51
 
 
 def test_workspace_load_save_and_validation(library: dict, isolated_library: Path) -> None:
@@ -61,7 +64,7 @@ def test_workspace_load_save_and_validation(library: dict, isolated_library: Pat
     edited = copy.deepcopy(library)
     edited["skeletons"][0]["enabled"] = False
     edited["mode"] = "sequential"
-    edited["nextSequentialIndex"] = 17
+    edited["nextSequentialIndex"] = 52
     saved = assets.save_skeleton_library(edited, local)
     assert saved["nextSequentialIndex"] == 3
     assert assets.load_skeleton_library(local) == assets.load_skeleton_library(local / "other") == saved
@@ -73,15 +76,25 @@ def test_workspace_load_save_and_validation(library: dict, isolated_library: Pat
     del broken["skeletons"][0]["guestLogic"]["motive"]
     with pytest.raises(ValueError, match="guestLogic"):
         assets.save_skeleton_library(broken, local)
+    # Older workspace copy with only S01-S15 auto-merges newly shipped S16-S50
+    old_copy = copy.deepcopy(library)
+    old_copy["skeletons"] = old_copy["skeletons"][:15]
+    old_copy["nextCustomSkeletonNumber"] = 16
+    (local / "skeletons.json").write_text(json.dumps(old_copy, ensure_ascii=False), encoding="utf-8")
+    merged = assets.load_skeleton_library(local)
+    assert len(merged["skeletons"]) == 50 and merged["nextCustomSkeletonNumber"] == 51
 
 
 def test_sequential_respects_order_market_and_disabled_items(library: dict) -> None:
     skeletons = library["skeletons"]
     skeletons[9]["enabled"] = False
     picked, cursor = assets.select_skeletons_for_batch(skeletons, 10, "sequential", start_index=8, region_id="tw")
-    assert [s["id"] for s in picked] == ["S09", "S11", "S12", "S13", "S14", "S15", "S01", "S02", "S03", "S04"]
+    assert [s["id"] for s in picked] == ["S09", "S11", "S12", "S13", "S14", "S15", "S16", "S17", "S18", "S19"]
     assert picked[0]["market_fit_note"]
-    assert cursor == 4
+    assert cursor == 18
+    wrapped, wrap_cursor = assets.select_skeletons_for_batch(skeletons, 5, "sequential", start_index=46, region_id="sg")
+    assert [s["id"] for s in wrapped] == ["S48", "S49", "S50", "S01", "S02"]
+    assert wrap_cursor == 2
     assert assets.select_skeletons_for_batch(skeletons, 0, "sequential", start_index=8) == ([], 8)
     assert assets.select_skeletons_for_batch([], 3) == ([], 0)
 
@@ -92,7 +105,7 @@ def test_fifty_random_batches_are_diverse(library: dict, region: str) -> None:
     rng = random.Random(581)
     for _ in range(50):
         # Tighter than a typical batch: exercise every eligible item.
-        count = 15 if region == "sg" else 14
+        count = 50 if region == "sg" else 49
         picked, _ = assets.select_skeletons_for_batch(
             skeletons, count, region_id=region, last_used_family="A", last_used_pivot="reveal", rng=rng,
         )
@@ -108,21 +121,21 @@ def test_fifty_random_batches_are_diverse(library: dict, region: str) -> None:
             assert "S09" not in {s["id"] for s in picked}
 
 
-def test_random_small_pools_and_dynamic_s16(library: dict) -> None:
+def test_random_small_pools_and_dynamic_s51(library: dict) -> None:
     skeletons = library["skeletons"]
-    custom = copy.deepcopy(skeletons[-1])
-    custom.update(id="S16", name="旧物新戴", shortTag="旧物新戴")
+    custom = copy.deepcopy(skeletons[14])  # S15 with focusCategory
+    custom.update(id="S51", name="旧物新戴", shortTag="旧物新戴")
     picked, _ = assets.select_skeletons_for_batch(
-        [*skeletons, custom], 16, region_id="sg", rng=random.Random(42),
+        [*skeletons, custom], 51, region_id="sg", rng=random.Random(42),
     )
-    assert any(s["id"] == "S16" for s in picked)
+    assert any(s["id"] == "S51" for s in picked)
     with pytest.raises(ValueError, match="家族"):
         assets.select_skeletons_for_batch([custom], 6, rng=random.Random(42))
     picked, _ = assets.select_skeletons_for_batch([custom, skeletons[9]], 8, rng=random.Random(42))
-    assert len({s["focus_category"] for s in picked if s["id"] == "S16"}) == 4
+    assert len({s["focus_category"] for s in picked if s["id"] == "S51"}) == 4
     assert len(picked) == 8
     assert all(a["family"] != b["family"] for a, b in pairwise(picked))
-    # Small batches (1-3) allow at most 1 codename skeleton so S07/S09/S13 remain reachable!
+    # Small batches (1-3) allow at most 1 codename skeleton so super-codename skeletons remain reachable!
     small_codename_hits = 0
     for seed in range(40):
         picked, _ = assets.select_skeletons_for_batch(skeletons, 3, region_id="sg", rng=random.Random(seed))
@@ -134,7 +147,7 @@ def test_random_small_pools_and_dynamic_s16(library: dict) -> None:
     s07 = next(s for s in skeletons if s["id"] == "S07")
     assert assets.select_skeletons_for_batch([s07], 1, region_id="sg")[0][0]["id"] == "S07"
     market_fallback = dict(custom, marketFit={"avoid": ["tw"]})
-    assert assets.select_skeletons_for_batch([market_fallback], 1, region_id="tw")[0][0]["id"] == "S16"
+    assert assets.select_skeletons_for_batch([market_fallback], 1, region_id="tw")[0][0]["id"] == "S51"
 
 
 def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_path: Path) -> None:
