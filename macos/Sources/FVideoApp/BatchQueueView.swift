@@ -697,11 +697,12 @@ private struct JobCardView: View {
 
             HStack(spacing: 7) {
                 if !job.isDrafting || !job.copywriting.isEmpty {
+                    let expandTitle = job.videoPrompt.isEmpty ? "查看文案" : "查看文案和提示词"
                     Button(action: onToggleExpand) {
                         HStack(spacing: 3) {
                             Image(systemName: isExpanded ? "chevron.up" : "square.and.pencil")
                                 .font(.system(size: 10.5, weight: .medium))
-                            Text(isExpanded ? "收起" : (job.isDrafting ? "查看文案" : "编辑文案"))
+                            Text(isExpanded ? "收起" : (job.isDrafting ? expandTitle : "编辑文案"))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .lineLimit(1)
                         }
@@ -886,6 +887,21 @@ private struct JobCardView: View {
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
+            } else if isExpanded && !job.videoPrompt.isEmpty {
+                Divider()
+                Text("视频提示词")
+                    .font(.caption.bold())
+                    .foregroundColor(.secondary)
+                ScrollView {
+                    Text(job.videoPrompt)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(height: 220)
+                .background(Color(NSColor.textBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
         .padding(12)
