@@ -665,7 +665,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         min_duration=25,
     )
     assert "地道香港粵語（廣東話）" in hk_director_prompt
-    assert "超過三萬二千呎" in hk_director_prompt
+    assert "香港寸土寸金" in hk_director_prompt
     assert "香港粵語徹底改寫與花花音色鎖定鐵律" in hk_director_prompt
     assert "香港嘅翡翠圈最近真係傳開晒" in hk_director_prompt
     assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in hk_director_prompt
@@ -702,7 +702,8 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert len(hk_items_20) == 20
     for idx, it in enumerate(hk_items_20, start=1):
         assert 25 <= int(it["duration"]) <= 28
-        assert "香港展廳超過三萬二千呎" in it["copywriting"]
+        assert "香港展廳精緻好逛" in it["copywriting"]
+        assert "三萬二千呎" not in it["copywriting"]
         assert "粤语" in it["video_prompt"] or "粵語" in it["video_prompt"]
         assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in it["video_prompt"]
         assert "50mm" in it["video_prompt"] and "20–38mm" in it["video_prompt"]

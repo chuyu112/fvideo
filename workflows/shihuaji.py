@@ -42,8 +42,8 @@ from workflows.shihuaji_assets import (
 
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "pivot_device", "focus_category",
-    "creative_brief", "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "storyboard_timeline",
-    "skeleton_snapshot", "market_fit_note",
+    "narrative_mode", "creative_brief", "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword",
+    "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
 
@@ -244,6 +244,7 @@ class NarrativeEngine:
                     skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                     skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
                     pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
+                    narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
                     skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
                     region=profile.name, variant=draft["variant"],
                 )

@@ -37,6 +37,7 @@ workspace/copy_brain/*
 # Local extracted product showcase review/approved images (text prompt library JSON stays tracked)
 assets_library/product_showcase_approved_170/
 assets_library/product_showcase_review_50/
+assets_library/product_showcase_cleaned_4x3_170/
 
 # Temp & OS files
 output.txt

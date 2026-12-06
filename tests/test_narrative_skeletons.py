@@ -309,7 +309,10 @@ def _storyboard_from_prompt(prompt: str) -> str:
     lines = prompt.splitlines()
     return "\n".join(
         line for line in lines
-        if line.startswith(("参考绑定：", "客人段（", "转身镜头（", "代言段（", "定格（", "画外音："))
+        if line.startswith((
+            "参考绑定：", "客人段（", "转身镜头（", "代言段（",
+            "开场直推段（", "自然衔接段（", "保障与收口段（", "定格（", "画外音：",
+        ))
     )
 
 
@@ -606,3 +609,174 @@ def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> Non
     }, defaults)
     assert explicit["request"]["skeleton_mode"] == "random"
     assert explicit["request"]["skeleton_start_index"] == 7
+
+
+def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
+    tw = assets.get_region_profile("tw")
+    hk = assets.get_region_profile("hk")
+    sg = assets.get_region_profile("sg")
+    ca = assets.get_region_profile("ca")
+    au = assets.get_region_profile("au")
+
+    # 1. No fake local-accent filler word lists; authentic mainland-team persona
+    assert "超誇張" not in tw.tone_guide
+    assert "大陸專業做翡翠二十年" in tw.tone_guide
+    assert "大陆专业做翡翠二十年" in sg.tone_guide
+    assert not hk.showroom_area and not sg.showroom_area and not ca.showroom_area and not au.showroom_area
+    assert tw.showroom_area == "超過九百坪"
+
+    # 2. Clunky pre-modifier area clauses are blocked; HK also rejects unrealistic 32,000 sq ft (寸土寸金)
+    sk_s04 = library["skeletons"][3]  # S04 内行指路
+    hk_bad = _copy(sk_s04, market="hk")
+    hk_bad["hook"] = "香港中環差啲去金行買翡翠手鐲"
+    hk_bad["guest_copy"] = (
+        "香港中環差啲去金行買翡翠手鐲，表姐拉住我。"
+        "佢帶我去香港超過三萬二千呎嘅拾花集珠寶，上手一睇真係抵。"
+    )
+    hk_bad["copywriting"] = assets.combine_skeleton_copy(hk_bad)
+    hk_bad_issues = assets.validate_stage1_copy(hk_bad, hk, sk_s04, library)
+    assert any("前置定语腔" in issue for issue in hk_bad_issues)
+    assert any("违背常识" in issue for issue in hk_bad_issues)
+
+    # Even with natural split sentences, HK must reject 32,000 sq ft but accept realistic 1-2k sq ft
+    hk_oversized = _copy(sk_s04, market="hk")
+    hk_oversized["hook"] = "香港中環差啲去金行買翡翠手鐲"
+    hk_oversized["guest_copy"] = (
+        "香港中環差啲去金行買翡翠手鐲，表姐帶我去拾花集珠寶，展廳好大，有三萬多呎，上手一睇真係抵。"
+    )
+    hk_oversized["copywriting"] = assets.combine_skeleton_copy(hk_oversized)
+    assert any("违背常识" in issue for issue in assets.validate_stage1_copy(hk_oversized, hk, sk_s04, library))
+
+    hk_good = _copy(sk_s04, market="hk")
+    hk_good["hook"] = "香港中環差啲去金行買翡翠手鐲"
+    hk_good["guest_copy"] = (
+        "香港中環差啲去金行買翡翠手鐲，表姐帶我去拾花集珠寶，展廳好雅致，有一兩千呎，上手一睇真係抵。"
+    )
+    hk_good["copywriting"] = assets.combine_skeleton_copy(hk_good)
+    assert assets.validate_stage1_copy(hk_good, hk, sk_s04, library) == []
+
+    # 3. TW suburban large showroom allows natural split sentence once per batch, blocks repeat on #2
+    tw_good = _copy(sk_s04, market="sg")
+    tw_good["hook"] = "台北週末表姐帶我去挑翡翠"
+    tw_good["guest_copy"] = (
+        "台北週末表姐帶我去拾花集珠寶，展廳很大，有九百多坪，上手一看滿盤水頭透亮，我挑到完全停不下來。"
+    )
+    tw_good["pivot_line"] = "親眼見過，我願替拾花集珠寶說句實話。"
+    tw_good["spokesperson_copy"] = (
+        "這批都是緬甸源頭翡翠，件件有鑑定證書，自然光實拍看清種水。"
+        "底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    tw_good["copywriting"] = assets.combine_skeleton_copy(tw_good)
+    assert assets.validate_stage1_copy(tw_good, tw, sk_s04, library) == []
+
+    summary = assets.skeleton_brief_summary(tw_good)
+    assert summary["mentioned_showroom_area"] is True
+    tw_dup = _copy(sk_s04, number=1, market="sg")
+    tw_dup["hook"] = "台中朋友約我去逛翡翠"
+    tw_dup["guest_copy"] = (
+        "台中朋友約我去拾花集珠寶，展廳就在郊區，有九百多坪，很闊氣，滿盤翡翠透亮好看。"
+    )
+    tw_dup["pivot_line"] = "親眼看過，我放心替拾花集珠寶說話。"
+    tw_dup["spokesperson_copy"] = tw_good["spokesperson_copy"]
+    tw_dup["creative_brief"]["persona"] = "另一位客人"
+    tw_dup["creative_brief"]["scene"] = "另一场合"
+    tw_dup["creative_brief"]["trigger"] = "另一缘由"
+    tw_dup["copywriting"] = assets.combine_skeleton_copy(tw_dup)
+    dup_issues = assets.validate_stage1_copy(tw_dup, tw, sk_s04, library, batch_used_briefs=[summary])
+    assert any("同批已有文案提及展厅面积" in issue for issue in dup_issues)
+    prompt_after = assets.build_stage1_copywriter_prompt(
+        profile=tw, skeleton=library["skeletons"][0], library_meta=library,
+        batch_used_briefs=[summary], duration=24,
+    )
+    assert "本条严禁硬报超大面积数字" in prompt_after
+    assert "写文案要带脑子，懂常识，懂人性，不浮夸" in prompt_after
+
+    # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught
+    hk_typo = _copy(sk_s04, market="hk")
+    hk_typo["pivot_line"] = "咁重嘅心意，我放心交界拾花集珠寶。"
+    hk_typo["copywriting"] = assets.combine_skeleton_copy(hk_typo)
+    assert any("交畀" in issue for issue in assets.validate_stage1_copy(hk_typo, hk, sk_s04, library))
+
+    # 5. Non-showroom markets (SG/CA/AU) reject oversized 3000sqm / 32000 sqft and awkward "连线/飞去",
+    #    while allowing "公司在广东四会专业做翡翠二十年" company endorsement alongside Myanmar origin
+    sk_s05 = library["skeletons"][4]
+    sg_awkward = _copy(sk_s05, market="sg")
+    sg_awkward["hook"] = "新加坡下班后喝茶"
+    sg_awkward["guest_copy"] = (
+        "新加坡下班后喝茶，闺蜜说她连线超过三万两千平方尺源头展厅挑了件翡翠葫芦，上手透亮好看。"
+    )
+    sg_awkward["copywriting"] = assets.combine_skeleton_copy(sg_awkward)
+    sg_issues = assets.validate_stage1_copy(sg_awkward, sg, sk_s05, library)
+    assert any("违背常识" in issue for issue in sg_issues)
+    assert any("未确认本地实体展厅" in issue for issue in sg_issues)
+    assert any("违和" in issue for issue in sg_issues)
+
+    for region_prof, opener in ((ca, "温哥华姐姐挑翡翠"), (au, "悉尼姐姐挑翡翠")):
+        overseas_big = _copy(sk_s05, market="sg")
+        overseas_big["hook"] = opener
+        overseas_big["guest_copy"] = f"{opener}，听说这里有三千多平方米大展厅，满盘手镯透亮水润。"
+        overseas_big["copywriting"] = assets.combine_skeleton_copy(overseas_big)
+        overseas_issues = assets.validate_stage1_copy(overseas_big, region_prof, sk_s05, library)
+        assert any("违背常识" in issue for issue in overseas_issues)
+
+    sg_online = _copy(sk_s05, market="sg")
+    sg_online["spokesperson_copy"] = (
+        "缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年，自然光实拍包邮到家。"
+        "底下留言加一。拾花集珠宝，拾花集里，拾美好。"
+    )
+    sg_online["copywriting"] = assets.combine_skeleton_copy(sg_online)
+    assert assets.validate_stage1_copy(sg_online, sg, sk_s05, library) == []
+
+
+def test_diversified_direct_online_narrative_mode(library: dict) -> None:
+    tw = assets.get_region_profile("tw")
+
+    # 1. Batch selection diversifies narrative modes (never 6/6 all visitor-only)
+    picked_tw, _ = assets.select_skeletons_for_batch(
+        library["skeletons"], 6, mode="random", region_id="tw", rng=random.Random(7),
+    )
+    modes_tw = {sk["assigned_narrative_mode"] for sk in picked_tw}
+    assert modes_tw == {"direct_online", "guest_then_spokesperson"}
+
+    picked_sg, _ = assets.select_skeletons_for_batch(
+        library["skeletons"], 6, mode="random", region_id="sg", rng=random.Random(7),
+    )
+    assert sum(sk["assigned_narrative_mode"] == "direct_online" for sk in picked_sg) >= 2
+
+    # 2. direct_online permits brand/host opening (广东四会二十年 + 缅甸源头直营) and forbids showroom/area
+    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")  # S13
+    prompt_direct = assets.build_stage1_copywriter_prompt(
+        profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
+    )
+    assert "非访客·品牌/主理人直接推荐" in prompt_direct
+    assert "严禁提及「展厅/展廳」" in prompt_direct
+    assert "曼谷" not in prompt_direct
+
+    direct_item = _copy(sk_direct, market="sg")
+    direct_item["hook"] = "台灣的姐姐注意了"
+    direct_item["guest_copy"] = (
+        "台灣的姐姐注意了，我們是拾花集珠寶，緬甸翡翠源頭直營，"
+        "公司在廣東四會專業做翡翠二十年，自然光實拍看清種水。"
+    )
+    direct_item["pivot_line"] = "專櫃一件的預算，在這裡能挑好幾件。"
+    direct_item["spokesperson_copy"] = (
+        "飄花手鐲、平安扣、蛋面件件帶權威證書，線上挑好直接包郵送到家。"
+        "底下留言加一，免費發你畫冊報價。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    direct_item["copywriting"] = assets.combine_skeleton_copy(direct_item)
+    assert assets.validate_stage1_copy(direct_item, tw, sk_direct, library) == []
+
+    # Showroom or area mention in direct_online is deterministically rejected
+    bad_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")
+    bad_showroom["copywriting"] = assets.combine_skeleton_copy(bad_showroom)
+    assert any("严禁提及展厅" in issue for issue in assets.validate_stage1_copy(bad_showroom, tw, sk_direct, library))
+
+    # Stage 2 storyboard adapts to direct_online without fake shopper turn-around
+    s2_prompt = assets.build_stage2_storyboard_prompt(
+        profile=tw, item=direct_item, skeleton=sk_direct, model_name="Seedance 2.5",
+        ratio="9:16", is_three_ref=True,
+    )
+    assert "线上主理人直推（非访客）" in s2_prompt
+    assert "开场直推段" in s2_prompt
+
+

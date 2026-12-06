@@ -82,12 +82,14 @@
 
   "trustLevers": [
     "缅甸源头翡翠，没有中间商层层加价",
+    "公司在广东四会专业做翡翠二十年",
     "每件都有权威鉴定证书",
     "自然光实拍，所见即所得",
     "一件也是源头批发价",
     "全场明码实价",
     "专业搭配师一对一帮挑",
     "师傅驻场，可现场微调定制",
+    "线上选货自然光实拍，包邮到家",
     "海外包邮包清关送到家"
   ],
 
@@ -158,10 +160,10 @@
         "到现场的第一眼，哪个细节证明她赶对了",
         "她自己出手或上手的那一刻是什么感觉"
       ],
-      "antiPatterns": ["只喊『快来抢』没有具体现场证据", "把紧迫写成商家促销口吻"],
+      "antiPatterns": ["只喊『快来抢』没有具体现场证据", "把紧迫写成商家促销口吻", "用『超过XXXX的展厅/拾花集』生硬前置定语腔", "没有本地门店却编造搭早班机飞去展厅"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
-      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为专程去拾花集珠宝源头大展厅，不暗示当地有门店" },
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，切勿编造搭飞机赶展厅或连线几万平方尺展厅，改为线上自然光实拍抢新货、公司在广东四会专业做翡翠二十年、缅甸源头直发包邮到家（不写展厅不报面积）" },
       "referenceOriginals": ["01"]
     },
     {
@@ -185,10 +187,10 @@
         "到达后哪一个体验让她觉得完全值回",
         "她离开时最舍不得的是什么"
       ],
-      "antiPatterns": ["硬报展厅面积数字", "在没有门店的市场编造当地展厅"],
+      "antiPatterns": ["硬报展厅面积数字", "用『面积超过XXXX的展厅/拾花集』前置定语腔（确需提面积必须拆短句且符合当地商业常识）", "把曼谷/台湾郊区三千平米乱套到寸土寸金的香港/新加坡或几百平级别的加澳", "在没有门店的市场编造当地展厅或编造搭早班机飞去展厅"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
-      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为专程去拾花集珠宝源头大展厅，不暗示当地有门店" },
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为线上自然光实拍挑货、公司在广东四会专业做翡翠二十年、缅甸源头直发包邮到家，不写展厅不报面积" },
       "referenceOriginals": ["05", "06"]
     },
     {
@@ -212,10 +214,10 @@
         "陪她来的人有什么反应",
         "她最后的收获和原本的计划差了多少"
       ],
-      "antiPatterns": ["一开场就表现出购买欲，失去反预期", "只说『忍不住买了』没有打动的具体细节"],
+      "antiPatterns": ["一开场就表现出购买欲，失去反预期", "只说『忍不住买了』没有打动的具体细节", "硬塞『超过XXXX的展厅』定语腔"],
       "brandRevealPolicy": "pivot",
       "allowSuperCodename": false,
-      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为在拾花集珠宝源头大展厅或视频选货中被打动" },
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为线上自然光视频实拍选货被某一件打动、包邮到家，不写展厅不报面积" },
       "referenceOriginals": ["08"]
     },
     {
@@ -239,7 +241,7 @@
         "她跟去之后看到的最大反差是什么",
         "这件事改变了她以后买翡翠的什么习惯"
       ],
-      "antiPatterns": ["堆砌多个卖点冲淡反差", "把内行写成拾花集的员工"],
+      "antiPatterns": ["堆砌多个卖点冲淡反差", "把内行写成拾花集的员工", "用『去超过XXXX的拾花集珠宝』等前置定语腔（确需提面积须拆短句且符合当地常识，如香港寸土寸金绝不写三万二千呎）"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [] },
@@ -266,7 +268,7 @@
         "她自己去看之后，有没有找到同款或更喜欢的",
         "后来她自己又被谁追问了"
       ],
-      "antiPatterns": ["把熟人写成托", "只说『朋友推荐』没有具体实物"],
+      "antiPatterns": ["把熟人写成托", "只说『朋友推荐』没有具体实物", "编造『连线超过三万两千平方尺源头展厅』等反人类口语"],
       "brandRevealPolicy": "either",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [] },
@@ -293,10 +295,10 @@
         "这个发现如何改变了她对价格和品质的判断",
         "她自己最后挑了什么"
       ],
-      "antiPatterns": ["点名真实同行品牌", "把场面写成批发市场的廉价感"],
+      "antiPatterns": ["点名真实同行品牌", "把场面写成批发市场的廉价感", "在没有本地门店的市场硬写飞去展厅或报展厅面积"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
-      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为在拾花集珠宝源头大展厅发现同行" },
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为得知同行也是从拾花集珠宝（广东四会专业做翡翠二十年、缅甸源头直营）拿货直发，不写展厅不报面积" },
       "referenceOriginals": ["15", "17", "22"]
     },
     {
@@ -401,7 +403,7 @@
         "她为自己挑了什么，戴上那一刻想到了什么",
         "她想对同龄姐妹说的一句心里话是什么"
       ],
-      "antiPatterns": ["出现『便宜』『批发』等破坏情绪的词", "使用超级代号"],
+      "antiPatterns": ["出现『便宜』『批发』等破坏情绪的词", "使用超级代号", "硬报展厅面积数字", "刻意装台湾/新加坡本地人堆砌『好暖呢』『好得意啦』等夸张口癖"],
       "brandRevealPolicy": "either",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [] },
@@ -428,7 +430,7 @@
         "她挑选时最在意的寓意或细节是什么",
         "对方收到时的反应或她想象中的画面"
       ],
-      "antiPatterns": ["写成节日促销", "寓意说得像迷信承诺"],
+      "antiPatterns": ["写成节日促销", "寓意说得像迷信承诺", "用『专程去超过XXXX的拾花集珠宝展厅』前置定语腔（香港寸土寸金绝不写三万二千呎；确需提面积须拆短句且合乎当地实际规模）", "香港粤语勿把『交畀』误写成『交界』"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [] },
@@ -482,7 +484,7 @@
         "哪个对比让她自己都吃惊",
         "她最想把哪一件推荐给观众"
       ],
-      "antiPatterns": ["编造具体金额", "使用『一折』『买菜价』等风控词", "超级代号超过一个"],
+      "antiPatterns": ["编造具体金额", "使用『一折』『买菜价』等风控词", "超级代号超过一个", "硬报展厅面积数字", "刻意装当地人说『好得意啦』『超夸张』"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": true,
       "marketFit": { "avoid": [] },
