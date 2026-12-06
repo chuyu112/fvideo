@@ -487,7 +487,13 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 item_dur = int(item.get("duration") or ctx.state.get("duration", 21))
                 stage_timings = item.get("stage_timings")
                 copy_elapsed_sec = item.get("copy_elapsed_sec")
-                if plan_only:
+                is_draft_failed = bool(item.get("draft_failed"))
+                draft_err = str(item.get("error") or "") if is_draft_failed else None
+                if is_draft_failed:
+                    job_status = "failed"
+                    job_detail = f"单条文案未通过（可点重写文案单独重试）：{draft_err}"
+                elif plan_only:
+                    job_status = "planned"
                     if copy_elapsed_sec is not None:
                         breakdown = format_stage_timings(stage_timings)
                         timing_note = (
@@ -500,6 +506,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     else:
                         job_detail = f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label}）"
                 else:
+                    job_status = "pending"
                     job_detail = "正在提交 LibTV 生视频…"
                 jobs.append(
                     {
@@ -514,7 +521,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "copywriting": str(item.get("copywriting") or ""),
                         "video_prompt": str(item.get("video_prompt") or ""),
                         "template_id": item.get("template_id"),
-                        "status": "planned" if plan_only else "pending",
+                        "status": job_status,
                         "progress": 0,
                         "cached": False,
                         "detail": job_detail,
@@ -524,9 +531,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "output_paths": [],
                         "task_id": None,
                         "node_id": None,
-                        "error": None,
+                        "error": draft_err,
                         "gate_check": None,
-                        "adk_stage": "assembled",
+                        "adk_stage": "failed" if is_draft_failed else "assembled",
                         "quality_notes": " · ".join(filter(None, (qnote, item.get("market_fit_note")))),
                         "outfit_id": None,
                         "outfit_name": None,
@@ -565,13 +572,23 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ctx.state["jobs"] = jobs
         ctx.state.pop("skeleton_drafts", None)
         ctx.state.pop("skeleton_library_snapshot", None)
+        failed_drafts = [j for j in jobs if j.get("status") == "failed"]
+        if failed_drafts:
+            ctx.state["last_error"] = f"{len(failed_drafts)} 条文案生成未通过，可点击单条「重写文案」重试"
         if plan_elapsed_txt:
+            ok_cnt = len(jobs) - len(failed_drafts)
+            stage_msg = (
+                f"文案与分镜已就绪（成功 {ok_cnt} 条，{len(failed_drafts)} 条未通过可单独重写"
+                f" · 总耗时 {plan_elapsed_txt}）"
+                if failed_drafts
+                else f"文案与分镜全部就绪（共 {len(jobs)} 条 · 总耗时 {plan_elapsed_txt}）"
+            )
             await ctx.store.emit_trace(
                 ctx.run_id,
                 "studio_stage",
                 node_name="prepare_plan",
                 detail={
-                    "message": f"文案与分镜全部就绪（共 {len(jobs)} 条 · 总耗时 {plan_elapsed_txt}）",
+                    "message": stage_msg,
                     "plan_elapsed_sec": plan_elapsed_sec,
                 },
             )
@@ -815,6 +832,11 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             if target_job_ids is not None and job["id"] not in target_job_ids:
                 return
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
+                return
+            if not str(job.get("video_prompt") or "").strip():
+                job["status"] = "failed"
+                job["error"] = job.get("error") or "该条文案或分镜尚未生成成功，请先点击重写文案"
+                job["detail"] = f"无法生视频：{job['error']}"
                 return
 
             needed_slots = detect_prompt_ref_slots(str(job.get("video_prompt") or ""))

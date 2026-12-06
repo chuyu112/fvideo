@@ -426,8 +426,9 @@ async def plan_narrative_batch(
         if isinstance(prov_meta, dict) and prov_meta.get("limit"):
             wave_cap = max(1, min(wave_cap, int(prov_meta["limit"])))
 
-    pending_drafts = [draft for draft in drafts if "storyboard" not in draft]
+    pending_drafts = [draft for draft in drafts if "storyboard" not in draft and not draft.get("draft_error")]
     waves = plan_balanced_waves(pending_drafts, max_per_wave=wave_cap)
+    first_exc: BaseException | None = None
     for wave_idx, wave in enumerate(waves, start=1):
         if len(waves) > 1:
             await ctx.store.emit_trace(
@@ -442,15 +443,58 @@ async def plan_narrative_batch(
                 },
             )
         outcomes = await asyncio.gather(*(run_draft(draft) for draft in wave), return_exceptions=True)
-        for outcome in outcomes:
+        for draft, outcome in zip(wave, outcomes, strict=True):
             if isinstance(outcome, BaseException):
-                raise outcome
+                draft["draft_error"] = str(outcome)
+                if first_exc is None:
+                    first_exc = outcome
+        if any(draft.get("draft_error") for draft in wave):
+            await checkpoint()
+
+    succeeded_count = sum(
+        1 for draft in drafts if "copy" in draft and "storyboard" in draft and not draft.get("draft_error")
+    )
+    if succeeded_count == 0 and not direct_items:
+        if first_exc is not None:
+            raise first_exc
+        first_err = next((str(draft["draft_error"]) for draft in drafts if draft.get("draft_error")), "")
+        if first_err:
+            raise NarrativeDraftError(first_err)
+
     buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
     for draft in drafts:
         timings = dict(draft.get("timings") or {})
-        item_payload: dict[str, Any] = {
-            **draft["copy"], **draft["storyboard"], "job_id": narrative_job_id(ctx.run_id, draft),
-        }
+        if draft.get("draft_error") or "copy" not in draft or "storyboard" not in draft:
+            skeleton = draft["skeleton"]
+            topic = draft.get("topic") or {}
+            copy_part = draft.get("copy") or {}
+            err_msg = str(draft.get("draft_error") or "文案或分镜未完成")
+            item_payload = {
+                **copy_part,
+                "job_id": narrative_job_id(ctx.run_id, draft),
+                "region": draft["region"],
+                "variant": draft["variant"],
+                "title": str(copy_part.get("title") or topic.get("title") or f"{draft['region']} #{draft['variant']}"),
+                "creative_brief": copy_part.get("creative_brief") or topic.get("creative_brief") or {},
+                "hook": str(copy_part.get("hook") or ""),
+                "copywriting": str(copy_part.get("copywriting") or ""),
+                "video_prompt": "",
+                "skeleton_id": skeleton["id"],
+                "skeleton_name": skeleton["name"],
+                "skeleton_short_tag": skeleton.get("shortTag"),
+                "skeleton_family": skeleton.get("family"),
+                "pivot_device": skeleton.get("assigned_pivot_device"),
+                "focus_category": skeleton.get("focus_category"),
+                "narrative_mode": skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
+                "skeleton_snapshot": skeleton,
+                "market_fit_note": skeleton.get("market_fit_note"),
+                "draft_failed": True,
+                "error": err_msg,
+            }
+        else:
+            item_payload = {
+                **draft["copy"], **draft["storyboard"], "job_id": narrative_job_id(ctx.run_id, draft),
+            }
         if timings:
             item_payload["stage_timings"] = timings
             if timings.get("total_sec") is not None:

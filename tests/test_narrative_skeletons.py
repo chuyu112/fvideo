@@ -1013,6 +1013,71 @@ def test_first_3s_strong_hook_gate_blocks_flat_diary_and_allows_warning_hook(lib
     credible_item["copywriting"] = assets.combine_skeleton_copy(credible_item)
     assert assets.validate_stage1_copy(credible_item, tw, sk_s04, library) == []
 
+    # "几百新币起" is a price, NEVER a showroom area; "几百平米展厅" in showroom mode is also completely normal
+    sg = assets.get_region_profile("sg")
+    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")
+    sg_price = _copy(sk_direct, market="sg")
+    sg_price["hook"] = "新加坡的姐姐注意了，几百新币起就能挑天然真翡翠！"
+    sg_price["guest_copy"] = (
+        "新加坡的姐姐注意了，几百新币起就能挑天然真翡翠！我是花花，拾花集珠宝缅甸源头直营，"
+        "公司在广东四会专业做翡翠二十年，自然光实拍选货包邮到家。"
+    )
+    sg_price["copywriting"] = assets.combine_skeleton_copy(sg_price)
+    assert assets.validate_stage1_copy(sg_price, sg, sk_direct, library) == []
+
+    sg_small_showroom = _copy(sk_s04, market="sg")
+    sg_small_showroom["hook"] = "新加坡买翡翠千万别直接冲乌节路专柜！"
+    sg_small_showroom["guest_copy"] = (
+        "新加坡买翡翠千万别直接冲乌节路专柜！老朋友带我去拾花集珠宝，几百平米展厅雅致好逛，"
+        "自然光下看种水、量厚度，同样品质这里只要专柜一半。"
+    )
+    sg_small_showroom["copywriting"] = assets.combine_skeleton_copy(sg_small_showroom)
+    assert assets.validate_stage1_copy(sg_small_showroom, sg, sk_s04, library) == []
+
+
+def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
+    tmp_path: Path, isolated_library: Path,
+) -> None:
+    """When 2 of 3 drafts pass and 1 fails, the 2 good jobs remain planned and only the 1 failed job is flagged."""
+    async def partial_fail_respond(req: CapabilityRequest) -> CapabilityResult:
+        prompt = str(req.payload["prompt"])
+        if prompt.startswith("第 1 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, 0)
+            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
+        elif prompt.startswith("第 2 步"):
+            if "r1_v2" in req.node_name:
+                skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+                item = _copy(skeleton, 0)
+                data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+                data["guest_copy"] += "广东源头买玉。"  # always violates redlines in every mode
+            else:
+                skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+                item = _copy(skeleton, 0)
+                data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+        else:
+            data = {"video_prompt": _storyboard_from_prompt(prompt)}
+        return CapabilityResult(status="completed", provider="codex.cli", data=data)
+
+    app = _create_app(tmp_path)
+    mock = MockSuccessProvider("codex.cli", delay_sec=0.01, response_factory=partial_fail_respond)
+    with TestClient(app) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        submitted = client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 3, "model_id": "seedance_2_5",
+            "llm_model": "gpt-6.2-sol", "duration": 26, "auto_duration": False, "plan_only": True,
+        })
+        assert submitted.status_code == 200, submitted.text
+        batch = _wait_batch(client, submitted.json()["run_id"])
+        assert batch["status"] == "planned", batch
+        statuses = [j["status"] for j in batch["jobs"]]
+        assert statuses == ["planned", "failed", "planned"]
+        assert batch["jobs"][1]["error"] and not batch["jobs"][1]["video_prompt"]
+        assert batch["jobs"][0]["video_prompt"] and batch["jobs"][2]["video_prompt"]
+
+
 
 
 
