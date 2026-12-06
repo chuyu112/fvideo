@@ -990,6 +990,29 @@ def test_first_3s_strong_hook_gate_blocks_flat_diary_and_allows_warning_hook(lib
     jargon_item["copywriting"] = assets.combine_skeleton_copy(jargon_item)
     assert any("看種水量厚裝" in issue for issue in assets.validate_stage1_copy(jargon_item, tw, sk_s04, library))
 
+    # Exaggerated 10x price gap ("專櫃幾萬塊，這裡幾千塊買冰種") is rejected; half-price / 1-for-3 passes
+    exag_item = dict(
+        strong_item,
+        guest_copy=(
+            "台灣的姊姊，千萬不要在台北百貨買翡翠！台北專櫃幾萬塊台幣，這裡幾千塊能挑冰種平安扣，"
+            "還好懂行的老鄰居帶我去拾花集珠寶展廳，在自然光下看種水、量厚度。"
+        ),
+    )
+    exag_item["copywriting"] = assets.combine_skeleton_copy(exag_item)
+    exag_issues = assets.validate_stage1_copy(exag_item, tw, sk_s04, library)
+    assert any("过于夸张" in issue for issue in exag_issues), exag_issues
+    assert any("档次不符常识" in issue for issue in exag_issues), exag_issues
+
+    credible_item = dict(
+        strong_item,
+        guest_copy=(
+            "台灣的姊姊，千萬不要在台北百貨買翡翠！同樣種水這裡只要專櫃一半的價格，"
+            "專櫃買一件的錢這裡可以拿三件，我亲自去拾花集珠寶展廳自然光下看種水、量厚度。"
+        ),
+    )
+    credible_item["copywriting"] = assets.combine_skeleton_copy(credible_item)
+    assert assets.validate_stage1_copy(credible_item, tw, sk_s04, library) == []
+
 
 
 
