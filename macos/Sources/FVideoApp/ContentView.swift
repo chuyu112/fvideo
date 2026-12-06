@@ -32,6 +32,27 @@ struct ContentView: View {
                     ok: vm.health.codexReady
                 )
                 .help(vm.health.codexPath.isEmpty ? "本地 Codex CLI Worker" : "本地 Codex CLI：\(vm.health.codexPath)")
+
+                if vm.health.grokLoggedIn {
+                    StatusPill(title: "Grok 已登录", ok: true)
+                } else if vm.health.grokInstalled {
+                    Button(action: { vm.triggerGrokLogin() }) {
+                        HStack(spacing: 4) {
+                            if vm.isLoggingInGrok {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "sparkles")
+                            }
+                            Text(vm.isLoggingInGrok ? "授权中…" : "登录 Grok")
+                                .font(.caption.bold())
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
+                    .controlSize(.small)
+                    .help(vm.health.grokDetail)
+                }
+
                 StatusPill(
                     title: vm.health.agyReady ? "AGY 已连接" : "AGY 未就绪",
                     ok: vm.health.agyReady
@@ -110,26 +131,6 @@ struct ContentView: View {
                     .tint(.indigo)
                     .controlSize(.small)
                     .help(vm.health.flovaDetail)
-                }
-
-                if vm.health.grokLoggedIn {
-                    StatusPill(title: "Grok 已登录", ok: true)
-                } else if vm.health.grokInstalled {
-                    Button(action: { vm.triggerGrokLogin() }) {
-                        HStack(spacing: 4) {
-                            if vm.isLoggingInGrok {
-                                ProgressView().controlSize(.mini)
-                            } else {
-                                Image(systemName: "sparkles")
-                            }
-                            Text(vm.isLoggingInGrok ? "授权中…" : "登录 Grok")
-                                .font(.caption.bold())
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.teal)
-                    .controlSize(.small)
-                    .help(vm.health.grokDetail)
                 }
 
                 Button(action: { vm.openOutputsInFinder() }) {
