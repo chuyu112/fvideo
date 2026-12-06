@@ -19,6 +19,7 @@ from workflows.shihuaji_assets import (
     DEFAULT_REASONING_EFFORT,
     NARRATIVE_COPY_SCHEMA,
     NARRATIVE_TOPIC_SCHEMA,
+    STAGE1_COPY_SCHEMA,
     STAGE2_STORYBOARD_SCHEMA,
     RegionProfile,
     append_skeleton_history,
@@ -29,7 +30,9 @@ from workflows.shihuaji_assets import (
     combine_skeleton_copy,
     complete_stage2_storyboard_voice,
     estimate_copywriting_duration_sec,
+    get_ad_format_spec,
     get_region_profile,
+    get_skeleton_ad_format,
     load_recent_skeleton_history,
     load_skeleton_library,
     normalize_skeleton_mode,
@@ -44,9 +47,9 @@ from workflows.shihuaji_assets import (
 )
 
 SKELETON_JOB_FIELDS = (
-    "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "pivot_device", "focus_category",
-    "narrative_mode", "creative_brief", "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword",
-    "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
+    "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
+    "pivot_device", "focus_category", "narrative_mode", "creative_brief", "guest_copy", "pivot_line",
+    "spokesperson_copy", "cta_keyword", "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
@@ -339,30 +342,51 @@ class NarrativeEngine:
         skeleton = draft["skeleton"]
         profile = get_region_profile(draft["region"])
         if "copy" not in draft:
-            topic = draft["topic"]
+            topic = draft.get("topic")
             recent = await asyncio.to_thread(
                 load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
             )
             t0 = time.monotonic()
-            item = await self._stage(
-                f"copy_{draft['key']}",
-                f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                NARRATIVE_COPY_SCHEMA,
-                lambda feedback: build_stage1_copywriter_prompt(
-                    profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
-                    batch_used_briefs=batch_used_briefs, duration=self.duration,
-                    auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
-                ),
-                lambda item: validate_stage1_copy(
-                    {**item, **topic}, profile, skeleton, self.library,
-                    duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                ),
-                draft.setdefault("stage1", {}),
-                checkpoint,
-            )
+            if topic is None:
+                # 2-step fast path: 选题 + 活人口播一次成稿，避免两段割裂并提速 ~35–40%
+                item = await self._stage(
+                    f"copy_{draft['key']}",
+                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                    STAGE1_COPY_SCHEMA,
+                    lambda feedback: build_stage1_copywriter_prompt(
+                        profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
+                        batch_used_briefs=batch_used_briefs, duration=self.duration,
+                        auto_duration=self.auto_duration, min_duration=self.min_duration,
+                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
+                    ),
+                    lambda candidate: validate_stage1_copy(
+                        candidate, profile, skeleton, self.library,
+                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    ),
+                    draft.setdefault("stage1", {}),
+                    checkpoint,
+                )
+                draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
+            else:
+                item = await self._stage(
+                    f"copy_{draft['key']}",
+                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                    NARRATIVE_COPY_SCHEMA,
+                    lambda feedback: build_stage1_copywriter_prompt(
+                        profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
+                        batch_used_briefs=batch_used_briefs, duration=self.duration,
+                        auto_duration=self.auto_duration, min_duration=self.min_duration,
+                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
+                    ),
+                    lambda candidate: validate_stage1_copy(
+                        {**candidate, **topic}, profile, skeleton, self.library,
+                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    ),
+                    draft.setdefault("stage1", {}),
+                    checkpoint,
+                )
+                item.update(topic)
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
-            item.update(topic)
             item["copywriting"] = combine_skeleton_copy(item)
             item["duration"] = (
                 estimate_copywriting_duration_sec(
@@ -370,9 +394,11 @@ class NarrativeEngine:
                 )
                 if self.auto_duration else self.duration
             )
+            ad_format = get_skeleton_ad_format(skeleton)
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
+                ad_format=ad_format, ad_format_name=get_ad_format_spec(skeleton)["name"],
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
                 narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
@@ -496,7 +522,6 @@ async def plan_narrative_batch(
     drafts = state["skeleton_drafts"]
 
     async def run_draft(draft: dict[str, Any]) -> None:
-        await engine.select_topic(draft, [], checkpoint)
         await engine.write_copy(draft, [], checkpoint)
         await engine.write_storyboard(draft, checkpoint)
 
@@ -590,6 +615,6 @@ async def plan_narrative_batch(
         buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
-        (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "前客后代口播与 2.1 分镜均通过门禁")
+        (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "多体裁口播与 2.1 分镜均通过门禁")
         for i, (profile, items) in enumerate(zip(profiles, buckets, strict=True))
     ]

@@ -1628,7 +1628,6 @@ def build_studio_router() -> APIRouter:
                     skeleton_brief_summary(other) for other in jobs
                     if other["id"] != job_id and other.get("creative_brief")
                 ]
-                await engine.select_topic(draft, other_briefs, checkpoint)
                 await engine.write_copy(draft, other_briefs, checkpoint)
             storyboard = await engine.write_storyboard(draft, checkpoint)
             regen_elapsed = round(max(0.0, time.monotonic() - regen_t0), 2)
@@ -1652,7 +1651,7 @@ def build_studio_router() -> APIRouter:
                     f"已重写口播与分镜（耗时 {regen_txt}：{regen_breakdown}）"
                     if regen_breakdown else f"已重写口播与分镜（耗时 {regen_txt}）"
                 )
-            quality = "2.1 分镜通过门禁" if req.only_stage2 else "前客后代口播与 2.1 分镜均通过门禁"
+            quality = "2.1 分镜通过门禁" if req.only_stage2 else "多体裁口播与 2.1 分镜均通过门禁"
             job["quality_notes"] = " · ".join(filter(None, (quality, job.get("market_fit_note"))))
             if not any(other.get("status") == "done" for other in jobs):
                 state["batch_status"] = "planned"

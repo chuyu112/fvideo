@@ -47,16 +47,16 @@ SHOWROOM_AREA_BY_UNIT = {
 SHIHUAJI_BRAND_ORIGIN = (
     "货源说「缅甸源头翡翠」或直接说「源头翡翠」、产地直营。"
     "原版原句：「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「就是拾花集珠宝，产地源头，直营拿货仓」「源头工坊直出」。"
-    "线上售卖/非访客直接推荐时，可自然加上公司实体实力背书：「缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年」（原料产地永远是缅甸翡翠，严禁把原料说成「广东源头」「廣東源頭」「四会源头」「四會源頭」；口播用中文「二十年」，禁用阿拉伯数字）。"
+    "非访客直接推荐时，可自然加上公司实体实力背书：「缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年」（原料产地永远是缅甸翡翠，严禁把原料说成「广东源头」「廣東源頭」「四会源头」「四會源頭」；口播用中文「二十年」，禁用阿拉伯数字）。"
     "母版里涉及「广东源头/四会源头」一律改为「缅甸源头翡翠」或「源头翡翠」。"
     "翡翠只讲强信任：用肯定句，不要质疑，不要反问，不要猜测，口播不要写问号。"
 )
 SHIHUAJI_SHOWROOM_RULES = (
-    "【叙事多元化随机 × 展厅与线上售卖严格分流 × 商业地产常识】："
+    "【叙事多元化随机 × 展厅与源头直发分流 × 商业地产常识】："
     "（1）叙事结构必须多元化随机，绝不是每条都写成「来客/访客去逛展厅」。"
     "只有开头以「来客/顾客到店逛展」视角切入时才写展厅；若不是访客逛展，而是直接面向当地姐姐介绍品牌"
     "（例如「某某的姐姐注意了，拾花集珠宝，缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年」），"
-    "就讲翡翠和品牌本身，不用交代购买渠道或报展厅面积。"
+    "就讲翡翠和品牌本身，不用交代购买渠道或报展厅面积，也严禁在口播里说「网上购买/线上直卖/线上选好」等生硬网购词。"
     f"（2）三千平米超大展厅（{SHIHUAJI_SHOWROOM_AREA} / 台灣郊區九百多坪）仅限于泰国曼谷、台湾郊区等特定大场地，绝不可一刀切统一套用到所有地区！"
     "香港、新加坡寸土寸金，展厅面积不可能跟台湾郊区比（严禁把香港写成三万二千呎、新加坡写成三万两千平方尺）；"
     "加拿大、澳大利亚等海外地区即便开设展厅也就几百平米精品空间。符合当地商业常识才真实可信。"
@@ -132,7 +132,7 @@ PRESET_REGIONS: list[RegionProfile] = [
             "用肯定句把信任說死，不要質疑、不要反問、不要猜測、口播不要寫問號，"
             "絕不喊「台灣愛玉姊妹」（翡翠是翡翠，玉是和田玉，且台灣語境愛玉是甜品愛玉冰）。"
         ),
-        local_cues="台北/新北/桃園/台中/台南/高雄生活圈。緬甸翡翠源頭直營，公司在廣東四會專業做翡翠二十年，嫌百貨專櫃差價高。",
+        local_cues="台北/新北/桃園/台中/台南/高雄生活圈。台灣有實體門市與展廳，緬甸翡翠源頭直營、公司在廣東四會專業做翡翠二十年，嫌百貨專櫃差價高（不提網購/線上買）。",
         default_selected=False,
         landmarks="台北101晴空或璀璨夜景、台灣單向林蔭騎樓步道、小黃計程車遠景（周邊招牌自然虛化無亂碼）",
         area_unit="坪",
@@ -151,7 +151,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         is_overseas_direct_ship=False,
         showroom_location="台灣",
         showroom_area_text="超過九百坪",
-        showroom_scale_note="展廳在台灣，需提面積時說超過九百坪。主理人直接推薦時聚焦貨品，不用寫成逛展。",
+        showroom_scale_note="展廳在台灣，需提面積時說超過九百坪；主理人直接推薦時聚焦貨品與源頭直營，不寫展廳不報面積，也絕不喊「線上直賣/線上選好/網上買」。",
         dialogue_language="自然親切、不誇張的中文口播與旁白（大陸專業翡翠團隊面向台灣客戶真誠交流，尊重台灣用語如私訊、畫冊、新台幣，無需刻意裝台灣腔，說話讓人舒服），配繁體中文字幕（可選繁英雙語）",
         hairstyle_guide="溫婉柔和自然微捲長髮、低馬尾或氣質中長直髮，偏日台系柔和空氣感瀏海與自然黑棕髮色，清爽日常不誇張",
         wardrobe_guide="台系亞熱帶簡約知性穿搭：淺米/奶白/霧灰亞麻襯衫、輕薄針織開衫、低飽和棉麻連衣裙或輕新中式（男士為休閒 POLO 衫或素色襯衫），杜絕厚重冬裝",
@@ -165,7 +165,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         currency="新币（口播用「几百新币 / 五百新币起」，严禁阿拉伯数字）",
         tone_guide=(
             "分人设自然说话：若前段为新加坡本地访客/顾客视角，就自然说新加坡当地日常华语与本地表达（克制自然、不浮夸）；"
-            "若为品牌/主理人直说或线上直卖段，则是大陆专业做翡翠二十年的珠宝团队面向新加坡华人真诚实在地介绍缅甸源头翡翠，"
+            "若为品牌/主理人直说段，则是大陆专业做翡翠二十年的珠宝团队面向新加坡华人真诚实在地介绍缅甸源头翡翠，"
             "自然带入新币、乌节路、逛Mall、PM等当地习惯，没必要硬装新加坡本地人，绝不编造「滨海湾喝茶」「搭早班机飞展厅」等违和剧情，说话干脆舒服。"
         ),
         local_cues="乌节路/武吉知马/实龙岗/裕廊/淡滨尼/榜鹅华人圈，嫌乌节路商场铺租贵、看重天然真货；可自然写新加坡线下看货体验或线上实拍直发包邮到家，但不报三千平米/三万两千平方尺超大面积，不编造请假跨岛等刻意剧情。",
@@ -184,7 +184,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         is_overseas_direct_ship=True,
         showroom_location="新加坡",
-        showroom_scale_note="新加坡寸土寸金，可自然写线下展厅看货体验或发地址，但绝不可套用三千平米或三万两千平方尺大展厅数字；非访客线上直卖时走缅甸翡翠源头直营、自然光实拍包邮到家，且不用刻意留言要地址",
+        showroom_scale_note="新加坡寸土寸金，可自然写线下展厅看货体验，但绝不可套用三千平米或三万两千平方尺大展厅数字；非访客品牌直推时走缅甸翡翠源头直营、自然光实拍包邮到家，严禁喊「线上直卖/线上选好/网上买」",
         dialogue_language="自然真诚、干脆实在的中文口播与旁白（大陆专业翡翠团队面向新加坡客户交流，可自然带入新币/PM等当地习惯，无需硬装新加坡人，说话让人舒服），配中英双语或简体中文字幕",
         hairstyle_guide="适配全年热带湿热气候的利落清爽盘发、空气感中短发、低丸子头或自然垂顺中长发，轻盈不闷热",
         wardrobe_guide="全年热带冷气都会轻奢穿搭：透气真丝无袖/短袖衬衫、棉麻连衣裙、轻薄马甲或清爽新中式短袖（严禁大衣、厚毛衣、围巾等秋冬装）",
@@ -1407,6 +1407,26 @@ _AWKWARD_SHOWROOM_RE = re.compile(
 _CANTONESE_TYPO_RE = re.compile(r"(?:放心|交)\s*交界|交界\s*拾花")
 _CANTONESE_UNNATURAL_RE = re.compile(r"拼[红紅]的")
 _AI_JARGON_RE = re.compile(r"看晶底|看[种種]水量厚[装裝]")
+_ONLINE_SELL_RE = re.compile(
+    r"[网網][络絡上](?:[购購买買成交]|[睇看选選挑拣揀][啱好款货貨]?)|[网網][购購]|"
+    r"[线線]上(?:直[卖賣营營]|售[卖賣]|[睇看选選挑拣揀][啱好款货貨]?|[购購]?[买買]|成交|下[单單])|"
+    r"源[头頭]直[卖賣]"
+)
+_LAB_REPORT_CLICHE_RE = re.compile(
+    r"(?:并排|並排|放埋一[齐齊])[^，,。！？!?\n]{0,6}(?:看|影|比)|"
+    r"正面看[^。！？!?\n]{0,18}[侧側]面看|"
+    r"大小[、，,]?[颗顆][数數]|"
+    r"量[过過][两兩][枚只隻件]|"
+    r"厚度差不多|粗幼相近|深[浅淺]疏密|"
+    r"[转轉]一圈[给給]你看|逐[样樣][对對]|"
+    r"棉絮(?:都)?(?:看|睇)得清|"
+    r"[看睇]清[种種]水[同和与與]厚薄"
+)
+_CLUNKY_CURRENCY_QUOTE_RE = re.compile(
+    r"(?:新[台臺][币幣]|新[币幣]|港[币幣]|港[纸紙])\s*(?:報[价價]|报价)|"
+    r"用(?:[台臺新港][币幣]|港[纸紙])(?:标|標)清楚|"
+    r"(?:[台臺新港][币幣]|港[纸紙])[实實][价價]逐件[标標]明"
+)
 _EXAGGERATED_PRICE_GAP_RE = re.compile(
     r"(?:几|幾|好几|好幾|数|數)[万萬][^。！？!?\n]{0,24}(?:几|幾)千"
 )
@@ -1425,7 +1445,8 @@ _FORCED_LEAVE_RE = re.compile(
     r"(?:特意|专门|專門|特地)?[请請]假[^，,。！？!?；;\n]{0,10}(?:跨[岛島城]|去拾花集|去展[厅廳]|挑翡翠|看翡翠)"
 )
 _GUEST_SELF_HUAHUA_RE = re.compile(
-    r"(?:我是花花|我係花花|花花[带帶][你妳]|花花把|花花公[开開]|(?:PM|pm|私[信訊])\s*花花)"
+    r"(?:我是花花|我係花花|花花[带帶][你妳]|花花把|花花公[开開]|(?:PM|pm|私[信訊])\s*花花|"
+    r"我[们們](?:做翡翠|在[广廣][东東]|四[会會])|我哋(?:做翡翠|喺[广廣][东東]|四[会會]))"
 )
 _OTHER_REGION_SHOWROOM = {
     region_id: re.compile(
@@ -1448,7 +1469,7 @@ def _area_speech_example(profile: RegionProfile) -> str:
         return "例：「表姐帶我去拾花集珠寶，展廳很大，有九百多坪」「我專程去了拾花集珠寶，展廳就在郊區，有九百多坪，很闊氣」"
     if profile.id == "hk":
         return "例：「表姐帶我去拾花集珠寶，展廳好雅致，有一兩千呎」（香港寸土寸金，絕不寫三萬二千呎）"
-    return "（本地区走线上自然光实拍选货、缅甸源头直营、公司在广东四会专业做翡翠二十年、包邮到家，完全不写展厅也不报面积）"
+    return "（本地区走自然光实拍、缅甸源头直营、公司在广东四会专业做翡翠二十年、包邮到家，完全不写展厅也不报面积）"
 
 
 def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | None:
@@ -2358,12 +2379,28 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
             local_lib = _validate_skeleton_library(json.loads(local.read_text(encoding="utf-8")))
             if builtin is None or local.stat().st_mtime > SKELETON_LIBRARY_PATH.stat().st_mtime:
                 if builtin is not None:
-                    # Auto-merge newly shipped official skeletons (e.g. S16-S30) into older local workspace copies.
+                    # Auto-merge newly shipped official skeletons (e.g. S16-S50) and adFormat metadata.
                     local_ids = {s["id"] for s in local_lib["skeletons"]}
+                    builtin_by_id = {s["id"]: s for s in builtin["skeletons"]}
                     missing = [s for s in builtin["skeletons"] if s["id"] not in local_ids]
-                    if missing:
+                    needs_fmt = (
+                        bool(builtin.get("adFormats")) and not local_lib.get("adFormats")
+                    ) or any(
+                        not s.get("adFormat") and s["id"] in builtin_by_id and builtin_by_id[s["id"]].get("adFormat")
+                        for s in local_lib["skeletons"]
+                    )
+                    if missing or needs_fmt:
                         merged = dict(local_lib)
-                        merged["skeletons"] = [*local_lib["skeletons"], *missing]
+                        if builtin.get("adFormats") and not merged.get("adFormats"):
+                            merged["adFormats"] = builtin["adFormats"]
+                        merged["skeletons"] = [
+                            (
+                                dict(s, adFormat=builtin_by_id[s["id"]]["adFormat"])
+                                if not s.get("adFormat") and s["id"] in builtin_by_id and builtin_by_id[s["id"]].get("adFormat")
+                                else s
+                            )
+                            for s in local_lib["skeletons"]
+                        ] + missing
                         merged["nextCustomSkeletonNumber"] = max(
                             int(local_lib.get("nextCustomSkeletonNumber", 16)),
                             int(builtin.get("nextCustomSkeletonNumber", 16)),
@@ -2519,9 +2556,11 @@ def _select_skeletons_for_regions(
         cap = 1 if n_slots <= 3 else (n_slots * 3 // 10)
         shuffled = [rng.sample(pool, len(pool)) for pool in pools]
         uses: Counter[str] = Counter()
+        fmt_uses: Counter[str] = Counter()
         unique_pool = {sk["id"]: sk for pool in pools for sk in pool}
         unique_prefix = len(unique_pool)
         fam_remaining: Counter[str] = Counter(sk["family"] for sk in unique_pool.values())
+        diversify_formats = n_slots <= 18
 
         def search(position: int, family: str, pivot: str, special: int) -> bool:
             nonlocal remaining
@@ -2532,7 +2571,11 @@ def _select_skeletons_for_regions(
                 return False
             candidates = sorted(
                 shuffled[position],
-                key=lambda sk: (uses[sk["id"]], -fam_remaining[sk["family"]] if unique_only else 0),
+                key=lambda sk: (
+                    uses[sk["id"]],
+                    fmt_uses[str(sk.get("adFormat") or "guest_story")] if diversify_formats else 0,
+                    -fam_remaining[sk["family"]] if unique_only else 0,
+                ),
             )
             for sk in candidates:
                 if sk["family"] == family or (special >= cap and sk.get("allowSuperCodename")):
@@ -2543,7 +2586,9 @@ def _select_skeletons_for_regions(
                     if device == pivot:
                         continue
                     was_unused = uses[sk["id"]] == 0
+                    fmt_key = str(sk.get("adFormat") or "guest_story")
                     uses[sk["id"]] += 1
+                    fmt_uses[fmt_key] += 1
                     if was_unused:
                         fam_remaining[sk["family"]] -= 1
                     chosen.append((sk, device))
@@ -2551,6 +2596,7 @@ def _select_skeletons_for_regions(
                         return True
                     chosen.pop()
                     uses[sk["id"]] -= 1
+                    fmt_uses[fmt_key] -= 1
                     if was_unused:
                         fam_remaining[sk["family"]] += 1
                     if remaining < 0:
@@ -2597,7 +2643,7 @@ def _select_skeletons_for_regions(
                 elif len(prev_modes) >= 2 and prev_modes[-1] == prev_modes[-2] == "direct_online" and has_showroom:
                     n_mode = "guest_then_spokesperson"
                 else:
-                    direct_prob = 0.65 if not has_showroom else 0.50
+                    direct_prob = 0.65 if not has_showroom else 0.35
                     n_mode = "direct_online" if rng.random() < direct_prob else "guest_then_spokesperson"
             result["assigned_narrative_mode"] = n_mode
             prev_modes.append(n_mode)
@@ -2712,9 +2758,9 @@ def build_narrative_topic_prompt(
     )}
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
     mode_hint = (
-        "本条为【非访客·品牌主理人直接推荐】切口（可自称花花，从自然光实拍、缅甸翡翠源头或同预算能挑到更透的翡翠中选一个讲透），严禁设计逛展厅或报面积；收口优先发最新翡翠画册。"
+        "本条为【非访客·品牌主理人直接推荐】切口（可自称花花，从自然光实拍、缅甸翡翠源头或同预算能挑到更透的翡翠中选一个讲透），严禁设计逛展厅或报面积，也严禁喊「线上直卖/线上选好/网上买」；收口优先发最新翡翠画册。"
         if is_direct_online
-        else f"【零人设与常识铁律】访客不是花花，也完全没必要给访客立人设！严禁编造职业（如钢琴老师、设计师）和家庭戏码（如女儿结婚、替婆婆挑礼、请假跨岛），统一用普通无标签的「我」直入「地区 + 人群 + 强事件」；收口优先发最新翡翠画册或报价（不用刻意要地址）。{profile.showroom_scale_note or '无本地门店不编造飞去展厅或连线几万平方尺展厅，海外展厅也就几百平，严禁乱套三千平米。'}"
+        else f"【零人设与常识铁律】访客不是花花，也完全没必要给访客立人设！严禁编造职业（如钢琴老师、设计师）和家庭戏码（如女儿结婚、替婆婆挑礼、请假跨岛），统一用普通无标签的「我」直入「地区 + 人群 + 强事件」；严禁喊「线上直卖/线上选好/网上买」；收口优先发最新翡翠画册和报价（不用刻意要地址）。{profile.showroom_scale_note or '无本地门店不编造飞去展厅或连线几万平方尺展厅，海外展厅也就几百平，严禁乱套三千平米。'}"
     )
     return f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
 市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
@@ -2744,6 +2790,183 @@ def build_narrative_topic_prompt(
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免数字、问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
 
 
+AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
+    "breaking_announce": {
+        "name": "官宣热闻体",
+        "target_min": 16,
+        "target_max": 22,
+        "beats": ("开场官宣段", "硬核反差句", "福利与收口段"),
+        "stage2_mode": "官宣热闻直推（单声部快节奏）",
+        "stage2_visual": (
+            "当地城市地标或热门街区快切花花迎镜干脆官宣，紧接满盘冰透高货快扫（绝不演访客逛店）。",
+            "微距高光特写水头起光，或满盘上千款阵列纵深横移展示丰盈货盘。",
+            "稳定中近景正面交代源头保障与领画册口令，手持实体画册或无字莲花袋指向留言区。",
+        ),
+    },
+    "warning_compare": {
+        "name": "反向警告算账体",
+        "target_min": 16,
+        "target_max": 23,
+        "beats": ("开场劝阻段", "算账反差句", "保障与收口段"),
+        "stage2_mode": "反向警告算账直推（单声部利落算账）",
+        "stage2_visual": (
+            "当地繁华商圈街景瞬切花花抬手提醒、直视镜头点破专柜差价，干脆利落（绝不演访客试戴日记）。",
+            "自然光实拍满盘高货水头特写或净腕单镯上手轻转，直观呈现清透起光质感。",
+            "稳定中近景正面收口，呈现自然光实拍与权威证书保障，翻实体画册指向留言区。",
+        ),
+    },
+    "product_spotlight": {
+        "name": "单品龄段直推体",
+        "target_min": 14,
+        "target_max": 20,
+        "beats": ("单品抓停段", "上身质感句", "直营与收口段"),
+        "stage2_mode": "单品龄段直推（高颜值单品特写）",
+        "stage2_visual": (
+            "柔和自然光下聚焦本条主打单一品类（净腕单镯/平安扣/吊坠/蛋面）近景特写，搭配花花温和迎镜点名目标龄段姐妹。",
+            "单品自然光微距轻转呈现底子清亮、显白百搭质感（护玉净腕单镯零叠戴）。",
+            "花花稳定中近景轻松收口，递出实体画册或无字深绿礼盒，指向下方留言区。",
+        ),
+    },
+    "short_punch": {
+        "name": "短平快狠话体",
+        "target_min": 13,
+        "target_max": 17,
+        "beats": ("三秒狠话段", "一刀算账句", "极速收口段"),
+        "stage2_mode": "短平快狠话直推（极速高密度快切）",
+        "stage2_visual": (
+            "当地地标一秒快切满盘冰透高货掀绒布高能开场，花花干脆直说零废话。",
+            "一点五秒满盘飘花手镯与平安扣极速高能快切，直观展现满盘硬货与清透水头。",
+            "花花稳定正面利落报口令、翻实体画册或提无字莲花袋指向留言区，干净收尾。",
+        ),
+    },
+    "guest_story": {
+        "name": "亲历种草体",
+        "target_min": 18,
+        "target_max": 24,
+        "beats": ("客人段", "转身镜头", "代言段"),
+        "stage2_mode": "亲历分享/逛展",
+        "stage2_visual": None,
+    },
+    "light_qa": {
+        "name": "轻问答探店体",
+        "target_min": 17,
+        "target_max": 23,
+        "beats": ("熟人问答段", "直给答案句", "安心与收口段"),
+        "stage2_mode": "轻问答聊天直推（自然对谈感）",
+        "stage2_visual": (
+            "柔和自然光下花花像和熟人聊天一样正面开口，自然切镜带过展台现货与搭配师过肩选款。",
+            "切至窗边自然光实拍起光水头与细致服务细节，坦荡解答顾虑让人安心。",
+            "花花正面轻松交代权威证书与包邮保障，翻开实体画册指向留言区自然收口。",
+        ),
+    },
+}
+
+AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
+    "breaking_announce": {
+        "simp": (
+            "新加坡昨晚刚传开一件事，喜欢翡翠的姐妹都在互相打听！原来拾花集珠宝直接从缅甸源头供货，手镯、平安扣、蛋面上千个款式，水头都透亮得很。在商场买一件的钱，这里能挑两三件，每一件都配好鉴定证书，直接包邮寄到家。想看这批新货，底下留言加一，我把最新画册发给你看看。拾花集珠宝，拾花集里，拾美好。",
+            "从今天起，大家都要眼红新加坡的姐妹了！拾花集珠宝在广东四会做了二十年翡翠，货全是从缅甸源头直接过来的，手镯吊坠上千款现货随时能看。省掉商场租金和中间差价，比专柜便宜差不多一半，证书配齐直接帮你寄到家里。想挑件合眼缘的，底下留言翡翠，我发画册给你慢慢挑。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "台灣這兩天翡翠圈都在傳一件事，愛戴翡翠的姊姊真的別錯過！拾花集珠寶在台灣開了源頭直營展廳，手鐲、平安扣、蛋面擺得滿滿的，現場在自然光下隨便試戴。省掉百貨租金跟轉手差價，同樣預算這裡能帶走兩三件，件件都有鑑定證書。想先看看新款，底下留言畫冊，我直接發給妳。拾花集珠寶，拾花集裡，拾美好。",
+            "從今天起，大家真的要眼紅台灣姊姊了！拾花集珠寶直接從緬甸源頭供貨，團隊在廣東四會專做二十年翡翠，手鐲平安扣上千款現貨任挑。其實買一件也是源頭價，算下來比百貨專櫃省差不多一半，每一件都帶著鑑定證書，包郵寄到家很安心。想看這批新款，底下留言加一，我把畫冊傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "呢兩日香港中環啲姊妹真係要眼紅喇！拾花集珠寶由緬甸源頭直接供貨，手鐲、平安扣、蛋面過千款任你揀，返工戴定送畀屋企人都好睇。慳返商場天價舖租，同樣預算比香港金行平差唔多一半，證書跟足，直接寄到屋企門口。想睇新款，下面留言加一，我發最新畫冊畀你慢慢睇。拾花集珠寶，拾花集裡，拾美好。",
+            "呢幾日香港翡翠圈一直喺度講呢間店，就係拾花集珠寶！我哋喺廣東四會做咗二十年翡翠，貨全係由緬甸源頭直接過嚟，滿盤飄花手鐲同掛件水頭通透到發光。喺商場買一件嘅錢，呢度揀到兩三件，全港包郵送到屋企。想睇下最新款式，下面留言翡翠，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+    "warning_compare": {
+        "simp": (
+            "新加坡现在什么都在涨价，买天然翡翠其实真的不用花大钱！说白了，乌节路专柜贵，多半贵在商场租金和中间层层加价。直接找拾花集珠宝，缅甸源头直营，我们在广东四会做了二十年翡翠，同样的预算能省差不多一半，每一件都自然光实拍、证书配齐，包邮送到家。想看画册和报价，底下留言翡翠，我发给你。拾花集珠宝，拾花集里，拾美好。",
+            "在新加坡买翡翠最亏的一件事，就是直接跑去乌节路专柜买单！其实懂行的早都绕开商场，直接找拾花集珠宝。缅甸源头直接供货，在专柜买一件的钱，这里能挑两三件，都在自然光下拍给你看，实物跟照片一模一样，直接包邮寄到家。想看看这批新款，底下留言加一，我发画册给你。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "台灣的姊姊，買翡翠最虧的一件事，就是直接跑去百貨專櫃買單！其實專櫃貴，多半貴在櫃位租金跟中間轉手。懂行的早都找拾花集珠寶，緬甸源頭直接供貨，省掉這一塊，專櫃買一件的錢在這裡能帶走兩三件，每一件都附鑑定證書，現場實看或包郵寄到家都很踏實。想看這批新款，底下留言翡翠，我把畫冊傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣現在吃的用的都在漲，買天然翡翠其實真不用花大錢！說白了，百貨專櫃貴都是貴在租金和中間加價。拾花集珠寶從緬甸源頭直接供貨，團隊在廣東四會做翡翠二十年了，同樣預算在這裡能挑到水頭更好的一檔，證書都配齊，直接幫妳寄到家。想先逛逛新款，底下留言加一，我發畫冊給妳看。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "九成九香港朋友都唔知，喺香港買翡翠，其實真係唔使再畀金行專櫃賺咁多差價！拾花集珠寶由緬甸源頭直營，我哋喺廣東四會做咗二十年翡翠，慳返商場舖租，喺金行買一件嘅錢，呢度可以揀到兩三件。件件都有權威證書，順豐保價送到你屋企門口。想睇最新款式同報價，下面留言加一，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "喺香港買翡翠最蝕嘅一件事，就係急住喺商場專櫃埋單！講真，商場貴多數係貴喺舖租同轉手加價。直接搵拾花集珠寶，緬甸源頭直接供貨，同樣種水比本地商場平差唔多一半，自然光實拍睇得清清楚楚，證書跟足寄到屋企。想睇新款，下面留言翡翠，我發畫冊畀你慢慢揀。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+    "product_spotlight": {
+        "simp": (
+            "新加坡四十岁以上的姐姐最懂，平时想戴件讲究又耐看的，一定要看拾花集珠宝这批飘花手镯。底子干净透亮，戴在手上特别衬肤色，上班聚会随便搭衣服都好看。缅甸源头直接供货，比专柜便宜差不多一半，证书配齐直接包邮寄到家。想看手镯画册，底下留言手镯，我发给你挑。拾花集珠宝，拾花集里，拾美好。",
+            "新加坡想日常戴件温润耐看的姐姐看过来，拾花集珠宝这批平安扣真的很舒服。料子细腻清亮，不挑年纪也不挑衣服，平时出门随手一戴就很有气质。缅甸源头直营，在专柜买一件的钱这里能带走两三件，件件带着鉴定证书包邮送到家。想看款式，底下留言平安扣，我把画册发给你。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "台灣四五十歲的姊姊，平時想戴件溫潤耐看的，這批拾花集珠寶的平安扣真的很推薦。料子細膩清亮，戴起來舒服又不挑衣服，不管上班還是出門聚餐都顯氣質。緬甸源頭直營，同樣預算能挑到更好的水頭，件件都有鑑定證書。想看款式，底下留言平安扣，我發畫冊給妳慢慢挑。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣愛戴飄花手鐲的姊姊，這批新到貨真的值得一看！拾花集珠寶從緬甸源頭直接供貨，花色乾淨透亮，戴在手上超顯白，算下來比百貨專櫃省差不多一半，台灣展廳還能現場慢慢試戴。想先看看手鐲畫冊，底下留言手鐲，我傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "香港平時返工嘅姊妹，想戴件夠體面又唔誇張嘅，拾花集珠寶呢批飄花手鐲真係好啱戴。水頭清亮，戴上手好顯白又顯氣質，著咩衫都易襯。緬甸源頭直營，價錢比金行平差唔多一半，證書跟足包郵送到屋企。想睇下呢批款，下面留言手鐲，我發畫冊畀你睇。拾花集珠寶，拾花集裡，拾美好。",
+            "香港四十歲以上嘅姊妹最識貨，拾花集珠寶呢批天然翡翠蛋面戒指飽滿起光，單戴或者疊戴都好有高級感。由緬甸源頭直接供貨，專櫃買一件嘅價錢呢度可以揀到兩三件，順豐保價送到屋企門口。想睇新款，下面留言戒指，我發畫冊畀你慢慢揀。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+    "short_punch": {
+        "simp": (
+            "在新加坡买翡翠，不想多花冤枉钱，记住这一家就够了！拾花集珠宝，缅甸源头直接供货，上千款手镯和挂件任你挑，比商场专柜便宜差不多一半，件件带证书包邮送到家。想看最新画册，底下留言加一，我马上发你。拾花集珠宝，拾花集里，拾美好。",
+            "新加坡懂翡翠的姐妹别再去商场当冤大头了！直接找拾花集珠宝，缅甸源头供货，专柜买一件的钱这里能挑两三件，自然光拍给你看，证书配齐包邮寄到家。想看这批新货，底下留言翡翠，我发画册给你。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "這下真的要羨慕台灣姊姊了！拾花集珠寶緬甸源頭直營，上千款手鐲跟吊墜隨便挑，在專櫃買一件的錢，這裡能帶走兩三件，每一件都配好鑑定證書。想知道最新款式跟價位，底下留言翡翠，我直接發畫冊給妳。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣挑翡翠最划算的地方，我直接告訴妳！記住拾花集珠寶，緬甸源頭直接供貨，同樣種水只要專櫃一半，台灣展廳現場試戴，逛完真的不想空手走。想先拿畫冊看看，底下留言加一，我馬上傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "香港姊妹記住呢度就夠喇！拾花集珠寶緬甸源頭直營，上千款手鐲同吊墜任你揀，商場一件嘅價錢呢度可以帶走兩三件，證書跟足全港包郵送到屋企。想睇最新畫冊，下面留言加一，我即刻發畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "香港搵靚翡翠唔使再周圍撲喇！認住拾花集珠寶，緬甸源頭直接供貨，水頭靚又實在，比本地商場平差唔多一半，一物一證順豐送到屋企。想睇下新款，下面留言翡翠，我發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+    "guest_story": {
+        "simp": (
+            "到了新加坡才发现，真正懂翡翠的姐妹早就不去乌节路专柜了，全都在找这家源头直营！我前两天自己挑了一回，整盘手镯和挂件在窗边自然光下亮晶晶的，算下来比专柜便宜差不多一半，看完真的舍不得放下。亲眼看过才敢说，这就是拾花集珠宝。缅甸源头翡翠，每件都带鉴定证书，直接包邮寄到家。底下留言加一，把新款画册发给你看。拾花集珠宝，拾花集里，拾美好。",
+            "差点在乌节路专柜多花一半冤枉钱，还好懂行的闺蜜一把拉住我，带我看了这家源头好货！整盘飘花手镯在自然光下透亮水润，专柜一件的钱这里居然能挑两三件，挑到真的停不下来。亲眼见过才敢推荐，这就是拾花集珠宝。缅甸源头直营，每件证书配齐包邮到家，底下留言画册领新款看看。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "差點在台北百貨多花一半冤枉錢，還好懂行的老鄰居一把拉住我，帶我去逛了這家源頭展廳！走進去一整排手鐲和平安扣，在自然光下水頭透亮得很，算下來專櫃一件的預算這裡能挑兩三件，逛一圈真的不想空手走。親眼看過才敢推薦，這就是拾花集珠寶。緬甸源頭翡翠，件件都有鑑定證書，底下留言畫冊領最新款式。拾花集珠寶，拾花集裡，拾美好。",
+            "到了台北才發現，真正懂翡翠的姊妹根本不去百貨專櫃，全都跑來這家源頭展廳！滿盤飄花手鐲跟蛋面戴在手上溫潤又顯氣質，價錢居然比專櫃省了一大截，現場慢慢挑真的很過癮。親身逛過才敢分享，這就是拾花集珠寶。緬甸源頭直接供貨，每一件都附鑑定證書，底下留言加一，把最新畫冊傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "差啲喺尖沙咀金行多使一半冤枉錢，好彩識貨嘅老友拉住我，帶我睇呢間源頭好貨！上手一睇滿盤飄花手鐲同平安扣，喺自然光下水頭通透到發光，價錢仲平過金行一大截，睇完真係忍唔住想揀多隻。親眼睇過先敢講，呢度就係拾花集珠寶。緬甸源頭翡翠配權威證書，全港包郵送到屋企，下面留言畫冊發最新款式畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "嚟到香港先知，真正識貨嘅姊妹早就唔去金行專櫃，全搵呢間源頭直營！我親手試戴咗幾隻飄花手鐲，水頭又清又潤，戴上手即刻顯白，同樣預算喺呢度可以揀到兩三件。睇過實物先敢推介，呢度就係拾花集珠寶。緬甸源頭翡翠，證書跟足順豐寄到屋企，下面留言加一，發最新畫冊畀你睇。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+    "light_qa": {
+        "simp": (
+            "好多新加坡姐妹常问，买天然翡翠去哪挑才不吃亏。其实不用到处比价，看拾花集珠宝就行。缅甸源头直接供货，我们在广东四会做了二十年翡翠，专柜一件的钱能挑两三件，证书都配齐，直接包邮寄到家。想看款式，底下留言翡翠，我发画册给你。拾花集珠宝，拾花集里，拾美好。",
+            "新加坡很多姐妹私下常聊，挑翡翠最怕买贵，又怕自己看不懂水头。其实认准源头就简单多了，拾花集珠宝直接从缅甸源头供货，同样种水比专柜便宜差不多一半，都在自然光下实拍给你看，每件带着鉴定证书直接寄到家门口。想先逛逛最新款式，底下留言加一，我发画册给你慢慢挑。拾花集珠宝，拾花集里，拾美好。",
+        ),
+        "trad": (
+            "好多台灣姊姊都會聊，想挑一件能戴一輩子的天然翡翠，該怎麼買才最安心。其實看準源頭就簡單了，拾花集珠寶是緬甸源頭直營，公司在廣東四會專做二十年，價格比專櫃省差不多一半，搭配師會照妳的預算跟平常穿搭幫忙挑，每一件都有鑑定證書，展廳試戴或寄到家都很方便。想先看款，底下留言畫冊，我發給妳慢慢挑。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣不少姊姊第一次挑翡翠，最怕被百貨專櫃賺走一大截差價。其實直接找拾花集珠寶就省心很多，緬甸源頭直接供貨，專櫃買一件的預算這裡能帶走兩三件，每一件都在自然光下看清實物、證書也跟足，買起來很踏實。想看看今年新款，底下留言加一，我把畫冊傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+        "hk": (
+            "好多香港街坊都想知，喺香港揀天然翡翠點樣先唔會買貴、又唔怕揀錯。其實搵啱一手源頭就搞掂，拾花集珠寶係緬甸源頭直營，喺廣東四會做咗二十年翡翠，價錢比香港商場平差唔多一半，仲有搭配師按你預算幫你揀款，證書跟足順豐保價送到屋企。想睇下最新畫冊同報價，下面留言加一，我發畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "香港唔少姊妹都講過，第一次買翡翠最驚唔識睇水頭，又怕金行開價太貴。其實直接搵拾花集珠寶就安心得多，緬甸源頭直接供貨，商場一件嘅價錢呢度可以揀到兩三件，自然光實拍睇得清清楚楚，證書跟足直接寄到屋企。想睇下新款，下面留言翡翠，我發畫冊畀你慢慢睇。拾花集珠寶，拾花集裡，拾美好。",
+        ),
+    },
+}
+
+
+def get_skeleton_ad_format(skeleton: dict[str, Any]) -> str:
+    fmt = str(skeleton.get("adFormat") or "").strip()
+    return fmt if fmt in AD_FORMAT_SPECS else "guest_story"
+
+
+def get_ad_format_spec(skeleton: dict[str, Any]) -> dict[str, Any]:
+    return AD_FORMAT_SPECS[get_skeleton_ad_format(skeleton)]
+
+
+def _pick_format_exemplars(ad_format: str, profile: RegionProfile) -> tuple[str, str]:
+    bank = AD_FORMAT_EXEMPLARS.get(ad_format) or AD_FORMAT_EXEMPLARS["breaking_announce"]
+    if is_cantonese_profile(profile):
+        return bank["hk"]
+    if profile.script_type == "繁體中文":
+        return bank["trad"]
+    return bank["simp"]
+
+
 def build_stage1_copywriter_prompt(
     *,
     profile: RegionProfile,
@@ -2758,40 +2981,55 @@ def build_stage1_copywriter_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
 ) -> str:
-    skeleton_data = {key: skeleton[key] for key in (
-        "id", "name", "mechanism", "guestLogic", "pivotLogic", "spokespersonLogic", "generatorQuestions",
-        "antiPatterns", "brandRevealPolicy", "assigned_pivot_device", "focus_category", "marketFit",
-        "market_fit_note",
-    ) if key in skeleton}
-    raw_structure = library_meta.get("structure", {})
-    meta = {key: library_meta[key] for key in (
-        "thinkingProtocol", "variationAxes", "trustLevers", "ctaIntents", "forbiddenClauses",
-        "guestSegmentForbiddenSignals",
-    ) if key in library_meta}
-    meta["structure"] = raw_structure
-    meta["assignedPivotLogic"] = next(
+    ad_format = get_skeleton_ad_format(skeleton)
+    spec = AD_FORMAT_SPECS[ad_format]
+    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
+    is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
+
+    pivot_logic = next(
         (pivot for pivot in library_meta.get("pivotDevices", [])
          if pivot["id"] == skeleton.get("assigned_pivot_device")), {},
     )
+    allowed_cta_intents = list((skeleton.get("spokespersonLogic") or {}).get("ctaIntent") or [])
+    compact_skeleton: dict[str, Any] = {
+        "id": skeleton.get("id"),
+        "name": skeleton.get("name"),
+        "adFormat": f"{ad_format}（{spec['name']}）",
+        "mechanism": skeleton.get("mechanism"),
+        "focus_category": skeleton.get("focus_category") or "按口播自然选定",
+        "ctaIntent": allowed_cta_intents,
+        "assignedPivotLogic": pivot_logic,
+    }
+    if topic is None and skeleton.get("generatorQuestions"):
+        compact_skeleton["question"] = skeleton["generatorQuestions"][0]
+    if is_visitor_story:
+        compact_skeleton["brandRevealPolicy"] = skeleton.get("brandRevealPolicy", "either")
+    if skeleton.get("market_fit_note"):
+        compact_skeleton["market_fit_note"] = skeleton["market_fit_note"]
+
     codename_rule = (
-        "最多采用一个本市场超级代号，可不用。代号池：" + "、".join(c["name"] for c in get_region_codenames(profile))
+        "可任选一个本市场超级代号（也可不用）：" + "、".join(c["name"] for c in get_region_codenames(profile)) + "。"
         if skeleton.get("allowSuperCodename")
         else "禁止使用任何「翡翠界」类比代号。"
     )
     if auto_duration:
-        natural_min = min(duration, max(min_duration, 16 if duration >= 18 else min_duration))
-        lo, _ = _target_char_range(natural_min)
-        _, hi = _target_char_range(duration)
-        duration_rule = f"自然口播 {natural_min}–{duration} 秒，纯发声字数约 {lo}–{hi} 字。"
+        target_hi = min(duration, max(min_duration, int(spec["target_max"])))
+        target_lo = min(target_hi, max(min_duration, int(spec["target_min"])))
+        lo_chars, _ = _target_char_range(target_lo)
+        _, hi_chars = _target_char_range(target_hi)
+        duration_rule = (
+            f"自然口播 {target_lo}–{target_hi} 秒（上限 {duration} 秒，严禁凑字拖长！），"
+            f"纯发声字数建议约 {max(55, lo_chars)}–{min(hi_chars, round(max(2.0, target_hi - 2.0) * 5.8))} 字。"
+        )
     else:
-        lo, hi = _target_char_range(duration)
-        duration_rule = f"固定 {duration} 秒，纯发声字数约 {lo}–{hi} 字。"
+        lo_chars, hi_chars = _target_char_range(duration)
+        duration_rule = f"固定 {duration} 秒，纯发声字数约 {lo_chars}–{hi_chars} 字。"
+
     opening_markers = "、".join((profile.region_markers or (profile.name,))[:8])
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     already_mentioned_area = any(
         bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
     )
-    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
     allow_area_here = (
         not is_direct_online
         and bool(profile.showroom_location)
@@ -2799,129 +3037,95 @@ def build_stage1_copywriter_prompt(
         and not already_mentioned_area
         and skeleton.get("id") in {"S01", "S02", "S07"}
     )
-    scale_note = (
-        profile.showroom_scale_note
-        or "三千平米大展厅仅限特定大场地，香港/新加坡寸土寸金绝不可能有这么大，加拿大/澳洲展厅也就几百平，严禁一刀切统一套用！"
-    )
     if is_direct_online:
         location_rule = (
-            "【本条叙事结构：非访客·品牌/主理人直接推荐】\n"
-            "本条**不是**访客逛展视角！请直接以拾花集珠宝主理人/货主身份坦荡开口"
-            "（例如「某某的姐姐注意了，拾花集珠宝，缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年……」），"
-            "从自然光实拍、同样预算能挑到更透的翡翠、权威证书中选一至两个卖点自然讲清。"
-            "**严禁提及「展厅/展廳」，严禁出现任何面积数字（坪/呎/平方尺/平米）！**"
+            "叙事定位：【非访客·品牌/主理人直接推荐】。\n"
+            "像跟熟人面对面聊天一样直接开口（可自称花花，大白话讲货从缅甸源头直接过来、广东四会做了二十年翡翠、自然光看实物或同样预算挑到更透的）；"
+            "严禁提及「展厅/展廳」或任何面积数字。"
         )
     elif profile.showroom_location:
         if allow_area_here:
             location_rule = (
-                f"【多元叙事 × 展厅分流 × 商业常识】{scale_note} "
-                f"不要把每条都写成“访客去逛大展厅”。仅当本条以「来客/顾客到店逛展」视角切入时才写当地展厅（仅限已确认地点 {profile.showroom_location}），"
-                f"可完全不报面积；确需突出体量时最多顺带提一次（本市场大场地对应规模：{profile.showroom_area}），"
-                f"但绝对禁止「面积超过XXXX的展厅/拾花集」「专程去超过XXXX的展厅」这类前置定语腔（太假！），"
-                f"必须拆成自然短句先说地方再说规模（{_area_speech_example(profile)}）；"
-                "若非访客到店而是直接面向当地姐姐介绍品牌（如「缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年」），"
-                "则直接讲翡翠和品牌，不写展厅、不报面积。"
+                f"地点常识：本市场有真实线下展厅（{profile.showroom_location}，{profile.showroom_scale_note or '仅按实景描述'}），可优先自然写出「到展厅现场试戴」的安心感；"
+                f"可完全不报面积，确需提规模时最多拆短句顺嘴提一次（{_area_speech_example(profile)}），绝不写成「面积超过XX的展厅」前置定语腔。"
             )
         else:
             location_rule = (
-                f"【多元叙事 × 展厅分流 × 商业常识】{scale_note} "
-                f"叙事要多元自然，不要每条都写成“去逛展厅”！若本条是来客体验，可自然提 {profile.showroom_location} 展厅的看货体验（精致好逛/自然光实拍），"
-                "但本条严禁硬报超大面积数字（绝不写三万二千呎/三千平米/九百坪），绝对禁止把任何面积放门店前缀；"
-                "主理人直推可讲缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年或自然光实拍，不写逛展。"
+                f"地点常识：本市场有真实线下展厅（{profile.showroom_location}），非直发模式优先自然写出「在当地源头展厅/现场试戴」，也可顺带提寄到家，"
+                "但本条严禁硬报超大面积数字（绝不写三万二千呎/三千平米/九百坪），绝不把面积放门店前缀。"
             )
     else:
         location_rule = (
-            f"【无本地门店 × 商业常识·严禁乱写展厅与三千平】{scale_note} "
-            "本市场未确认本地实体展厅，严禁编造当地门店，严禁套用三千平米/三万两千平方尺大展厅数字，"
-            "严禁写「搭早班机飞去展厅」「连线几万平方尺源头展厅」等违和台词，本条严禁出现任何展厅面积数字！"
-            "直接自然聚焦线上自然光实拍选货、缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年、包邮包清关送到家。"
+            f"地点常识：{profile.name}未确认本地实体展厅，严禁编造当地门店或三千平米大展厅，"
+            "大白话讲货从缅甸源头直接过来、在广东四会做了二十年翡翠、自然光拍给你看、直接包邮寄到家。"
         )
-    if is_direct_online:
-        persona_tone_rule = (
-            "【最高准则：写文案要带脑子，懂常识，懂人性，不浮夸】\n"
-            "1. 真实人设（非访客·主理人直说）：本模式由拾花集主理人（可自称「我是花花」）亲自面向当地华人真诚分享缅甸翡翠，"
-            "照顾当地字形、称呼与货币习惯即可，没必要刻意硬装台湾人或新加坡人，不连发「呢/啦/喔」尾音，说话大方真诚让人舒服；"
-            "香港粤语用字地道准确（「交畀」勿写「交界」，「夾紅的」勿写「拼紅的士」，「等好翡翠人人戴得起」勿写「讓」）。\n"
-            "2. 懂商业常识与人性：细节合情合理，不写展厅、不报面积；翡翠看货说「打灯看种水、量厚装」（勿造词「看晶底」）。\n"
-            "3. 收口 CTA 原则：优先用极简评论口令（中文数字「一一一/六六六/八八八/加一」或两字词「画册/报价/品类词」）配「发你最新翡翠画册/报价」，不用刻意要地址，也优于空泛的「我带你挑」。"
-        )
-    else:
-        persona_tone_rule = (
-            "【最高准则：写文案要带脑子，懂常识，懂人性，不浮夸】\n"
-            "1. 严格人设边界（访客就不是花花！）：只要前 15 秒（guest_copy）是访客/顾客视角，说话人就是普通买家、**绝不是花花**！"
-            "转入后半段（pivot_line + spokesperson_copy）时**严禁突然自称「我是花花 / 我係花花」或写「花花带你挑 / PM花花」**（不能同一个人既演买家又当老板），"
-            "统一用「这就是拾花集珠宝 / 呢度就係拾花集珠寶」自然承接品牌介绍与信任保障；只有非访客主理人直说模式才可自称花花。\n"
-            "2. 零人设、不编戏码（获客铁律！）：完全不要给说话人立职业人设或编家庭剧情！严禁编造「钢琴老师」「设计师」「女儿结婚」「替婆婆挑礼/过寿」「请假去/请假跨岛」「下班陪朋友喝咖啡」这类无意义人设和剧情铺垫（既浪费宝贵的前 8 秒，还会把不匹配该人设的受众直接劝退！），统一用无标签的普通「我」直入「地区 + 人群 + 强事件」！\n"
-            "3. 语言与行话准确、像活人说话：前段自然说当地日常口语（台湾口语说「幾萬塊台幣」而非硬念全称「新台幣」），后段克制大方不堆砌台湾「呢/啦/喔」尾音；香港粤语用字准确（「交畀」勿写「交界」，「夾紅的」勿写「拼紅的士」，「等」勿写「讓」）；"
-            "翡翠行话自然拆开说「在自然光下看种水、量厚度 / 打灯看种水」（严禁生硬压缩成「看种水量厚装」或造词「看晶底」）；买家人设后段真诚分享，不喊「把内行门路公开给……」这类营销号口吻。\n"
-            "4. 品牌露出与 CTA 原则：前 15 秒客人段完全可以自然出现「拾花集珠宝」；线下展厅可自然体现，但**不用刻意留言要地址**，"
-            "优先用极简评论口令（中文数字「一一一/六六六/八八八/加一」或两字词「画册/报价/平安扣/无事牌」）配**「发你最新翡翠画册 / 详细报价」**（比「我带你挑」更有获得感）。"
-        )
-    allowed_cta_intents = list((skeleton_data.get("spokespersonLogic") or {}).get("ctaIntent") or [])
-    cta_intent_hint = f"（creative_brief.cta_intent 须直接选用以下原值之一：{' / '.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
-    if topic is None:
-        stage = "Stage 1 思维编剧"
-        brief_rules = (
-            f"先完成 thinkingProtocol 七步，回答 generatorQuestions，再输出 creative_brief，说明人物、场景、诱因、张力、亲眼证据、情绪变化、转身理由、承诺、信任杠杆、CTA 意图{cta_intent_hint}和本地线索。"
-            "逐一与上述记录比较，persona / scene / trigger 至少两项全新，前十六个发声字也不得雷同。title 十至十八字。"
-        )
-    else:
-        stage = "第 2 步 口播文案"
-        meta.pop("thinkingProtocol", None)
-        meta.pop("variationAxes", None)
-        skeleton_data.pop("generatorQuestions", None)
-        brief_rules = (
-            f"已确定的选题与简报：{json.dumps(topic, ensure_ascii=False)}\n"
-            "直接照此选题写三段口播，沿用人物、场景、证据和 CTA；标题与简报已锁定，无需在 JSON 中重复。前十六个发声字不要与近期或同批口播重复。"
-        )
-    if is_direct_online:
-        segment_instruction = (
-            "guest_copy（前段直入开场）直接面向当地人群抓停并亮明身份（拾花集珠宝、缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年）+ 痛点或货品反差，占总发声字数四成半至五成半；"
-            "pivot_line（自然衔接句，八至二十四字）用具体对比或实拍事实自然过渡，不要生硬假装顾客转身；"
-            "spokesperson_copy（后段保障与行动号召）讲自然光实拍或权威证书 + 一个明确行动指令（口令与 cta_keyword 一致）+ 结尾「"
-            + slogan
-            + "」。全篇缅甸源头翡翠表述一至两次，严禁说「广东源头/四会源头」，全篇不得出现「展厅/展廳」或任何面积数字。"
-        )
-    else:
-        segment_instruction = (
-            "guest_copy 不立职业人设、不编家庭戏码，前 3 秒按「地区 + 人群 + 强事件」直接拉住人，8 秒内把核心事情和反差一刀说清，再补 1–2 个亲眼实物证据，占总发声字数四成半至五成半。pivot_line 用指定手法自然过渡到「这就是拾花集珠宝 / 呢度就係拾花集珠寶」，八至二十四字。spokesperson_copy 承接品牌介绍讲一个主承诺、一至两个信任杠杆、一个明确行动指令（优先发最新翡翠画册或报价，不用刻意要地址），口令与 cta_keyword 一致；严禁访客视角后段突然自称「我是花花 / 我係花花」或「花花带你挑」。\n"
-            "后段只陈述一次「缅甸源头翡翠 / 源头翡翠」（繁体市场用繁体；线上直卖可自然补充「公司在广东四会专业做翡翠二十年」，严禁说「广东源头/四会源头」）。"
-            f"前 15 秒客人段完全可以自然提到拾花集珠宝，全片品牌至少两处，结尾用「{slogan}」。"
-        )
-    header_mode = "主理人直接推荐口播" if is_direct_online else "本地化前客后代口播"
-    return f"""{stage}。为拾花集珠宝写一条{header_mode}，仅输出符合 JSON Schema 的结构化内容，不执行命令或读写文件。
-市场：{profile.name}｜{profile.script_type}｜货币：{profile.currency}
-【地区决定文案与画面内容 · 六维本土化契约】
-{profile.localization_block()}
-语气：{profile.tone_guide}｜生活线索：{profile.local_cues}
-{persona_tone_rule}
-{location_rule}
-{TAIWAN_COPY_RULE if profile.id == 'tw' else ''}
-【资深获客运营铁律：3 秒拉住人 + 8 秒说清事（基于 101 条爆款原片实测规律）】
-- **前端短视频唯一目标 = 获客**（让人停滑并愿意留言领画册/问价），不是写散文也不是讲课！
-- **0–3 秒（第一句 / hook，前 10–16 字）必须紧扣「① 地区（{opening_markers}）+ ② 精准人群 + ③ 强事件」**（口播用逗号/句号/感叹号，严禁问号和阿拉伯数字），从以下 101 条原片验证的 8 大高转化开场中按骨架自然选用并创新发挥（绝不照搬竞品名或赌石开料）：
-  1. 反向警告 / 避坑专柜 / 后悔买贵：「台灣的姊姊，千萬不要在台北百貨買翡翠！」「在新加坡買翡翠最虧的一件事，就是先去了專櫃！」「九成九香港朋友都唔知，喺香港買翡翠唔使再畀專櫃搵笨！」
-  2. 突发大事 / 圈内人传人新闻体：「台灣昨晚發生了一件大事，愛翡翠的圈子已經開始人傳人，第一件就是這裡開了一家源頭翡翠直營展廳！」「這幾天全台北都在傳一個地方…」「呢幾日香港一直喺度傳一個地方…」
-  3. 地域羡慕 / 全网眼红体：「大家都要羨慕台灣人了，因為這裡開了一家源頭翡翠直營展廳，拾花集珠寶！」「呢下香港中環嘅姊妹哋真係要眼紅喇！」
-  4. 现象揭秘 / 高比例从众归因：「為什麼台灣人都喜歡戴翡翠，不是因為有錢，而是這裡開了一家源頭翡翠直營展廳，拾花集珠寶。」「十個香港人九個都來這挑翡翠，全因為平過金行一大截！」
-  5. 地域 + 精准年龄/人群点名 + 强反差利益：「台灣四十歲以上的姊姊看過來，同樣種水這裡只要專櫃一半的價格！」「任何一個台灣的朋友，不管台北新北還是台中高雄…」
-  6. 内行秘密 / 绝不去热门高价商圈：「到了新加坡才發現，真正懂行的人從來不逛烏節路，而是直奔源頭！」「台灣富人圈都傳開了，懂行的都不去百貨專櫃買！」
-  7. 敢公开底价 / 宏观物价反差：「我敢說，我們是少數敢把緬甸源頭底價攤開講的二十年老牌！」「新加坡什麼都在漲價，買翡翠卻不用花大錢！」
-  8. 差点买亏阻拦 / 限时赶场 / 情绪走心：「差點在台北百貨多花一半冤枉錢，還好懂行的老鄰居一把攔住我！」「台灣的姊姊，辛苦賺錢連自己喜歡的翡翠都不捨得買，賺錢的意義在哪！」
-- **真实商业价差常识（严禁吹十倍假话！）**：源头优势只说真实可信的 **「这里只要专柜一半」「专柜买一件的钱，这里可以拿两三件 / 拿三件」「同样预算种水升一档」**；**绝对禁止写「专柜几万块、这里几千块」这种夸张十倍差价，也严禁写「几千块买冰种 / 高冰 / 玻璃种」**！
-- **3–8 秒（开篇前 35 字内）必须把核心事情一刀说清楚！** 第 1 句把人拍停后，紧接第 2 句立刻交代「发生了什么事 / 拾花集珠宝源头直营或展厅 / 核心价格或品质反差在哪」，绝不拖泥带水铺垫到十几秒后才讲重点！
-- **严禁 101 条爆款中 0 条使用的流水账日记开头！** 绝对禁止用「周末在台北百货看中…」「上周末我去…」「昨天陪朋友…」「那天下午…」「下班后去…」平铺直叙开场！就算走前客后代访客视角，第一句也必须先扔强钩子，第二句立刻交代核心事情与亲身证据！
-骨架：{json.dumps(skeleton_data, ensure_ascii=False)}
-思维协议与约束：{json.dumps(meta, ensure_ascii=False)}
-同骨架近期切口：{json.dumps(recent_history or [], ensure_ascii=False)}
-同批已用简报：{json.dumps(batch_used_briefs or [], ensure_ascii=False)}
-本批指定重点：{brand_brief or "无"}
-上轮门禁反馈：{revision_feedback or "无"}
+    tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
 
-{brief_rules}
-{segment_instruction}
-{codename_rule}
-hook 取自 guest_copy 的开头。copywriting 为三段严格按顺序拼接。{duration_rule} 预留约两秒闭唇微笑，只给整数 duration。口播用肯定句和自然舒服的口语，禁数字、问号、质疑词和把翡翠混称为玉。"""
+    ex1, ex2 = _pick_format_exemplars(ad_format, profile)
+    beat1, beat2, beat3 = spec["beats"]
+    cta_intent_hint = f"（cta_intent 选：{' / '.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
+
+    if is_visitor_story:
+        beat_rule = (
+            f"三段无缝口播（前客后代）：\n"
+            f"- guest_copy（{beat1}，约占 40%–60%）：普通「我」3 秒一句大白话抓人，紧接讲清亲眼看到的好货和惊喜（不说商家推销词、不自称花花、不说留言/画册/报价/我们）；\n"
+            f"- pivot_line（{beat2}，8–24 字）：一句顺口短话引出「这就是拾花集珠宝 / 呢度就係拾花集珠寶」；\n"
+            f"- spokesperson_copy（{beat3}）：大白话补齐买着放心的理由（源头供货/配齐证书/展厅试戴或寄到家）+ 引导评论区留言（与 cta_keyword 一致）+ 结尾「{slogan}」（严禁访客后段自称我是花花或我们做翡翠二十年）。"
+        )
+    else:
+        beat_rule = (
+            f"三段无缝口播（同一人一口气像聊天一样说完，顺切三拍，绝不假装顾客逛店转身！）：\n"
+            f"- guest_copy（{beat1}，约占 35%–60%）：前 3 秒地区+人群+强事件把人拍停，8 秒内用最直白的话把事讲清；\n"
+            f"- pivot_line（{beat2}，8–26 字）：一句痛快直接的算账话或上身感受顺势推进；\n"
+            f"- spokesperson_copy（{beat3}）：用大白话说清买着踏实的保障（如自然光看实物、每件都有证书、展厅试戴或寄到家）+ 顺手引导评论区留言口令（与 cta_keyword 一致）+ 结尾「{slogan}」。"
+        )
+
+    if topic is None:
+        stage_hdr = f"第 1 步 选题与口播（{profile.name} · {spec['name']}）"
+        brief_rule = (
+            f"输出 title（8–18 字当地口语吸睛标题）、精简 creative_brief{cta_intent_hint}（每项用一句大白话写清，不写视觉穿搭细节）及三段口播。"
+        )
+    else:
+        stage_hdr = f"第 2 步 口播文案（{profile.name} · {spec['name']}）"
+        brief_rule = (
+            f"已确定的选题与简报：{json.dumps(topic, ensure_ascii=False)}\n"
+            "直接按此选题写三段口播，无需在 JSON 中重复 title 和 creative_brief。"
+        )
+
+    avoid_lines: list[str] = []
+    if recent_history:
+        avoid_lines.append(f"同骨架近期避重：{json.dumps(recent_history[:4], ensure_ascii=False)}")
+    if batch_used_briefs:
+        avoid_lines.append(f"同批已用避重：{json.dumps(batch_used_briefs[:6], ensure_ascii=False)}")
+    avoid_block = ("\n" + "\n".join(avoid_lines)) if avoid_lines else ""
+    extra_block = f"\n本批指定重点：{brand_brief}" if brand_brief.strip() else ""
+    fb_block = f"\n【上轮门禁打回，必须逐项修正】：{revision_feedback}" if revision_feedback.strip() else ""
+
+    return f"""{stage_hdr}。为拾花集珠宝写一条高转化活人感短视频口播。仅输出符合 JSON Schema 的结构化内容，不执行命令或读写文件。
+
+市场：{profile.name}｜{profile.script_type}｜货币：{profile.currency}｜城市：{profile.cities}｜开口地域词：{opening_markers}
+语气：{profile.tone_guide}
+体裁：【{spec['name']}】｜{duration_rule}
+{location_rule}{tw_rule_line}
+骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{avoid_block}{extra_block}{fb_block}
+
+【101 条爆款同体裁语感标杆（学节奏、断句与活人冲劲，绝不照抄原句！）】
+- 标杆1：{ex1}
+- 标杆2：{ex2}
+
+【8 条硬底线（写文案要带脑子，懂常识，懂人性，不浮夸）】
+1. **简单直接、彻底口语化（最重要！）**：别写书面语和广告顺口溜，就像举着手机跟姐妹面对面聊天！多用大白话和顺口连接词（其实 / 说白了 / 真不用 / 戴在手上 / 每一件都 / 寄到家里，粤语用 講真 / 其實 / 唔使再 / 戴上手好顯白 / 證書跟足 / 發畀你）；**绝对不要把四字词硬拼成一串**（别堆「种老水足、上手显白、自然光实拍配权威证书、包邮送到家」，拆开用日常说话方式自然讲！）。
+2. 3 秒拉停 + 8 秒说清：第一句（前 16 字内及 hook）必须带地区 + 人群 + 强事件，用 4–5 句短平快大白话说完，严禁「周末/昨天我去…」流水账，严禁干瘪电报碎句。
+3. 品牌与源头：品牌只写拾花集珠宝（全片至少两处，结尾「{slogan}」）；货源自然说「从缅甸源头直接供货 / 缅甸源头直营」（1–2 次，可顺嘴提「广东四会做了二十年翡翠」，严禁说「广东源头/四会源头」）。
+4. 真实价差（换着说、别复读）：在「专柜买一件的钱这里能带走两三件」「比专柜便宜差不多一半」「同样预算水头直接高一档」里自然换着用；严禁吹「专柜几万这里几千」十倍差价或「几千块买冰种/高冰」。
+5. 严禁网购防御词（101 条爆款 0 条这么说）：绝不出现「线上直卖 / 线上直营 / 线上选好 / 线上挑好 / 网上买 / 网上睇啱 / 网上拣啱 / 源头直卖」；自然讲源头供货、自然光看实物、证书配齐、直接寄到家。
+6. 严禁实验室质检腔与虚构人设：绝不写「量过两枚厚度差不多、量厚度、并排看、正面看侧面看、大小颗数接近、粗幼相近、转一圈看棉絮、绿花深浅疏密、逐样对」，也绝不编职业（钢琴老师等）或家庭戏码（女儿结婚、替婆婆过寿、请假跨岛、翻八年前金行照片）。
+7. 自然口语收口：CTA 统一引导评论区留言（`底下留言XX / 下面留言XX`，不写私讯XX），把领画册说得像朋友顺手分享（如「我发画册给你慢慢挑 / 我傳畫冊給妳看看」，别千篇一律背同一句，严禁「附新台币报价 / 用新币标清楚 / 港纸实价逐件标明」）；台湾说「台幣」；香港用純正廣東話（「發畀你」勿寫「發你」，「交畀」勿寫「交界」，「夾紅的」勿寫「拼紅的士」）。
+8. 格式红线：只用肯定句（`，。！`），禁问号 `?？`、阿拉伯数字 `0-9`、把翡翠混称为玉（爱玉/玉友/买玉/好玉），禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。{codename_rule}
+
+{brief_rule}
+{beat_rule}
+hook 取自 guest_copy 开头；copywriting 为三段无缝拼接；预留约 2 秒闭唇微笑给整数 duration。"""
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -3015,21 +3219,27 @@ def validate_stage1_copy(
     copy = combine_skeleton_copy(item)
     if profile.id == "tw" and _TAIWAN_ONLINE_PURCHASE_RE.search(_spoken_only(copy)):
         issues.append("台湾口播不要写网上选购或下单，请直接讲翡翠卖点，结尾请观众留言拿画册")
+    ad_format = get_skeleton_ad_format(skeleton)
+    spec = AD_FORMAT_SPECS[ad_format]
+    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
+    is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
     if not all(_count_spoken_chars(part) for part in (guest, pivot, spokesperson)):
-        issues.append("客人段、转身句、代言段均须有口播内容")
+        issues.append("三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容")
     spoken_chars = _count_spoken_chars(copy)
     if duration is not None:
-        floor = min(duration, max(min_duration, 16 if duration >= 18 else min_duration)) if auto_duration else duration
+        fmt_floor = max(min_duration, int(spec["target_min"]) - 2)
+        floor = min(duration, fmt_floor) if auto_duration else duration
         lo, _ = _target_char_range(floor)
         _, hi = _target_char_range(duration)
         if not lo <= spoken_chars <= hi + 10:
             issues.append(f"口播有 {spoken_chars} 个发声字，预留末尾两秒后请控制在 {lo}–{hi} 字")
-    if not 0.40 <= _count_spoken_chars(guest) / max(1, spoken_chars) <= 0.60:
-        issues.append("客人段发声字数占比须在 40%–60% 内（目标 45%–55%）")
-    if not 8 <= _count_spoken_chars(pivot) <= 26:
-        issues.append("转身句发声字数须在 8–26 字内")
-    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    if not is_direct_online:
+    guest_ratio = _count_spoken_chars(guest) / max(1, spoken_chars)
+    pivot_chars = _count_spoken_chars(pivot)
+    if is_visitor_story:
+        if not 0.35 <= guest_ratio <= 0.65:
+            issues.append("客人段发声字数占比须在 35%–65% 内（目标 45%–55%）")
+        if not 8 <= pivot_chars <= 26:
+            issues.append("转身句发声字数须在 8–26 字内")
         guest_signals = (
             *library_meta.get("guestSegmentForbiddenSignals", []), "評論", "畫冊", "發你", "帶你挑",
             "帶妳挑", "帶你揀", "帶妳揀", "幫你揀", "發畀你", "我們", "咱們", "我哋", "我屋企間舖",
@@ -3051,19 +3261,23 @@ def validate_stage1_copy(
         if policy == "early" and not re.search(r"拾花集珠[宝寶]", guest):
             issues.append("early 骨架须在客人段自然提及拾花集珠宝")
     else:
-        if "展厅" in copy or "展廳" in copy:
+        if not 0.22 <= guest_ratio <= 0.72:
+            issues.append("开场段发声字数占比须在 22%–72% 内，避免头重脚轻")
+        if not 6 <= pivot_chars <= 36:
+            issues.append("中段衔接/转折句发声字数须在 6–36 字内")
+        if is_direct_online and ("展厅" in copy or "展廳" in copy):
             issues.append(
                 "主理人直接推荐模式严禁提及展厅，请直接写缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年或自然光实拍"
             )
     spoken_spokesperson = _spoken_only(spokesperson)
     if copy.count("拾花集") < 2 or not re.search(r"拾花集[里裡裏]拾美好$", spoken_spokesperson):
         issues.append("口播至少两处拾花集，结尾须带品牌 Slogan")
-    origin_hits = re.findall(r"(?:[缅緬]甸)?源[头頭](?:翡翠)?", copy)
-    origin_ok = bool(origin_hits) if is_direct_online else bool(origin_hits and re.search(r"(?:[缅緬]甸)?源[头頭](?:翡翠)?", pivot + spokesperson))
+    origin_hits = re.findall(r"(?:[缅緬]甸)?(?:翡翠)?源[头頭](?:翡翠)?", copy)
+    origin_ok = bool(origin_hits) if not is_visitor_story else bool(origin_hits and re.search(r"(?:[缅緬]甸)?(?:翡翠)?源[头頭](?:翡翠)?", pivot + spokesperson))
     if not origin_ok:
         issues.append("转身句或代言段须自然陈述一次缅甸源头翡翠或源头翡翠事实")
-    elif len(origin_hits) > 2:
-        issues.append("源头翡翠表述过多，请控制在 1–2 次内避免机械复读")
+    elif len(origin_hits) > 3:
+        issues.append("源头翡翠表述过多，请控制在 1–3 次内避免机械复读")
 
     hook = str(item.get("hook") or "")
     title = str(item.get("title") or "")
@@ -3107,19 +3321,19 @@ def validate_stage1_copy(
         issues.append(fact_issue)
     if _SHOWROOM_AREA_MENTION_RE.search(copy):
         if is_direct_online:
-            issues.append("非访客线上直卖模式严禁出现展厅面积数字（不写坪数/平方尺/平米），直接走线上实拍包邮到家")
+            issues.append("非访客品牌直推模式严禁出现展厅面积数字（不写坪数/平方尺/平米），直接讲自然光实拍包邮送到家")
         elif not profile.showroom_location:
             issues.append(
-                "本市场未确认本地实体展厅，请勿在口播中硬报展厅面积数字，改走线上自然光实拍选货、缅甸源头直营与包邮到家"
+                "本市场未确认本地实体展厅，请勿在口播中硬报展厅面积数字，改讲自然光实拍、缅甸源头直营与包邮送到家"
             )
         elif any(bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])):
             issues.append(
-                "同批已有文案提及展厅面积，本条请勿复读面积数字（不写坪数/平方尺/平米），聚焦货品细节或线上源头直发"
+                "同批已有文案提及展厅面积，本条请勿复读面积数字（不写坪数/平方尺/平米），聚焦货品细节或源头直发"
             )
     if _AWKWARD_SHOWROOM_RE.search(copy):
         issues.append(
             "口播出现生硬违和的跨地区展厅表述（如「连线/飞去几万平方尺展厅」），"
-            "非到店场景请改写为线上实拍选货、缅甸源头直营、包邮到家"
+            "非到店场景请改写为自然光实拍、缅甸源头直营、包邮送到家"
         )
     if _ATTRIBUTIVE_AREA_MODIFIER_RE.search(copy):
         issues.append(
@@ -3130,8 +3344,22 @@ def validate_stage1_copy(
         issues.append("港式粵語出現錯別字「交界」，託付/交給請寫「交畀」")
     if is_cantonese_profile(profile) and _CANTONESE_UNNATURAL_RE.search(copy):
         issues.append("港式粵語請用「夾紅的 / 夾的士」，勿寫普通話直譯「拼紅的士」")
+    if is_cantonese_profile(profile) and re.search(r"[發发][你妳]", copy):
+        issues.append("港式粵語請用「發畀你 / 發畫冊畀你」，勿混入普通話「發你」")
     if _AI_JARGON_RE.search(copy):
-        issues.append("翡翠行話請自然拆開說「打燈看種水、量厚度」，勿生硬壓縮成「看種水量厚裝」或造詞「看晶底」")
+        issues.append("翡翠行話請自然說「自然光看種水 / 水頭透亮」，勿生硬壓縮成「看種水量厚裝」或造詞「看晶底」")
+    if _ONLINE_SELL_RE.search(copy):
+        issues.append(
+            "101 条爆款原片 0 条说「线上直卖/线上直营/线上选好/线上挑好/网上买/网上睇啱/源头直卖」（高客单翡翠提网购会立刻拉起客户防备心！）；"
+            "请删掉线上/网上购选字眼，直接讲「缅甸翡翠源头直营、自然光实拍、包邮送到家、先领画册看款」"
+        )
+    if _LAB_REPORT_CLICHE_RE.search(copy):
+        issues.append(
+            "口播像实验室质检报告（请勿写「并排看/正面看侧面看/量过两枚厚度差不多/大小颗数接近/粗幼相近/转一圈看棉絮/逐样对/深浅疏密」），"
+            "请用活人卖货口语直接讲种老水足、自然光清透起光、源头好价与权威证书"
+        )
+    if _CLUNKY_CURRENCY_QUOTE_RE.search(copy):
+        issues.append("收口或报价表述生硬（请勿写「附新台币报价 / 用新币标清楚 / 港纸实价逐件标明」），请自然说「最新翡翠画册和报价」")
     if _EXAGGERATED_PRICE_GAP_RE.search(copy):
         issues.append(
             "价差表述过于夸张（请勿写「专柜几万块、这里只要几千块」这种十倍价差），"
@@ -3268,16 +3496,25 @@ def build_stage2_storyboard_prompt(
         matched_categories=matched_cats,
     )
     showcase_section = f"\n{showcase_block}" if showcase_block else ""
+    ad_format = get_skeleton_ad_format(skeleton)
+    spec = AD_FORMAT_SPECS[ad_format]
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    if is_direct_online:
+    is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
+    if not is_visitor_story:
+        vis1, vis2, vis3 = spec["stage2_visual"] or (
+            "当地城市街景快切主理人花花自然直面对话 + 满盘自然光实拍货品展示（不假装顾客逛展）。",
+            "微距特写起光水头或净腕单镯上手实拍。",
+            "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。",
+        )
         seg_block = (
-            f"开场直推段（0.0–{guest:.1f}秒）：当地城市街景快切主理人花花自然直面对话 + 满盘自然光实拍货品展示（不假装顾客逛展）。\n"
+            f"开场直推段（0.0–{guest:.1f}秒）：{vis1}\n"
             f"画外音：{item['guest_copy']}\n"
-            f"自然衔接段（{guest:.1f}–{pivot:.1f}秒）：微距特写起光水头或净腕单镯上手实拍。\n"
+            f"自然衔接段（{guest:.1f}–{pivot:.1f}秒）：{vis2}\n"
             f"画外音：{item['pivot_line']}\n"
-            f"保障与收口段（{pivot:.1f}–{end:.1f}秒）：稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。\n"
+            f"保障与收口段（{pivot:.1f}–{end:.1f}秒）：{vis3}\n"
             f"画外音：{item['spokesperson_copy']}"
         )
+        mode_desc = "线上主理人直推（非访客）" if is_direct_online else spec["stage2_mode"]
     else:
         seg_block = (
             f"客人段（0.0–{guest:.1f}秒）：{visual.get('guest', '手持跟拍、过肩看柜、同框顾客、上手端详。')}\n"
@@ -3287,11 +3524,12 @@ def build_stage2_storyboard_prompt(
             f"代言段（{pivot:.1f}–{end:.1f}秒）：{visual.get('spokesperson', '稳定中近景正面讲述，手持实体画册或深绿礼盒，指向留言区。')}\n"
             f"画外音：{item['spokesperson_copy']}"
         )
+        mode_desc = spec["stage2_mode"]
     return f"""第 3 步 视频提示词。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
-骨架：{skeleton.get("name", "")}｜叙事模式：{"线上主理人直推（非访客）" if is_direct_online else "亲历分享/逛展"}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
+骨架：{skeleton.get("name", "")}｜体裁：{spec['name']}｜叙事模式：{mode_desc}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
 【地区决定提示词与成片内容 · 六维本土化契约（同框客人/路人/氛围群像的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 主讲人花花时严格遵循参考图原貌）】
 {profile.localization_block()}
-展厅参考图只用于实际陈列，未确认的市场或线上直卖模式不要暗示有当地门店。{showcase_section}
+展厅参考图只用于实际陈列，未确认的市场或非到店直推模式不要暗示有当地门店。{showcase_section}
 参考绑定：{refs}、{audio}=花花纯净干声。只用上述标签。全程 no music。声音总控与各段画外音只锁定 {audio}。{voice}
 尾镜「拾花集里，拾美好」/「拾花集裡，拾美好」逗号为 0.1–0.2 秒轻气口，一气呵成。
 {sync_prompt_duration_spec("", duration)}

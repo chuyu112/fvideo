@@ -192,7 +192,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     if market == "hk":
         hook = "香港嗰日收工我去接細妹"
     guest = f"{hook}。朋友递来一只手镯，窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
-    if skeleton["brandRevealPolicy"] == "early":
+    if skeleton.get("brandRevealPolicy") == "early":
         guest += "我在拾花集珠宝逛到忘了时间。"
     pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
     spokesperson = (
@@ -206,12 +206,13 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
             "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
             "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
         )
+    cta_choices = (skeleton.get("spokespersonLogic") or {}).get("ctaIntent") or skeleton.get("ctaIntent") or ["发画册"]
     return {
         "creative_brief": {
             "persona": f"人物身份{number}", "scene": f"市内场合{number}", "trigger": f"缘由{number}",
             "tension": "原本不打算买", "evidence": "窗边透出几缕绿花", "emotion_arc": "随意到心动",
             "turning_reason": "看过实物", "promise": "挑到合眼缘的翡翠",
-            "trust_levers": ["鉴定证书"], "cta_intent": skeleton["spokespersonLogic"]["ctaIntent"][0],
+            "trust_levers": ["鉴定证书"], "cta_intent": cta_choices[0],
             "local_cues": [hook],
         },
         "title": "下班路上遇见一眼难忘的翡翠",
@@ -392,17 +393,23 @@ def test_storyboard_timing_rejects_real_shot_errors(timed_shots: str, original: 
 def _mock_narrative(
     *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03,
 ) -> MockSuccessProvider:
-    topic_calls = 0
     copy_calls = 0
 
     async def respond(req: CapabilityRequest) -> CapabilityResult:
-        nonlocal topic_calls, copy_calls
+        nonlocal copy_calls
         prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步"):
+        if prompt.startswith("第 1 步 选题与口播"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            item = _copy(skeleton, topic_calls)
+            idx = copy_calls % 9
+            item = _copy(skeleton, idx)
+            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
+            if fail_first_copy and copy_calls == 0:
+                data["guest_copy"] += "留言拿画册。"
+            copy_calls += 1
+        elif prompt.startswith("第 1 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, copy_calls % 9)
             data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
-            topic_calls += 1
         elif prompt.startswith("第 2 步"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
             topic = json.loads(prompt.split("已确定的选题与简报：", 1)[1].splitlines()[0])
@@ -440,23 +447,19 @@ def _wait_batch(client: TestClient, run_id: str) -> dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_queue_shows_topic_before_copy_and_keeps_the_same_card(tmp_path: Path, isolated_library: Path) -> None:
+async def test_queue_shows_copy_before_prompt_and_keeps_the_same_card(tmp_path: Path, isolated_library: Path) -> None:
     app = _create_app(tmp_path)
     mock = _mock_narrative()
     respond = mock.response_factory
-    copy_started, release_copy = asyncio.Event(), asyncio.Event()
     prompt_started, release_prompt = asyncio.Event(), asyncio.Event()
 
-    async def pause_at_each_stage(req: CapabilityRequest) -> CapabilityResult:
-        if req.node_name.startswith("copy_"):
-            copy_started.set()
-            await release_copy.wait()
+    async def pause_at_storyboard(req: CapabilityRequest) -> CapabilityResult:
         if req.node_name.startswith("prompt_"):
             prompt_started.set()
             await release_prompt.wait()
         return await respond(req)
 
-    mock.response_factory = pause_at_each_stage
+    mock.response_factory = pause_at_storyboard
     async with app.router.lifespan_context(app), AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
@@ -470,29 +473,22 @@ async def test_queue_shows_topic_before_copy_and_keeps_the_same_card(tmp_path: P
         url = f"{STUDIO}/batches/{run_id}"
 
         try:
-            await asyncio.wait_for(copy_started.wait(), timeout=4)
-            batch = (await client.get(url)).json()["batch"]
-            [job] = batch["jobs"]
-            assert batch["run_status"] == "RUNNING"
-            assert job["adk_stage"] == "topic_ready" and job["status"] == "drafting"
-            assert job["title"] and job["topic_summary"] and not job["copywriting"] and not job["video_prompt"]
-            assert (await client.post(url + "/produce", json={})).status_code == 409
-
-            release_copy.set()
             await asyncio.wait_for(prompt_started.wait(), timeout=4)
-            [written] = (await client.get(url)).json()["batch"]["jobs"]
-            assert written["id"] == job["id"] and written["title"] == job["title"]
-            assert written["adk_stage"] == "copy_ready" and written["copywriting"] and not written["video_prompt"]
+            batch = (await client.get(url)).json()["batch"]
+            [written] = batch["jobs"]
+            assert batch["run_status"] == "RUNNING"
+            assert written["adk_stage"] == "copy_ready" and written["status"] == "drafting"
+            assert written["title"] and written["copywriting"] and not written["video_prompt"]
+            assert (await client.post(url + "/produce", json={})).status_code == 409
         finally:
-            release_copy.set()
             release_prompt.set()
 
         await asyncio.wait_for(run_task, timeout=4)
         [finished] = (await client.get(url)).json()["batch"]["jobs"]
-        assert finished["id"] == job["id"] and finished["title"] == job["title"]
+        assert finished["id"] == written["id"] and finished["title"] == written["title"]
         assert finished["status"] == "planned" and finished["video_prompt"]
         traces = await rt.store.get_traces(run_id)
-        assert sum(event["event_type"] == "plan_progress" for event in traces) >= 3
+        assert sum(event["event_type"] == "plan_progress" for event in traces) >= 2
 
 
 @pytest.mark.asyncio
@@ -707,13 +703,13 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert batch["nextSequentialIndex"] == 6
         assert client.get(f"{STUDIO}/skeletons").json()["nextSequentialIndex"] == 6
         assert [job["skeleton_id"] for job in batch["jobs"]] == ["S03", "S04", "S05", "S06"]
-        assert mock.call_count == 12
+        assert mock.call_count == 8
         assert mock.max_in_flight == 4
         for idx in range(1, 5):
             key = f"r1_v{idx}"
-            names = [req.node_name for req in mock.calls[:12] if f"_{key}_" in req.node_name]
-            assert names == [f"topic_{key}_try1", f"copy_{key}_try1", f"prompt_{key}_try1"]
-        assert all(req.payload["reasoning_effort"] == "xhigh" for req in mock.calls[:12])
+            names = [req.node_name for req in mock.calls[:8] if f"_{key}_" in req.node_name]
+            assert names == [f"copy_{key}_try1", f"prompt_{key}_try1"]
+        assert all(req.payload["reasoning_effort"] == "xhigh" for req in mock.calls[:8])
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
@@ -728,12 +724,12 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         rewritten = response.json()["job"]
         assert rewritten["skeleton_id"] == "S10"
         assert rewritten["copywriting"] != job["copywriting"]
-        assert mock.call_count == 15
+        assert mock.call_count == 10
         edited = rewritten["copywriting"].replace("朋友递来", "邻居递来")
         response = client.post(url, json={"only_stage2": True, "copywriting": edited})
         assert response.status_code == 200, response.text
         storyboard = response.json()["job"]
-        assert mock.call_count == 16
+        assert mock.call_count == 11
         assert mock.calls[-1].node_name.startswith("prompt_")
         assert storyboard["skeleton_id"] == "S10"
         assert storyboard["copywriting"] == edited
@@ -790,7 +786,7 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "ESCALATED"
         assert [req.node_name for req in mock.calls] == [
-            "topic_r1_v1_try1", "copy_r1_v1_try1", "prompt_r1_v1_try1", "prompt_r1_v1_try2",
+            "copy_r1_v1_try1", "prompt_r1_v1_try1", "prompt_r1_v1_try2",
         ]
         assert "参考素材标签缺失" in mock.calls[-1].payload["prompt"]
         draft = rec["state"]["skeleton_drafts"][0]
@@ -817,16 +813,15 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "DONE"
         assert [req.node_name for req in mock.calls] == [
-            "topic_r1_v1_try1", "copy_r1_v1_try1", "copy_r1_v1_try2", "prompt_r1_v1_try1",
+            "copy_r1_v1_try1", "copy_r1_v1_try2", "prompt_r1_v1_try1",
         ]
-        assert "客人段出现推销或商家身份信号" in mock.calls[2].payload["prompt"]
+        assert "客人段出现推销或商家身份信号" in mock.calls[1].payload["prompt"]
         history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
-        assert len(history) == 1 and history[0]["persona"] == "人物身份0"
+        assert len(history) == 1 and history[0]["persona"] == "人物身份1"
         messages = [
             event["detail"]["message"] for event in await rt.store.get_traces(run_id)
             if event["event_type"] == "studio_stage"
         ]
-        assert any("选题（新加坡 · S03·无意沦陷" in message for message in messages)
         assert any("口播文案（新加坡 · S03·无意沦陷" in message for message in messages)
         assert any("视频提示词（新加坡 · S03·无意沦陷" in message for message in messages)
 
@@ -1051,14 +1046,10 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
     """Matrix accounts allow similar copy without blocking or retrying, and honor exact chosen effort on all stages."""
     async def same_story_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步"):
+        if prompt.startswith("第 1 步 选题与口播"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
             item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
-        elif prompt.startswith("第 2 步"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="agy.neon4", data=data)
@@ -1083,7 +1074,7 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
         batch = _wait_batch(client, submitted.json()["run_id"])
         assert batch["status"] == "planned", batch
         assert len(batch["jobs"]) == 3
-        assert mock.call_count == 9  # 3 drafts * 3 stages, zero collision retries
+        assert mock.call_count == 6  # 3 drafts * 2 stages, zero collision retries
         assert mock.max_in_flight == 3
         assert all(req.payload["model"] == "gemini-4-neon-high" for req in mock.calls)
         assert all(req.payload["reasoning_effort"] == "high" for req in mock.calls)
@@ -1093,8 +1084,8 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
         for planned_job in batch["jobs"]:
             assert isinstance(planned_job["copy_elapsed_sec"], float) and planned_job["copy_elapsed_sec"] >= 0.0
             timings = planned_job["stage_timings"]
-            assert {"topic_sec", "copy_sec", "storyboard_sec", "total_sec"} <= set(timings)
-            assert "耗时" in planned_job["detail"] and "选题" in planned_job["detail"]
+            assert {"copy_sec", "storyboard_sec", "total_sec"} <= set(timings)
+            assert "耗时" in planned_job["detail"] and "口播" in planned_job["detail"]
         # Single-job regeneration also reports timing
         regen_url = f"{STUDIO}/batches/{batch['id']}/jobs/{batch['jobs'][0]['id']}/regenerate-copy"
         regen_resp = client.post(regen_url, json={"skeleton_id": "S10"})
@@ -1119,14 +1110,10 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
 
     async def fast_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步"):
+        if prompt.startswith("第 1 步 选题与口播"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
             item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
-        elif prompt.startswith("第 2 步"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
@@ -1147,7 +1134,7 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
         batch = _wait_batch(client, run_id)
         assert batch["status"] == "planned", batch
         assert len(batch["jobs"]) == 12
-        assert mock.call_count == 36  # 12 drafts * 3 stages
+        assert mock.call_count == 24  # 12 drafts * 2 stages
         assert mock.max_in_flight == 6  # evenly split 6 + 6 instead of 10 + 2
         # Verify the wave progress traces confirm two balanced waves of 6
         traces = client.get(f"/api/v1/runs/{run_id}/traces").json()
@@ -1262,20 +1249,12 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
     """When 2 of 3 drafts pass and 1 fails, the 2 good jobs remain planned and only the 1 failed job is flagged."""
     async def partial_fail_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步"):
+        if prompt.startswith("第 1 步 选题与口播"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
             item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
-        elif prompt.startswith("第 2 步"):
+            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
             if "r1_v2" in req.node_name:
-                skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-                item = _copy(skeleton, 0)
-                data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
                 data["guest_copy"] += "广东源头买玉。"  # always violates redlines in every mode
-            else:
-                skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-                item = _copy(skeleton, 0)
-                data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
@@ -1297,6 +1276,153 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
         assert statuses == ["planned", "failed", "planned"]
         assert batch["jobs"][1]["error"] and not batch["jobs"][1]["video_prompt"]
         assert batch["jobs"][0]["video_prompt"] and batch["jobs"][2]["video_prompt"]
+
+
+def test_blocks_online_buy_words_lab_report_cliches_clunky_quotes_and_visitor_we(library: dict) -> None:
+    tw = assets.get_region_profile("tw")
+    hk = assets.get_region_profile("hk")
+    sg = assets.get_region_profile("sg")
+    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")
+    sk_s04 = library["skeletons"][3]
+
+    # 1. Online-sell / web-buy phrases (0/101 viral videos ever use these) are blocked
+    for bad_phrase in ("線上直賣", "線上直營", "線上選好", "线上挑好", "網上睇啱", "網上揀啱", "源頭直賣", "网上购买"):
+        item = _copy(sk_direct, market="sg")
+        item["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
+        item["guest_copy"] = (
+            f"台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶，緬甸翡翠源頭直營，{bad_phrase}，"
+            "公司在廣東四會專業做翡翠二十年，自然光實拍清透起光。"
+        )
+        item["spokesperson_copy"] = (
+            "件件帶權威鑑定證書，包郵送到家。底下留言加一，發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
+        )
+        item["copywriting"] = assets.combine_skeleton_copy(item)
+        issues = assets.validate_stage1_copy(item, tw, sk_direct, library)
+        assert any("101 条爆款原片" in issue for issue in issues), (bad_phrase, issues)
+
+    # 2. Robotic lab-report cliches are blocked
+    for lab_line in (
+        "我量過兩枚平安扣，厚度差不多。",
+        "這對耳環並排看，正面看色澤，側面看厚度。",
+        "兩串珠子的大小、顆數和顏色都接近。",
+        "兩隻手鐲圈口一樣、粗幼相近，棉絮睇得清。",
+        "同一只鐲子我在自然光下轉一圈給你看。",
+    ):
+        item = _copy(sk_direct, market="sg")
+        item["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
+        item["guest_copy"] = f"台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶緬甸翡翠源頭直營。{lab_line}"
+        item["spokesperson_copy"] = (
+            "件件帶權威鑑定證書，包郵送到家。底下留言加一，發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
+        )
+        item["copywriting"] = assets.combine_skeleton_copy(item)
+        issues = assets.validate_stage1_copy(item, tw, sk_direct, library)
+        assert any("实验室质检报告" in issue for issue in issues), (lab_line, issues)
+
+    # 3. Clunky currency-in-quote wording is blocked
+    clunky = _copy(sk_direct, market="sg")
+    clunky["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
+    clunky["guest_copy"] = (
+        "台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶緬甸翡翠源頭直營，公司在廣東四會專業做翡翠二十年，同樣種水這裡只要專櫃一半。"
+    )
+    clunky["spokesperson_copy"] = (
+        "件件帶權威證書包郵到家。留言加一，我私訊妳最新翡翠畫冊，附新台幣報價。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    clunky["copywriting"] = assets.combine_skeleton_copy(clunky)
+    assert any("报价表述生硬" in issue for issue in assets.validate_stage1_copy(clunky, tw, sk_direct, library))
+
+    # 4. Visitor-perspective script switching to merchant "我们做翡翠二十年" is blocked
+    split_persona = _copy(sk_s04, market="sg")
+    split_persona["hook"] = "新加坡姐姐买翡翠，乌节路先别刷卡！"
+    split_persona["guest_copy"] = (
+        "新加坡姐姐买翡翠，乌节路先别刷卡！老朋友带我去拾花集珠宝，自然光下水头清透起光，同样品质这里只要专柜一半。"
+    )
+    split_persona["spokesperson_copy"] = (
+        "我们做翡翠二十年，缅甸源头翡翠件件天然有证书。留言加一，发你最新翡翠画册和报价。拾花集珠宝，拾花集里，拾美好。"
+    )
+    split_persona["copywriting"] = assets.combine_skeleton_copy(split_persona)
+    assert any("访客视角" in issue for issue in assets.validate_stage1_copy(split_persona, sg, sk_s04, library))
+
+    # 5. Clean natural 101-style copy passes cleanly for HK too
+    hk_clean = _copy(sk_direct, market="hk")
+    hk_clean["hook"] = "香港買翡翠千祈唔好急住喺金行埋單！"
+    hk_clean["guest_copy"] = (
+        "香港買翡翠千祈唔好急住喺金行埋單！拾花集珠寶緬甸翡翠源頭直營，"
+        "喺廣東四會專業做翡翠二十年，同樣種水呢度只要專櫃一半，平過金行一大截。"
+    )
+    hk_clean["pivot_line"] = "慳返舖租差價，自然戴得更靚更抵。"
+    hk_clean["spokesperson_copy"] = (
+        "上千款冰透手鐲同平安扣任揀，自然光實拍所見即所得，件件有權威鑑定證書，順豐保價包郵送到屋企。"
+        "下面留言加一，發最新翡翠畫冊同報價畀你。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    hk_clean["copywriting"] = assets.combine_skeleton_copy(hk_clean)
+    assert assets.validate_stage1_copy(hk_clean, hk, sk_direct, library) == []
+
+    # 6. HK Cantonese mixing Mandarin "發你" instead of "發畀你" is caught
+    hk_mandarin_mix = dict(
+        hk_clean,
+        spokesperson_copy=hk_clean["spokesperson_copy"].replace("發最新翡翠畫冊同報價畀你", "發你最新翡翠畫冊同報價"),
+    )
+    hk_mandarin_mix["copywriting"] = assets.combine_skeleton_copy(hk_mandarin_mix)
+    assert any("發畀你" in issue for issue in assets.validate_stage1_copy(hk_mandarin_mix, hk, sk_direct, library))
+
+
+def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dict) -> None:
+    tw = assets.get_region_profile("tw")
+    sg = assets.get_region_profile("sg")
+    expected_formats = set(assets.AD_FORMAT_SPECS)
+    actual_formats = {assets.get_skeleton_ad_format(sk) for sk in library["skeletons"]}
+    assert actual_formats == expected_formats
+
+    # 9-video random batch covers at least 4 distinct ad formats (never all 前客后代!)
+    picked, _ = assets.select_skeletons_for_batch(
+        library["skeletons"], 9, mode="random", region_id="tw", rng=random.Random(11),
+    )
+    assert len({assets.get_skeleton_ad_format(sk) for sk in picked}) >= 4
+
+    # Short-punch format (~78 chars, 16s) passes auto_duration=True cleanly WITHOUT padding or visitor-only errors
+    sk_punch = next(sk for sk in library["skeletons"] if sk.get("adFormat") == "short_punch")
+    punch_prompt = assets.build_stage1_copywriter_prompt(
+        profile=sg, skeleton=sk_punch, library_meta=library, duration=28, auto_duration=True,
+    )
+    assert "短平快狠话体" in punch_prompt
+    assert len(punch_prompt) < 2800  # Lean 101-exemplar prompt diet verified!
+
+    punch_item = _copy(sk_punch, market="sg")
+    punch_item["hook"] = "在新加坡挑翡翠最实在的地方，我直接告诉你！"
+    punch_item["guest_copy"] = "在新加坡挑翡翠最实在的地方，我直接告诉你！记住拾花集珠宝，缅甸源头直营。"
+    punch_item["pivot_line"] = "同样种水只要专柜一半。"
+    punch_item["spokesperson_copy"] = (
+        "自然光实拍件件带证书，包邮送到家。想看画册底下留言加一，拾花集珠宝，拾花集里，拾美好。"
+    )
+    punch_item["copywriting"] = assets.combine_skeleton_copy(punch_item)
+    punch_item["duration"] = assets.estimate_copywriting_duration_sec(punch_item["copywriting"], max_duration=28)
+    assert 13 <= punch_item["duration"] <= 19
+    assert assets.validate_stage1_copy(
+        punch_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
+    ) == []
+
+    # Non-guest_story Stage 2 storyboard uses natural direct flow (NO fake 转身镜头!)
+    s2_punch = assets.build_stage2_storyboard_prompt(
+        profile=sg, item=punch_item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
+    )
+    assert "开场直推段" in s2_punch and "转身镜头" not in s2_punch
+
+    # Breaking-announce format for TW naturally allows brand/host voice from second 1 without visitor error
+    sk_news = next(sk for sk in library["skeletons"] if sk.get("adFormat") == "breaking_announce")
+    news_item = _copy(sk_news, market="sg")
+    news_item["hook"] = "台灣昨晚發生了一件大事，愛翡翠的圈子已經開始人傳人！"
+    news_item["guest_copy"] = (
+        "台灣昨晚發生了一件大事，愛翡翠的圈子已經開始人傳人！拾花集珠寶緬甸翡翠源頭直營，上千款冰透手鐲和平安扣隨便挑。"
+    )
+    news_item["pivot_line"] = "專櫃買一件的預算，這裡能拿兩三件。"
+    news_item["spokesperson_copy"] = (
+        "件件自然光實拍配權威證書，包郵送到家。想看最新畫冊和報價，底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
+    )
+    news_item["copywriting"] = assets.combine_skeleton_copy(news_item)
+    assert assets.validate_stage1_copy(
+        news_item, tw, sk_news, library, duration=28, auto_duration=True, min_duration=4,
+    ) == []
+
 
 
 
