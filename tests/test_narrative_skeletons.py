@@ -482,10 +482,19 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert client.get(f"{STUDIO}/skeletons").json()["nextSequentialIndex"] == 6
         assert [job["skeleton_id"] for job in batch["jobs"]] == ["S03", "S04", "S05", "S06"]
         assert mock.call_count == 12
-        assert mock.max_in_flight == 3
-        assert all(req.node_name.startswith("topic_") for req in mock.calls[:4])
-        assert all(req.node_name.startswith("copy_") for req in mock.calls[4:8])
-        assert "新加坡下班后去接妹妹" in mock.calls[5].payload["prompt"]
+        assert mock.max_in_flight == 4
+        for idx in range(1, 5):
+            key = f"r1_v{idx}"
+            names = [req.node_name for req in mock.calls[:12] if f"_{key}_" in req.node_name]
+            assert names == [f"topic_{key}_try1", f"copy_{key}_try1", f"prompt_{key}_try1"]
+        assert all(
+            req.payload["reasoning_effort"] == "medium"
+            for req in mock.calls[:12] if req.node_name.startswith("topic_")
+        )
+        assert all(
+            req.payload["reasoning_effort"] == "xhigh"
+            for req in mock.calls[:12] if not req.node_name.startswith("topic_")
+        )
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
@@ -805,5 +814,52 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     )
     assert "线上主理人直推（非访客）" in s2_prompt
     assert "开场直推段" in s2_prompt
+
+
+def test_batch_runs_full_concurrent_without_collision_retries_and_uses_medium_for_agy_topic(
+    tmp_path: Path, isolated_library: Path,
+) -> None:
+    """Matrix accounts allow similar copy without blocking or retrying, and downgrade topic stage to medium."""
+    async def same_story_respond(req: CapabilityRequest) -> CapabilityResult:
+        prompt = str(req.payload["prompt"])
+        if prompt.startswith("第 1 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, 0)
+            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
+        elif prompt.startswith("第 2 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, 0)
+            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+        else:
+            data = {"video_prompt": _storyboard_from_prompt(prompt)}
+        return CapabilityResult(status="completed", provider="agy.neon4", data=data)
+
+    registry = tmp_path / "registry.yaml"
+    registry.write_text("routes:\n  llm.structured: [agy.neon4]\n", encoding="utf-8")
+    app = create_control_plane_app(
+        db_path=tmp_path / "runs.db", registry_path=registry,
+        memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
+    )
+    mock = MockSuccessProvider("agy.neon4", delay_sec=0.012, response_factory=same_story_respond)
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        runtime.router.register_provider("agy.neon4", mock)
+        runtime.router.reload_from_yaml()
+        submitted = client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 3, "model_id": "seedance_2_5",
+            "llm_model": "agy:gemini-4-neon", "reasoning_effort": "high",
+            "duration": 26, "auto_duration": False, "plan_only": True,
+        })
+        assert submitted.status_code == 200, submitted.text
+        batch = _wait_batch(client, submitted.json()["run_id"])
+        assert batch["status"] == "planned", batch
+        assert len(batch["jobs"]) == 3
+        assert mock.call_count == 9  # 3 drafts * 3 stages, zero collision retries
+        assert mock.max_in_flight == 3
+        topic_reqs = [req for req in mock.calls if req.node_name.startswith("topic_")]
+        other_reqs = [req for req in mock.calls if not req.node_name.startswith("topic_")]
+        assert all(req.payload["model"] == "gemini-4-neon-medium" for req in topic_reqs)
+        assert all(req.payload["model"] == "gemini-4-neon-high" for req in other_reqs)
+
 
 

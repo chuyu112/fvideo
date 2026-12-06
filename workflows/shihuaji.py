@@ -97,9 +97,14 @@ class NarrativeEngine:
         self.library = library
         self.workspace = workspace
         state = ctx.state
+        raw_llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
+        raw_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
         self.provider, self.runtime_model, self.effort, self.model_label = resolve_llm_route(
-            str(state.get("llm_model") or DEFAULT_LLM_MODEL),
-            str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT),
+            raw_llm_model, raw_effort,
+        )
+        topic_effort = "medium" if (self.effort or "").lower() in {"high", "xhigh", "max", "ultra"} else self.effort
+        _, self.topic_runtime_model, self.topic_effort, _ = resolve_llm_route(
+            raw_llm_model, topic_effort or raw_effort,
         )
         self.model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         if self.model_id not in LIBTV_MODELS:
@@ -125,6 +130,9 @@ class NarrativeEngine:
         validate: Callable[[dict[str, Any]], list[str]],
         attempt_state: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
+        *,
+        runtime_model: str | None = None,
+        reasoning_effort: str | None = None,
     ) -> dict[str, Any]:
         while int(attempt_state.get("failures", 0)) < 2:
             attempt = int(attempt_state.get("failures", 0)) + 1
@@ -133,11 +141,16 @@ class NarrativeEngine:
                 self.ctx.run_id, "studio_stage", node_name=node_name,
                 detail={"message": message + (" · 第 2 次校正" if attempt > 1 else "")},
             )
-            payload = {"prompt": prompt(feedback)}
-            if self.runtime_model:
-                payload["model"] = self.runtime_model
-            if self.effort:
-                payload["reasoning_effort"] = self.effort
+            payload: dict[str, Any] = {
+                "prompt": prompt(feedback),
+                "_draft_slot": f"{self.ctx.run_id}:{node_name}",
+            }
+            eff_model = self.runtime_model if runtime_model is None else runtime_model
+            eff_effort = self.effort if reasoning_effort is None else reasoning_effort
+            if eff_model:
+                payload["model"] = eff_model
+            if eff_effort:
+                payload["reasoning_effort"] = eff_effort
             try:
                 result = await self.ctx.executor.execute(
                     CapabilityRequest(
@@ -188,10 +201,9 @@ class NarrativeEngine:
                     profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
                     batch_used_briefs=batch_used_briefs, brand_brief=self.brand_brief, revision_feedback=feedback,
                 ),
-                lambda item: validate_narrative_topic(
-                    item, profile, skeleton, recent_history=recent, batch_used_briefs=batch_used_briefs,
-                ),
+                lambda item: validate_narrative_topic(item, profile, skeleton),
                 draft.setdefault("topic_attempt", {}), checkpoint,
+                runtime_model=self.topic_runtime_model, reasoning_effort=self.topic_effort,
             )
         draft["topic"] = topic
         await checkpoint()
@@ -205,65 +217,63 @@ class NarrativeEngine:
     ) -> dict[str, Any]:
         skeleton = draft["skeleton"]
         profile = get_region_profile(draft["region"])
-        lock = _history_locks.setdefault((self.workspace.resolve(), skeleton["id"]), asyncio.Lock())
-        async with lock:
-            if "copy" not in draft:
-                topic = draft["topic"]
-                recent = await asyncio.to_thread(
-                    load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
+        if "copy" not in draft:
+            topic = draft["topic"]
+            recent = await asyncio.to_thread(
+                load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
+            )
+            item = await self._stage(
+                f"copy_{draft['key']}",
+                f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                NARRATIVE_COPY_SCHEMA,
+                lambda feedback: build_stage1_copywriter_prompt(
+                    profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
+                    batch_used_briefs=batch_used_briefs, duration=self.duration,
+                    auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
+                ),
+                lambda item: validate_stage1_copy(
+                    {**item, **topic}, profile, skeleton, self.library,
+                    duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
+                ),
+                draft.setdefault("stage1", {}),
+                checkpoint,
+            )
+            item.update(topic)
+            item["copywriting"] = combine_skeleton_copy(item)
+            item["duration"] = (
+                estimate_copywriting_duration_sec(
+                    item["copywriting"], min_duration=self.min_duration, max_duration=self.duration,
                 )
-                recent_openings = [{"opening_first16": row.get("opening_first16")} for row in recent]
-                batch_openings = [{"opening_first16": row.get("opening_first16")} for row in batch_used_briefs]
-                item = await self._stage(
-                    f"copy_{draft['key']}",
-                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                    NARRATIVE_COPY_SCHEMA,
-                    lambda feedback: build_stage1_copywriter_prompt(
-                        profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
-                        batch_used_briefs=batch_used_briefs, duration=self.duration,
-                        auto_duration=self.auto_duration, min_duration=self.min_duration,
-                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
-                    ),
-                    lambda item: validate_stage1_copy(
-                        {**item, **topic}, profile, skeleton, self.library,
-                        recent_history=recent_openings, batch_used_briefs=batch_openings,
-                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    ),
-                    draft.setdefault("stage1", {}),
-                    checkpoint,
-                )
-                item.update(topic)
-                item["copywriting"] = combine_skeleton_copy(item)
-                item["duration"] = (
-                    estimate_copywriting_duration_sec(
-                        item["copywriting"], min_duration=self.min_duration, max_duration=self.duration,
-                    )
-                    if self.auto_duration else self.duration
-                )
-                item.update(
-                    skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
-                    skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
-                    pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
-                    narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
-                    skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
-                    region=profile.name, variant=draft["variant"],
-                )
-                draft["copy"] = item
-                await checkpoint()
+                if self.auto_duration else self.duration
+            )
+            item.update(
+                skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
+                skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
+                pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
+                narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
+                skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
+                region=profile.name, variant=draft["variant"],
+            )
+            draft["copy"] = item
+            await checkpoint()
 
-            item = draft["copy"]
-            if not draft.get("history_written"):
-                await asyncio.to_thread(
-                    append_skeleton_history,
-                    {
-                        **skeleton_brief_summary(item), "record_id": f"{self.ctx.run_id}:{draft['key']}",
-                        "skeleton_id": skeleton["id"], "family": skeleton["family"],
-                        "pivot_device": skeleton["assigned_pivot_device"], "region": profile.id,
-                    },
-                    self.workspace,
-                )
-                draft["history_written"] = True
-            return item
+        item = draft["copy"]
+        if not draft.get("history_written"):
+            lock = _history_locks.setdefault((self.workspace.resolve(), skeleton["id"]), asyncio.Lock())
+            async with lock:
+                if not draft.get("history_written"):
+                    await asyncio.to_thread(
+                        append_skeleton_history,
+                        {
+                            **skeleton_brief_summary(item), "record_id": f"{self.ctx.run_id}:{draft['key']}",
+                            "skeleton_id": skeleton["id"], "family": skeleton["family"],
+                            "pivot_device": skeleton["assigned_pivot_device"], "region": profile.id,
+                        },
+                        self.workspace,
+                    )
+                    draft["history_written"] = True
+        return item
 
     async def write_storyboard(
         self,
@@ -345,22 +355,13 @@ async def plan_narrative_batch(
         await checkpoint()
 
     drafts = state["skeleton_drafts"]
-    batch_topics: list[dict[str, Any]] = []
-    for draft in drafts:
-        topic = await engine.select_topic(draft, batch_topics, checkpoint)
-        batch_topics.append(skeleton_brief_summary(topic))
 
-    batch_briefs: list[dict[str, Any]] = []
-    for draft in drafts:
-        item = await engine.write_copy(draft, batch_briefs, checkpoint)
-        batch_briefs.append(skeleton_brief_summary(item))
-    sem = asyncio.Semaphore(3)
+    async def run_draft(draft: dict[str, Any]) -> None:
+        await engine.select_topic(draft, [], checkpoint)
+        await engine.write_copy(draft, [], checkpoint)
+        await engine.write_storyboard(draft, checkpoint)
 
-    async def storyboard(draft: dict[str, Any]) -> None:
-        async with sem:
-            await engine.write_storyboard(draft, checkpoint)
-
-    outcomes = await asyncio.gather(*(storyboard(draft) for draft in drafts), return_exceptions=True)
+    outcomes = await asyncio.gather(*(run_draft(draft) for draft in drafts), return_exceptions=True)
     for outcome in outcomes:
         if isinstance(outcome, BaseException):
             raise outcome
