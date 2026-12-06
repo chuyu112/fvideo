@@ -34,7 +34,7 @@ from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.06.11"
+STUDIO_API_BUILD = "2026.12.06.12"
 
 
 _RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"

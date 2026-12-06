@@ -478,7 +478,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 jobs.append(
                     {
                         **{key: item[key] for key in SKELETON_JOB_FIELDS if key in item},
-                        "id": f"job_{idx:02d}_{uuid.uuid4().hex[:6]}",
+                        "id": item.get("job_id") or f"job_{idx:02d}_{uuid.uuid4().hex[:6]}",
                         "index": idx,
                         "region": item.get("region") or rname,
                         "variant": int(item.get("variant", 1)),

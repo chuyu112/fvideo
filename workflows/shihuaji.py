@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
+from uuid import NAMESPACE_URL, uuid5
 from weakref import WeakValueDictionary
 
 from kernel.graph import ExecutionContext
@@ -14,10 +15,12 @@ from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, norma
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
-    STAGE1_COPY_SCHEMA,
+    NARRATIVE_COPY_SCHEMA,
+    NARRATIVE_TOPIC_SCHEMA,
     STAGE2_STORYBOARD_SCHEMA,
     RegionProfile,
     append_skeleton_history,
+    build_narrative_topic_prompt,
     build_stage1_copywriter_prompt,
     build_stage2_storyboard_prompt,
     calculate_stage2_timeline,
@@ -32,6 +35,7 @@ from workflows.shihuaji_assets import (
     skeleton_brief_summary,
     skeleton_workspace,
     sync_prompt_duration_spec,
+    validate_narrative_topic,
     validate_stage1_copy,
     validate_stage2_storyboard,
 )
@@ -46,6 +50,45 @@ _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueD
 
 class NarrativeDraftError(RuntimeError):
     """A narrative stage exhausted its allowed attempts."""
+
+
+def narrative_job_id(run_id: str, draft: dict[str, Any]) -> str:
+    key = draft["key"]
+    digest = uuid5(NAMESPACE_URL, f"{run_id}:{key}").hex[:12]
+    return f"job_{key}_{digest}"
+
+
+def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool = False) -> list[dict[str, Any]]:
+    """Show saved topics and text without making an unfinished draft eligible for video production."""
+    jobs = []
+    variants = int(state.get("variants_per_region", 1))
+    for draft in state.get("skeleton_drafts") or []:
+        copy = draft.get("copy") or {}
+        topic = draft.get("topic") or copy
+        if not topic:
+            continue
+        storyboard = draft.get("storyboard") or {}
+        skeleton = draft["skeleton"]
+        brief = topic.get("creative_brief") or {}
+        if storyboard:
+            stage, detail = "prompt_ready", "提示词已就绪，等待本批完成"
+        elif copy:
+            stage, detail = "copy_ready", "文案已就绪，等待生成提示词"
+        else:
+            stage, detail = "topic_ready", "选题已就绪，等待生成文案"
+        index = int(draft["region_index"]) * variants + int(draft["variant"])
+        jobs.append({
+            "id": narrative_job_id(run_id, draft), "index": index,
+            "region": draft["region"], "variant": draft["variant"], "title": topic["title"],
+            "creative_brief": brief, "duration": copy.get("duration"),
+            "topic_summary": " · ".join(str(brief[key]) for key in ("scene", "trigger") if brief.get(key)),
+            "hook": copy.get("hook", ""), "copywriting": copy.get("copywriting", ""),
+            "video_prompt": storyboard.get("video_prompt", ""), "status": "drafting", "adk_stage": stage,
+            "detail": "批次已停止，已保存阶段结果" if stopped else detail, "progress": 0, "cached": False,
+            "skeleton_id": skeleton["id"], "skeleton_name": skeleton["name"],
+            "skeleton_short_tag": skeleton.get("shortTag"), "skeleton_family": skeleton.get("family"),
+        })
+    return jobs
 
 
 class NarrativeEngine:
@@ -122,7 +165,39 @@ class NarrativeEngine:
             await checkpoint()
         raise NarrativeDraftError(f"{message}未通过：{attempt_state.get('feedback', '')}")
 
-    async def stage1(
+    async def select_topic(
+        self,
+        draft: dict[str, Any],
+        batch_used_briefs: list[dict[str, Any]],
+        checkpoint: Callable[[], Awaitable[None]],
+    ) -> dict[str, Any]:
+        if "topic" in draft:
+            return draft["topic"]
+        if "copy" in draft:
+            # Older checkpoints already persisted both the topic and the copy together.
+            copy = draft["copy"]
+            topic = {key: copy[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
+        else:
+            skeleton = draft["skeleton"]
+            profile = get_region_profile(draft["region"])
+            recent = await asyncio.to_thread(load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace)
+            topic = await self._stage(
+                f"topic_{draft['key']}", f"选题（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                NARRATIVE_TOPIC_SCHEMA,
+                lambda feedback: build_narrative_topic_prompt(
+                    profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
+                    batch_used_briefs=batch_used_briefs, brand_brief=self.brand_brief, revision_feedback=feedback,
+                ),
+                lambda item: validate_narrative_topic(
+                    item, profile, skeleton, recent_history=recent, batch_used_briefs=batch_used_briefs,
+                ),
+                draft.setdefault("topic_attempt", {}), checkpoint,
+            )
+        draft["topic"] = topic
+        await checkpoint()
+        return topic
+
+    async def write_copy(
         self,
         draft: dict[str, Any],
         batch_used_briefs: list[dict[str, Any]],
@@ -133,27 +208,31 @@ class NarrativeEngine:
         lock = _history_locks.setdefault((self.workspace.resolve(), skeleton["id"]), asyncio.Lock())
         async with lock:
             if "copy" not in draft:
+                topic = draft["topic"]
                 recent = await asyncio.to_thread(
                     load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
                 )
+                recent_openings = [{"opening_first16": row.get("opening_first16")} for row in recent]
+                batch_openings = [{"opening_first16": row.get("opening_first16")} for row in batch_used_briefs]
                 item = await self._stage(
-                    f"stage1_{draft['key']}",
-                    f"Stage 1 思考简报与口播（{skeleton['id']}·{skeleton['shortTag']}｜{profile.name}）",
-                    STAGE1_COPY_SCHEMA,
+                    f"copy_{draft['key']}",
+                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                    NARRATIVE_COPY_SCHEMA,
                     lambda feedback: build_stage1_copywriter_prompt(
                         profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
                         batch_used_briefs=batch_used_briefs, duration=self.duration,
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
-                        brand_brief=self.brand_brief, revision_feedback=feedback,
+                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                     ),
                     lambda item: validate_stage1_copy(
-                        item, profile, skeleton, self.library,
-                        recent_history=recent, batch_used_briefs=batch_used_briefs,
+                        {**item, **topic}, profile, skeleton, self.library,
+                        recent_history=recent_openings, batch_used_briefs=batch_openings,
                         duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
                     ),
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )
+                item.update(topic)
                 item["copywriting"] = combine_skeleton_copy(item)
                 item["duration"] = (
                     estimate_copywriting_duration_sec(
@@ -185,7 +264,7 @@ class NarrativeEngine:
                 draft["history_written"] = True
             return item
 
-    async def stage2(
+    async def write_storyboard(
         self,
         draft: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
@@ -197,8 +276,8 @@ class NarrativeEngine:
         skeleton = dict(draft["skeleton"])
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
         result = await self._stage(
-            f"stage2_{draft['key']}",
-            f"Stage 2 导演分镜（前客→转身→代言｜{skeleton['id']}·{skeleton['shortTag']}）",
+            f"prompt_{draft['key']}",
+            f"视频提示词（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
             STAGE2_STORYBOARD_SCHEMA,
             lambda feedback: build_stage2_storyboard_prompt(
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
@@ -233,11 +312,15 @@ async def plan_narrative_batch(
     profiles: list[RegionProfile] = [get_region_profile(region) for region in regions]
     slots = [(region_idx, profile, variant) for region_idx, profile in enumerate(profiles)
              if region_idx not in direct_items for variant in range(1, variants + 1)]
+    checkpoint_lock = asyncio.Lock()
 
     async def checkpoint() -> None:
-        await ctx.store.update_run(
-            ctx.run_id, status=RunStatus.RUNNING, current_node="draft_and_gate_regions", state=state, budget=ctx.budget,
-        )
+        async with checkpoint_lock:
+            await ctx.store.update_run(
+                ctx.run_id, status=RunStatus.RUNNING, current_node="draft_and_gate_regions",
+                state=state, budget=ctx.budget,
+            )
+            await ctx.store.emit_trace(ctx.run_id, "plan_progress", node_name="draft_and_gate_regions")
 
     if "skeleton_drafts" not in state:
         mode = normalize_skeleton_mode(state.get("skeleton_mode") or library["mode"])
@@ -261,15 +344,20 @@ async def plan_narrative_batch(
         await checkpoint()
 
     drafts = state["skeleton_drafts"]
+    batch_topics: list[dict[str, Any]] = []
+    for draft in drafts:
+        topic = await engine.select_topic(draft, batch_topics, checkpoint)
+        batch_topics.append(skeleton_brief_summary(topic))
+
     batch_briefs: list[dict[str, Any]] = []
     for draft in drafts:
-        item = await engine.stage1(draft, batch_briefs, checkpoint)
+        item = await engine.write_copy(draft, batch_briefs, checkpoint)
         batch_briefs.append(skeleton_brief_summary(item))
     sem = asyncio.Semaphore(3)
 
     async def storyboard(draft: dict[str, Any]) -> None:
         async with sem:
-            await engine.stage2(draft, checkpoint)
+            await engine.write_storyboard(draft, checkpoint)
 
     outcomes = await asyncio.gather(*(storyboard(draft) for draft in drafts), return_exceptions=True)
     for outcome in outcomes:
@@ -277,7 +365,9 @@ async def plan_narrative_batch(
             raise outcome
     buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
     for draft in drafts:
-        buckets[draft["region_index"]].append({**draft["copy"], **draft["storyboard"]})
+        buckets[draft["region_index"]].append({
+            **draft["copy"], **draft["storyboard"], "job_id": narrative_job_id(ctx.run_id, draft),
+        })
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
         (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "前客后代口播与 2.1 分镜均通过门禁")

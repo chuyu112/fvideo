@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from jsonschema import validate
 
 from kernel.models import CapabilityRequest, CapabilityResult
@@ -312,20 +313,60 @@ def _storyboard_from_prompt(prompt: str) -> str:
     )
 
 
+@pytest.fixture
+def timed_shots() -> str:
+    return """总控：最后 26–28 秒留作定格，品牌尾句有 0.1–0.2 秒气口。
+### 一、客人段（0.0–13.0秒）
+- **镜头 1.1（0.0–4.0秒）**：街景。
+- **镜头 1.2（4.0–13.0秒）**：柜台选货。
+【第二段｜转身镜头｜13.0–14.5秒】
+- 鏡頭 2-1（13.0–14.5秒）：转身。
+【第三段｜代言段（14.5–26.0秒）】
+镜头 3（14.5–26.0秒）：品牌口播，尾句 0.1–0.2 秒停顿。
+【第四段｜定格（26.0–28.0秒）】"""
+
+
+def test_storyboard_timing_ignores_notes_and_nested_segment_headings(timed_shots: str) -> None:
+    actual = assets._storyboard_time_windows(timed_shots)
+    assert actual == [(0.0, 4.0), (4.0, 13.0), (13.0, 14.5), (14.5, 26.0), (26.0, 28.0)]
+    assert assets._timeline_covers_checkpoints(actual, [0.0, 13.0, 14.5, 26.0, 28.0])
+
+
+@pytest.mark.parametrize(("original", "edit"), [
+    ("4.0–13.0秒", "4.8–13.0秒"),  # Gap within a named segment.
+    ("4.0–13.0秒", "3.2–13.0秒"),  # Overlap within a named segment.
+    ("4.0–13.0秒", "4.0–14.5秒"),  # A shot crosses a required boundary.
+    ("4.0–13.0秒", "4.0–4.0秒"),   # Empty shot range.
+    ("定格（26.0–28.0秒）】", "定格（26.0–28.0秒）】\n镜头 5（28.0–30.0秒）：多一镜。"),
+])
+def test_storyboard_timing_rejects_real_shot_errors(timed_shots: str, original: str, edit: str) -> None:
+    windows = assets._storyboard_time_windows(timed_shots.replace(original, edit))
+    assert not assets._timeline_covers_checkpoints(windows, [0.0, 13.0, 14.5, 26.0, 28.0])
+
+
 def _mock_narrative(*, fail_first_copy: bool = False, fail_storyboard: bool = False) -> MockSuccessProvider:
-    stage1_calls = 0
+    topic_calls = 0
+    copy_calls = 0
 
     async def respond(req: CapabilityRequest) -> CapabilityResult:
-        nonlocal stage1_calls
+        nonlocal topic_calls, copy_calls
         prompt = str(req.payload["prompt"])
-        if prompt.startswith("Stage 1"):
+        if prompt.startswith("第 1 步"):
             skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            data = _copy(skeleton, stage1_calls)
-            if fail_first_copy and stage1_calls == 0:
+            item = _copy(skeleton, topic_calls)
+            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
+            topic_calls += 1
+        elif prompt.startswith("第 2 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            topic = json.loads(prompt.split("已确定的选题与简报：", 1)[1].splitlines()[0])
+            number = int(topic["creative_brief"]["persona"].removeprefix("人物身份"))
+            item = _copy(skeleton, number)
+            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+            if fail_first_copy and copy_calls == 0:
                 data["guest_copy"] += "留言拿画册。"
-            stage1_calls += 1
+            copy_calls += 1
         else:
-            assert prompt.startswith("Stage 2")
+            assert prompt.startswith("第 3 步")
             data = {"video_prompt": "缺少分镜" if fail_storyboard else _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
 
@@ -351,7 +392,63 @@ def _wait_batch(client: TestClient, run_id: str) -> dict[str, Any]:
     raise AssertionError("批次未结束")
 
 
-def test_two_stage_api_and_regeneration(tmp_path: Path, isolated_library: Path) -> None:
+@pytest.mark.asyncio
+async def test_queue_shows_topic_before_copy_and_keeps_the_same_card(tmp_path: Path, isolated_library: Path) -> None:
+    app = _create_app(tmp_path)
+    mock = _mock_narrative()
+    respond = mock.response_factory
+    copy_started, release_copy = asyncio.Event(), asyncio.Event()
+    prompt_started, release_prompt = asyncio.Event(), asyncio.Event()
+
+    async def pause_at_each_stage(req: CapabilityRequest) -> CapabilityResult:
+        if req.node_name.startswith("copy_"):
+            copy_started.set()
+            await release_copy.wait()
+        if req.node_name.startswith("prompt_"):
+            prompt_started.set()
+            await release_prompt.wait()
+        return await respond(req)
+
+    mock.response_factory = pause_at_each_stage
+    async with app.router.lifespan_context(app), AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test",
+    ) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        response = await client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "plan_only": True})
+        assert response.status_code == 200, response.text
+        run_id = response.json()["run_id"]
+        run_task = rt.scheduler._active_tasks[run_id]
+        url = f"{STUDIO}/batches/{run_id}"
+
+        try:
+            await asyncio.wait_for(copy_started.wait(), timeout=4)
+            batch = (await client.get(url)).json()["batch"]
+            [job] = batch["jobs"]
+            assert batch["run_status"] == "RUNNING"
+            assert job["adk_stage"] == "topic_ready" and job["status"] == "drafting"
+            assert job["title"] and job["topic_summary"] and not job["copywriting"] and not job["video_prompt"]
+            assert (await client.post(url + "/produce", json={})).status_code == 409
+
+            release_copy.set()
+            await asyncio.wait_for(prompt_started.wait(), timeout=4)
+            [written] = (await client.get(url)).json()["batch"]["jobs"]
+            assert written["id"] == job["id"] and written["title"] == job["title"]
+            assert written["adk_stage"] == "copy_ready" and written["copywriting"] and not written["video_prompt"]
+        finally:
+            release_copy.set()
+            release_prompt.set()
+
+        await asyncio.wait_for(run_task, timeout=4)
+        [finished] = (await client.get(url)).json()["batch"]["jobs"]
+        assert finished["id"] == job["id"] and finished["title"] == job["title"]
+        assert finished["status"] == "planned" and finished["video_prompt"]
+        traces = await rt.store.get_traces(run_id)
+        assert sum(event["event_type"] == "plan_progress" for event in traces) >= 3
+
+
+def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) -> None:
     mock = _mock_narrative()
     app = _create_app(tmp_path)
     with TestClient(app) as client:
@@ -377,10 +474,11 @@ def test_two_stage_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert batch["nextSequentialIndex"] == 6
         assert client.get(f"{STUDIO}/skeletons").json()["nextSequentialIndex"] == 6
         assert [job["skeleton_id"] for job in batch["jobs"]] == ["S03", "S04", "S05", "S06"]
-        assert mock.call_count == 8
+        assert mock.call_count == 12
         assert mock.max_in_flight == 3
-        assert all("stage1" in req.node_name for req in mock.calls[:4])
-        assert "新加坡下班后去接妹妹" in mock.calls[1].payload["prompt"]
+        assert all(req.node_name.startswith("topic_") for req in mock.calls[:4])
+        assert all(req.node_name.startswith("copy_") for req in mock.calls[4:8])
+        assert "新加坡下班后去接妹妹" in mock.calls[5].payload["prompt"]
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
@@ -395,13 +493,13 @@ def test_two_stage_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         rewritten = response.json()["job"]
         assert rewritten["skeleton_id"] == "S10"
         assert rewritten["copywriting"] != job["copywriting"]
-        assert mock.call_count == 10
+        assert mock.call_count == 15
         edited = rewritten["copywriting"].replace("朋友递来", "邻居递来")
         response = client.post(url, json={"only_stage2": True, "copywriting": edited})
         assert response.status_code == 200, response.text
         storyboard = response.json()["job"]
-        assert mock.call_count == 11
-        assert mock.calls[-1].node_name.startswith("stage2_")
+        assert mock.call_count == 16
+        assert mock.calls[-1].node_name.startswith("prompt_")
         assert storyboard["skeleton_id"] == "S10"
         assert storyboard["copywriting"] == edited
         assert "邻居递来" in storyboard["guest_copy"] and "邻居递来" in storyboard["video_prompt"]
@@ -412,6 +510,31 @@ def test_two_stage_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         response = client.post(url, json={})
         assert response.status_code == 200, response.text
         assert response.json()["job"]["skeleton_id"] != "S10"
+
+
+@pytest.mark.asyncio
+async def test_legacy_copy_checkpoint_only_generates_the_missing_prompt(
+    tmp_path: Path, isolated_library: Path, library: dict,
+) -> None:
+    app = _create_app(tmp_path)
+    skeleton = dict(library["skeletons"][2], assigned_pivot_device="reveal")
+    copy = dict(_copy(skeleton), skeleton_id=skeleton["id"], region="新加坡", variant=1)
+    async with app.router.lifespan_context(app):
+        mock = _mock_narrative()
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        run_id = await rt.store.create_run("shihuaji", "draft_and_gate_regions", {
+            "plan_only": True, "regions": ["sg"], "skeleton_drafts": [{
+                "key": "r1_v1", "skeleton": skeleton, "region": "新加坡",
+                "region_index": 0, "variant": 1, "copy": copy,
+            }],
+        })
+        await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
+        rec = await rt.store.get_run(run_id)
+        assert rec["status"] == "DONE", rec
+        assert [req.node_name for req in mock.calls] == ["prompt_r1_v1_try1"]
+        assert rec["state"]["jobs"][0]["copywriting"] == copy["copywriting"]
 
 
 @pytest.mark.asyncio
@@ -431,7 +554,9 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
         await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "ESCALATED"
-        assert [req.node_name for req in mock.calls] == ["stage1_r1_v1_try1", "stage2_r1_v1_try1", "stage2_r1_v1_try2"]
+        assert [req.node_name for req in mock.calls] == [
+            "topic_r1_v1_try1", "copy_r1_v1_try1", "prompt_r1_v1_try1", "prompt_r1_v1_try2",
+        ]
         assert "参考素材标签缺失" in mock.calls[-1].payload["prompt"]
         draft = rec["state"]["skeleton_drafts"][0]
         assert draft["copy"]["skeleton_id"] == "S03" and draft["copy"]["creative_brief"]
@@ -456,16 +581,19 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
         await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "DONE"
-        assert [req.node_name for req in mock.calls] == ["stage1_r1_v1_try1", "stage1_r1_v1_try2", "stage2_r1_v1_try1"]
-        assert "客人段出现推销或商家身份信号" in mock.calls[1].payload["prompt"]
+        assert [req.node_name for req in mock.calls] == [
+            "topic_r1_v1_try1", "copy_r1_v1_try1", "copy_r1_v1_try2", "prompt_r1_v1_try1",
+        ]
+        assert "客人段出现推销或商家身份信号" in mock.calls[2].payload["prompt"]
         history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
-        assert len(history) == 1 and history[0]["persona"] == "人物身份1"
+        assert len(history) == 1 and history[0]["persona"] == "人物身份0"
         messages = [
             event["detail"]["message"] for event in await rt.store.get_traces(run_id)
-            if event["event_type"] == "studio_stage" and event["node_name"].startswith("stage")
+            if event["event_type"] == "studio_stage"
         ]
-        assert any("Stage 1 思考简报与口播（S03·无意沦陷" in message for message in messages)
-        assert any("Stage 2 导演分镜（前客→转身→代言" in message for message in messages)
+        assert any("选题（新加坡 · S03·无意沦陷" in message for message in messages)
+        assert any("口播文案（新加坡 · S03·无意沦陷" in message for message in messages)
+        assert any("视频提示词（新加坡 · S03·无意沦陷" in message for message in messages)
 
 
 def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> None:

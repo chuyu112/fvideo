@@ -71,7 +71,7 @@ from server.director_tasks import (
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
-from workflows.shihuaji import NarrativeDraftError, NarrativeEngine
+from workflows.shihuaji import NarrativeDraftError, NarrativeEngine, narrative_job_preview
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -228,6 +228,9 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         str(state.get("llm_display") or ""),
     )
     regions = [str(r) for r in (state.get("regions") or [])]
+    jobs = list(state.get("jobs") or [])
+    if not jobs:
+        jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
 
     return {
         "id": run_rec["run_id"],
@@ -258,7 +261,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "wardrobe_mode": normalize_wardrobe_mode(state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE),
         "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
         "references": list(state.get("locked_refs") or []),
-        "jobs": list(state.get("jobs") or []),
+        "jobs": jobs,
         "last_error": state.get("last_error"),
     }
 
@@ -1531,15 +1534,13 @@ def build_studio_router() -> APIRouter:
                     raise ValueError("自动换骨架需要普通骨架，也可以手动指定一套启用骨架")
                 picked, _ = select_skeletons_for_batch(candidates, 1, mode, region_id=profile.id)
                 draft["skeleton"] = picked[0]
-                await engine.stage1(
-                    draft,
-                    [
-                        skeleton_brief_summary(other) for other in jobs
-                        if other["id"] != job_id and other.get("creative_brief")
-                    ],
-                    checkpoint,
-                )
-            storyboard = await engine.stage2(draft, checkpoint)
+                other_briefs = [
+                    skeleton_brief_summary(other) for other in jobs
+                    if other["id"] != job_id and other.get("creative_brief")
+                ]
+                await engine.select_topic(draft, other_briefs, checkpoint)
+                await engine.write_copy(draft, other_briefs, checkpoint)
+            storyboard = await engine.write_storyboard(draft, checkpoint)
             fresh = await rt.store.get_run(run_id)
             if not fresh or fresh["updated_at"] != rec["updated_at"]:
                 raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
@@ -1571,6 +1572,8 @@ def build_studio_router() -> APIRouter:
         rec = await rt.store.get_run(run_id)
         if not rec:
             raise HTTPException(status_code=404, detail="run_id 不存在")
+        if not rec["state"].get("jobs"):
+            raise HTTPException(status_code=409, detail="请待文案和提示词就绪后再生成视频")
 
         state = dict(rec["state"])
         if req.model_id and req.model_id in LIBTV_MODELS:

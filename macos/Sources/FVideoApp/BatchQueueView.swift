@@ -69,7 +69,7 @@ struct BatchQueueView: View {
                 Spacer()
 
                 if let batch = vm.currentBatch, !vm.isCurrentBatchRunning && !vm.isPostEditing {
-                    let hasUnfinished = batch.jobs.contains { $0.status != "done" }
+                    let hasUnfinished = batch.jobs.contains(where: \.canProduceVideo)
                     if hasUnfinished {
                         Button(action: { vm.runCurrentBatchVideos() }) {
                             HStack(spacing: 5) {
@@ -96,7 +96,7 @@ struct BatchQueueView: View {
                 let selectedCount = vm.selectedJobsInCurrentBatch.count
                 let producibleIds = vm.selectedProducibleJobIds
                 let hasDone = batch.jobs.contains { $0.status == "done" }
-                let hasUnfinished = batch.jobs.contains { $0.status != "done" }
+                let hasUnfinished = batch.jobs.contains(where: \.canProduceVideo)
 
                 HStack(spacing: 8) {
                     Button(action: { vm.toggleSelectAllCurrentJobs() }) {
@@ -108,7 +108,7 @@ struct BatchQueueView: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .disabled(vm.isRunningADK || vm.isPostEditing)
+                    .disabled(vm.isCurrentBatchRunning || vm.isPostEditing || batch.jobs.allSatisfy(\.isDrafting))
 
                     Text("已选 \(selectedCount)/\(batch.jobs.count) 条")
                         .font(.caption.monospacedDigit())
@@ -465,7 +465,7 @@ private struct JobCardView: View {
         let title = job.skeletonId.map {
             "\(job.skeletonFamily ?? "")·\($0) \(job.skeletonShortTag ?? job.skeletonName ?? "")"
         } ?? "选用叙事骨架"
-        if job.status == "done" || isBusy {
+        if job.status == "done" || job.isDrafting || isBusy {
             if let family = job.skeletonFamily { SkeletonChip(text: title, family: family) }
         } else if job.skeletonId != nil || !skeletons.isEmpty {
             Menu {
@@ -515,7 +515,7 @@ private struct JobCardView: View {
         switch job.status {
         case "done": return .green
         case "running", "pending": return .blue
-        case "planned": return .purple
+        case "planned", "drafting": return .purple
         case "escalated", "failed": return .red
         default: return .secondary
         }
@@ -526,6 +526,9 @@ private struct JobCardView: View {
         case "done": return job.cached ? "已命中缓存" : "已完成"
         case "running": return job.progress > 0 ? "生成中 \(job.progress)%" : "生成中"
         case "pending": return "生成中"
+        case "drafting":
+            if job.adkStage == "prompt_ready" { return "提示词已出" }
+            return job.adkStage == "copy_ready" ? "文案已出" : "选题已出"
         case "planned": return "文案就绪"
         case "escalated": return "已达重试上限"
         case "failed": return "失败"
@@ -542,7 +545,7 @@ private struct JobCardView: View {
                         .foregroundColor(isSelected ? .accentColor : .secondary)
                 }
                 .buttonStyle(.plain)
-                .disabled(isBusy)
+                .disabled(isBusy || job.isDrafting)
                 .help("勾选此条文案，用于批量删除或批量生视频")
 
                 Text("#\(job.index)")
@@ -555,13 +558,15 @@ private struct JobCardView: View {
                     .background(Color.accentColor.opacity(0.15))
                     .foregroundColor(.accentColor)
                     .clipShape(Capsule())
-                Text("\(effectiveDuration)s")
-                    .font(.caption2.bold().monospacedDigit())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.purple.opacity(0.14))
-                    .foregroundColor(.purple)
-                    .clipShape(Capsule())
+                if !job.isDrafting || job.duration != nil {
+                    Text("\(effectiveDuration)s")
+                        .font(.caption2.bold().monospacedDigit())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.purple.opacity(0.14))
+                        .foregroundColor(.purple)
+                        .clipShape(Capsule())
+                }
                 Text(job.title)
                     .font(.subheadline.bold())
                     .lineLimit(1)
@@ -581,7 +586,7 @@ private struct JobCardView: View {
             }
 
             HStack(spacing: 6) {
-                if (job.outfitName != nil && !(job.outfitName?.isEmpty ?? true)) || wardrobeOutfits.count > 1 {
+                if !job.isDrafting && ((job.outfitName?.isEmpty == false) || wardrobeOutfits.count > 1) {
                     if let oPath = job.outfitPath,
                        FileManager.default.fileExists(atPath: oPath),
                        let thumb = AppViewModel.cachedThumbnail(path: oPath, maxPixel: 120) {
@@ -652,10 +657,15 @@ private struct JobCardView: View {
                 Spacer(minLength: 0)
             }
 
-            Text(job.copywriting)
-                .font(.callout)
-                .foregroundColor(.primary)
-                .lineLimit(isExpanded ? nil : 2)
+            if !job.copywriting.isEmpty {
+                Text(job.copywriting)
+                    .font(.callout)
+                    .lineLimit(isExpanded ? nil : 2)
+            } else if let topic = job.topicSummary, !topic.isEmpty {
+                Text(topic)
+                    .font(.callout)
+                    .lineLimit(2)
+            }
 
             if let hist = job.postHistory, !hist.isEmpty {
                 HStack(spacing: 4) {
@@ -686,34 +696,38 @@ private struct JobCardView: View {
             }
 
             HStack(spacing: 7) {
-                Button(action: onToggleExpand) {
-                    HStack(spacing: 3) {
-                        Image(systemName: isExpanded ? "chevron.up" : "square.and.pencil")
-                            .font(.system(size: 10.5, weight: .medium))
-                        Text(isExpanded ? "收起" : "编辑文案")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .lineLimit(1)
+                if !job.isDrafting || !job.copywriting.isEmpty {
+                    Button(action: onToggleExpand) {
+                        HStack(spacing: 3) {
+                            Image(systemName: isExpanded ? "chevron.up" : "square.and.pencil")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text(isExpanded ? "收起" : (job.isDrafting ? "查看文案" : "编辑文案"))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .lineLimit(1)
+                        }
                     }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(.link)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(.link)
 
-                Button(action: {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(job.videoPrompt, forType: .string)
-                }) {
-                    HStack(spacing: 3) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 10.5, weight: .medium))
-                        Text("复制")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .lineLimit(1)
+                if !job.videoPrompt.isEmpty {
+                    Button(action: {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(job.videoPrompt, forType: .string)
+                    }) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text(job.isDrafting ? "复制提示词" : "复制")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .lineLimit(1)
+                        }
                     }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(.link)
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(.link)
 
-                if !isBusy {
+                if !isBusy && !job.isDrafting {
                     Button(action: onDeleteSingle) {
                         HStack(spacing: 3) {
                             Image(systemName: "trash")
@@ -782,7 +796,7 @@ private struct JobCardView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
-                } else if !isBusy && ["planned", "failed", "pending"].contains(job.status) {
+                } else if !isBusy && job.canProduceVideo {
                     Button(action: onOpenPostEdit) {
                         HStack(spacing: 4) {
                             Image(systemName: "waveform")
@@ -819,7 +833,7 @@ private struct JobCardView: View {
                 }
             }
 
-            if isExpanded {
+            if isExpanded && !job.isDrafting {
                 Divider()
                 VStack(alignment: .leading, spacing: 6) {
                     if let q = job.qualityNotes, !q.isEmpty {

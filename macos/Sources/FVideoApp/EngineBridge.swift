@@ -1675,7 +1675,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.11"
+    private static let requiredBackendBuild = "2026.12.06.12"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -1902,6 +1902,11 @@ final class AppViewModel: ObservableObject {
             } else {
                 wardrobeGenStatus = "后台换装全部完成：已自动入柜 \(added) 套（\(modelName)）！"
                 showNotice(wardrobeGenStatus, isError: false)
+            }
+
+        case "plan_progress":
+            if runId == activeRunId || currentBatch?.id == runId {
+                await refreshBatch(runId: runId)
             }
 
         case "plan_ready":
@@ -2534,13 +2539,16 @@ final class AppViewModel: ObservableObject {
 
     var selectedProducibleJobIds: [String] {
         selectedJobsInCurrentBatch
-            .filter { $0.status != "done" }
+            .filter(\.canProduceVideo)
             .map(\.id)
     }
 
+    private var selectableJobs: [BatchJob] {
+        (currentBatch?.jobs ?? []).filter { !$0.isDrafting }
+    }
+
     var allCurrentJobsSelected: Bool {
-        guard let jobs = currentBatch?.jobs, !jobs.isEmpty else { return false }
-        return jobs.allSatisfy { selectedJobIds.contains($0.id) }
+        !selectableJobs.isEmpty && selectableJobs.allSatisfy { selectedJobIds.contains($0.id) }
     }
 
     func toggleJobSelection(_ jobId: String) {
@@ -2552,17 +2560,16 @@ final class AppViewModel: ObservableObject {
     }
 
     func toggleSelectAllCurrentJobs() {
-        guard let jobs = currentBatch?.jobs else { return }
         if allCurrentJobsSelected {
             selectedJobIds.removeAll()
         } else {
-            selectedJobIds = Set(jobs.map(\.id))
+            selectedJobIds = Set(selectableJobs.map(\.id))
         }
     }
 
     func selectUnfinishedCurrentJobs() {
         guard let jobs = currentBatch?.jobs else { return }
-        selectedJobIds = Set(jobs.filter { $0.status != "done" }.map(\.id))
+        selectedJobIds = Set(jobs.filter(\.canProduceVideo).map(\.id))
     }
 
     func clearJobSelection() {
@@ -2740,6 +2747,7 @@ final class AppViewModel: ObservableObject {
 
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
         guard !isRunningADK, regeneratingCopyJobId == nil, let batch = currentBatch else { return }
+        guard batch.jobs.contains(where: \.canProduceVideo) else { return }
         guard coreThreeReferencesLocked else {
             showNotice("请至少在左侧上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头），再点击生成视频", isError: true)
             return

@@ -605,9 +605,13 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var skeletonShortTag: String?
     var skeletonFamily: String?
     var pivotDevice: String?
+    var topicSummary: String?
     var guestCopy: String?
     var pivotLine: String?
     var spokespersonCopy: String?
+
+    var isDrafting: Bool { status == "drafting" }
+    var canProduceVideo: Bool { ["planned", "failed", "pending"].contains(status) }
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
@@ -629,6 +633,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case skeletonShortTag = "skeleton_short_tag"
         case skeletonFamily = "skeleton_family"
         case pivotDevice = "pivot_device"
+        case topicSummary = "topic_summary"
         case guestCopy = "guest_copy"
         case pivotLine = "pivot_line"
         case spokespersonCopy = "spokesperson_copy"

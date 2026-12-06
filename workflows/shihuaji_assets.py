@@ -2505,12 +2505,45 @@ STAGE1_COPY_SCHEMA: dict[str, Any] = {
         "duration": {"type": "integer", "minimum": 4},
     },
 }
+NARRATIVE_TOPIC_SCHEMA = {
+    **STAGE1_COPY_SCHEMA,
+    "required": ["title", "creative_brief"],
+    "properties": {key: STAGE1_COPY_SCHEMA["properties"][key] for key in ("title", "creative_brief")},
+}
+NARRATIVE_COPY_SCHEMA = {
+    **STAGE1_COPY_SCHEMA,
+    "required": [key for key in STAGE1_COPY_SCHEMA["required"] if key not in NARRATIVE_TOPIC_SCHEMA["required"]],
+    "properties": {
+        key: schema for key, schema in STAGE1_COPY_SCHEMA["properties"].items()
+        if key not in NARRATIVE_TOPIC_SCHEMA["properties"]
+    },
+}
 STAGE2_STORYBOARD_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["video_prompt"],
     "additionalProperties": False,
     "properties": {"video_prompt": {"type": "string", "minLength": 1}},
 }
+
+
+def build_narrative_topic_prompt(
+    *, profile: RegionProfile, skeleton: dict[str, Any], library_meta: dict[str, Any],
+    recent_history: list[dict[str, Any]], batch_used_briefs: list[dict[str, Any]],
+    brand_brief: str = "", revision_feedback: str = "",
+) -> str:
+    topic_skeleton = {key: skeleton.get(key) for key in (
+        "id", "name", "mechanism", "generatorQuestions", "guestLogic", "spokespersonLogic",
+        "assigned_pivot_device", "focus_category", "market_fit_note", "brandRevealPolicy",
+    )}
+    return f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
+地区与语气：{profile.localization_block()}｜{profile.tone_guide}
+骨架：{json.dumps(topic_skeleton, ensure_ascii=False)}
+思维协议：{json.dumps(library_meta.get('thinkingProtocol', []), ensure_ascii=False)}
+同骨架近期：{json.dumps(recent_history, ensure_ascii=False)}
+同批已选：{json.dumps(batch_used_briefs, ensure_ascii=False)}
+本批指定重点：{brand_brief or '无'}
+上轮反馈：{revision_feedback or '无'}
+标题用当地说法，十至十八字，写出具体的人、场景或缘由，避免数字、问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。与近期及同批选题相比，人物、场景、诱因至少两项全新。CTA 意图选骨架的 ctaIntent 原值。"""
 
 
 def build_stage1_copywriter_prompt(
@@ -2525,6 +2558,7 @@ def build_stage1_copywriter_prompt(
     min_duration: int = 4,
     brand_brief: str = "",
     revision_feedback: str = "",
+    topic: dict[str, Any] | None = None,
 ) -> str:
     skeleton_data = {key: skeleton[key] for key in (
         "id", "name", "mechanism", "guestLogic", "pivotLogic", "spokespersonLogic", "generatorQuestions",
@@ -2563,7 +2597,22 @@ def build_stage1_copywriter_prompt(
     )
     allowed_cta_intents = list((skeleton_data.get("spokespersonLogic") or {}).get("ctaIntent") or [])
     cta_intent_hint = f"（creative_brief.cta_intent 须直接选用以下原值之一：{' / '.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
-    return f"""Stage 1 思维编剧。为拾花集珠宝写一条本地化前客后代口播，仅输出符合 JSON Schema 的结构化内容，不执行命令或读写文件。
+    if topic is None:
+        stage = "Stage 1 思维编剧"
+        brief_rules = (
+            f"先完成 thinkingProtocol 七步，回答 generatorQuestions，再输出 creative_brief，说明人物、场景、诱因、张力、亲眼证据、情绪变化、转身理由、承诺、信任杠杆、CTA 意图{cta_intent_hint}和本地线索。"
+            "逐一与上述记录比较，persona / scene / trigger 至少两项全新，前十六个发声字也不得雷同。title 十至十八字。"
+        )
+    else:
+        stage = "第 2 步 口播文案"
+        meta.pop("thinkingProtocol", None)
+        meta.pop("variationAxes", None)
+        skeleton_data.pop("generatorQuestions", None)
+        brief_rules = (
+            f"已确定的选题与简报：{json.dumps(topic, ensure_ascii=False)}\n"
+            "直接照此选题写三段口播，沿用人物、场景、证据和 CTA；标题与简报已锁定，无需在 JSON 中重复。前十六个发声字不要与近期或同批口播重复。"
+        )
+    return f"""{stage}。为拾花集珠宝写一条本地化前客后代口播，仅输出符合 JSON Schema 的结构化内容，不执行命令或读写文件。
 市场：{profile.name}｜{profile.script_type}｜货币：{profile.currency}
 【地区决定文案与画面内容 · 六维本土化契约】
 {profile.localization_block()}
@@ -2576,11 +2625,11 @@ def build_stage1_copywriter_prompt(
 本批指定重点：{brand_brief or "无"}
 上轮门禁反馈：{revision_feedback or "无"}
 
-先完成 thinkingProtocol 七步，回答 generatorQuestions，再输出 creative_brief，说明人物、场景、诱因、张力、亲眼证据、情绪变化、转身理由、承诺、信任杠杆、CTA 意图{cta_intent_hint}和本地线索。逐一与上述记录比较，persona / scene / trigger 至少两项全新，前十六个发声字也不得雷同。
+{brief_rules}
 guest_copy 写客人亲历和证据，占总发声字数四成半至五成半。pivot_line 用指定手法承接证据，八至二十四字。spokesperson_copy 用代言口吻讲一个主承诺、一至两个信任杠杆、一个明确行动指令，口令与 cta_keyword 一致。
 代言段只陈述一次「缅甸源头翡翠 / 源头翡翠」（繁体市场用繁体）。按 brandRevealPolicy 做品牌露出，early 在客人段提及拾花集珠宝，pivot 由转身句揭晓，全片品牌至少两处，结尾用「{slogan}」。
 {codename_rule}
-title 十至十八字，hook 取自 guest_copy 的开头。copywriting 为三段严格按顺序拼接。{duration_rule} 预留约两秒闭唇微笑，只给整数 duration。口播用肯定句和本地口语，禁数字、问号、质疑词和把翡翠混称为玉。"""
+hook 取自 guest_copy 的开头。copywriting 为三段严格按顺序拼接。{duration_rule} 预留约两秒闭唇微笑，只给整数 duration。口播用肯定句和本地口语，禁数字、问号、质疑词和把翡翠混称为玉。"""
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -2606,6 +2655,53 @@ def _opening_is_repeated(opening: str, previous: str) -> bool:
     return bool(union) and len(current_bigrams & prior_bigrams) / len(union) >= 0.55
 
 
+def validate_narrative_topic(
+    item: dict[str, Any],
+    profile: RegionProfile,
+    skeleton: dict[str, Any],
+    *,
+    recent_history: list[dict[str, Any]] | None = None,
+    batch_used_briefs: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    issues = []
+    title = str(item.get("title") or "")
+    if not 6 <= _count_spoken_chars(title) <= 24:
+        issues.append("标题发声字数须在 6–24 字内")
+    if re.search(r"[?？\d]", title):
+        issues.append("选题标题须用当地口语和中文数字，避免问号")
+    creative_brief = item.get("creative_brief") or {}
+    if fact_issue := showroom_fact_issue({"title": title, "video_prompt": str(creative_brief.get("scene") or "")}, profile):
+        issues.append(fact_issue)
+    brief = skeleton_brief_summary(item)
+    cta_intent = str((item.get("creative_brief") or {}).get("cta_intent") or "").strip()
+    allowed_cta = [str(x).strip() for x in (skeleton.get("spokespersonLogic", {}).get("ctaIntent") or []) if str(x).strip()]
+    if allowed_cta:
+        _t2s = str.maketrans("發畫冊報價對選領圖單開給點留訊問與為實這點來們", "发画册报价对选领图单开给点留讯问与为实这点来们")
+        norm_cta = cta_intent.translate(_t2s)
+        matched_cta = any(
+            norm_cta == a.translate(_t2s)
+            or a.translate(_t2s) in norm_cta
+            or norm_cta in a.translate(_t2s)
+            for a in allowed_cta
+        )
+        if not norm_cta or not matched_cta:
+            issues.append(f"creative_brief.cta_intent 须符合骨架的 CTA 意图（可选：{' / '.join(allowed_cta)}）")
+    for target, used in (("同批", batch_used_briefs), ("历史", recent_history)):
+        for old in used or []:
+            comparable = [key for key in ("persona", "scene", "trigger") if old.get(key)]
+            matched = sum(
+                _spoken_only(str(brief[key])).casefold() == _spoken_only(str(old[key])).casefold()
+                for key in comparable
+            )
+            if matched >= 2:
+                issues.append(f"{target}人物、场景、诱因至少两项须全新")
+                break
+        if any(_opening_is_repeated(brief["opening_first16"], str(old.get("opening_first16") or ""))
+               for old in used or []):
+            issues.append(f"{target}开头撞车，请换掉前十六个发声字")
+    return issues
+
+
 def validate_stage1_copy(
     item: dict[str, Any],
     profile: RegionProfile,
@@ -2618,7 +2714,9 @@ def validate_stage1_copy(
     auto_duration: bool = True,
     min_duration: int = 4,
 ) -> list[str]:
-    issues = []
+    issues = validate_narrative_topic(
+        item, profile, skeleton, recent_history=recent_history, batch_used_briefs=batch_used_briefs,
+    )
     guest, pivot, spokesperson = (str(item.get(key) or "").strip() for key in SKELETON_COPY_FIELDS)
     copy = combine_skeleton_copy(item)
     if not all(_count_spoken_chars(part) for part in (guest, pivot, spokesperson)):
@@ -2660,8 +2758,6 @@ def validate_stage1_copy(
     hook = str(item.get("hook") or "")
     title = str(item.get("title") or "")
     cta = str(item.get("cta_keyword") or "").strip()
-    if not 6 <= _count_spoken_chars(title) <= 24:
-        issues.append("标题发声字数须在 6–24 字内")
     spoken = "\n".join((copy, hook, title, cta))
     spoken_hook = _spoken_only(hook)
     spoken_guest = _spoken_only(guest)
@@ -2695,33 +2791,6 @@ def validate_stage1_copy(
     if fact_issue := showroom_fact_issue(dict(item, copywriting=copy), profile):
         issues.append(fact_issue)
 
-    brief = skeleton_brief_summary(item)
-    cta_intent = str((item.get("creative_brief") or {}).get("cta_intent") or "").strip()
-    allowed_cta = [str(x).strip() for x in (skeleton.get("spokespersonLogic", {}).get("ctaIntent") or []) if str(x).strip()]
-    if allowed_cta:
-        _t2s = str.maketrans("發畫冊報價對選領圖單開給點留訊問與為實這點來們", "发画册报价对选领图单开给点留讯问与为实这点来们")
-        norm_cta = cta_intent.translate(_t2s)
-        matched_cta = any(
-            norm_cta == a.translate(_t2s)
-            or a.translate(_t2s) in norm_cta
-            or norm_cta in a.translate(_t2s)
-            for a in allowed_cta
-        )
-        if not norm_cta or not matched_cta:
-            issues.append(f"creative_brief.cta_intent 须符合骨架的 CTA 意图（可选：{' / '.join(allowed_cta)}）")
-    for target, used in (("同批", batch_used_briefs), ("历史", recent_history)):
-        for old in used or []:
-            comparable = [key for key in ("persona", "scene", "trigger") if old.get(key)]
-            matched = sum(
-                _spoken_only(str(brief[key])).casefold() == _spoken_only(str(old[key])).casefold()
-                for key in comparable
-            )
-            if matched >= 2:
-                issues.append(f"{target}人物、场景、诱因至少两项须全新")
-                break
-        if any(_opening_is_repeated(brief["opening_first16"], str(old.get("opening_first16") or ""))
-               for old in used or []):
-            issues.append(f"{target}开头撞车，请换掉前十六个发声字")
     return issues
 
 
@@ -2828,7 +2897,7 @@ def build_stage2_storyboard_prompt(
         matched_categories=matched_cats,
     )
     showcase_section = f"\n{showcase_block}" if showcase_block else ""
-    return f"""Stage 2 分镜导演。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
+    return f"""第 3 步 视频提示词。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 骨架：{skeleton.get("name", "")}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
 【地区决定提示词与成片内容 · 六维本土化契约（同框客人/路人/氛围群像的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 主讲人花花时严格遵循参考图原貌）】
 {profile.localization_block()}
@@ -2848,32 +2917,55 @@ def build_stage2_storyboard_prompt(
 上轮门禁反馈：{revision_feedback or "无"}"""
 
 
+_STORYBOARD_TIME_HEADING = re.compile(
+    r"^(?:(?:第?[一二三四五六七八九十\d]+(?:段)?)[\s、.．：:｜|]+)?"
+    r"[*>_【\[]*\s*"
+    r"(?:(?P<shot>[镜鏡][头頭]\s*(?:\d+(?:[.-]\d+)*|[一二三四五六七八九十]+))"
+    r"|客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|(?:尾[镜鏡])?定格)"
+    r"[\s*_'`【（(\[｜|：:]*"
+    r"(?P<start>\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至−]\s*(?P<end>\d+(?:\.\d+)?)\s*(?:秒|s)"
+)
+
+
+def _storyboard_time_windows(video_prompt: str) -> list[tuple[float, float]]:
+    shots: list[tuple[float, float]] = []
+    segments: list[tuple[float, float]] = []
+    for line in video_prompt.splitlines():
+        heading = _STORYBOARD_TIME_HEADING.match(line.lstrip(" \t-+>#*_`【[|"))
+        if heading:
+            windows = shots if heading.group("shot") else segments
+            windows.append((float(heading["start"]), float(heading["end"])))
+
+    if not shots:
+        return segments
+    if any(previous[0] >= current[0] for previous, current in itertools.pairwise(shots)):
+        return []
+    # A segment heading can stand on its own. When detailed shots describe that span,
+    # the heading is a summary and must not be counted as an additional shot.
+    undivided_segments = [
+        (start, end) for start, end in segments
+        if all(min(end, shot_end) <= max(start, shot_start) for shot_start, shot_end in shots)
+    ]
+    return sorted([*shots, *undivided_segments])
+
+
 def _timeline_covers_checkpoints(actual: list[tuple[float, float]], expected: list[float], tol: float = 0.25) -> bool:
-    """
-    Accept either exact 4-segment windows OR fast-cut sub-shots that sequentially
-    bridge every boundary checkpoint (0.0 -> guest_end -> pivot_end -> speak_end -> duration).
-    """
-    if not actual or len(expected) < 2:
-        return False
-    idx = 0
-    for seg_start, seg_end in itertools.pairwise(expected):
-        # Advance to first window starting near seg_start
-        while idx < len(actual) and actual[idx][0] < seg_start - tol:
-            idx += 1
-        if idx >= len(actual) or abs(actual[idx][0] - seg_start) > tol:
-            return False
-        cur_end = actual[idx][1]
-        idx += 1
-        # Allow fast-cut sub-shots inside the segment bridging up to seg_end
-        while cur_end < seg_end - tol and idx < len(actual):
-            nxt_start, nxt_end = actual[idx]
-            if nxt_start > cur_end + tol:
+    """Verify a continuous, ordered sequence of shots across each required boundary."""
+    index = 0
+    for segment_start, segment_end in itertools.pairwise(expected):
+        first = index
+        end = segment_start
+        while index < len(actual):
+            shot_start, shot_end = actual[index]
+            if abs(shot_start - end) > tol or shot_end <= shot_start or shot_end <= end:
                 return False
-            cur_end = max(cur_end, nxt_end)
-            idx += 1
-        if abs(cur_end - seg_end) > tol:
+            end = shot_end
+            index += 1
+            if end >= segment_end - tol:
+                break
+        if index == first or abs(end - segment_end) > tol:
             return False
-    return True
+    return bool(actual) and index == len(actual)
 
 
 def _find_line_or_clauses_in_order(script: str, line: str, start_pos: int) -> int:
@@ -2917,14 +3009,9 @@ def validate_stage2_storyboard(
             position = next_pos
     points = calculate_stage2_timeline(item)
     expected = [0.0, *points.values(), float(item["duration"])]
-    actual = [
-        (float(start), float(end)) for start, end in re.findall(
-            r"(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)",
-            video_prompt,
-        )
-    ]
-    if not _timeline_covers_checkpoints(actual, expected):
-        issues.append("分镜须依次使用确定性客人、转身、代言、定格切点")
+    if not _timeline_covers_checkpoints(_storyboard_time_windows(video_prompt), expected):
+        checkpoints = " → ".join(f"{point:.1f}" for point in expected)
+        issues.append(f"镜头时间须连续、无明显重叠，并依次经过客人、转身、代言和定格切点（{checkpoints} 秒）")
     hits = [term for term in PROMPT_FORBIDDEN_TERMS if term in video_prompt]
     hits.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(video_prompt, term))
     if hits:
