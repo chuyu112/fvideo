@@ -496,70 +496,19 @@ struct ControlPanel: View {
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.12), lineWidth: 1))
                 }
 
-                // Primary Action Buttons (custom full-height macOS buttons — never clamped by AppKit bezel)
                 let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion
-                VStack(spacing: 10) {
-                    if vm.isRunningADK {
-                        Button(action: { vm.stopRunningADK() }) {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text("运行中 · 点击停止")
-                                    .font(.system(size: 16, weight: .bold))
-                            }
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11)
-                                    .fill(Color.red)
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 11))
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        let draftDisabled = totalCount == 0
-                        Button(action: { vm.launchADKProduction(planOnly: true) }) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "doc.text.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                Text("一键出文案")
-                                    .font(.system(size: 16, weight: .bold))
-                            }
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11)
-                                    .fill(Color.purple.opacity(draftDisabled ? 0.38 : 1.0))
-                            )
-                            .shadow(color: Color.purple.opacity(draftDisabled ? 0 : 0.22), radius: 5, y: 2)
-                            .contentShape(RoundedRectangle(cornerRadius: 11))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(draftDisabled)
-
-                        let videoDisabled = !vm.coreThreeReferencesLocked || totalCount == 0
-                        Button(action: { vm.launchADKProduction(planOnly: false) }) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "sparkles.tv.fill")
-                                    .font(.system(size: 15, weight: .bold))
-                                Text("一键出文案生视频")
-                                    .font(.system(size: 16, weight: .bold))
-                            }
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(
-                                RoundedRectangle(cornerRadius: 11)
-                                    .fill(Color.blue.opacity(videoDisabled ? 0.38 : 1.0))
-                            )
-                            .shadow(color: Color.blue.opacity(videoDisabled ? 0 : 0.24), radius: 5, y: 2)
-                            .contentShape(RoundedRectangle(cornerRadius: 11))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(videoDisabled)
-                    }
+                let draftDisabled = totalCount == 0 || vm.isCreatingVideoTasks
+                Button(action: { vm.createVideoTasks() }) {
+                    Label(totalCount > 0 ? "创建 \(totalCount) 个任务" : "创建任务", systemImage: "doc.text.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(Color.purple.opacity(draftDisabled ? 0.38 : 1)))
+                        .contentShape(RoundedRectangle(cornerRadius: 11))
                 }
+                .buttonStyle(.plain)
+                .disabled(draftDisabled)
             }
             .padding(12)
             .background(Color(NSColor.controlBackgroundColor))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -26,6 +27,7 @@ from workflows.shihuaji_assets import (
     build_stage2_storyboard_prompt,
     calculate_stage2_timeline,
     combine_skeleton_copy,
+    complete_stage2_storyboard_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
     load_recent_skeleton_history,
@@ -48,6 +50,8 @@ SKELETON_JOB_FIELDS = (
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
+Checkpoint = Callable[[], Awaitable[None]]
+VideoProducer = Callable[[ExecutionContext, list[dict[str, Any]], Checkpoint, asyncio.Semaphore], Awaitable[None]]
 
 
 class NarrativeDraftError(RuntimeError):
@@ -120,6 +124,10 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         if not topic:
             continue
         storyboard = draft.get("storyboard") or {}
+        draft_error = draft.get("draft_error")
+        if stopped and not storyboard:
+            attempt = draft.get("stage2" if copy else "stage1") or {}
+            draft_error = draft_error or attempt.get("feedback")
         skeleton = draft["skeleton"]
         brief = topic.get("creative_brief") or {}
         timings = draft.get("timings") or {}
@@ -128,8 +136,8 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         if storyboard:
             stage = "prompt_ready"
             detail = (
-                f"提示词已就绪（耗时 {total_txt}：{breakdown}），等待本批完成"
-                if total_txt and breakdown else "提示词已就绪，等待本批完成"
+                f"提示词已就绪（耗时 {total_txt}：{breakdown}）"
+                if total_txt and breakdown else "提示词已就绪"
             )
         elif copy:
             stage = "copy_ready"
@@ -138,20 +146,79 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
             stage = "topic_ready"
             topic_txt = format_elapsed_sec(timings.get("topic_sec"))
             detail = f"选题已就绪（{topic_txt}），等待生成文案" if topic_txt else "选题已就绪，等待生成文案"
-        index = int(draft["region_index"]) * variants + int(draft["variant"])
+        index = state.get("task_index") or int(draft["region_index"]) * variants + int(draft["variant"])
+        job_id = narrative_job_id(run_id, draft)
+        if produced := (state.get("early_video_jobs") or {}).get(job_id):
+            job = dict(produced)
+            if stopped and job["status"] in {"pending", "running"}:
+                job.update(status="failed", detail="视频生成已中断，可单独重试", error="视频生成已中断")
+            jobs.append(job)
+            continue
+        metadata = {**copy, **storyboard}
         jobs.append({
-            "id": narrative_job_id(run_id, draft), "index": index,
-            "region": draft["region"], "variant": draft["variant"], "title": topic["title"],
+            **{key: metadata[key] for key in SKELETON_JOB_FIELDS if key in metadata},
+            "id": job_id, "index": index,
+            "region": draft["region"], "variant": state.get("task_variant") or draft["variant"], "title": topic["title"],
             "creative_brief": brief, "duration": copy.get("duration"),
             "topic_summary": " · ".join(str(brief[key]) for key in ("scene", "trigger") if brief.get(key)),
             "hook": copy.get("hook", ""), "copywriting": copy.get("copywriting", ""),
-            "video_prompt": storyboard.get("video_prompt", ""), "status": "drafting", "adk_stage": stage,
-            "detail": "批次已停止，已保存阶段结果" if stopped else detail, "progress": 0, "cached": False,
+            "video_prompt": storyboard.get("video_prompt", ""),
+            "status": ("planned" if storyboard else "failed") if stopped else "drafting",
+            "adk_stage": "failed" if draft_error else stage,
+            "detail": str(draft_error or ("生成已中断，已保存阶段结果" if stopped and not storyboard else detail)),
+            "error": draft_error, "progress": 0, "cached": False,
             "copy_elapsed_sec": timings.get("total_sec"), "stage_timings": dict(timings) if timings else None,
             "skeleton_id": skeleton["id"], "skeleton_name": skeleton["name"],
             "skeleton_short_tag": skeleton.get("shortTag"), "skeleton_family": skeleton.get("family"),
         })
     return jobs
+
+
+class ParallelVideoProduction:
+    """Keep one batch state while independently enqueueing and checkpointing its video jobs."""
+
+    def __init__(
+        self, ctx: ExecutionContext, task_group: asyncio.TaskGroup, produce: VideoProducer, checkpoint: Checkpoint,
+        *, planning: bool = False,
+    ) -> None:
+        self.ctx = ctx
+        self.task_group = task_group
+        self.produce = produce
+        self.checkpoint = checkpoint
+        self.planning = planning
+        self.slots = asyncio.Semaphore(max(1, min(4, int(ctx.state.get("concurrency", 2)))))
+
+    async def submit(self, state: dict[str, Any]) -> None:
+        requested, = state["jobs"]
+        if self.planning:
+            queued = self.ctx.state.setdefault("early_video_jobs", {})
+            job = queued.get(requested["id"], requested)
+        else:
+            job = next(j for j in self.ctx.state["jobs"] if j["id"] == requested["id"])
+        if job is not requested and job["status"] not in {"planned", "failed"}:
+            return
+        task = self.render(state, [job])
+        try:
+            self.task_group.create_task(task)
+        except RuntimeError as exc:
+            task.close()
+            raise NarrativeDraftError("批次正在收尾，请稍后单独提交这条") from exc
+        job.update(requested)
+        if self.planning:
+            queued[job["id"]] = job
+        await self.checkpoint()
+
+    async def render(self, state: dict[str, Any], jobs: list[dict[str, Any]]) -> None:
+        try:
+            await self.produce(replace(self.ctx, state=state), jobs, self.checkpoint, self.slots)
+        except Exception as exc:
+            for job in jobs:
+                if job["status"] in {"pending", "running"}:
+                    job.update(status="failed", detail=f"生成失败：{exc}", error=str(exc))
+            await self.checkpoint()
+
+
+active_video_batches: dict[str, ParallelVideoProduction] = {}
 
 
 class NarrativeEngine:
@@ -343,6 +410,17 @@ class NarrativeEngine:
         skeleton = dict(draft["skeleton"])
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
         t0 = time.monotonic()
+
+        def validate_storyboard(result: dict[str, Any]) -> list[str]:
+            prompt = complete_stage2_storyboard_voice(
+                str(result.get("video_prompt") or ""), profile,
+                is_three_ref=self.is_three_ref, model_id=self.model_id,
+            )
+            result["video_prompt"] = prompt
+            return validate_stage2_storyboard(
+                prompt, item, profile, is_three_ref=self.is_three_ref, model_id=self.model_id,
+            )
+
         result = await self._stage(
             f"prompt_{draft['key']}",
             f"视频提示词（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
@@ -351,10 +429,7 @@ class NarrativeEngine:
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
                 is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
             ),
-            lambda result: validate_stage2_storyboard(
-                str(result.get("video_prompt") or ""), item, profile, is_three_ref=self.is_three_ref,
-                model_id=self.model_id,
-            ),
+            validate_storyboard,
             draft.setdefault("stage2", {}),
             checkpoint,
         )
@@ -373,7 +448,9 @@ async def plan_narrative_batch(
     regions: list[str],
     variants: int,
     direct_items: dict[int, dict[str, Any]],
+    produce: VideoProducer,
 ) -> list[tuple[str, list[dict[str, Any]], str]]:
+    started = time.monotonic()
     state = ctx.state
     workspace = skeleton_workspace()
     library = state.get("skeleton_library_snapshot") or await asyncio.to_thread(load_skeleton_library, workspace)
@@ -395,10 +472,14 @@ async def plan_narrative_batch(
         mode = normalize_skeleton_mode(state.get("skeleton_mode") or library["mode"])
         pool = state.get("skeleton_pool")
         start_index = state.get("skeleton_start_index")
-        picked, next_index = await asyncio.to_thread(
-            reserve_skeletons_for_batch, library, library["skeletons"] if pool is None else pool,
-            [profile.id for _, profile, _ in slots], mode, start_index, workspace,
-        )
+        task_skeleton = state.get("task_skeleton")
+        if task_skeleton:
+            picked, next_index = [task_skeleton], library["nextSequentialIndex"]
+        else:
+            picked, next_index = await asyncio.to_thread(
+                reserve_skeletons_for_batch, library, library["skeletons"] if pool is None else pool,
+                [profile.id for _, profile, _ in slots], mode, start_index, workspace,
+            )
         if len(picked) != len(slots):
             raise NarrativeDraftError("叙事骨架库没有启用项，请先启用至少一套")
         state["skeleton_mode"] = mode
@@ -429,27 +510,34 @@ async def plan_narrative_batch(
     pending_drafts = [draft for draft in drafts if "storyboard" not in draft and not draft.get("draft_error")]
     waves = plan_balanced_waves(pending_drafts, max_per_wave=wave_cap)
     first_exc: BaseException | None = None
-    for wave_idx, wave in enumerate(waves, start=1):
-        if len(waves) > 1:
-            await ctx.store.emit_trace(
-                ctx.run_id,
-                "studio_stage",
-                node_name="draft_and_gate_regions",
-                detail={
-                    "message": (
-                        f"共 {len(pending_drafts)} 条任务，均衡分 {len(waves)} 轮并发执行"
-                        f"（第 {wave_idx}/{len(waves)} 轮 · {len(wave)} 条）"
+    try:
+        async with asyncio.TaskGroup() as group:
+            if state.get("plan_only") and not state.get("require_approval"):
+                active_video_batches[ctx.run_id] = ParallelVideoProduction(ctx, group, produce, checkpoint, planning=True)
+            for wave_idx, wave in enumerate(waves, start=1):
+                if len(waves) > 1:
+                    await ctx.store.emit_trace(
+                        ctx.run_id,
+                        "studio_stage",
+                        node_name="draft_and_gate_regions",
+                        detail={
+                            "message": (
+                                f"共 {len(pending_drafts)} 条任务，均衡分 {len(waves)} 轮并发执行"
+                                f"（第 {wave_idx}/{len(waves)} 轮 · {len(wave)} 条）"
+                            )
+                        },
                     )
-                },
-            )
-        outcomes = await asyncio.gather(*(run_draft(draft) for draft in wave), return_exceptions=True)
-        for draft, outcome in zip(wave, outcomes, strict=True):
-            if isinstance(outcome, BaseException):
-                draft["draft_error"] = str(outcome)
-                if first_exc is None:
-                    first_exc = outcome
-        if any(draft.get("draft_error") for draft in wave):
-            await checkpoint()
+                outcomes = await asyncio.gather(*(run_draft(draft) for draft in wave), return_exceptions=True)
+                for draft, outcome in zip(wave, outcomes, strict=True):
+                    if isinstance(outcome, BaseException):
+                        draft["draft_error"] = str(outcome)
+                        if first_exc is None:
+                            first_exc = outcome
+                if any(draft.get("draft_error") for draft in wave):
+                    await checkpoint()
+            state["plan_elapsed_sec"] = round(time.monotonic() - started, 2)
+    finally:
+        active_video_batches.pop(ctx.run_id, None)
 
     succeeded_count = sum(
         1 for draft in drafts if "copy" in draft and "storyboard" in draft and not draft.get("draft_error")

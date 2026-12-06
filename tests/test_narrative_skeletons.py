@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from jsonschema import validate
 
-from kernel.models import CapabilityRequest, CapabilityResult
+from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
 from server.app import create_control_plane_app
 from server.director_tasks import merge_dispatch
 from tests.mock_providers import MockSuccessProvider
@@ -320,6 +320,13 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
         f"镜头6（{t['speak_end_sec']:.1f}-{float(item['duration']):.1f}秒）：闭唇微笑定格。"
     )
     assert assets.validate_stage2_storyboard(fast_cut_prompt, item, profile, is_three_ref=False) == []
+    implicit_voice = fast_cut_prompt.replace("跨语种 100% 复刻花花本人音色演绎地道香港粤语。", "沿用花花本人音色講香港粵語。")
+    implicit_voice = assets.sync_prompt_duration_spec(implicit_voice, item["duration"])
+    assert assets.validate_stage2_storyboard(implicit_voice, item, profile, is_three_ref=False)
+    completed_voice = assets.complete_stage2_storyboard_voice(implicit_voice, profile, is_three_ref=False)
+    assert completed_voice.startswith(implicit_voice.splitlines()[0])
+    assert assets.validate_stage2_storyboard(completed_voice, item, profile, is_three_ref=False) == []
+    assert assets.complete_stage2_storyboard_voice(completed_voice, profile, is_three_ref=False) == completed_voice
 
 
 def _storyboard_from_prompt(prompt: str) -> str:
@@ -350,6 +357,24 @@ def test_storyboard_timing_ignores_notes_and_nested_segment_headings(timed_shots
     actual = assets._storyboard_time_windows(timed_shots)
     assert actual == [(0.0, 4.0), (4.0, 13.0), (13.0, 14.5), (14.5, 26.0), (26.0, 28.0)]
     assert assets._timeline_covers_checkpoints(actual, [0.0, 13.0, 14.5, 26.0, 28.0])
+
+
+def test_storyboard_timing_accepts_leading_ranges_and_inline_shots() -> None:
+    prompt = """【0.0–13.0 秒｜開場直推】
+- 0.0–4.0 秒｜街景。4.0–13.0 秒，窗邊選貨。
+13.0–14.5 秒｜自然銜接
+【保障與收口 14.5–26.0 秒】
+14.5–20.0 秒　正面中近景。
+20.0–26.0 秒｜翻畫冊，品牌尾句留 0.1–0.2 秒氣口。
+26.0–28.0 秒｜閉唇微笑定格。"""
+    checkpoints = [0.0, 13.0, 14.5, 26.0, 28.0]
+    assert assets._timeline_covers_checkpoints(assets._storyboard_time_windows(prompt), checkpoints)
+    for broken in (
+        prompt.replace("4.0–13.0 秒，", "4.8–13.0 秒，"),
+        prompt.replace("20.0–26.0 秒｜", "19.0–26.0 秒｜"),
+        prompt.replace("保障與收口 14.5–26.0", "保障與收口 14.5–25.0"),
+    ):
+        assert not assets._timeline_covers_checkpoints(assets._storyboard_time_windows(broken), checkpoints)
 
 
 @pytest.mark.parametrize(("original", "edit"), [
@@ -468,6 +493,192 @@ async def test_queue_shows_topic_before_copy_and_keeps_the_same_card(tmp_path: P
         assert finished["status"] == "planned" and finished["video_prompt"]
         traces = await rt.store.get_traces(run_id)
         assert sum(event["event_type"] == "plan_progress" for event in traces) >= 3
+
+
+@pytest.mark.asyncio
+async def test_ready_job_can_produce_while_other_storyboard_is_running(
+    tmp_path: Path, isolated_library: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FVIDEO_WORKSPACE", str(tmp_path / "studio"))
+    app = _create_app(tmp_path)
+    mock = _mock_narrative()
+    second_started, release_second = asyncio.Event(), asyncio.Event()
+    video_started, release_video = asyncio.Event(), asyncio.Event()
+    references = {}
+    for slot in ("protagonist", "lobby", "reference_audio"):
+        path = tmp_path / slot
+        path.write_bytes(b"mock reference")
+        references[slot] = str(path)
+
+    async with app.router.lifespan_context(app), AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test",
+    ) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        execute = rt.executor.execute
+        video_calls = []
+
+        async def execute_with_pauses(req, budget_state):
+            if req.node_name.startswith("prompt_r1_v2"):
+                second_started.set()
+                await release_second.wait()
+                return CapabilityResult(status="completed", provider="test", data={"video_prompt": "错误时间轴"})
+            if req.capability == CapabilityType.MEDIA_PROCESS:
+                return CapabilityResult(status="completed", provider="test", data={"passed": True})
+            if req.capability == CapabilityType.VIDEO_GENERATE:
+                if req.payload.get("action") == "upload_refs":
+                    data = {"project_id": "video-test", "uploaded_refs": references}
+                else:
+                    video_calls.append(req.node_name)
+                    video_started.set()
+                    await release_video.wait()
+                    path = Path(req.payload["output_path"])
+                    path.write_bytes(b"mock video")
+                    data = {"output_path": str(path)}
+                return CapabilityResult(status="completed", provider="test", data=data)
+            return await execute(req, budget_state)
+
+        monkeypatch.setattr(rt.executor, "execute", execute_with_pauses)
+        submitted = await client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 2, "plan_only": True,
+            "references": references, "normalize_loudness": False,
+        })
+        assert submitted.status_code == 200, submitted.text
+        run_id = submitted.json()["run_id"]
+        run_task = rt.scheduler._active_tasks[run_id]
+        url = f"{STUDIO}/batches/{run_id}"
+        try:
+            await asyncio.wait_for(second_started.wait(), timeout=4)
+            async with asyncio.timeout(4):
+                while True:
+                    batch = (await client.get(url)).json()["batch"]
+                    ready, blocked = batch["jobs"]
+                    if ready["video_prompt"]:
+                        break
+                    await asyncio.sleep(0.02)
+            assert batch["early_video_available"] and batch["run_status"] == "RUNNING"
+            assert (await client.post(url + "/produce", json={"only_job_id": blocked["id"]})).status_code == 409
+            command = {"only_job_id": ready["id"]}
+            response = await client.post(url + "/produce", json=command)
+            assert response.status_code == 200, response.text
+            await asyncio.wait_for(video_started.wait(), timeout=4)
+            assert (await client.post(url + "/produce", json=command)).status_code == 200
+            assert not release_second.is_set()
+            assert video_calls == [f"video_{ready['id']}"]
+        finally:
+            release_video.set()
+            release_second.set()
+
+        await asyncio.wait_for(run_task, timeout=4)
+        batch = (await client.get(url)).json()["batch"]
+        assert batch["status"] == "partial" and not batch["early_video_available"]
+        done, failed = batch["jobs"]
+        assert done["id"] == ready["id"] and done["status"] == "done" and done["output_path"]
+        assert failed["id"] == blocked["id"] and failed["status"] == "failed" and not failed["video_prompt"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("independent", [True, False])
+async def test_nine_ready_videos_allow_concurrent_single_submissions(
+    tmp_path: Path, isolated_library: Path, monkeypatch: pytest.MonkeyPatch, independent: bool,
+) -> None:
+    monkeypatch.setenv("FVIDEO_WORKSPACE", str(tmp_path / "studio"))
+    app = _create_app(tmp_path)
+    mock = _mock_narrative()
+    refs = {}
+    for slot in ("protagonist", "lobby", "reference_audio"):
+        ref = tmp_path / slot
+        ref.write_bytes(b"mock reference")
+        refs[slot] = str(ref)
+
+    async with app.router.lifespan_context(app), AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test",
+    ) as client:
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        execute = rt.executor.execute
+        targets: list[str] = []
+        calls: list[str] = []
+        started = [asyncio.Event(), asyncio.Event()]
+        release = [asyncio.Event(), asyncio.Event()]
+
+        async def mock_media(req, budget_state):
+            if req.capability == CapabilityType.MEDIA_PROCESS:
+                return CapabilityResult(status="completed", provider="test", data={"passed": True})
+            if req.capability != CapabilityType.VIDEO_GENERATE:
+                return await execute(req, budget_state)
+            if req.payload.get("action") == "upload_refs":
+                return CapabilityResult(status="completed", provider="test", data={"project_id": req.run_id, "uploaded_refs": refs})
+            job_id = req.node_name.removeprefix("video_")
+            calls.append(job_id)
+            index = targets.index(job_id)
+            if index < 2:
+                started[index].set()
+                await release[index].wait()
+            if index == 2:
+                raise RuntimeError("仅第三条的模拟生成失败")
+            out = Path(req.payload["output_path"])
+            out.write_bytes(b"mock video")
+            return CapabilityResult(status="completed", provider="test", data={"output_path": str(out)})
+
+        monkeypatch.setattr(rt.executor, "execute", mock_media)
+        response = await client.post(f"{STUDIO}/{'tasks' if independent else 'batches'}", json={
+            "regions": ["sg"], "variants_per_region": 9, "plan_only": True, "references": refs,
+            "normalize_loudness": False, "concurrency": 2,
+        })
+        assert response.status_code == 200, response.text
+        result = response.json()
+        runs = [row["id"] for row in result["tasks"]] if independent else [result["run_id"]]
+        assert len(set(runs)) == (9 if independent else 1)
+        if independent:
+            assert [task["jobs"][0]["index"] for task in result["tasks"]] == list(range(1, 10))
+
+        async def read_jobs() -> dict[int, tuple[str, dict]]:
+            tasks = {}
+            for run in runs:
+                batch = (await client.get(f"{STUDIO}/batches/{run}")).json()["batch"]
+                assert batch["independent_task"] is independent
+                for job in batch["jobs"]:
+                    tasks[job["index"]] = (run, job)
+            return tasks
+
+        await asyncio.wait_for(rt.scheduler.wait_all(), timeout=8)
+        tasks = await read_jobs()
+        assert len(tasks) == 9 and all(job["status"] == "planned" for _, job in tasks.values())
+        assert mock.max_in_flight > 1
+        targets.extend(tasks[index][1]["id"] for index in (1, 2, 3))
+
+        async def produce(index: int) -> None:
+            run, job = tasks[index]
+            result = await client.post(f"{STUDIO}/batches/{run}/produce", json={"only_job_id": job["id"]})
+            assert result.status_code == 200, result.text
+
+        try:
+            await produce(1)
+            await asyncio.wait_for(started[0].wait(), timeout=4)
+            await produce(2)
+            await asyncio.wait_for(started[1].wait(), timeout=4)
+            await produce(3)
+            await produce(2)
+            if independent:
+                stop = await client.post(f"{STUDIO}/batches/{tasks[1][0]}/cancel")
+                assert stop.status_code == 200, stop.text
+            same_time = await read_jobs()
+            assert same_time[2][1]["status"] == "running"
+            assert same_time[4][1]["status"] == "planned"
+        finally:
+            for hold in release:
+                hold.set()
+
+        await asyncio.wait_for(rt.scheduler.wait_all(), timeout=8)
+        final = await read_jobs()
+        assert calls == targets
+        assert final[1][1]["status"] == ("failed" if independent else "done")
+        assert final[2][1]["status"] == "done"
+        assert final[3][1]["status"] == "failed"
+        assert all(final[index][1]["status"] == "planned" for index in range(4, 10))
 
 
 def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) -> None:

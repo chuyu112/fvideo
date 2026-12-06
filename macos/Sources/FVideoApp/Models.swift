@@ -611,7 +611,28 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var spokespersonCopy: String?
 
     var isDrafting: Bool { status == "drafting" }
-    var canProduceVideo: Bool { ["planned", "failed", "pending"].contains(status) }
+    var canProduceVideo: Bool { hasVideoPrompt && ["planned", "failed", "pending"].contains(status) }
+    var canProduceEarlyVideo: Bool { isDrafting && adkStage == "prompt_ready" && hasVideoPrompt }
+    private var hasVideoPrompt: Bool { !videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var displayStatus: String {
+        switch status {
+        case "done": return cached ? "已命中缓存" : "已完成"
+        case "running": return progress > 0 ? "生视频 \(progress)%" : "生视频中"
+        case "pending": return "等待生视频"
+        case "drafting":
+            switch adkStage {
+            case "prompt_ready": return "分镜就绪"
+            case "copy_ready": return "文案已出"
+            case "selecting_topic": return "选题中"
+            default: return "选题已出"
+            }
+        case "planned": return "分镜就绪"
+        case "escalated": return "重试已用完"
+        case "failed": return "失败"
+        default: return status
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
@@ -646,6 +667,9 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     let createdAt: String
     var status: String
     var runStatus: String?
+    var earlyVideoAvailable: Bool?
+    var independentTask: Bool?
+    var hasCoreReferences: Bool?
     var modelId: String
     var modelName: String
     var ratio: String
@@ -665,6 +689,10 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var wardrobeCount: Int?
     var nextSequentialIndex: Int?
     var jobs: [BatchJob]
+
+    var isActive: Bool {
+        ["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running"
+    }
 
     private func parsedCreatedDate() -> Date? {
         let f1 = ISO8601DateFormatter()
@@ -709,6 +737,9 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, name, status, ratio, duration, resolution, concurrency, jobs, count
         case runStatus = "run_status"
+        case earlyVideoAvailable = "early_video_available"
+        case independentTask = "independent_task"
+        case hasCoreReferences = "has_core_references"
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"
@@ -729,6 +760,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
 struct ToolHealth: Equatable {
     var adkReady: Bool = false
     var adkVersion: String = ""
+    var backendBuild: String = ""
     var piReady: Bool = false
     var directorReady: Bool = false
     var directorDetail: String = "检查中…"

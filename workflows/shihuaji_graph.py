@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,9 +34,12 @@ from plugins.custom.libtv_cli import (
     plan_libtv_count_chunks,
 )
 from workflows.shihuaji import (
+    ParallelVideoProduction,
     SKELETON_JOB_FIELDS,
+    active_video_batches,
     format_elapsed_sec,
     format_stage_timings,
+    narrative_job_id,
     plan_narrative_batch,
 )
 from workflows.shihuaji_assets import (
@@ -457,12 +461,12 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
         plan_t0 = time.monotonic()
         if not use_fallback and ctx.state.get("two_stage_copy", True) and len(direct_items) < len(regions):
-            results = await plan_narrative_batch(ctx, regions, variants, direct_items)
+            results = await plan_narrative_batch(ctx, regions, variants, direct_items, render_videos)
         else:
             results = await asyncio.gather(
                 *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]
             )
-        ctx.state["plan_elapsed_sec"] = round(max(0.0, time.monotonic() - plan_t0), 2)
+            ctx.state["plan_elapsed_sec"] = round(time.monotonic() - plan_t0, 2)
         ctx.state["drafted_regions"] = [
             {"region": rname, "items": items, "quality_notes": qnote}
             for rname, items, qnote in results
@@ -511,10 +515,13 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 jobs.append(
                     {
                         **{key: item[key] for key in SKELETON_JOB_FIELDS if key in item},
-                        "id": item.get("job_id") or f"job_{idx:02d}_{uuid.uuid4().hex[:6]}",
-                        "index": idx,
+                        "id": item.get("job_id") or (
+                            narrative_job_id(ctx.run_id, {"key": "r1_v1"}) if ctx.state.get("task_index")
+                            else f"job_{idx:02d}_{uuid.uuid4().hex[:6]}"
+                        ),
+                        "index": ctx.state.get("task_index") or idx,
                         "region": item.get("region") or rname,
-                        "variant": int(item.get("variant", 1)),
+                        "variant": ctx.state.get("task_variant") or int(item.get("variant", 1)),
                         "duration": item_dur,
                         "title": str(item.get("title") or f"{rname} #{idx}"),
                         "hook": str(item.get("hook") or ""),
@@ -568,11 +575,15 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     },
                 )
 
+        early_jobs = ctx.state.pop("early_video_jobs", {})
+        for job in jobs:
+            if early := early_jobs.get(job["id"]):
+                job.update(early)
         await register_studio_jobs_silently(ctx.run_id, jobs)
         ctx.state["jobs"] = jobs
         ctx.state.pop("skeleton_drafts", None)
         ctx.state.pop("skeleton_library_snapshot", None)
-        failed_drafts = [j for j in jobs if j.get("status") == "failed"]
+        failed_drafts = [j for j in jobs if j.get("status") == "failed" and not j.get("video_prompt")]
         if failed_drafts:
             ctx.state["last_error"] = f"{len(failed_drafts)} 条文案生成未通过，可点击单条「重写文案」重试"
         if plan_elapsed_txt:
@@ -600,7 +611,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         )
 
         if plan_only:
-            ctx.state["batch_status"] = "planned"
+            completed = sum(j["status"] == "done" for j in jobs)
+            ctx.state["batch_status"] = ("done" if completed == len(jobs) else "partial") if completed else "planned"
             return NodeOutcome(next_node=None)
 
         if require_approval:
@@ -618,20 +630,48 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
     @graph.node("produce_videos")
     async def produce_videos(ctx: ExecutionContext) -> NodeOutcome:
-        jobs: list[dict[str, Any]] = list(ctx.state.get("jobs") or [])
-        if not jobs:
-            ctx.state["batch_status"] = "done"
-            return NodeOutcome(next_node=None)
+        jobs = ctx.state.get("jobs") or []
+        requested = ctx.state.get("only_job_ids") or [ctx.state.get("only_job_id")]
+        target_ids = {str(job_id).strip() for job_id in requested if job_id}
+        initial_jobs = [job for job in jobs if not target_ids or job["id"] in target_ids]
+        checkpoint_lock = asyncio.Lock()
 
-        only_job_id = str(ctx.state.get("only_job_id") or "").strip() or None
-        raw_only_ids = ctx.state.get("only_job_ids")
-        target_job_ids: set[str] | None = None
-        if isinstance(raw_only_ids, list) and raw_only_ids:
-            cleaned_ids = {str(x).strip() for x in raw_only_ids if str(x).strip()}
-            if cleaned_ids:
-                target_job_ids = cleaned_ids
-        elif only_job_id:
-            target_job_ids = {only_job_id}
+        async def checkpoint() -> None:
+            async with checkpoint_lock:
+                await ctx.store.update_run(
+                    ctx.run_id, status=RunStatus.RUNNING, current_node="produce_videos",
+                    state=ctx.state, budget=ctx.budget,
+                )
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                queue = ParallelVideoProduction(ctx, group, render_videos, checkpoint)
+                active_video_batches[ctx.run_id] = queue
+                await queue.render(ctx.state, initial_jobs)
+        finally:
+            active_video_batches.pop(ctx.run_id, None)
+        ctx.state.pop("only_job_id", None)
+        ctx.state.pop("only_job_ids", None)
+        done_n = sum(j["status"] == "done" for j in jobs)
+        if done_n == len(jobs):
+            ctx.state["batch_status"] = "done"
+        elif done_n:
+            ctx.state["batch_status"] = "partial"
+        elif any(j["status"] == "failed" for j in jobs):
+            ctx.state["batch_status"] = "failed"
+        else:
+            ctx.state["batch_status"] = "planned"
+        return NodeOutcome(next_node=None)
+
+    async def render_videos(
+        ctx: ExecutionContext,
+        jobs: list[dict[str, Any]],
+        checkpoint: Callable[[], Awaitable[None]],
+        sem: asyncio.Semaphore,
+    ) -> None:
+        if not jobs:
+            return
+
         work_dir = Path(str(ctx.state.get("work_dir") or f"workspace/shihuaji_{ctx.run_id}"))
         outputs_dir = Path(str(ctx.state.get("outputs_dir") or (work_dir / "outputs")))
         outputs_dir.mkdir(parents=True, exist_ok=True)
@@ -664,7 +704,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         enable_portrait_check = bool(ctx.state.get("enable_portrait_check", True))
         normalize_loudness = bool(ctx.state.get("normalize_loudness", False))
         video_provider = str(ctx.state.get("video_provider") or "libtv.cli")
-        concurrency = max(1, min(4, int(ctx.state.get("concurrency", 2))))
 
         # Ensure reference audio obeys the active model's duration cap (e.g., Wan 3.0 <= 14s, Seedance <= 29s)
         max_ref_audio_sec = float(LIBTV_MODELS[model_id].get("max_ref_audio_sec", 29.0))
@@ -740,8 +779,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         active_jobs_needing_outfit = [
             j
             for j in jobs
-            if (target_job_ids is None or j["id"] in target_job_ids)
-            and not (j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file())
+            if not (j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file())
             and not (str(j.get("outfit_path") or "").strip() and Path(str(j.get("outfit_path") or "")).is_file())
         ]
         if active_jobs_needing_outfit and wardrobe_refs:
@@ -761,8 +799,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         job_protagonist_slot_map: dict[str, tuple[str, str]] = {}
         distinct_outfit_slots: set[str] = set()
         for j in jobs:
-            if target_job_ids is not None and j["id"] not in target_job_ids:
-                continue
             if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
                 continue
             j_path = str(j.get("outfit_path") or "").strip()
@@ -789,16 +825,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
         # Upload locked references (plus any extra protagonist wardrobe outfits) once into shared LibTV project
         for j in jobs:
-            if (target_job_ids is None or j["id"] in target_job_ids) and j.get("status") == "pending":
+            if j.get("status") == "pending":
                 j["detail"] = "正在同步参考素材到 LibTV（即将开始生视频）…"
-        ctx.state["jobs"] = jobs
-        await ctx.store.update_run(
-            ctx.run_id,
-            status=RunStatus.RUNNING,
-            current_node="produce_videos",
-            state=ctx.state,
-            budget=ctx.budget,
-        )
+        await checkpoint()
         upload_res = await ctx.executor.execute(
             CapabilityRequest(
                 capability=CapabilityType.VIDEO_GENERATE,
@@ -826,11 +855,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ctx.state["uploaded_refs"] = uploaded_refs
         ctx.state["uploaded_ref_hashes"] = uploaded_ref_hashes
 
-        sem = asyncio.Semaphore(concurrency)
-
         async def _run_one_job(job: dict[str, Any]) -> None:
-            if target_job_ids is not None and job["id"] not in target_job_ids:
-                return
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
                 return
             if not str(job.get("video_prompt") or "").strip():
@@ -879,7 +904,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
             job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
             out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
-            shared_work_dir = outputs_dir.parent / "libtv_work"
+            shared_work_dir = (work_dir if ctx.state.get("task_index") else outputs_dir.parent) / "libtv_work"
             shared_work_dir.mkdir(parents=True, exist_ok=True)
             chunk_hint = (
                 f" · 拆 {len(chunks)} 批共 {count} 条"
@@ -894,14 +919,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     f"已提交 {LIBTV_MODELS[model_id]['name']} 生成中"
                     f"（{job_duration}s · {outfit_badge}{len(ref_keys)}要素参考{chunk_hint}）…"
                 )
-                ctx.state["jobs"] = jobs
-                await ctx.store.update_run(
-                    ctx.run_id,
-                    status=RunStatus.RUNNING,
-                    current_node="produce_videos",
-                    state=ctx.state,
-                    budget=ctx.budget,
-                )
+                await checkpoint()
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",
@@ -1015,14 +1033,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     job["error"] = str(exc)
                     job["detail"] = f"生成失败：{exc}"
 
-                ctx.state["jobs"] = jobs
-                await ctx.store.update_run(
-                    ctx.run_id,
-                    status=RunStatus.RUNNING,
-                    current_node="produce_videos",
-                    state=ctx.state,
-                    budget=ctx.budget,
-                )
+                await checkpoint()
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",
@@ -1031,19 +1042,5 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 )
 
         await asyncio.gather(*[_run_one_job(j) for j in jobs])
-        ctx.state["jobs"] = jobs
-        ctx.state.pop("only_job_id", None)
-        ctx.state.pop("only_job_ids", None)
-        done_n = sum(1 for j in jobs if j.get("status") == "done")
-        fail_n = sum(1 for j in jobs if j.get("status") == "failed")
-        if done_n == len(jobs):
-            ctx.state["batch_status"] = "done"
-        elif done_n > 0:
-            ctx.state["batch_status"] = "partial"
-        elif fail_n > 0:
-            ctx.state["batch_status"] = "failed"
-        else:
-            ctx.state["batch_status"] = "planned"
-        return NodeOutcome(next_node=None)
 
     return graph

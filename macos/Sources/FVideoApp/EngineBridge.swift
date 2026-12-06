@@ -29,7 +29,7 @@ final class AppViewModel: ObservableObject {
     @Published var skeletonDraft: NarrativeSkeleton?
     @Published var skeletonPendingDeleteId: String?
     @Published private(set) var isSavingSkeletons = false
-    @Published private(set) var regeneratingCopyJobId: String?
+    @Published private(set) var regeneratingCopyJobIds: Set<String> = []
     private var nextCustomSkeletonNumber = 16
 
     // AI Try-On Wardrobe Generator state (General image Pro / Seedream 5.0 Pro / Seedream 5.5 / etc.)
@@ -231,6 +231,8 @@ final class AppViewModel: ObservableObject {
     private var sseTask: Task<Void, Never>?
     private var activeRunId: String?
     private var activeRunPollTask: Task<Void, Never>?
+    @Published private var submittingVideoJobIds: Set<String> = []
+    @Published private(set) var isCreatingVideoTasks = false
 
     private lazy var apiSession: URLSession = {
         let cfg = URLSessionConfiguration.default
@@ -1675,7 +1677,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.06.12"
+    private static let requiredBackendBuild = "2026.12.07.3"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -1695,12 +1697,14 @@ final class AppViewModel: ObservableObject {
 
     private func pingServerHealth() async -> Bool {
         let status = await fetchServerHealthBuild()
+        health.backendBuild = status.apiBuild
         return status.alive && status.apiBuild == Self.requiredBackendBuild
     }
 
     func ensureMicrokernelServerRunning() async {
         let isLocal = serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost"
         let current = await fetchServerHealthBuild()
+        health.backendBuild = current.apiBuild
         if current.alive && (!isLocal || current.apiBuild == Self.requiredBackendBuild) {
             return
         }
@@ -1765,10 +1769,14 @@ final class AppViewModel: ObservableObject {
         method: String,
         path: String,
         body: [String: Any]? = nil,
+        query: [URLQueryItem] = [],
         timeout: TimeInterval = 300
     ) async throws -> [String: Any] {
         let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
-        let url = serverBaseURL.appendingPathComponent(cleanPath)
+        let endpoint = serverBaseURL.appendingPathComponent(cleanPath)
+        var parts = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
+        if !query.isEmpty { parts?.queryItems = query }
+        let url = parts?.url ?? endpoint
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
@@ -1844,12 +1852,12 @@ final class AppViewModel: ObservableObject {
             if let rawJob = detail["job"],
                let jData = try? JSONSerialization.data(withJSONObject: rawJob),
                let decodedJob = try? JSONDecoder().decode(BatchJob.self, from: jData) {
-                if var batch = currentBatch, batch.id == runId,
+                if var batch = currentBatch?.id == runId ? currentBatch : batches.first(where: { $0.id == runId }),
                    let idx = batch.jobs.firstIndex(where: { $0.id == decodedJob.id }) {
                     batch.jobs[idx] = decodedJob
-                    currentBatch = batch
+                    if currentBatch?.id == runId { currentBatch = batch }
                     upsertBatch(batch)
-                    if let path = decodedJob.outputPath, previewVideoPath == nil {
+                    if currentBatch?.id == runId, let path = decodedJob.outputPath, previewVideoPath == nil {
                         previewVideoPath = path
                     }
                 }
@@ -1905,14 +1913,16 @@ final class AppViewModel: ObservableObject {
             }
 
         case "plan_progress":
-            if runId == activeRunId || currentBatch?.id == runId {
+            if runId == activeRunId || currentBatch?.id == runId || batches.contains(where: { $0.id == runId }) {
                 await refreshBatch(runId: runId)
             }
 
         case "plan_ready":
-            await refreshSkeletonLibrary()
             if runId == activeRunId || currentBatch?.id == runId {
+                await refreshSkeletonLibrary()
                 await refreshBatch(runId: runId, expandPlanned: true)
+            } else if batches.contains(where: { $0.id == runId }) {
+                await refreshBatch(runId: runId)
             }
 
         case "run_completed", "run_escalated":
@@ -1932,6 +1942,8 @@ final class AppViewModel: ObservableObject {
                     }
                 }
                 await loadBatches()
+            } else if batches.contains(where: { $0.id == runId }) {
+                await refreshBatch(runId: runId)
             }
 
         default:
@@ -1948,7 +1960,7 @@ final class AppViewModel: ObservableObject {
             for job in decoded.jobs.prefix(4) {
                 expandedJobIds.insert(job.id)
             }
-            showNotice("FMcore 已生成 \(decoded.jobs.count) 条地区文案与分镜（未扣费），满意后点「一键批量生视频」", isError: false)
+            showNotice("文案与分镜已就绪，可在任务中单独生视频", isError: false)
         } else if doneCount == decoded.jobs.count && !decoded.jobs.isEmpty {
             showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过 FMcore 体检", isError: false)
         } else if decoded.status == "partial" {
@@ -2176,7 +2188,7 @@ final class AppViewModel: ObservableObject {
 
     func loadBatches() async {
         do {
-            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches")
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches", query: [URLQueryItem(name: "limit", value: "100")])
             if let rawBatches = obj["batches"],
                let bData = try? JSONSerialization.data(withJSONObject: rawBatches),
                let decoded = try? JSONDecoder().decode([BatchRecord].self, from: bData) {
@@ -2189,7 +2201,7 @@ final class AppViewModel: ObservableObject {
                 // Re-attach UI live monitor automatically if a background task is still running after reopening App
                 let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
                 let runningBatch = decoded.first(where: {
-                    activeStates.contains($0.runStatus ?? "") || $0.status == "running"
+                    $0.independentTask != true && (activeStates.contains($0.runStatus ?? "") || $0.status == "running")
                 })
                 if let rb = runningBatch {
                     if activeRunId != rb.id {
@@ -2276,12 +2288,8 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func launchADKProduction(planOnly: Bool = false) {
-        guard !isRunningADK, !isSavingSkeletons, regeneratingCopyJobId == nil else { return }
-        if !planOnly && !coreThreeReferencesLocked {
-            showNotice("请至少上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头）；如需先看文案，请点紫色「先看文案」按钮", isError: true)
-            return
-        }
+    func createVideoTasks() {
+        guard !isCreatingVideoTasks, !isSavingSkeletons else { return }
         let regions = orderedSelectedRegions
         guard !regions.isEmpty else {
             showNotice("请至少选择 1 个目标地区", isError: true)
@@ -2321,41 +2329,29 @@ final class AppViewModel: ObservableObject {
             "concurrency": concurrency,
             "brand_brief": brandBrief,
             "normalize_loudness": normalizeLoudness,
-            "plan_only": planOnly
+            "plan_only": true
         ]
 
         if wardrobeMode == .sequential && wardrobeOutfits.count > 1 {
             wardrobeNextIndex = (currentStartIdx + regions.count * variantsPerRegion) % wardrobeOutfits.count
             saveWardrobe()
         }
-        manuallyPinnedOutfitJobIds.removeAll()
-
-        isRunningADK = true
-        adkStageLog = []
-        showNotice(
-            planOnly
-                ? "FMcore 调度已启动（\(activeLLMBadgeText)）：正在为 \(regions.count) 个地区并发创作活人口播与分镜…"
-                : "FMcore 量产已启动（\(activeLLMBadgeText)）：\(regions.count) 个地区一键导演 → 批量生视频…",
-            isError: false
-        )
+        isCreatingVideoTasks = true
 
         Task {
+            defer { isCreatingVideoTasks = false }
             do {
-                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/batches", body: body)
-                if let runId = obj["run_id"] as? String {
-                    if let rawBatch = obj["batch"],
-                       let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
-                       let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                        currentBatch = decoded
-                        upsertBatch(decoded)
-                    }
-                    monitorActiveRun(runId)
-                } else {
-                    isRunningADK = false
+                let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/tasks", body: body)
+                if let rawTasks = obj["tasks"] {
+                    let data = try JSONSerialization.data(withJSONObject: rawTasks)
+                    let tasks = try JSONDecoder().decode([BatchRecord].self, from: data)
+                    for task in tasks.reversed() { upsertBatch(task) }
+                    showNotice("已创建 \(tasks.count) 个独立任务", isError: false)
                 }
+                await loadBatches()
             } catch {
-                isRunningADK = false
-                showNotice("提交 FMcore 批次失败：\(error.localizedDescription)", isError: true)
+                await loadBatches()
+                showNotice("创建任务失败：\(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -2494,7 +2490,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func regenerateJobWithSkeleton(jobId: String, skeletonId: String? = nil, onlyStage2: Bool = false) {
-        guard regeneratingCopyJobId == nil, !isCurrentBatchRunning, let batch = currentBatch,
+        guard !regeneratingCopyJobIds.contains(jobId), !isCurrentBatchRunning, let batch = currentBatch,
               let job = batch.jobs.first(where: { $0.id == jobId }), job.status != "done" else { return }
         var body: [String: Any] = ["only_stage2": onlyStage2]
         if let skeletonId { body["skeleton_id"] = skeletonId }
@@ -2503,10 +2499,10 @@ final class AppViewModel: ObservableObject {
             let saved = batches.first(where: { $0.id == batch.id })?.jobs.first(where: { $0.id == job.id })
             if let duration = job.duration, duration != saved?.duration { body["duration"] = duration }
         }
-        regeneratingCopyJobId = jobId
+        regeneratingCopyJobIds.insert(jobId)
         showNotice(onlyStage2 ? "正在依口播定稿重出分镜…" : "正在按骨架重写口播及分镜…", isError: false)
         Task {
-            defer { regeneratingCopyJobId = nil }
+            defer { regeneratingCopyJobIds.remove(jobId) }
             do {
                 let raw = try await apiRequest(
                     method: "POST", path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/regenerate-copy",
@@ -2745,10 +2741,32 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    private func canJoinVideoQueue(_ batch: BatchRecord) -> Bool {
+        batch.earlyVideoAvailable == true || batch.jobs.contains { submittingVideoJobIds.contains($0.id) }
+    }
+
+    func canSubmitSingleVideo(_ job: BatchJob, in batch: BatchRecord) -> Bool {
+        guard !isPostEditing, !regeneratingCopyJobIds.contains(job.id),
+              !submittingVideoJobIds.contains(job.id) else { return false }
+        if canJoinVideoQueue(batch) {
+            return job.canProduceEarlyVideo || (job.canProduceVideo && job.status != "pending")
+        }
+        return !batch.isActive && job.canProduceVideo
+    }
+
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
-        guard !isRunningADK, regeneratingCopyJobId == nil, let batch = currentBatch else { return }
-        guard batch.jobs.contains(where: \.canProduceVideo) else { return }
-        guard coreThreeReferencesLocked else {
+        guard let batch = currentBatch else { return }
+        let joining: Bool
+        if let onlyJobId {
+            guard let job = batch.jobs.first(where: { $0.id == onlyJobId }), canSubmitSingleVideo(job, in: batch) else { return }
+            joining = canJoinVideoQueue(batch)
+        } else {
+            guard !isRunningADK, !isCurrentBatchRunning, batch.jobs.contains(where: \.canProduceVideo) else { return }
+            joining = false
+        }
+        let independent = batch.independentTask == true
+        let needsReferences = !independent || batch.hasCoreReferences != true
+        guard !needsReferences || coreThreeReferencesLocked else {
             showNotice("请至少在左侧上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头），再点击生成视频", isError: true)
             return
         }
@@ -2757,10 +2775,14 @@ final class AppViewModel: ObservableObject {
             showNotice("请至少勾选 1 条未完成的文案再生成视频", isError: true)
             return
         }
-        isRunningADK = true
+        let submitting = Set(onlyJobId.map { [$0] } ?? (jobIds == nil
+            ? batch.jobs.filter(\.canProduceVideo).map(\.id) : cleanedJobIds))
+        submittingVideoJobIds.formUnion(submitting)
+        let usesBatchMonitor = !joining && batch.independentTask != true
+        if usesBatchMonitor { isRunningADK = true }
 
         var edits: [String: [String: Any]] = [:]
-        for job in batch.jobs {
+        for job in batch.jobs where !job.isDrafting && (!joining || job.id == onlyJobId) {
             var patch: [String: Any] = [
                 "copywriting": job.copywriting,
                 "video_prompt": job.videoPrompt
@@ -2781,19 +2803,21 @@ final class AppViewModel: ObservableObject {
             "lobby": lockedRefs[.lobby]?.path ?? "",
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
         ]
-        var body: [String: Any] = [
-            "edits": edits,
-            "references": refsMap,
-            "protagonist_wardrobe": wardrobePayload,
-            "wardrobe_mode": wardrobeMode.rawValue,
-            "wardrobe_start_index": wardrobeNextIndex,
-            "model_id": selectedModelId,
-            "ratio": ratio,
-            "resolution": resolution,
-            "enable_sound": enableSound,
-            "count": generateCount,
-            "normalize_loudness": normalizeLoudness
-        ]
+        var body: [String: Any] = ["edits": edits]
+        if needsReferences {
+            body["references"] = refsMap
+            body["protagonist_wardrobe"] = wardrobePayload
+            body["wardrobe_mode"] = wardrobeMode.rawValue
+            body["wardrobe_start_index"] = wardrobeNextIndex
+        }
+        if !independent {
+            body["model_id"] = selectedModelId
+            body["ratio"] = ratio
+            body["resolution"] = resolution
+            body["enable_sound"] = enableSound
+            body["count"] = generateCount
+            body["normalize_loudness"] = normalizeLoudness
+        }
         if !cleanedJobIds.isEmpty {
             body["job_ids"] = cleanedJobIds
         } else if let jid = onlyJobId {
@@ -2803,17 +2827,33 @@ final class AppViewModel: ObservableObject {
         let targetHint = !cleanedJobIds.isEmpty
             ? "已选 \(cleanedJobIds.count) 条"
             : (onlyJobId != nil ? "当前 1 条" : "全部未完成项")
-        showNotice("正在通过 FMcore 调度提交生视频（\(targetHint) · \(currentModelSpec.name) \(resolution)）…", isError: false)
+        let videoModel = independent ? batch.modelName : currentModelSpec.name
+        let videoResolution = independent ? batch.resolution : resolution
+        showNotice("正在提交生视频（\(targetHint) · \(videoModel) \(videoResolution)）…", isError: false)
         Task {
+            defer { submittingVideoJobIds.subtract(submitting) }
             do {
                 _ = try await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(batch.id)/produce", body: body)
                 if !cleanedJobIds.isEmpty {
                     selectedJobIds.subtract(cleanedJobIds)
                 }
-                monitorActiveRun(batch.id)
+                if usesBatchMonitor { monitorActiveRun(batch.id) }
+                await refreshBatch(runId: batch.id)
             } catch {
-                isRunningADK = false
-                showNotice("提交批量生视频失败：\(error.localizedDescription)", isError: true)
+                if usesBatchMonitor { isRunningADK = false }
+                showNotice("提交生视频失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    func stopVideoTask(_ runId: String) {
+        guard batches.contains(where: { $0.id == runId && $0.independentTask == true && $0.isActive }) else { return }
+        Task {
+            do {
+                _ = try await apiRequest(method: "POST", path: "/api/v1/studio/batches/\(runId)/cancel")
+                await refreshBatch(runId: runId)
+            } catch {
+                showNotice("停止任务失败：\(error.localizedDescription)", isError: true)
             }
         }
     }

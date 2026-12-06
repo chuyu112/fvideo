@@ -22,6 +22,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -75,8 +76,10 @@ from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_au
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
+    active_video_batches,
     format_elapsed_sec,
     format_stage_timings,
+    narrative_job_id,
     narrative_job_preview,
 )
 from workflows.shihuaji_assets import (
@@ -100,6 +103,7 @@ from workflows.shihuaji_assets import (
     normalize_wardrobe_items,
     normalize_wardrobe_mode,
     resolve_llm_route,
+    reserve_skeletons_for_batch,
     resolve_skeleton_pool,
     save_skeleton_library,
     select_skeletons_for_batch,
@@ -238,6 +242,22 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
     jobs = list(state.get("jobs") or [])
     if not jobs:
         jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
+        if batch_status == "failed" and any(job["video_prompt"] for job in jobs):
+            batch_status = "partial"
+    if not jobs and state.get("task_index") and run_status != RunStatus.DONE.value:
+        error = state.get("last_error")
+        if isinstance(error, dict):
+            error = error.get("error")
+        jobs = [{
+            "id": narrative_job_id(run_rec["run_id"], {"key": "r1_v1"}),
+            "index": state["task_index"], "variant": state["task_variant"],
+            "region": get_region_profile(regions[0]).name, "title": "",
+            "hook": "", "copywriting": "", "video_prompt": "",
+            "status": "failed" if batch_status == "failed" else "drafting",
+            "adk_stage": "selecting_topic", "progress": 0, "cached": False,
+            "detail": str(error or ("任务已停止" if batch_status == "failed" else "等待选题")),
+            "error": str(error) if error else None,
+        }]
 
     plan_elapsed_sec = state.get("plan_elapsed_sec")
     plan_elapsed_text = format_elapsed_sec(plan_elapsed_sec) if plan_elapsed_sec is not None else None
@@ -251,6 +271,14 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "created_at": str(state.get("created_at") or run_rec.get("updated_at") or _utc_now()),
         "status": batch_status,
         "run_status": run_status,
+        "independent_task": bool(state.get("task_index")),
+        "has_core_references": {"protagonist", "lobby", "reference_audio"} <= {
+            ref["slot"] for ref in state.get("locked_refs") or []
+        },
+        "early_video_available": run_rec["run_id"] in active_video_batches or (
+            run_rec.get("current_node") == "produce_videos"
+            and run_status in {RunStatus.QUEUED.value, RunStatus.RUNNING.value}
+        ),
         "adk_pipeline": pipeline_label,
         "plan_elapsed_sec": plan_elapsed_sec,
         "plan_elapsed_text": plan_elapsed_text,
@@ -534,6 +562,9 @@ async def submit_studio_batch(
     req: CreateBatchReq,
     *,
     director_hold: bool = False,
+    task_slot: tuple[int, int] | None = None,
+    task_skeleton: dict[str, Any] | None = None,
+    task_created_at: str | None = None,
 ) -> dict[str, Any]:
     if "shihuaji" not in rt.scheduler.graphs:
         raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
@@ -577,7 +608,7 @@ async def submit_studio_batch(
         merged_create_refs["protagonist"] = norm_wardrobe[0]["path"]
 
     initial_state: dict[str, Any] = {
-        "created_at": _utc_now(),
+        "created_at": task_created_at or _utc_now(),
         "batch_name": req.batch_name or f"拾花集2.1_{'·'.join(req.regions[:3])}",
         "work_dir": str(work_dir),
         "outputs_dir": str(_outputs_dir()),
@@ -618,6 +649,11 @@ async def submit_studio_batch(
         "director_hold": director_hold,
         "jobs": [],
     }
+    if task_slot is not None:
+        initial_state.update(
+            task_index=task_slot[0], task_variant=task_slot[1], task_skeleton=task_skeleton,
+            outputs_dir=str(_outputs_dir() / run_id),
+        )
     graph = rt.scheduler.graphs["shihuaji"]
     await rt.store.create_run(
         "shihuaji",
@@ -636,6 +672,7 @@ async def submit_studio_batch(
 def build_studio_router() -> APIRouter:
     router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
     regenerating: set[str] = set()
+    produce_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def _rt(request: Request) -> ControlPlaneRuntime:
         return request.app.state.runtime
@@ -1453,7 +1490,7 @@ def build_studio_router() -> APIRouter:
             if row.get("workflow") != "shihuaji":
                 continue
             full = await rt.store.get_run(row["run_id"])
-            if full:
+            if full and not full["state"].get("hidden_from_tasks"):
                 batches.append(_format_batch_record(full))
             if len(batches) >= limit:
                 break
@@ -1470,6 +1507,43 @@ def build_studio_router() -> APIRouter:
     @router.post("/batches")
     async def studio_create_batch(req: CreateBatchReq, request: Request) -> dict[str, Any]:
         return await submit_studio_batch(_rt(request), req)
+
+    @router.post("/tasks")
+    async def studio_create_tasks(req: CreateBatchReq, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        variants = max(MIN_VARIANTS_PER_REGION, min(MAX_VARIANTS_PER_REGION, req.variants_per_region))
+        regions = list(dict.fromkeys(region.strip() for region in req.regions if region.strip()))
+        if not regions:
+            raise HTTPException(status_code=422, detail="请至少选择 1 个目标地区")
+        slots = [(region, variant) for region in regions for variant in range(1, variants + 1)]
+        skeletons = [None] * len(slots)
+        if req.two_stage_copy and not req.use_fallback_planner:
+            workspace = skeleton_workspace()
+            library = await asyncio.to_thread(load_skeleton_library, workspace)
+            try:
+                pool = library["skeletons"] if req.skeleton_pool is None else resolve_skeleton_pool(library, req.skeleton_pool)
+                skeletons, _ = await asyncio.to_thread(
+                    reserve_skeletons_for_batch, library, pool, [get_region_profile(region).id for region, _ in slots],
+                    normalize_skeleton_mode(req.skeleton_mode or library["mode"]), req.skeleton_start_index, workspace,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            if len(skeletons) != len(slots):
+                raise HTTPException(status_code=422, detail="叙事骨架库没有启用项")
+
+        tasks = []
+        created_at = _utc_now()
+        for index, ((region, variant), skeleton) in enumerate(zip(slots, skeletons, strict=True), start=1):
+            task_req = req.model_copy(update={
+                "regions": [region], "variants_per_region": 1, "concurrency": 1,
+                "direct_load_taiwan_template": req.direct_load_taiwan_template and variants == 1,
+                "wardrobe_start_index": req.wardrobe_start_index + index - 1,
+            })
+            created = await submit_studio_batch(
+                rt, task_req, task_slot=(index, variant), task_skeleton=skeleton, task_created_at=created_at,
+            )
+            tasks.append(created["batch"])
+        return {"ok": True, "tasks": tasks}
 
     @router.post("/batches/{run_id}/jobs/{job_id}/regenerate-copy")
     async def studio_regenerate_copy(
@@ -1489,7 +1563,7 @@ def build_studio_router() -> APIRouter:
             }:
                 raise HTTPException(status_code=409, detail="请待批次结束后再重写文案或分镜")
             state = rec["state"]
-            jobs = state.get("jobs") or []
+            jobs = state.get("jobs") or narrative_job_preview(run_id, state, stopped=True)
             job = next((job for job in jobs if job["id"] == job_id), None)
             if job is None:
                 raise HTTPException(status_code=404, detail="文案不存在")
@@ -1564,7 +1638,7 @@ def build_studio_router() -> APIRouter:
             if not fresh or fresh["updated_at"] != rec["updated_at"]:
                 raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
             job.update(
-                draft["copy"], **storyboard, status="planned", progress=0, error=None, cached=False,
+                draft["copy"], **storyboard, status="planned", adk_stage="assembled", progress=0, error=None, cached=False,
                 copy_elapsed_sec=regen_elapsed, stage_timings=regen_timings,
             )
             if not req.only_stage2:
@@ -1584,6 +1658,7 @@ def build_studio_router() -> APIRouter:
                 state["batch_status"] = "planned"
             if not any(other.get("status") == "failed" for other in jobs):
                 state["last_error"] = None
+            state["jobs"] = jobs
             await rt.store.update_run(
                 run_id, status=RunStatus.DONE, current_node=None, state=state, budget=rec["budget"],
             )
@@ -1596,16 +1671,50 @@ def build_studio_router() -> APIRouter:
 
     @router.post("/batches/{run_id}/produce")
     async def studio_produce_batch(run_id: str, req: ProduceBatchReq, request: Request) -> dict[str, Any]:
+        lock = produce_locks.get(run_id)
+        if lock is None:
+            lock = produce_locks[run_id] = asyncio.Lock()
+        async with lock:
+            return await _submit_batch_videos(run_id, req, _rt(request))
+
+    async def _submit_batch_videos(run_id: str, req: ProduceBatchReq, rt: ControlPlaneRuntime) -> dict[str, Any]:
         if run_id in regenerating:
             raise HTTPException(status_code=409, detail="请先等待口播或分镜更新完成")
-        rt = _rt(request)
         rec = await rt.store.get_run(run_id)
-        if not rec:
+        if not rec or rec["workflow"] != "shihuaji":
             raise HTTPException(status_code=404, detail="run_id 不存在")
-        if not rec["state"].get("jobs"):
-            raise HTTPException(status_code=409, detail="请待文案和提示词就绪后再生成视频")
-
+        active_states = {RunStatus.QUEUED.value, RunStatus.RUNNING.value, RunStatus.POLLING.value}
+        queue = active_video_batches.get(run_id)
+        # Bridge the scheduler's short startup/finalization window for consecutive clicks.
+        if req.only_job_id and queue is None:
+            for _ in range(40):
+                if rec["status"] not in active_states or rec["current_node"] == "lock_references":
+                    break
+                await asyncio.sleep(0.05)
+                rec = await rt.store.get_run(run_id)
+                if rec is None:
+                    raise HTTPException(status_code=404, detail="run_id 不存在")
+                queue = active_video_batches.get(run_id)
+                if queue is not None:
+                    break
+        if queue is None and rec["status"] in active_states:
+            raise HTTPException(status_code=409, detail="当前批次尚无可提交的单条视频，请刷新该条状态")
         state = dict(rec["state"])
+        if queue is not None:
+            job_id = (req.only_job_id or "").strip()
+            if not job_id or req.job_ids is not None:
+                raise HTTPException(status_code=409, detail="批次运行期间，请单独提交提示词已就绪的条目")
+            jobs = narrative_job_preview(run_id, state) if queue.planning else state.get("jobs") or []
+            job = next((j for j in jobs if j["id"] == job_id), None)
+            if job is None or not job["video_prompt"]:
+                raise HTTPException(status_code=409, detail="该条提示词尚未通过质检")
+            if job["status"] not in {"drafting", "planned", "failed"}:
+                return {"ok": True, "run_id": run_id, "batch": _format_batch_record(rec)}
+            state["jobs"] = [job]
+        elif not state.get("jobs"):
+            state["jobs"] = narrative_job_preview(run_id, state, stopped=True)
+        if not any(str(job.get("video_prompt") or "").strip() for job in state["jobs"]):
+            raise HTTPException(status_code=409, detail="请待文案和提示词就绪后再生成视频")
         if req.model_id and req.model_id in LIBTV_MODELS:
             state["model_id"] = req.model_id
         model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
@@ -1651,8 +1760,10 @@ def build_studio_router() -> APIRouter:
             existing_ids = {str(j.get("id") or "") for j in jobs}
             if not (selected_ids & existing_ids):
                 raise HTTPException(status_code=404, detail="所选文案不存在于当前批次中")
+            if not any(j["id"] in selected_ids and j.get("video_prompt") for j in jobs):
+                raise HTTPException(status_code=409, detail="所选条目尚无通过质检的提示词")
         for job in jobs:
-            patch = req.edits.get(job["id"])
+            patch = req.edits.get(job["id"]) if queue is None or not queue.planning else None
             if patch:
                 orig_copy = str(job.get("copywriting") or "")
                 if "copywriting" in patch and patch["copywriting"] is not None:
@@ -1693,7 +1804,7 @@ def build_studio_router() -> APIRouter:
                         job["outfit_id"] = None
                         job["outfit_name"] = None
             is_targeted = selected_ids is None or job["id"] in selected_ids
-            if is_targeted and job.get("status") in {"planned", "failed"}:
+            if is_targeted and job.get("video_prompt") and job.get("status") in {"planned", "failed", "drafting"}:
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
@@ -1761,7 +1872,7 @@ def build_studio_router() -> APIRouter:
                         continue
                     raise HTTPException(status_code=400, detail=f"请先上传并锁定「{label}」参考素材")
                 final_src = src
-                if kind == "audio":
+                if kind == "audio" and queue is None:
                     trim_res = await rt.executor.execute(
                         CapabilityRequest(
                             capability=CapabilityType.MEDIA_PROCESS,
@@ -1782,6 +1893,20 @@ def build_studio_router() -> APIRouter:
                 locked.append({"slot": slot, "label": label, "kind": kind, "path": final_src, "original_path": src})
             state["locked_refs"] = locked
 
+        if queue is not None:
+            slots = {ref["slot"] for ref in state.get("locked_refs") or []}
+            if not {"protagonist", "lobby", "reference_audio"} <= slots:
+                raise HTTPException(status_code=400, detail="请先上传并锁定花花、展厅及参考音频")
+            try:
+                await queue.submit(state)
+            except NarrativeDraftError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            updated = await rt.store.get_run(run_id)
+            return {"ok": True, "run_id": run_id, "batch": _format_batch_record(updated) if updated else None}
+
+        previous_task = rt.scheduler._active_tasks.get(run_id)
+        if previous_task and not previous_task.done() and rec["status"] == RunStatus.DONE.value:
+            await asyncio.shield(previous_task)
         await rt.store.update_run(
             run_id,
             status=RunStatus.QUEUED,
@@ -1799,9 +1924,14 @@ def build_studio_router() -> APIRouter:
         task = rt.scheduler._active_tasks.get(run_id)
         if task and not task.done():
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
         rec = await rt.store.get_run(run_id)
         if rec:
             state = dict(rec["state"])
+            if state.get("task_index"):
+                for job in state.get("jobs") or []:
+                    if job.get("status") in {"pending", "running"}:
+                        job.update(status="failed", error="任务已停止", detail="任务已停止，可单独重试")
             state["batch_status"] = "failed"
             await rt.store.update_run(
                 run_id,
@@ -1826,7 +1956,7 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=400, detail="请至少选择 1 条要删除的文案")
 
         state = dict(rec["state"])
-        old_jobs = list(state.get("jobs") or [])
+        old_jobs = list(state.get("jobs") or _format_batch_record(rec)["jobs"])
         remaining = [dict(j) for j in old_jobs if str(j.get("id") or "") not in target_ids]
         deleted_count = len(old_jobs) - len(remaining)
         if deleted_count == 0:
@@ -1835,6 +1965,8 @@ def build_studio_router() -> APIRouter:
         for idx, job in enumerate(remaining, start=1):
             job["index"] = idx
         state["jobs"] = remaining
+        if not remaining and state.get("task_index"):
+            state["hidden_from_tasks"] = True
         state.pop("only_job_id", None)
         state.pop("only_job_ids", None)
 

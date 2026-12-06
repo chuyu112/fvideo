@@ -34,7 +34,7 @@ from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.06.12"
+STUDIO_API_BUILD = "2026.12.07.3"
 
 
 _RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"
@@ -56,7 +56,7 @@ async def _interrupt_runs_after_restart(runtime: ControlPlaneRuntime) -> None:
             changed_jobs = False
             for job in state.get("jobs") or []:
                 item = dict(job) if isinstance(job, dict) else {"status": "failed", "error": _RESTART_INTERRUPT_MESSAGE}
-                if item.get("status") in {"running", "queued", "polling"}:
+                if item.get("status") in {"pending", "running", "queued", "polling"}:
                     item["status"] = "failed"
                     item["error"] = _RESTART_INTERRUPT_MESSAGE
                     changed_jobs = True

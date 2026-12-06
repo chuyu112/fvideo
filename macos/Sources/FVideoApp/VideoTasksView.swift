@@ -3,428 +3,94 @@ import AVKit
 import AppKit
 import SwiftUI
 
-struct BatchQueueView: View {
+struct VideoTasksView: View {
     @ObservedObject var vm: AppViewModel
+    @AppStorage("FVideo.taskTableLayout") private var showTable = false
+    @State private var selectedTask: String?
+    @State private var deleting: TaskRow?
+    @State private var edits: [String: TaskEdit] = [:]
+
+    private struct TaskRow: Identifiable {
+        let run: BatchRecord
+        let job: BatchJob
+        var id: String { job.id }
+        var canStop: Bool { run.independentTask == true && run.isActive }
+    }
+
+    private struct TaskEdit {
+        let original: BatchJob
+        let updated: BatchJob
+
+        func applies(to job: BatchJob) -> Bool {
+            original.copywriting == job.copywriting && original.videoPrompt == job.videoPrompt && original.duration == job.duration
+        }
+    }
+
+    private var tasks: [TaskRow] {
+        vm.batches.flatMap { run in run.jobs.map { TaskRow(run: run, job: $0) } }.sorted { left, right in
+            if left.run.createdAt != right.run.createdAt { return left.run.createdAt > right.run.createdAt }
+            return left.job.index == right.job.index ? left.id < right.id : left.job.index < right.job.index
+        }
+    }
 
     var body: some View {
+        let rows = tasks
+        let hasActiveTasks = vm.batches.contains(where: \.isActive)
         VStack(spacing: 10) {
-            // Header + Batch selector + Delete Batch
-            HStack(spacing: 8) {
-                Label("FMcore 量产队列", systemImage: "square.stack.3d.up.fill")
-                    .font(.headline)
-
-                if !vm.batches.isEmpty {
-                    Picker("历史批次", selection: Binding(
-                        get: { vm.currentBatch?.id ?? "" },
-                        set: { newId in
-                            if let found = vm.batches.first(where: { $0.id == newId }) {
-                                vm.currentBatch = found
-                                vm.clearJobSelection()
-                                vm.previewVideoPath = found.jobs.first(where: { $0.outputPath != nil })?.outputPath
-                            }
-                        }
-                    )) {
-                        ForEach(vm.batches) { b in
-                            Text("\(b.formattedCreatedAt) · \(b.name) (\(b.jobs.count)条·\(b.shortStatusLabel))")
-                                .tag(b.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .font(.system(size: 12))
-                    .frame(maxWidth: 380)
-
-                    if vm.currentBatch != nil && !vm.isPostEditing {
-                        Button(action: { vm.confirmDeleteBatch = true }) {
-                            Image(systemName: "trash")
-                                .font(.caption)
-                                .foregroundColor(.red.opacity(0.85))
-                        }
-                        .buttonStyle(.borderless)
-                        .help("删除当前历史批次（含卡住的运行中任务）")
-                    }
-
-                    if let bg = vm.backgroundRunningBatch {
-                        Button(action: {
-                            vm.currentBatch = bg
-                            vm.clearJobSelection()
-                        }) {
-                            HStack(spacing: 4) {
-                                ProgressView().controlSize(.mini)
-                                Text("后台生成中")
-                                    .font(.system(size: 11, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.blue)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Capsule().fill(Color.blue.opacity(0.12)))
-                        }
-                        .buttonStyle(.plain)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .help("「\(bg.name)」正在后台生成，点击可切过去查看，不点不会自动打断你")
-                    }
-                }
-
+            HStack {
+                Text("视频任务").font(.headline)
                 Spacer()
-
-                if let batch = vm.currentBatch, !vm.isCurrentBatchRunning && !vm.isPostEditing {
-                    let hasUnfinished = batch.jobs.contains(where: \.canProduceVideo)
-                    if hasUnfinished {
-                        Button(action: { vm.runCurrentBatchVideos() }) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "video")
-                                    .font(.system(size: 11.5, weight: .medium))
-                                Text(batch.status == "planned" ? "全部生视频" : "继续生视频")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                Picker("显示方式", selection: $showTable) {
+                    Label("表格", systemImage: "tablecells").tag(true)
+                    Label("卡片", systemImage: "rectangle.grid.1x2").tag(false)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 160)
             }
-
-            // Multi-Select Action Bar (select single or multiple copywriting items to delete or generate videos)
-            if let batch = vm.currentBatch, !batch.jobs.isEmpty {
-                let selectedCount = vm.selectedJobsInCurrentBatch.count
-                let producibleIds = vm.selectedProducibleJobIds
-                let hasDone = batch.jobs.contains { $0.status == "done" }
-                let hasUnfinished = batch.jobs.contains(where: \.canProduceVideo)
-
-                HStack(spacing: 8) {
-                    Button(action: { vm.toggleSelectAllCurrentJobs() }) {
-                        HStack(spacing: 5) {
-                            Image(systemName: vm.allCurrentJobsSelected ? "checkmark.square.fill" : "square")
-                                .foregroundColor(vm.allCurrentJobsSelected ? .accentColor : .secondary)
-                            Text(vm.allCurrentJobsSelected ? "取消全选" : "全选")
-                                .font(.caption.bold())
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(vm.isCurrentBatchRunning || vm.isPostEditing || batch.jobs.allSatisfy(\.isDrafting))
-
-                    Text("已选 \(selectedCount)/\(batch.jobs.count) 条")
-                        .font(.caption.monospacedDigit())
-                        .foregroundColor(selectedCount > 0 ? .accentColor : .secondary)
-
-                    if hasDone && hasUnfinished {
-                        Button("仅选未生成") { vm.selectUnfinishedCurrentJobs() }
-                            .font(.caption)
-                            .buttonStyle(.link)
-                            .disabled(vm.isRunningADK || vm.isPostEditing)
-                    }
-
-                    if selectedCount > 0 {
-                        Button("清空") { vm.clearJobSelection() }
-                            .font(.caption)
-                            .buttonStyle(.link)
-                            .disabled(vm.isRunningADK || vm.isPostEditing)
-                    }
-
-                    Spacer()
-
-                    if selectedCount > 0 {
-                        let batchDisabled = vm.isRunningADK
-                            || vm.isPostEditing
-                            || producibleIds.isEmpty
-                            || !vm.coreThreeReferencesLocked
-                        Button(action: {
-                            vm.runCurrentBatchVideos(jobIds: producibleIds)
-                        }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "video")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("生视频 (\(producibleIds.count))")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 12)
-                            .frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.blue.opacity(batchDisabled ? 0.38 : 1.0)))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(batchDisabled)
-
-                        let delDisabled = vm.isRunningADK || vm.isPostEditing
-                        Button(action: {
-                            vm.confirmDeleteJobIds = vm.selectedJobsInCurrentBatch.map(\.id)
-                        }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("删除 (\(selectedCount))")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.red)
-                            .padding(.horizontal, 11)
-                            .frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.red.opacity(0.12)))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(delDisabled)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.controlBackgroundColor))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8)
-                        .stroke(selectedCount > 0 ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.06), lineWidth: 1)
-                )
-            }
-
-            // Live Stage Trace strip
-            if !vm.adkStageLog.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let last = vm.adkStageLog.last {
-                        HStack(spacing: 6) {
-                            Image(systemName: "cpu.fill")
-                                .foregroundColor(.purple)
-                                .font(.caption)
-                            Text("[\(last.agent)]")
-                                .font(.caption.monospaced().bold())
-                                .foregroundColor(.purple)
-                            Text(last.message)
-                                .font(.caption)
-                                .lineLimit(2)
-                            Spacer()
-                        }
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(Color.purple.opacity(0.09))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-            }
-
-            // Main Queue Area: Left Job Cards List | Right Side Vertical 9:16 Preview Dock (zero black bars!)
             HStack(alignment: .top, spacing: 12) {
-                // Job Cards List
-                if let batch = vm.currentBatch, !batch.jobs.isEmpty {
+                if rows.isEmpty {
+                    Text("创建任务后，选题、文案和分镜会在这里逐条显示。")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if showTable {
+                    taskTable(rows)
+                } else {
                     ScrollView {
                         LazyVStack(spacing: 10) {
-                            HStack {
-                                Text("创建：\(batch.fullCreatedAt) · \(batch.adkPipeline ?? "自研 FMcore")")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                Spacer()
-                                let durDesc: String = {
-                                    if batch.autoDuration ?? true {
-                                        if let lo = batch.minDuration {
-                                            return "随文案定秒(\(lo)–\(batch.duration)s)"
-                                        }
-                                        return "随文案定秒(≤\(batch.duration)s)"
-                                    }
-                                    return "固定\(batch.duration)s"
-                                }()
-                                let wardrobeDesc: String = {
-                                    if let wc = batch.wardrobeCount, wc > 1 {
-                                        let m = (batch.wardrobeMode == "random") ? "随机" : "顺序"
-                                        return " · 衣柜\(wc)套(\(m))"
-                                    }
-                                    return ""
-                                }()
-                                Text("\(batch.modelName) · \(batch.ratio) · \(durDesc) · \(batch.resolution)\(wardrobeDesc)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 2)
-
-                            ForEach(batch.jobs) { job in
-                                JobCardView(
-                                    job: Binding(
-                                        get: { vm.currentBatch?.jobs.first(where: { $0.id == job.id }) ?? job },
-                                        set: { updated in
-                                            if var b = vm.currentBatch,
-                                               let idx = b.jobs.firstIndex(where: { $0.id == job.id }) {
-                                                b.jobs[idx] = updated
-                                                vm.currentBatch = b
-                                            }
-                                        }
-                                    ),
-                                    fallbackDuration: batch.duration,
-                                    minDuration: vm.currentModelSpec.minDuration,
-                                    maxDuration: vm.currentModelSpec.maxDuration,
-                                    wardrobeOutfits: vm.wardrobeOutfits,
-                                    skeletons: vm.enabledSkeletons,
-                                    isRegenerating: vm.regeneratingCopyJobId != nil,
-                                    isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(job.id),
-                                    isSelected: vm.selectedJobIds.contains(job.id),
-                                    isExpanded: vm.expandedJobIds.contains(job.id),
-                                    isBusy: vm.isCurrentBatchRunning || vm.isPostEditing,
-                                    onToggleSelect: { vm.toggleJobSelection(job.id) },
-                                    onToggleExpand: {
-                                        if vm.expandedJobIds.contains(job.id) {
-                                            vm.expandedJobIds.remove(job.id)
-                                        } else {
-                                            vm.expandedJobIds.insert(job.id)
-                                        }
-                                    },
-                                    onSelectOutfit: { outfit in vm.assignManualOutfit(jobId: job.id, outfit: outfit) },
-                                    onPlay: { path in vm.playPreviewVideo(path: path) },
-                                    onReveal: { path in vm.revealInFinder(path: path) },
-                                    onRetrySingle: { vm.runCurrentBatchVideos(onlyJobId: job.id) },
-                                    onDeleteSingle: { vm.confirmDeleteJobIds = [job.id] },
-                                    onOpenPostEdit: { vm.openPostEditSheet(for: job.id) },
-                                    onRegenerateCopy: { id, onlyStage2 in
-                                        vm.regenerateJobWithSkeleton(jobId: job.id, skeletonId: id, onlyStage2: onlyStage2)
-                                    }
-                                )
-                            }
+                            ForEach(rows) { row in taskCard(row) }
                         }
                         .padding(.vertical, 2)
                     }
-                    .frame(maxWidth: .infinity)
-                } else {
-                    VStack(spacing: 12) {
-                        Spacer()
-                        Image(systemName: "wand.and.stars")
-                            .font(.system(size: 42))
-                            .foregroundColor(.secondary.opacity(0.6))
-                        Text("上传左侧参考并锁定后，可先生成文案，再勾选单条/多条删除或生视频")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                        Text("默认按低成本配置（Wan 3.0 · 9:16 · 480P · 音频开启）出片；成片支持 FFmpeg 剪裁/静音/压字幕、AI 智能去字幕，以及 Seed Audio 1.5 重配对白与音效。")
-                            .font(.caption)
-                            .foregroundColor(.secondary.opacity(0.85))
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 440)
-                        Spacer()
-                    }
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-
-                // Side Vertical 9:16 Video Preview Dock (sits cleanly on the right side of the queue!)
-                if let videoPath = vm.previewVideoPath, FileManager.default.fileExists(atPath: videoPath) {
-                    let vidURL = URL(fileURLWithPath: videoPath)
-                    let aspect = videoNaturalAspectRatio(for: vidURL)
-                    let isPortrait = aspect < 0.95
-                    let stageW: CGFloat = isPortrait ? 284 : 330
-                    let stageH: CGFloat = isPortrait
-                        ? min(490, max(340, stageW / aspect))
-                        : min(240, max(160, stageW / aspect))
-                    let matchedJob = vm.currentBatch?.jobs.first(where: { $0.outputPath == videoPath })
-
-                    VStack(spacing: 10) {
-                        HStack {
-                            Label("竖屏预览", systemImage: "iphone")
-                                .font(.caption.bold())
-                            Spacer()
-                            Button(action: { vm.previewVideoPath = nil }) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("收起预览")
-                        }
-
-                        NativeVideoPlayer(
-                            url: vidURL,
-                            playToken: vm.previewPlayToken,
-                            stageWidth: stageW,
-                            stageHeight: stageH
-                        )
-
-                        if let j = matchedJob {
-                            Text("#\(j.index) · \(j.region) · \(j.title)")
-                                .font(.caption.bold())
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
-                        Text(vidURL.lastPathComponent)
-                            .font(.caption2.monospaced())
-                            .foregroundColor(.secondary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-
-                        HStack(spacing: 8) {
-                            if let j = matchedJob {
-                                Button(action: { vm.openPostEditSheet(for: j.id) }) {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "slider.horizontal.3")
-                                            .font(.system(size: 11, weight: .medium))
-                                        Text("后期 / 配音")
-                                            .font(.system(size: 12, weight: .medium))
-                                            .lineLimit(1)
-                                    }
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 30)
-                                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.indigo))
-                                    .contentShape(RoundedRectangle(cornerRadius: 7))
-                                }
-                                .buttonStyle(.plain)
-                            }
-
-                            Button(action: { vm.revealInFinder(path: videoPath) }) {
-                                HStack(spacing: 4) {
-                                    Image(systemName: "folder")
-                                        .font(.system(size: 11, weight: .medium))
-                                    Text("目录")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .lineLimit(1)
-                                }
-                                .foregroundColor(.primary)
-                                .padding(.horizontal, 10)
-                                .frame(height: 30)
-                                .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.08)))
-                                .contentShape(RoundedRectangle(cornerRadius: 7))
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(10)
-                    .frame(width: stageW + 20)
-                    .background(Color(NSColor.controlBackgroundColor))
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.10), lineWidth: 1))
-                }
+                previewPane
             }
         }
-        .alert("确认删除当前批次？", isPresented: $vm.confirmDeleteBatch) {
-            Button("取消", role: .cancel) {}
-            Button("删除整个批次", role: .destructive) {
-                vm.deleteCurrentBatch()
+        .task(id: hasActiveTasks) {
+            guard hasActiveTasks else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled else { return }
+                await vm.loadBatches()
             }
-        } message: {
-            Text("将从历史队列删除批次「\(vm.currentBatch?.name ?? "")」及其文案记录（已保存到输出目录的 MP4 成片不会删除）。")
         }
         .alert(
-            "确认删除所选文案？",
+            "删除这条任务？",
             isPresented: Binding(
-                get: { vm.confirmDeleteJobIds != nil },
-                set: { if !$0 { vm.confirmDeleteJobIds = nil } }
+                get: { deleting != nil },
+                set: { if !$0 { deleting = nil } }
             )
         ) {
-            Button("取消", role: .cancel) { vm.confirmDeleteJobIds = nil }
-            Button("确认删除", role: .destructive) {
-                if let ids = vm.confirmDeleteJobIds {
-                    vm.deleteJobs(jobIds: ids)
+            Button("取消", role: .cancel) {}
+            Button("删除", role: .destructive) {
+                if let row = deleting {
+                    activate(row)
+                    vm.deleteJobs(jobIds: [row.id])
                 }
-                vm.confirmDeleteJobIds = nil
+                deleting = nil
             }
         } message: {
-            let count = vm.confirmDeleteJobIds?.count ?? 0
-            Text("将从当前批次中删除选中的 \(count) 条文案/任务记录（已导出的 MP4 成片文件保留在输出目录中）。")
+            Text("已导出的成片保留在输出目录。")
         }
         .sheet(
             isPresented: Binding(
@@ -432,9 +98,197 @@ struct BatchQueueView: View {
                 set: { if !$0 { vm.closePostEditSheet() } }
             )
         ) {
-            if let jid = vm.postEditJobId {
-                VideoPostEditSheet(vm: vm, jobId: jid)
+            if let jobId = vm.postEditJobId { VideoPostEditSheet(vm: vm, jobId: jobId) }
+        }
+    }
+
+    private func taskTable(_ rows: [TaskRow]) -> some View {
+        VStack(spacing: 8) {
+            Table(rows, selection: $selectedTask) {
+                TableColumn("序号") { row in Text("\(row.job.index)").monospacedDigit() }.width(36)
+                TableColumn("地区") { row in Text(row.job.region) }.width(54)
+                TableColumn("选题") { row in
+                    Text(row.job.title.isEmpty ? "正在选题" : row.job.title)
+                        .lineLimit(1)
+                        .help(row.job.title)
+                }.width(min: 112, ideal: 230)
+                TableColumn("状态") { row in
+                    Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
+                        .help(row.job.error ?? row.job.detail)
+                }.width(min: 72, ideal: 94)
+                TableColumn("时长") { row in
+                    Text(row.job.duration.map { "\($0)s" } ?? "—").monospacedDigit()
+                }.width(44)
+                TableColumn("操作") { row in
+                    HStack(spacing: 8) {
+                        if vm.canSubmitSingleVideo(row.job, in: row.run) {
+                            Button(row.job.status == "failed" ? "重试视频" : "生视频") {
+                                activate(row)
+                                vm.runCurrentBatchVideos(onlyJobId: row.id)
+                            }
+                        } else if row.canStop {
+                            Button("停止") { vm.stopVideoTask(row.run.id) }
+                        } else if let path = row.job.outputPath {
+                            Button("播放") { activate(row); vm.playPreviewVideo(path: path) }
+                        }
+                        Button("详情") {
+                            selectedTask = selectedTask == row.id ? nil : row.id
+                            vm.expandedJobIds.insert(row.id)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                }.width(min: 96, ideal: 125)
             }
+            if let row = rows.first(where: { $0.id == selectedTask }) {
+                ScrollView { taskCard(row) }
+                    .frame(maxHeight: 270)
+            }
+        }
+    }
+
+    private func editableJob(_ row: TaskRow) -> BatchJob {
+        guard let edit = edits[row.id], edit.applies(to: row.job) else { return row.job }
+        var job = row.job
+        job.copywriting = edit.updated.copywriting
+        job.videoPrompt = edit.updated.videoPrompt
+        job.duration = edit.updated.duration
+        return job
+    }
+
+    private func activate(_ row: TaskRow) {
+        guard var run = vm.batches.first(where: { $0.id == row.run.id }),
+              let index = run.jobs.firstIndex(where: { $0.id == row.id }) else { return }
+        run.jobs[index] = editableJob(TaskRow(run: run, job: run.jobs[index]))
+        vm.currentBatch = run
+    }
+
+    private func taskCard(_ row: TaskRow) -> some View {
+        let spec = vm.models.first(where: { $0.id == row.run.modelId }) ?? vm.currentModelSpec
+        return JobCardView(
+            job: Binding(
+                get: { editableJob(row) },
+                set: { edits[row.id] = TaskEdit(original: row.job, updated: $0) }
+            ),
+            fallbackDuration: row.run.duration,
+            minDuration: spec.minDuration,
+            maxDuration: spec.maxDuration,
+            wardrobeOutfits: vm.wardrobeOutfits,
+            skeletons: vm.enabledSkeletons,
+            isRegenerating: vm.regeneratingCopyJobIds.contains(row.id),
+            isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(row.id),
+            isExpanded: vm.expandedJobIds.contains(row.id),
+            isBusy: row.run.isActive || vm.isPostEditing,
+            canStartVideo: vm.canSubmitSingleVideo(row.job, in: row.run),
+            isStopped: row.run.runStatus == "CANCELLED",
+            onStop: row.canStop ? { vm.stopVideoTask(row.run.id) } : nil,
+            onToggleExpand: {
+                if vm.expandedJobIds.contains(row.id) {
+                    vm.expandedJobIds.remove(row.id)
+                } else {
+                    vm.expandedJobIds.insert(row.id)
+                }
+            },
+            onSelectOutfit: { activate(row); vm.assignManualOutfit(jobId: row.id, outfit: $0) },
+            onPlay: { activate(row); vm.playPreviewVideo(path: $0) },
+            onReveal: { vm.revealInFinder(path: $0) },
+            onRetrySingle: { activate(row); vm.runCurrentBatchVideos(onlyJobId: row.id) },
+            onDeleteSingle: { deleting = row },
+            onOpenPostEdit: { activate(row); vm.openPostEditSheet(for: row.id) },
+            onRegenerateCopy: { id, onlyStage2 in
+                activate(row)
+                vm.regenerateJobWithSkeleton(jobId: row.id, skeletonId: id, onlyStage2: onlyStage2)
+            }
+        )
+    }
+
+    @ViewBuilder private var previewPane: some View {
+        if let videoPath = vm.previewVideoPath, FileManager.default.fileExists(atPath: videoPath) {
+            let vidURL = URL(fileURLWithPath: videoPath)
+            let aspect = videoNaturalAspectRatio(for: vidURL)
+            let isPortrait = aspect < 0.95
+            let stageW: CGFloat = isPortrait ? 284 : 330
+            let stageH: CGFloat = isPortrait
+                ? min(490, max(340, stageW / aspect))
+                : min(240, max(160, stageW / aspect))
+            let matchedRow = tasks.first(where: { $0.job.outputPath == videoPath })
+            let matchedJob = matchedRow?.job
+
+            VStack(spacing: 10) {
+                HStack {
+                    Label("竖屏预览", systemImage: "iphone")
+                        .font(.caption.bold())
+                    Spacer()
+                    Button(action: { vm.previewVideoPath = nil }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("收起预览")
+                }
+
+                NativeVideoPlayer(
+                    url: vidURL,
+                    playToken: vm.previewPlayToken,
+                    stageWidth: stageW,
+                    stageHeight: stageH
+                )
+
+                if let j = matchedJob {
+                    Text("#\(j.index) · \(j.region) · \(j.title)")
+                        .font(.caption.bold())
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                Text(vidURL.lastPathComponent)
+                    .font(.caption2.monospaced())
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                HStack(spacing: 8) {
+                    if let j = matchedJob {
+                        Button(action: { if let matchedRow { activate(matchedRow); vm.openPostEditSheet(for: j.id) } }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text("后期 / 配音")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.indigo))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button(action: { vm.revealInFinder(path: videoPath) }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "folder")
+                                .font(.system(size: 11, weight: .medium))
+                            Text("目录")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.08)))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(10)
+            .frame(width: stageW + 20)
+            .background(Color(NSColor.controlBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.primary.opacity(0.10), lineWidth: 1))
         }
     }
 }
@@ -448,10 +302,11 @@ private struct JobCardView: View {
     let skeletons: [NarrativeSkeleton]
     let isRegenerating: Bool
     let isOutfitPinned: Bool
-    let isSelected: Bool
     let isExpanded: Bool
     let isBusy: Bool
-    let onToggleSelect: () -> Void
+    let canStartVideo: Bool
+    let isStopped: Bool
+    let onStop: (() -> Void)?
     let onToggleExpand: () -> Void
     let onSelectOutfit: (WardrobeOutfit?) -> Void
     let onPlay: (String) -> Void
@@ -521,33 +376,9 @@ private struct JobCardView: View {
         }
     }
 
-    private var statusLabel: String {
-        switch job.status {
-        case "done": return job.cached ? "已命中缓存" : "已完成"
-        case "running": return job.progress > 0 ? "生成中 \(job.progress)%" : "生成中"
-        case "pending": return "生成中"
-        case "drafting":
-            if job.adkStage == "prompt_ready" { return "提示词已出" }
-            return job.adkStage == "copy_ready" ? "文案已出" : "选题已出"
-        case "planned": return "文案就绪"
-        case "escalated": return "已达重试上限"
-        case "failed": return "失败"
-        default: return job.status
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                Button(action: onToggleSelect) {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 15))
-                        .foregroundColor(isSelected ? .accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-                .disabled(isBusy || job.isDrafting)
-                .help("勾选此条文案，用于批量删除或批量生视频")
-
                 Text("#\(job.index)")
                     .font(.caption.monospacedDigit().bold())
                     .foregroundColor(.secondary)
@@ -567,17 +398,20 @@ private struct JobCardView: View {
                         .foregroundColor(.purple)
                         .clipShape(Capsule())
                 }
-                Text(job.title)
+                Text(job.title.isEmpty ? "正在选题" : job.title)
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
-                Text(statusLabel)
+                Text(isStopped ? "已停止" : job.displayStatus)
                     .font(.caption2.bold())
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(statusColor.opacity(0.16))
                     .foregroundColor(statusColor)
                     .clipShape(Capsule())
+                if let onStop {
+                    Button("停止", action: onStop).buttonStyle(.link)
+                }
             }
 
             if job.status == "running" {
@@ -797,29 +631,32 @@ private struct JobCardView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
-                } else if !isBusy && job.canProduceVideo {
-                    Button(action: onOpenPostEdit) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "waveform")
-                                .font(.system(size: 11, weight: .medium))
-                            Text("配音")
-                                .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1)
+                } else if canStartVideo {
+                    if !isBusy && !job.isDrafting {
+                        Button(action: onOpenPostEdit) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text("配音")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.purple)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.purple.opacity(0.12)))
+                            .contentShape(RoundedRectangle(cornerRadius: 7))
+                            .fixedSize(horizontal: true, vertical: false)
                         }
-                        .foregroundColor(.purple)
-                        .padding(.horizontal, 10)
-                        .frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.purple.opacity(0.12)))
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
-                        .fixedSize(horizontal: true, vertical: false)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
 
+                    let isNewVideo = job.isDrafting || job.status == "planned"
                     Button(action: onRetrySingle) {
                         HStack(spacing: 4) {
-                            Image(systemName: job.status == "planned" ? "video" : "arrow.clockwise")
+                            Image(systemName: isNewVideo ? "video" : "arrow.clockwise")
                                 .font(.system(size: 11, weight: .medium))
-                            Text(job.status == "planned" ? "生视频" : "重试")
+                            Text(isNewVideo ? "生视频" : "重试")
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
                         }
@@ -905,15 +742,13 @@ private struct JobCardView: View {
             }
         }
         .padding(12)
-        .background(isSelected ? Color.accentColor.opacity(0.06) : Color(NSColor.controlBackgroundColor))
+        .background(Color(NSColor.controlBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(
-                    isSelected
-                        ? Color.accentColor.opacity(0.65)
-                        : (job.status == "done" ? Color.green.opacity(0.3) : Color.primary.opacity(0.08)),
-                    lineWidth: isSelected ? 1.5 : 1
+                    job.status == "done" ? Color.green.opacity(0.3) : Color.primary.opacity(0.08),
+                    lineWidth: 1
                 )
         )
     }

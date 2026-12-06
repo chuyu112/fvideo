@@ -3192,6 +3192,26 @@ _STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物�
 翡翠可用满盘快切，物件静止摆放、不自转，宏观与微距比例真实。手镯圈口 50–62mm（50–53mm 小圈口、54–58mm 常规款、59–62mm 大圈口），无凹槽平安扣 20–38mm（20–24mm、25–30mm、32–38mm 梯次），扁平观音佛公在无隔断黑绒盘按 25–52mm 陈列，蛋面钻戒 7–16mm。
 色系只写正向描写。手镯与平安扣选飘蓝花、飘绿花、白冰、晴水、淡春彩、满绿、紫罗兰、粉紫或黄翡，手镯以浅亮透润为主。雕刻件可用白冰、晴水、满绿、黄翡、紫罗兰或少量黑亮墨翠。蛋面纯净起荧、纯色匀净，只用白冰、晴水、满绿、黄翡、紫罗兰、粉紫。
 净腕单镯：干净无表无金属的单侧手腕只戴唯一一只，另一腕不戴镯。优先拍已妥帖佩戴后轻转端详。若拍套戴，五指并拢、拇指内扣，沿中空圆环轴线缓慢穿入，保证零穿模。按剧情选一到两个可见信任动作（净腕试戴、同行举手机拍货、鉴定打灯、自然光实拍、深绿开盒、过肩选货）。代言段可翻实体高清画册，末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
+_CANTONESE_VOICE_LOCK = (
+    "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
+    "用地道香港繁体粤语（廣東話）自然口播。"
+)
+
+
+def _has_cantonese_voice_lock(video_prompt: str) -> bool:
+    return bool(re.search(r"粵語|粤语|廣東話|广东话", video_prompt) and re.search(r"跨[语語]([种種]|言)", video_prompt))
+
+
+def complete_stage2_storyboard_voice(
+    video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
+) -> str:
+    if video_prompt.strip() and is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
+        audio = _storyboard_ref_tags(is_three_ref, model_id)[-1]
+        video_prompt = video_prompt.lstrip()
+        header = _DURATION_HEADER_RE.match(video_prompt)
+        start = header.end() if header else 0
+        return f"{video_prompt[:start]}聲音總控與各段畫外音只鎖定 {audio}。{_CANTONESE_VOICE_LOCK}\n\n{video_prompt[start:]}"
+    return video_prompt
 
 
 def build_stage2_storyboard_prompt(
@@ -3213,8 +3233,7 @@ def build_stage2_storyboard_prompt(
         images, ["花花", "拱顶大展厅"] if is_three_ref else ["花花", "门头", "拱顶大展厅"], strict=True,
     ))
     voice = (
-        "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
-        "用地道香港繁体粤语（廣東話）自然口播。每段画外音重申粤语音色锁。"
+        f"{_CANTONESE_VOICE_LOCK}每段畫外音重申粵語音色鎖。"
         if is_cantonese_profile(profile)
         else f"100% 复刻花花本人音色、清亮声线及亲切尾音，以{profile.name}口语自然演绎。"
     )
@@ -3267,36 +3286,59 @@ def build_stage2_storyboard_prompt(
 上轮门禁反馈：{revision_feedback or "无"}"""
 
 
-_STORYBOARD_TIME_HEADING = re.compile(
-    r"^(?:(?:第?[一二三四五六七八九十\d]+(?:段)?)[\s、.．：:｜|]+)?"
-    r"[*>_【\[]*\s*"
-    r"(?:(?P<shot>[镜鏡][头頭]\s*(?:\d+(?:[.-]\d+)*|[一二三四五六七八九十]+))"
-    r"|客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|[开開][场場]直推段|自然[衔銜]接段|保障[与與]收口段|(?:尾[镜鏡])?定格)"
-    r"[\s*_'`【（(\[｜|：:]*"
+_STORYBOARD_SEGMENT = (
+    r"客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|"
+    r"[开開][场場]直推段?|自然[衔銜]接段?|保障[与與]收口段?|(?:尾[镜鏡])?定格"
+)
+_STORYBOARD_RANGE = (
     r"(?P<start>\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至−]\s*(?P<end>\d+(?:\.\d+)?)\s*(?:秒|s)"
 )
+_STORYBOARD_TIME_HEADING = re.compile(
+    r"^(?:第?[一二三四五六七八九十\d]+(?:段)?[\s、.．：:｜|]+)?[*>_【\[]*\s*"
+    rf"(?:(?P<shot>[镜鏡][头頭]\s*(?:\d+(?:[.-]\d+)*|[一二三四五六七八九十]+))|{_STORYBOARD_SEGMENT})"
+    rf"[\s*_'`【（(\[｜|：:]*{_STORYBOARD_RANGE}"
+)
+_STORYBOARD_TIME_FIRST = re.compile(rf"^{_STORYBOARD_RANGE}")
+_STORYBOARD_SEGMENT_SUFFIX = re.compile(
+    rf"[\s*｜|：:]*({_STORYBOARD_SEGMENT})(?=$|[\s*】\]）)：:。；;｜|])"
+)
+_STORYBOARD_INLINE_SHOT = re.compile(rf"[。；;]\s*{_STORYBOARD_RANGE}(?=\s*[,，：:｜|、])")
 
 
 def _storyboard_time_windows(video_prompt: str) -> list[tuple[float, float]]:
-    shots: list[tuple[float, float]] = []
-    segments: list[tuple[float, float]] = []
+    windows: list[tuple[float, float, bool]] = []
     for line in video_prompt.splitlines():
-        heading = _STORYBOARD_TIME_HEADING.match(line.lstrip(" \t-+>#*_`【[|"))
+        line = line.lstrip(" \t-+>#*_`【[|")
+        heading = _STORYBOARD_TIME_HEADING.match(line)
         if heading:
-            windows = shots if heading.group("shot") else segments
-            windows.append((float(heading["start"]), float(heading["end"])))
+            is_segment = heading.group("shot") is None
+        else:
+            heading = _STORYBOARD_TIME_FIRST.match(line)
+            if not heading:
+                continue
+            is_segment = _STORYBOARD_SEGMENT_SUFFIX.match(line, heading.end()) is not None
+        windows.append((float(heading["start"]), float(heading["end"]), is_segment))
+        for shot in _STORYBOARD_INLINE_SHOT.finditer(line, heading.end()):
+            windows.append((float(shot["start"]), float(shot["end"]), False))
 
-    if not shots:
-        return segments
-    if any(previous[0] >= current[0] for previous, current in itertools.pairwise(shots)):
-        return []
-    # A segment heading can stand on its own. When detailed shots describe that span,
-    # the heading is a summary and must not be counted as an additional shot.
-    undivided_segments = [
-        (start, end) for start, end in segments
-        if all(min(end, shot_end) <= max(start, shot_start) for shot_start, shot_end in shots)
-    ]
-    return sorted([*shots, *undivided_segments])
+    # Keep document order. A heading with detailed shots must also agree with those shots.
+    result: list[tuple[float, float]] = []
+    current_segment: tuple[float, float] | None = None
+    segment_shots: list[tuple[float, float]] = []
+    for start, end, is_segment in [*windows, (0.0, 0.0, True)]:
+        if current_segment is not None and (is_segment or start >= current_segment[1]):
+            if segment_shots and not _timeline_covers_checkpoints(segment_shots, list(current_segment)):
+                return []
+            result.extend(segment_shots or [current_segment])
+            current_segment = None
+            segment_shots.clear()
+        if is_segment:
+            current_segment = (start, end)
+        elif current_segment is None:
+            result.append((start, end))
+        else:
+            segment_shots.append((start, end))
+    return result
 
 
 def _timeline_covers_checkpoints(actual: list[tuple[float, float]], expected: list[float], tol: float = 0.25) -> bool:
@@ -3366,9 +3408,8 @@ def validate_stage2_storyboard(
     hits.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(video_prompt, term))
     if hits:
         issues.append(f"分镜出现 2.1 视觉禁词：{'、'.join(hits)}")
-    if is_cantonese_profile(profile):
-        if not re.search(r"粵語|粤语|廣東話|广东话", video_prompt) or not re.search(r"跨[语語]([种種]|言)", video_prompt):
-            issues.append("香港分镜须显式锁定花花本人音色的跨语种粤语旁白")
+    if is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
+        issues.append("香港分镜须显式锁定花花本人音色的跨语种粤语旁白")
     if fact_issue := showroom_fact_issue({"video_prompt": video_prompt}, profile):
         issues.append(fact_issue)
     return issues

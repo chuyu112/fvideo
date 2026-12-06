@@ -38,9 +38,12 @@ struct ContentView: View {
                 )
                 .help(vm.health.agyPath.isEmpty ? "本地 AG 反重力 CLI Worker" : "本地 AG 反重力 CLI：\(vm.health.agyPath)")
                 StatusPill(
-                    title: vm.health.adkReady ? "FMcore \(vm.health.adkVersion)" : "FMcore 未连接",
+                    title: vm.health.adkReady
+                        ? "FMcore 后台 \(vm.health.backendBuild.isEmpty ? "版本未知" : vm.health.backendBuild)"
+                        : "FMcore 未连接",
                     ok: vm.health.adkReady
                 )
+                .help(vm.health.adkVersion)
                 .help("本地微内核控制面 Worker（\(vm.serverBaseURL.absoluteString)）")
                 StatusPill(
                     title: vm.health.directorReady ? "Pi 导演台" : "Pi 未连接",
@@ -181,8 +184,7 @@ struct ContentView: View {
                 }
                 .frame(width: 340)
 
-                // Middle: Batch Queue & Side Vertical 9:16 Preview Dock
-                BatchQueueView(vm: vm)
+                VideoTasksView(vm: vm)
                     .frame(minWidth: 520, maxWidth: .infinity)
 
                 // Right: Pi Agent Conversation & Context Panel
