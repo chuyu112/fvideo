@@ -487,14 +487,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
             key = f"r1_v{idx}"
             names = [req.node_name for req in mock.calls[:12] if f"_{key}_" in req.node_name]
             assert names == [f"topic_{key}_try1", f"copy_{key}_try1", f"prompt_{key}_try1"]
-        assert all(
-            req.payload["reasoning_effort"] == "medium"
-            for req in mock.calls[:12] if req.node_name.startswith("topic_")
-        )
-        assert all(
-            req.payload["reasoning_effort"] == "xhigh"
-            for req in mock.calls[:12] if not req.node_name.startswith("topic_")
-        )
+        assert all(req.payload["reasoning_effort"] == "xhigh" for req in mock.calls[:12])
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
@@ -816,10 +809,10 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     assert "开场直推段" in s2_prompt
 
 
-def test_batch_runs_full_concurrent_without_collision_retries_and_uses_medium_for_agy_topic(
+def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected_effort(
     tmp_path: Path, isolated_library: Path,
 ) -> None:
-    """Matrix accounts allow similar copy without blocking or retrying, and downgrade topic stage to medium."""
+    """Matrix accounts allow similar copy without blocking or retrying, and honor exact chosen effort on all stages."""
     async def same_story_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步"):
@@ -856,10 +849,23 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_uses_medium_fo
         assert len(batch["jobs"]) == 3
         assert mock.call_count == 9  # 3 drafts * 3 stages, zero collision retries
         assert mock.max_in_flight == 3
-        topic_reqs = [req for req in mock.calls if req.node_name.startswith("topic_")]
-        other_reqs = [req for req in mock.calls if not req.node_name.startswith("topic_")]
-        assert all(req.payload["model"] == "gemini-4-neon-medium" for req in topic_reqs)
-        assert all(req.payload["model"] == "gemini-4-neon-high" for req in other_reqs)
+        assert all(req.payload["model"] == "gemini-4-neon-high" for req in mock.calls)
+        assert all(req.payload["reasoning_effort"] == "high" for req in mock.calls)
+        # Batch & per-job generation timing statistics are recorded and surfaced in UI fields
+        assert isinstance(batch["plan_elapsed_sec"], float) and batch["plan_elapsed_sec"] >= 0.0
+        assert batch["plan_elapsed_text"] and "文案耗时" in batch["adk_pipeline"]
+        for planned_job in batch["jobs"]:
+            assert isinstance(planned_job["copy_elapsed_sec"], float) and planned_job["copy_elapsed_sec"] >= 0.0
+            timings = planned_job["stage_timings"]
+            assert {"topic_sec", "copy_sec", "storyboard_sec", "total_sec"} <= set(timings)
+            assert "耗时" in planned_job["detail"] and "选题" in planned_job["detail"]
+        # Single-job regeneration also reports timing
+        regen_url = f"{STUDIO}/batches/{batch['id']}/jobs/{batch['jobs'][0]['id']}/regenerate-copy"
+        regen_resp = client.post(regen_url, json={"skeleton_id": "S10"})
+        assert regen_resp.status_code == 200, regen_resp.text
+        regen_job = regen_resp.json()["job"]
+        assert isinstance(regen_job["copy_elapsed_sec"], float)
+        assert "已重写口播与分镜（耗时" in regen_job["detail"]
 
 
 

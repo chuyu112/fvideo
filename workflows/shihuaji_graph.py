@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,12 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     plan_libtv_count_chunks,
 )
-from workflows.shihuaji import SKELETON_JOB_FIELDS, plan_narrative_batch
+from workflows.shihuaji import (
+    SKELETON_JOB_FIELDS,
+    format_elapsed_sec,
+    format_stage_timings,
+    plan_narrative_batch,
+)
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -449,12 +455,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             all_items.sort(key=lambda it: int(it.get("variant", 0)))
             return profile.name, all_items, "；".join(notes[:2]) or "拾花集 2.1 SOP 质检通过"
 
+        plan_t0 = time.monotonic()
         if not use_fallback and ctx.state.get("two_stage_copy", True) and len(direct_items) < len(regions):
             results = await plan_narrative_batch(ctx, regions, variants, direct_items)
         else:
             results = await asyncio.gather(
                 *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]
             )
+        ctx.state["plan_elapsed_sec"] = round(max(0.0, time.monotonic() - plan_t0), 2)
         ctx.state["drafted_regions"] = [
             {"region": rname, "items": items, "quality_notes": qnote}
             for rname, items, qnote in results
@@ -466,6 +474,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         plan_only = bool(ctx.state.get("plan_only", False))
         require_approval = bool(ctx.state.get("require_approval", False))
         llm_label = str(ctx.state.get("llm_display") or "Microkernel")
+        plan_elapsed_sec = ctx.state.get("plan_elapsed_sec")
+        plan_elapsed_txt = format_elapsed_sec(plan_elapsed_sec)
 
         jobs: list[dict[str, Any]] = []
         idx = 0
@@ -475,6 +485,22 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             for item in bucket.get("items") or []:
                 idx += 1
                 item_dur = int(item.get("duration") or ctx.state.get("duration", 21))
+                stage_timings = item.get("stage_timings")
+                copy_elapsed_sec = item.get("copy_elapsed_sec")
+                if plan_only:
+                    if copy_elapsed_sec is not None:
+                        breakdown = format_stage_timings(stage_timings)
+                        timing_note = (
+                            f"耗时 {format_elapsed_sec(copy_elapsed_sec)}：{breakdown}"
+                            if breakdown else f"耗时 {format_elapsed_sec(copy_elapsed_sec)}"
+                        )
+                        job_detail = f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label} · {timing_note}）"
+                    elif plan_elapsed_txt:
+                        job_detail = f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label} · 整批耗时 {plan_elapsed_txt}）"
+                    else:
+                        job_detail = f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label}）"
+                else:
+                    job_detail = "正在提交 LibTV 生视频…"
                 jobs.append(
                     {
                         **{key: item[key] for key in SKELETON_JOB_FIELDS if key in item},
@@ -491,11 +517,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "status": "planned" if plan_only else "pending",
                         "progress": 0,
                         "cached": False,
-                        "detail": (
-                            f"FMcore 2.1 SOP 文案与分镜已就绪（{llm_label}）"
-                            if plan_only
-                            else "正在提交 LibTV 生视频…"
-                        ),
+                        "detail": job_detail,
+                        "copy_elapsed_sec": copy_elapsed_sec,
+                        "stage_timings": stage_timings,
                         "output_path": None,
                         "output_paths": [],
                         "task_id": None,
@@ -541,11 +565,21 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ctx.state["jobs"] = jobs
         ctx.state.pop("skeleton_drafts", None)
         ctx.state.pop("skeleton_library_snapshot", None)
+        if plan_elapsed_txt:
+            await ctx.store.emit_trace(
+                ctx.run_id,
+                "studio_stage",
+                node_name="prepare_plan",
+                detail={
+                    "message": f"文案与分镜全部就绪（共 {len(jobs)} 条 · 总耗时 {plan_elapsed_txt}）",
+                    "plan_elapsed_sec": plan_elapsed_sec,
+                },
+            )
         await ctx.store.emit_trace(
             ctx.run_id,
             "plan_ready",
             node_name="prepare_plan",
-            detail={"job_count": len(jobs), "plan_only": plan_only},
+            detail={"job_count": len(jobs), "plan_only": plan_only, "plan_elapsed_sec": plan_elapsed_sec},
         )
 
         if plan_only:

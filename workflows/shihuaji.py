@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -52,6 +53,39 @@ class NarrativeDraftError(RuntimeError):
     """A narrative stage exhausted its allowed attempts."""
 
 
+def format_elapsed_sec(seconds: float | None) -> str:
+    """Format elapsed seconds into concise Chinese duration text (e.g. '12.4秒' or '1分12.4秒')."""
+    if seconds is None:
+        return ""
+    sec = max(0.0, float(seconds))
+    if sec < 60.0:
+        return f"{sec:.1f}秒"
+    mins, rem = divmod(sec, 60.0)
+    if mins < 60:
+        return f"{int(mins)}分{rem:.1f}秒"
+    hours, rem_mins = divmod(int(mins), 60)
+    return f"{hours}小时{rem_mins}分{rem:.0f}秒"
+
+
+def format_stage_timings(timings: dict[str, Any] | None) -> str:
+    """Format per-draft stage timings into a compact breakdown."""
+    if not isinstance(timings, dict):
+        return ""
+    parts = [
+        f"{label} {format_elapsed_sec(timings[key])}"
+        for key, label in (("topic_sec", "选题"), ("copy_sec", "口播"), ("storyboard_sec", "分镜"))
+        if timings.get(key) is not None
+    ]
+    return " + ".join(parts)
+
+
+def _record_draft_timing(draft: dict[str, Any], key: str, elapsed_sec: float) -> None:
+    timings = draft.setdefault("timings", {})
+    timings[key] = round(max(0.0, float(elapsed_sec)), 2)
+    stage_keys = ("topic_sec", "copy_sec", "storyboard_sec")
+    timings["total_sec"] = round(sum(float(timings[k]) for k in stage_keys if timings.get(k) is not None), 2)
+
+
 def narrative_job_id(run_id: str, draft: dict[str, Any]) -> str:
     key = draft["key"]
     digest = uuid5(NAMESPACE_URL, f"{run_id}:{key}").hex[:12]
@@ -70,12 +104,22 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         storyboard = draft.get("storyboard") or {}
         skeleton = draft["skeleton"]
         brief = topic.get("creative_brief") or {}
+        timings = draft.get("timings") or {}
+        breakdown = format_stage_timings(timings)
+        total_txt = format_elapsed_sec(timings.get("total_sec"))
         if storyboard:
-            stage, detail = "prompt_ready", "提示词已就绪，等待本批完成"
+            stage = "prompt_ready"
+            detail = (
+                f"提示词已就绪（耗时 {total_txt}：{breakdown}），等待本批完成"
+                if total_txt and breakdown else "提示词已就绪，等待本批完成"
+            )
         elif copy:
-            stage, detail = "copy_ready", "文案已就绪，等待生成提示词"
+            stage = "copy_ready"
+            detail = f"文案已就绪（{breakdown}），等待生成提示词" if breakdown else "文案已就绪，等待生成提示词"
         else:
-            stage, detail = "topic_ready", "选题已就绪，等待生成文案"
+            stage = "topic_ready"
+            topic_txt = format_elapsed_sec(timings.get("topic_sec"))
+            detail = f"选题已就绪（{topic_txt}），等待生成文案" if topic_txt else "选题已就绪，等待生成文案"
         index = int(draft["region_index"]) * variants + int(draft["variant"])
         jobs.append({
             "id": narrative_job_id(run_id, draft), "index": index,
@@ -85,6 +129,7 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
             "hook": copy.get("hook", ""), "copywriting": copy.get("copywriting", ""),
             "video_prompt": storyboard.get("video_prompt", ""), "status": "drafting", "adk_stage": stage,
             "detail": "批次已停止，已保存阶段结果" if stopped else detail, "progress": 0, "cached": False,
+            "copy_elapsed_sec": timings.get("total_sec"), "stage_timings": dict(timings) if timings else None,
             "skeleton_id": skeleton["id"], "skeleton_name": skeleton["name"],
             "skeleton_short_tag": skeleton.get("shortTag"), "skeleton_family": skeleton.get("family"),
         })
@@ -97,14 +142,9 @@ class NarrativeEngine:
         self.library = library
         self.workspace = workspace
         state = ctx.state
-        raw_llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
-        raw_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
         self.provider, self.runtime_model, self.effort, self.model_label = resolve_llm_route(
-            raw_llm_model, raw_effort,
-        )
-        topic_effort = "medium" if (self.effort or "").lower() in {"high", "xhigh", "max", "ultra"} else self.effort
-        _, self.topic_runtime_model, self.topic_effort, _ = resolve_llm_route(
-            raw_llm_model, topic_effort or raw_effort,
+            str(state.get("llm_model") or DEFAULT_LLM_MODEL),
+            str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT),
         )
         self.model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         if self.model_id not in LIBTV_MODELS:
@@ -130,9 +170,6 @@ class NarrativeEngine:
         validate: Callable[[dict[str, Any]], list[str]],
         attempt_state: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
-        *,
-        runtime_model: str | None = None,
-        reasoning_effort: str | None = None,
     ) -> dict[str, Any]:
         while int(attempt_state.get("failures", 0)) < 2:
             attempt = int(attempt_state.get("failures", 0)) + 1
@@ -145,12 +182,10 @@ class NarrativeEngine:
                 "prompt": prompt(feedback),
                 "_draft_slot": f"{self.ctx.run_id}:{node_name}",
             }
-            eff_model = self.runtime_model if runtime_model is None else runtime_model
-            eff_effort = self.effort if reasoning_effort is None else reasoning_effort
-            if eff_model:
-                payload["model"] = eff_model
-            if eff_effort:
-                payload["reasoning_effort"] = eff_effort
+            if self.runtime_model:
+                payload["model"] = self.runtime_model
+            if self.effort:
+                payload["reasoning_effort"] = self.effort
             try:
                 result = await self.ctx.executor.execute(
                     CapabilityRequest(
@@ -194,6 +229,7 @@ class NarrativeEngine:
             skeleton = draft["skeleton"]
             profile = get_region_profile(draft["region"])
             recent = await asyncio.to_thread(load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace)
+            t0 = time.monotonic()
             topic = await self._stage(
                 f"topic_{draft['key']}", f"选题（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
                 NARRATIVE_TOPIC_SCHEMA,
@@ -203,8 +239,8 @@ class NarrativeEngine:
                 ),
                 lambda item: validate_narrative_topic(item, profile, skeleton),
                 draft.setdefault("topic_attempt", {}), checkpoint,
-                runtime_model=self.topic_runtime_model, reasoning_effort=self.topic_effort,
             )
+            _record_draft_timing(draft, "topic_sec", time.monotonic() - t0)
         draft["topic"] = topic
         await checkpoint()
         return topic
@@ -222,6 +258,7 @@ class NarrativeEngine:
             recent = await asyncio.to_thread(
                 load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
             )
+            t0 = time.monotonic()
             item = await self._stage(
                 f"copy_{draft['key']}",
                 f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
@@ -239,6 +276,7 @@ class NarrativeEngine:
                 draft.setdefault("stage1", {}),
                 checkpoint,
             )
+            _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item.update(topic)
             item["copywriting"] = combine_skeleton_copy(item)
             item["duration"] = (
@@ -286,6 +324,7 @@ class NarrativeEngine:
         profile = get_region_profile(draft["region"])
         skeleton = dict(draft["skeleton"])
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
+        t0 = time.monotonic()
         result = await self._stage(
             f"prompt_{draft['key']}",
             f"视频提示词（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
@@ -301,6 +340,7 @@ class NarrativeEngine:
             draft.setdefault("stage2", {}),
             checkpoint,
         )
+        _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {
             "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
             "storyboard_timeline": calculate_stage2_timeline(item),
@@ -367,9 +407,15 @@ async def plan_narrative_batch(
             raise outcome
     buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
     for draft in drafts:
-        buckets[draft["region_index"]].append({
+        timings = dict(draft.get("timings") or {})
+        item_payload: dict[str, Any] = {
             **draft["copy"], **draft["storyboard"], "job_id": narrative_job_id(ctx.run_id, draft),
-        })
+        }
+        if timings:
+            item_payload["stage_timings"] = timings
+            if timings.get("total_sec") is not None:
+                item_payload["copy_elapsed_sec"] = timings["total_sec"]
+        buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
         (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "前客后代口播与 2.1 分镜均通过门禁")

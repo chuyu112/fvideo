@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -71,7 +72,13 @@ from server.director_tasks import (
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
-from workflows.shihuaji import NarrativeDraftError, NarrativeEngine, narrative_job_preview
+from workflows.shihuaji import (
+    NarrativeDraftError,
+    NarrativeEngine,
+    format_elapsed_sec,
+    format_stage_timings,
+    narrative_job_preview,
+)
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -232,13 +239,21 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
     if not jobs:
         jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
 
+    plan_elapsed_sec = state.get("plan_elapsed_sec")
+    plan_elapsed_text = format_elapsed_sec(plan_elapsed_sec) if plan_elapsed_sec is not None else None
+    pipeline_label = f"FMcore · {llm_display} · 拾花集2.1 SOP"
+    if plan_elapsed_text:
+        pipeline_label += f" · 文案耗时 {plan_elapsed_text}"
+
     return {
         "id": run_rec["run_id"],
         "name": str(state.get("batch_name") or f"拾花集2.1_{'·'.join(regions[:3])}"),
         "created_at": str(state.get("created_at") or run_rec.get("updated_at") or _utc_now()),
         "status": batch_status,
         "run_status": run_status,
-        "adk_pipeline": f"FMcore · {llm_display} · 拾花集2.1 SOP",
+        "adk_pipeline": pipeline_label,
+        "plan_elapsed_sec": plan_elapsed_sec,
+        "plan_elapsed_text": plan_elapsed_text,
         "llm_model": llm_model,
         "reasoning_effort": reasoning_effort,
         "model_id": model_id,
@@ -1498,6 +1513,7 @@ def build_studio_router() -> APIRouter:
             async def checkpoint() -> None:
                 await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
 
+            regen_t0 = time.monotonic()
             if req.only_stage2:
                 if requested_id and current_id != requested_id:
                     raise HTTPException(status_code=422, detail="仅重出分镜时沿用原骨架")
@@ -1541,13 +1557,27 @@ def build_studio_router() -> APIRouter:
                 await engine.select_topic(draft, other_briefs, checkpoint)
                 await engine.write_copy(draft, other_briefs, checkpoint)
             storyboard = await engine.write_storyboard(draft, checkpoint)
+            regen_elapsed = round(max(0.0, time.monotonic() - regen_t0), 2)
+            regen_timings = dict(draft.get("timings") or {})
+            regen_timings["total_sec"] = regen_elapsed
             fresh = await rt.store.get_run(run_id)
             if not fresh or fresh["updated_at"] != rec["updated_at"]:
                 raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
-            job.update(draft["copy"], **storyboard, status="planned", progress=0, error=None, cached=False)
+            job.update(
+                draft["copy"], **storyboard, status="planned", progress=0, error=None, cached=False,
+                copy_elapsed_sec=regen_elapsed, stage_timings=regen_timings,
+            )
             if not req.only_stage2:
                 job.pop("template_id", None)
-            job["detail"] = "已更新分镜" if req.only_stage2 else "已重写口播与分镜"
+            regen_txt = format_elapsed_sec(regen_elapsed)
+            regen_breakdown = format_stage_timings(regen_timings)
+            if req.only_stage2:
+                job["detail"] = f"已更新分镜（耗时 {regen_txt}）"
+            else:
+                job["detail"] = (
+                    f"已重写口播与分镜（耗时 {regen_txt}：{regen_breakdown}）"
+                    if regen_breakdown else f"已重写口播与分镜（耗时 {regen_txt}）"
+                )
             quality = "2.1 分镜通过门禁" if req.only_stage2 else "前客后代口播与 2.1 分镜均通过门禁"
             job["quality_notes"] = " · ".join(filter(None, (quality, job.get("market_fit_note"))))
             if not any(other.get("status") == "done" for other in jobs):
