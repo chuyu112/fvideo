@@ -47,12 +47,43 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-setsid node "$ROOT/director/src/server.mjs" \
-  --root "$ROOT" \
-  --port "$PORT" \
-  --session-dir "$SESSION_DIR" \
-  >>"$LOG_FILE" 2>&1 < /dev/null &
-echo $! >"$PID_FILE"
+if command -v setsid >/dev/null 2>&1; then
+  setsid node "$ROOT/director/src/server.mjs" \
+    --root "$ROOT" \
+    --port "$PORT" \
+    --session-dir "$SESSION_DIR" \
+    >>"$LOG_FILE" 2>&1 < /dev/null &
+  echo $! >"$PID_FILE"
+else
+  PYTHON_BIN="${FVIDEO_PYTHON:-$ROOT/.venv-platform/bin/python}"
+  if [[ ! -x "$PYTHON_BIN" ]]; then
+    PYTHON_BIN="$(command -v python3 || true)"
+  fi
+  if [[ -n "$PYTHON_BIN" ]]; then
+    "$PYTHON_BIN" - "$LOG_FILE" "$PID_FILE" "$(command -v node)" "$ROOT/director/src/server.mjs" "$ROOT" "$PORT" "$SESSION_DIR" <<'PY'
+import subprocess, sys
+log_file, pid_file, node_bin, script, root, port, session_dir = sys.argv[1:8]
+with open(log_file, "ab") as log_fp:
+    proc = subprocess.Popen(
+        [node_bin, script, "--root", root, "--port", port, "--session-dir", session_dir],
+        stdin=subprocess.DEVNULL,
+        stdout=log_fp,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+with open(pid_file, "w", encoding="utf-8") as fp:
+    fp.write(f"{proc.pid}\n")
+PY
+  else
+    nohup node "$ROOT/director/src/server.mjs" \
+      --root "$ROOT" \
+      --port "$PORT" \
+      --session-dir "$SESSION_DIR" \
+      >>"$LOG_FILE" 2>&1 < /dev/null &
+    echo $! >"$PID_FILE"
+  fi
+fi
 
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
   if health_ok; then

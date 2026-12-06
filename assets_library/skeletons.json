@@ -1,0 +1,547 @@
+{
+  "version": "2.0",
+  "mode": "random",
+  "nextSequentialIndex": 0,
+  "philosophy": "骨架不是句子模板，而是一套叙事思维逻辑：每套骨架定义『心理机制 → 客人为什么来、张力从哪来、亲眼看到什么证据 → 为什么有资格转身代言 → 代言人承诺什么、让观众做什么』。模型每次先推理出一份全新的创意简报（creative_brief），再据此写口播。本文件刻意不提供可照抄的例句。",
+
+  "structure": {
+    "id": "guest_then_spokesperson",
+    "name": "前客后代",
+    "summary": "前半段是纯客人视角的『发现之旅』，后半段转身为拾花集珠宝代言人的『承诺与邀约』。品牌始终是拾花集珠宝，不变的只有品牌，变的是人、事、场景和情绪。",
+    "guestRatio": { "min": 0.45, "max": 0.55, "note": "以口播发声时长计；三十秒视频约前十五秒为客人段" },
+    "guestSegment": {
+      "logic": "客人只讲自己的经历：为什么来、遇到了什么、亲眼看到了什么、心里怎么想。客人段是证据积累，不推销。",
+      "mustNot": "不出现行动指令、不自称花花、不用商家第一人称复数、不报画册报价、不出现留言评论类词"
+    },
+    "pivotLine": {
+      "logic": "一句话完成身份转换。转身必须有正当理由：因为我亲自经历和验证过，所以我愿意替拾花集珠宝说话。",
+      "position": "代言段第一句",
+      "chars": { "min": 8, "max": 24 }
+    },
+    "spokespersonSegment": {
+      "logic": "代言人用『我 / 花花』说话，替拾花集珠宝做出可信承诺（源头事实 + 一到两个信任保障），并给出一个简单直接的行动指令，最后带品牌收尾。",
+      "must": "至少一处源头事实（缅甸源头翡翠 / 源头翡翠）、一到两个信任保障、一个行动指令、品牌 Slogan"
+    },
+    "brandRule": "品牌名只有拾花集珠宝。客人段可以在经历中自然提到店名，也可以留到转身句揭晓，由骨架的 brandRevealPolicy 决定。全片至少出现两次品牌（含结尾 Slogan）。"
+  },
+
+  "thinkingProtocol": {
+    "summary": "先想后写。Stage 1 编剧必须先输出 creative_brief，回答本骨架的 generatorQuestions，再写三段口播。门禁只校验结构和红线，不校验固定措辞。",
+    "creativeBriefFields": {
+      "persona": "这个客人是谁：年龄层、身份或职业、与翡翠的关系、此刻的处境",
+      "scene": "时间、地点、场合（本地生活化，带一个当地文化或城市细节）",
+      "trigger": "是什么让她开始这段经历",
+      "tension": "这段经历里的张力或反差来自哪里",
+      "evidence": "她亲眼看到或亲手感受到的一到两个具体证据（要具体到物件、动作或细节）",
+      "emotionArc": "客人段的情绪如何变化",
+      "turningReason": "她凭什么转身替拾花集珠宝说话",
+      "promise": "代言人做出的核心承诺（只选一个主承诺）",
+      "trustLevers": "选用的一到两个信任保障",
+      "ctaIntent": "希望观众做的那一件事（要画册 / 要地址 / 要报价 / 让花花带挑 / 留城市）",
+      "localCues": "本条使用的本地化线索（城市、地标、货币、称呼、方言）"
+    },
+    "steps": [
+      "1. 读骨架的心理机制，理解这套叙事为什么能打动人",
+      "2. 回答 generatorQuestions，组合出一个此前没用过的人物与场景",
+      "3. 对照 freshnessHistory，确保 persona + scene + trigger 组合与历史不重复",
+      "4. 写客人段：只写经历与证据，让张力自然累积",
+      "5. 写转身句：用 turningReason 把客人的亲身经历转化为代言资格",
+      "6. 写代言段：一个主承诺 + 信任保障 + 一个行动指令 + 品牌收尾",
+      "7. 自查：读起来像一个真人在说话，而不是在填表"
+    ]
+  },
+
+  "variationAxes": {
+    "summary": "以下是全局可组合的创作维度。每个维度给的是方向，不是词表，模型应在方向内自由生成新的具体内容。维度之间相乘即是源源不断的组合。",
+    "persona": "年龄层（三十多岁到六七十岁）、身份（退休教师、开店老板娘、全职妈妈、职场高管、移民多年的华人、刚当婆婆的人）、与翡翠的关系（新手、老藏家、被种草者、送礼者）",
+    "scene": "时间（周末清晨、下班后、节日前、寿宴前）、场合（陪人逛、专程来、路过、朋友聚会后）、本地生活细节",
+    "trigger": "消息、朋友、偶遇、纪念日、遗憾、需求、好奇",
+    "evidence": "感官细节（迎光的透度、上手的温润、圈口合手）、现场细节（人气、开箱、师傅驻场、鉴定证书）、他人行为（同行拿货、熟客回购）、价格体感（预算与收获的反差，但不编造具体价格）",
+    "productFocus": "飘花手镯、平安扣、蛋面戒指、观音佛公雕件；单条可聚焦一个品类，也可以泛讲",
+    "emotionIntensity": "轻松分享 / 惊喜兴奋 / 温柔走心 / 笃定推荐",
+    "localCulture": "本地节庆、称呼习惯、城市地标、货币、方言口语"
+  },
+
+  "pivotDevices": [
+    { "id": "anchor", "name": "点名定锚", "logic": "把经历收束到一个必须记住的名字上" },
+    { "id": "reveal", "name": "揭晓答案", "logic": "客人段制造悬念，转身句给出答案" },
+    { "id": "causal", "name": "因果反转", "logic": "否定表面原因，揭示真正原因是拾花集珠宝" },
+    { "id": "endorse", "name": "亲测背书", "logic": "我亲自验证过，所以我愿意替它说话" },
+    { "id": "handover", "name": "信息移交", "logic": "我把打听到或整理好的东西交给你" },
+    { "id": "elevate", "name": "价值升华", "logic": "从个人经历上升到一句人生态度，再落到品牌" },
+    { "id": "entrust", "name": "心意托付", "logic": "重要的事情，我放心交给拾花集珠宝" }
+  ],
+
+  "families": [
+    { "id": "A", "name": "亲历发现", "logic": "客人自己的行动与经历是主线" },
+    { "id": "B", "name": "他人背书", "logic": "借第三人的选择与行为建立信任" },
+    { "id": "C", "name": "认知缺口", "logic": "用好奇、现象或新闻制造想知道答案的冲动" },
+    { "id": "D", "name": "情感价值", "logic": "不谈便宜，谈自我、心意与时间" },
+    { "id": "E", "name": "理性决策", "logic": "用算账、预算与目标达成说服理性的人" }
+  ],
+
+  "trustLevers": [
+    "缅甸源头翡翠，没有中间商层层加价",
+    "每件都有权威鉴定证书",
+    "自然光实拍，所见即所得",
+    "一件也是源头批发价",
+    "全场明码实价",
+    "专业搭配师一对一帮挑",
+    "师傅驻场，可现场微调定制",
+    "海外包邮包清关送到家"
+  ],
+
+  "ctaIntents": {
+    "brochure": "要最新画册",
+    "location": "要地址或位置",
+    "quote": "要详细报价",
+    "guide": "让花花带你挑",
+    "city": "留下所在城市",
+    "category": "留下想要的品类"
+  },
+
+  "forbiddenClauses": [
+    "顺手要了份画册",
+    "找店员要了画册",
+    "一件件挑出来的",
+    "严苛把关",
+    "全链路严控",
+    "欢迎莅临",
+    "竭诚为您",
+    "广东源头",
+    "廣東源頭",
+    "四会源头",
+    "四會源頭"
+  ],
+
+  "guestSegmentForbiddenSignals": ["花花", "留言", "评论", "我发你", "发你", "带你挑", "画册", "報價", "报价", "我们", "咱们", "我家"],
+
+  "batchDiversity": [
+    "同一批次骨架不重复（池子数量足够时）",
+    "相邻两条视频不能来自同一个骨架家族",
+    "相邻两条视频的转身手法不能相同",
+    "允许超级代号的骨架在单批中占比不超过三成",
+    "同一批次 creative_brief 的 persona 与 scene 不能雷同"
+  ],
+
+  "freshnessHistory": {
+    "path": "workspace/fvideo_app/skeleton_history.jsonl",
+    "record": "skeleton_id, persona, scene, trigger, evidence, pivot_device, opening_first16, region, created_at",
+    "rule": "Stage 1 生成时，把同一骨架最近若干条历史简报作为『已用过的切口』传入，要求新简报在 persona、scene、trigger 三项中至少两项不同"
+  },
+
+  "visualSplit": {
+    "guest": "花花以真实客人身份出现：手持跟拍、过肩、与其他顾客同框看柜、上手端详，像在记录自己的逛店经历",
+    "pivot": "一个约一秒的转身镜头：花花停步、转身或抬头，正面看向镜头",
+    "spokesperson": "稳定中近景，花花正面讲述，手持实体画册或展示礼盒，结尾指向下方留言区并闭唇微笑定格"
+  },
+
+  "skeletons": [
+    {
+      "id": "S01",
+      "name": "紧迫赶场",
+      "shortTag": "紧迫赶场",
+      "family": "A",
+      "enabled": true,
+      "mechanism": "稀缺与时效：好东西有限、来晚就没了。客人的紧迫感会传染给观众。",
+      "guestLogic": {
+        "motive": "得到某个时效性消息（新货到、开箱、限量），怕错过而赶来",
+        "tension": "时间与数量有限 vs 现场的热度",
+        "evidence": "能证明『确实值得抢』的现场细节，例如人气、开箱状态、别人出手的速度、自己上手的那一刻",
+        "emotionArc": "着急 → 庆幸 → 兴奋"
+      },
+      "pivotLogic": { "turningReason": "抢到好货之后，想把这个机会也分给观众", "preferredDevices": ["anchor", "endorse"] },
+      "spokespersonLogic": { "promise": "源头新货持续到店，好料子不用碰运气", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "每件都有权威鉴定证书"], "ctaIntent": ["brochure"] },
+      "generatorQuestions": [
+        "她是从哪里、以什么方式得到这个消息的",
+        "是什么让她必须马上动身，她放下了什么事",
+        "到现场的第一眼，哪个细节证明她赶对了",
+        "她自己出手或上手的那一刻是什么感觉"
+      ],
+      "antiPatterns": ["只喊『快来抢』没有具体现场证据", "把紧迫写成商家促销口吻"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为专程去拾花集珠宝源头大展厅，不暗示当地有门店" },
+      "referenceOriginals": ["01"]
+    },
+    {
+      "id": "S02",
+      "name": "代价奔赴",
+      "shortTag": "代价奔赴",
+      "family": "A",
+      "enabled": true,
+      "mechanism": "代价证明价值：一个人愿意付出时间、距离或精力，说明这里值得。观众会默认『她跑这么远一定有理由』。",
+      "guestLogic": {
+        "motive": "为了一个目的付出明显的代价（距离、时间、特意请假、跨城）",
+        "tension": "付出的代价 vs 得到的回报是否值得",
+        "evidence": "超出预期的体验：体量、好逛、可以随意上手、有人帮忙鉴定",
+        "emotionArc": "期待 → 震撼 → 值了"
+      },
+      "pivotLogic": { "turningReason": "亲自跑过一趟，所以有资格告诉别人值不值", "preferredDevices": ["causal", "endorse"] },
+      "spokespersonLogic": { "promise": "值得专程来，也可以先在家看款", "preferredTrustLevers": ["全场明码实价", "每件都有权威鉴定证书"], "ctaIntent": ["location", "brochure"] },
+      "generatorQuestions": [
+        "她为这趟付出了什么具体代价",
+        "出发前她心里的期待或顾虑是什么",
+        "到达后哪一个体验让她觉得完全值回",
+        "她离开时最舍不得的是什么"
+      ],
+      "antiPatterns": ["硬报展厅面积数字", "在没有门店的市场编造当地展厅"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为专程去拾花集珠宝源头大展厅，不暗示当地有门店" },
+      "referenceOriginals": ["05", "06"]
+    },
+    {
+      "id": "S03",
+      "name": "无意沦陷",
+      "shortTag": "无意沦陷",
+      "family": "A",
+      "enabled": true,
+      "mechanism": "反预期：本来没打算买的人被打动，是最可信的种草。观众会想『连不想买的人都动心了』。",
+      "guestLogic": {
+        "motive": "本来是陪别人、路过或只想看看，没有购买意图",
+        "tension": "原本的淡定 vs 被某一件打动的瞬间",
+        "evidence": "让她破防的那一件的具体细节，以及她越挑越多的过程",
+        "emotionArc": "淡定 → 心动 → 沦陷"
+      },
+      "pivotLogic": { "turningReason": "连不打算买的我都动心了，所以我敢推荐", "preferredDevices": ["reveal", "endorse"] },
+      "spokespersonLogic": { "promise": "每个人都能在这里遇到合眼缘的那一件，而且负担得起", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["guide"] },
+      "generatorQuestions": [
+        "她原本是陪谁来、为什么来，原本的心态是什么",
+        "是哪一件、哪个瞬间打破了她的淡定",
+        "陪她来的人有什么反应",
+        "她最后的收获和原本的计划差了多少"
+      ],
+      "antiPatterns": ["一开场就表现出购买欲，失去反预期", "只说『忍不住买了』没有打动的具体细节"],
+      "brandRevealPolicy": "pivot",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为在拾花集珠宝源头大展厅或视频选货中被打动" },
+      "referenceOriginals": ["08"]
+    },
+    {
+      "id": "S04",
+      "name": "内行指路",
+      "shortTag": "内行指路",
+      "family": "B",
+      "enabled": true,
+      "mechanism": "权威转述：内行人掌握外行不知道的信息。听内行的建议，观众会觉得自己拿到了内部消息。",
+      "guestLogic": {
+        "motive": "被一位懂行的人（做翡翠生意、做珠宝鉴定、老藏家）劝阻或点拨",
+        "tension": "外行的习惯做法 vs 内行的真实选择",
+        "evidence": "跟着内行去看到的结果，以及一个清晰的反差（只打一个，例如专柜一件的预算在这里能挑好几件）",
+        "emotionArc": "意外 → 恍然大悟 → 庆幸"
+      },
+      "pivotLogic": { "turningReason": "内行人自己都选这里，我也替大家验证过了", "preferredDevices": ["endorse", "handover"] },
+      "spokespersonLogic": { "promise": "把内行人的渠道公开给普通人", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "全场明码实价"], "ctaIntent": ["location", "brochure"] },
+      "generatorQuestions": [
+        "这位内行是谁，和她是什么关系",
+        "内行在什么情境下说了什么，阻止了她做什么",
+        "她跟去之后看到的最大反差是什么",
+        "这件事改变了她以后买翡翠的什么习惯"
+      ],
+      "antiPatterns": ["堆砌多个卖点冲淡反差", "把内行写成拾花集的员工"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["11", "17"]
+    },
+    {
+      "id": "S05",
+      "name": "熟人种草",
+      "shortTag": "熟人种草",
+      "family": "B",
+      "enabled": true,
+      "mechanism": "熟人效应与社会认同：身边人戴着好看的东西，比任何广告都有说服力。羡慕会驱动追问。",
+      "guestLogic": {
+        "motive": "在某个社交场合被身边人身上的翡翠惊艳",
+        "tension": "羡慕与好奇 vs 得知出处与价格后的意外",
+        "evidence": "熟人那件翡翠的具体样子，以及她亲自去验证时看到的同类货",
+        "emotionArc": "羡慕 → 好奇 → 惊喜"
+      },
+      "pivotLogic": { "turningReason": "我也成了那个被追问的人，所以把答案告诉大家", "preferredDevices": ["reveal", "handover"] },
+      "spokespersonLogic": { "promise": "让每个人都能戴上被羡慕的那一件", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["category", "brochure"] },
+      "generatorQuestions": [
+        "在什么社交场合、谁身上的哪件翡翠让她注意到",
+        "她是怎么追问的，对方的回答哪一点让她意外",
+        "她自己去看之后，有没有找到同款或更喜欢的",
+        "后来她自己又被谁追问了"
+      ],
+      "antiPatterns": ["把熟人写成托", "只说『朋友推荐』没有具体实物"],
+      "brandRevealPolicy": "either",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["14"]
+    },
+    {
+      "id": "S06",
+      "name": "同行验证",
+      "shortTag": "同行验证",
+      "family": "B",
+      "enabled": true,
+      "mechanism": "专业者用脚投票：做这行的人都来这里进货，说明价格与品质经得起专业检验。偶然发现的内幕感更强。",
+      "guestLogic": {
+        "motive": "在现场偶然发现身边有同行（开珠宝店的、做直播的）在批量挑货",
+        "tension": "普通客人的视角 vs 同行的专业选择",
+        "evidence": "同行挑货的行为细节，以及她因此更放心地出手",
+        "emotionArc": "好奇 → 发现内幕 → 放心"
+      },
+      "pivotLogic": { "turningReason": "同行都在这里拿货，原因就是源头价", "preferredDevices": ["causal", "endorse"] },
+      "spokespersonLogic": { "promise": "自戴省一半，开店拿货也有利润空间", "preferredTrustLevers": ["一件也是源头批发价", "缅甸源头翡翠，没有中间商层层加价"], "ctaIntent": ["quote", "brochure"] },
+      "generatorQuestions": [
+        "她是通过什么细节发现对方是同行的",
+        "同行挑货有什么专业表现",
+        "这个发现如何改变了她对价格和品质的判断",
+        "她自己最后挑了什么"
+      ],
+      "antiPatterns": ["点名真实同行品牌", "把场面写成批发市场的廉价感"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [], "noLocalShowroomAdapt": "改为在拾花集珠宝源头大展厅发现同行" },
+      "referenceOriginals": ["15", "17", "22"]
+    },
+    {
+      "id": "S07",
+      "name": "传言求证",
+      "shortTag": "传言求证",
+      "family": "C",
+      "enabled": true,
+      "mechanism": "好奇缺口与群体热议：大家都在传，我想亲眼看看。亲测结果超出传言时，说服力最强。",
+      "guestLogic": {
+        "motive": "在本地圈子里反复听到关于某个地方的说法或称号",
+        "tension": "传言有多夸张 vs 亲眼所见更超出预期（用好奇表达，不用质疑口吻）",
+        "evidence": "亲眼验证时让她觉得『传言说少了』的具体细节",
+        "emotionArc": "好奇 → 惊讶 → 信服"
+      },
+      "pivotLogic": { "turningReason": "我替大家亲自验证了传言", "preferredDevices": ["reveal", "anchor"] },
+      "spokespersonLogic": { "promise": "传言里的好处都是真的", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["location"] },
+      "generatorQuestions": [
+        "传言在哪个圈子、以什么形式流传",
+        "传言里最常被提到的说法或称号是什么（可以是一个超级代号）",
+        "她带着什么好奇去看的",
+        "哪个细节让她觉得传言反而说保守了"
+      ],
+      "antiPatterns": ["用『到底真不真』等质疑语气", "同时塞多个超级代号"],
+      "brandRevealPolicy": "pivot",
+      "allowSuperCodename": true,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["08", "09"]
+    },
+    {
+      "id": "S08",
+      "name": "现象溯因",
+      "shortTag": "现象溯因",
+      "family": "C",
+      "enabled": true,
+      "mechanism": "因果反转：先抛出一个观察到的现象，否定观众以为的原因，再揭示真正原因。认知被刷新时记忆最深。",
+      "guestLogic": {
+        "motive": "注意到身边或本地出现了一个和翡翠有关的现象",
+        "tension": "表面上的原因 vs 真正的原因",
+        "evidence": "现象的具体表现，以及她打听原因的过程",
+        "emotionArc": "留意 → 好奇 → 恍然"
+      },
+      "pivotLogic": { "turningReason": "现象背后的原因就是拾花集珠宝", "preferredDevices": ["causal"] },
+      "spokespersonLogic": { "promise": "让好翡翠变得人人戴得起", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "一件也是源头批发价"], "ctaIntent": ["quote"] },
+      "generatorQuestions": [
+        "她在哪里、观察到了什么具体现象",
+        "大多数人会以为是什么原因",
+        "真正的原因是什么，她是怎么得知的",
+        "这个现象和观众自己有什么关系"
+      ],
+      "antiPatterns": ["用问号抛问题（统一写成陈述句）", "现象太空泛没有画面"],
+      "brandRevealPolicy": "pivot",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["14", "24", "09"]
+    },
+    {
+      "id": "S09",
+      "name": "好消息通报",
+      "shortTag": "好消息",
+      "family": "C",
+      "enabled": true,
+      "mechanism": "新闻与改变：一个旧痛点被解决了。第一时间告诉同胞的人，天然带着善意。",
+      "guestLogic": {
+        "motive": "得知一个和本地爱翡翠的人有关的好消息",
+        "tension": "过去买好翡翠的麻烦 vs 现在的便利",
+        "evidence": "过去痛点的具体经历，以及现在体验到的改变",
+        "emotionArc": "无奈的过去 → 惊喜 → 迫不及待分享"
+      },
+      "pivotLogic": { "turningReason": "带来这个改变的是拾花集珠宝，我替它把消息传出去", "preferredDevices": ["handover", "anchor"] },
+      "spokespersonLogic": { "promise": "在当地也能放心买到源头好翡翠", "preferredTrustLevers": ["海外包邮包清关送到家", "自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["city"] },
+      "generatorQuestions": [
+        "她过去在当地买翡翠遇到过什么具体麻烦",
+        "这个好消息具体改变了什么",
+        "她第一个想告诉的是谁",
+        "她自己体验到的第一件好处是什么"
+      ],
+      "antiPatterns": ["写成官方公告", "在有到店展厅的市场强推海外直发"],
+      "brandRevealPolicy": "either",
+      "allowSuperCodename": true,
+      "marketFit": { "avoid": ["th", "tw", "hk"], "note": "泰国、台湾、香港以到店逛展为主，随机模式下默认跳过" },
+      "referenceOriginals": ["07", "16"]
+    },
+    {
+      "id": "S10",
+      "name": "悦己觉醒",
+      "shortTag": "悦己觉醒",
+      "family": "D",
+      "enabled": true,
+      "mechanism": "自我补偿：一直为家人付出的人，终于决定对自己好一点。情感认同远比价格有说服力。",
+      "guestLogic": {
+        "motive": "人生某个节点让她意识到该为自己买点什么",
+        "tension": "一直为别人活 vs 第一次为自己",
+        "evidence": "她为自己挑选时的细节与戴上后的感受",
+        "emotionArc": "感慨 → 释然 → 温暖"
+      },
+      "pivotLogic": { "turningReason": "从个人感悟上升为一句态度，再交给拾花集珠宝", "preferredDevices": ["elevate"] },
+      "spokespersonLogic": { "promise": "一件能陪伴一辈子的天然翡翠，预算也贴心", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["guide"] },
+      "generatorQuestions": [
+        "她这些年为谁付出了什么",
+        "是什么时刻让她决定对自己好一点",
+        "她为自己挑了什么，戴上那一刻想到了什么",
+        "她想对同龄姐妹说的一句心里话是什么"
+      ],
+      "antiPatterns": ["出现『便宜』『批发』等破坏情绪的词", "使用超级代号"],
+      "brandRevealPolicy": "either",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["12"]
+    },
+    {
+      "id": "S11",
+      "name": "心意托付",
+      "shortTag": "心意托付",
+      "family": "D",
+      "enabled": true,
+      "mechanism": "礼赠与传承：为重要的人挑礼物，最怕挑错。把心意托付给可信的地方，观众会代入自己的家人。",
+      "guestLogic": {
+        "motive": "为某个重要的人（父母、女儿、婆婆、恩师）的重要时刻挑礼物",
+        "tension": "心意很重 vs 怕挑错、怕不够体面",
+        "evidence": "她挑选时考虑的寓意、尺寸、品相，以及对方收到时的反应",
+        "emotionArc": "郑重 → 用心 → 感动"
+      },
+      "pivotLogic": { "turningReason": "这么重要的心意，我放心交给拾花集珠宝", "preferredDevices": ["entrust"] },
+      "spokespersonLogic": { "promise": "送得出手、戴得长久的天然翡翠", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["guide", "category"] },
+      "generatorQuestions": [
+        "她要送给谁，是什么场合",
+        "她为什么选择翡翠而不是别的礼物",
+        "她挑选时最在意的寓意或细节是什么",
+        "对方收到时的反应或她想象中的画面"
+      ],
+      "antiPatterns": ["写成节日促销", "寓意说得像迷信承诺"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": []
+    },
+    {
+      "id": "S12",
+      "name": "遗憾圆梦",
+      "shortTag": "遗憾圆梦",
+      "family": "D",
+      "enabled": true,
+      "mechanism": "时间弥补：多年前的遗憾在今天被实现。时间跨度带来强烈的情绪张力。",
+      "guestLogic": {
+        "motive": "多年前想要却没能拥有某件翡翠",
+        "tension": "当年的遗憾 vs 今天的实现",
+        "evidence": "当年的具体场景，以及今天再遇到同等好料时的细节",
+        "emotionArc": "怀念 → 再遇 → 圆满"
+      },
+      "pivotLogic": { "turningReason": "心愿不必再等，拾花集珠宝让它变得简单", "preferredDevices": ["elevate", "reveal"] },
+      "spokespersonLogic": { "promise": "当年够不到的好翡翠，今天可以轻松拥有", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "自然光实拍，所见即所得"], "ctaIntent": ["category", "brochure"] },
+      "generatorQuestions": [
+        "那是多少年前、在什么情境下的遗憾",
+        "当年为什么没能拥有",
+        "今天是什么契机让她再遇到",
+        "戴上的那一刻她想起了什么"
+      ],
+      "antiPatterns": ["回忆写得太长挤占代言段", "暗示当年的专柜卖假货"],
+      "brandRevealPolicy": "either",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": []
+    },
+    {
+      "id": "S13",
+      "name": "结果算账",
+      "shortTag": "结果算账",
+      "family": "E",
+      "enabled": true,
+      "mechanism": "获得感：花得少拿得多。先给结果再给原因，观众会想知道『怎么做到的』。",
+      "guestLogic": {
+        "motive": "刚挑完货，忍不住算了一笔账",
+        "tension": "原本的预算与预期 vs 实际的收获",
+        "evidence": "她具体收获了哪些，以及与原计划的反差（不编造具体价格）",
+        "emotionArc": "惊讶 → 得意 → 想分享"
+      },
+      "pivotLogic": { "turningReason": "能这样算账的原因就是拾花集珠宝的源头价", "preferredDevices": ["anchor", "causal"] },
+      "spokespersonLogic": { "promise": "同样的预算能拥有更多好翡翠", "preferredTrustLevers": ["一件也是源头批发价", "缅甸源头翡翠，没有中间商层层加价"], "ctaIntent": ["brochure"] },
+      "generatorQuestions": [
+        "她原本的预算和计划是什么",
+        "她最后带走了哪几件",
+        "哪个对比让她自己都吃惊",
+        "她最想把哪一件推荐给观众"
+      ],
+      "antiPatterns": ["编造具体金额", "使用『一折』『买菜价』等风控词", "超级代号超过一个"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": true,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["08", "22"]
+    },
+    {
+      "id": "S14",
+      "name": "预算破冰",
+      "shortTag": "预算破冰",
+      "family": "E",
+      "enabled": true,
+      "mechanism": "锚定与降低门槛：打破『好翡翠一定很贵』的印象，让观众意识到自己也够得着。",
+      "guestLogic": {
+        "motive": "带着一笔有限的预算，替自己或姐妹去摸底",
+        "tension": "以为好翡翠遥不可及 vs 实际可以轻松入手",
+        "evidence": "不同预算段能挑到的品类与品相（用几百、几千加当地货币描述，不编造具体价格）",
+        "emotionArc": "犹豫 → 意外 → 踏实"
+      },
+      "pivotLogic": { "turningReason": "我把摸到的底整理好交给大家", "preferredDevices": ["handover"] },
+      "spokespersonLogic": { "promise": "每个预算都能挑到对应的好翡翠", "preferredTrustLevers": ["全场明码实价", "一件也是源头批发价"], "ctaIntent": ["quote"] },
+      "generatorQuestions": [
+        "她带着多少预算，替谁去看",
+        "她原本以为这笔钱只能买到什么",
+        "实际上不同预算段分别能挑到什么",
+        "哪个发现最让观众意外"
+      ],
+      "antiPatterns": ["阿拉伯数字", "编造精确报价"],
+      "brandRevealPolicy": "early",
+      "allowSuperCodename": false,
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["02", "22", "23"]
+    },
+    {
+      "id": "S15",
+      "name": "执念终结",
+      "shortTag": "执念终结",
+      "family": "E",
+      "enabled": true,
+      "mechanism": "目标达成：长期寻找某一样东西，终于一次找到。聚焦单一品类，让懂行的观众产生共鸣。",
+      "guestLogic": {
+        "motive": "长期在找某一个品类、某一种品相的翡翠",
+        "tension": "久寻不得 vs 一次找到还能挑",
+        "evidence": "这个品类的专业细节（圈口梯次、迎光透度、飘花走势、大小可选）",
+        "emotionArc": "执着 → 惊喜 → 圆满"
+      },
+      "pivotLogic": { "turningReason": "让我找到的地方就是拾花集珠宝", "preferredDevices": ["reveal", "endorse"] },
+      "spokespersonLogic": { "promise": "这个品类在这里一次看够", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["category"] },
+      "generatorQuestions": [
+        "她在找哪个品类、什么样的品相，找了多久",
+        "过去为什么一直没找到合适的",
+        "在这里看到的哪个细节让她确定就是它",
+        "这个品类有哪些懂行的人才在意的细节"
+      ],
+      "antiPatterns": ["报全品类菜名", "单条聚焦超过一个品类"],
+      "brandRevealPolicy": "either",
+      "allowSuperCodename": false,
+      "params": { "focusCategory": ["飘花手镯", "平安扣", "蛋面戒指", "观音佛公雕件"] },
+      "marketFit": { "avoid": [] },
+      "referenceOriginals": ["22", "23"]
+    }
+  ]
+}

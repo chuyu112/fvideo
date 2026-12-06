@@ -15,12 +15,18 @@ developer_dir_is_xcode() {
 
 sdk_requires_swiftui_macros() {
   local sdk="$1"
-  local framework="$sdk/System/Library/Frameworks/SwiftUI.framework"
-  [[ -d "$framework" ]] || return 1
-  local iface
-  iface="$(find "$framework" -name '*.swiftinterface' -print -quit 2>/dev/null || true)"
-  [[ -n "$iface" ]] || return 1
-  grep -q 'SwiftUIMacros' "$iface"
+  local fw iface
+  for fw in SwiftUICore.framework SwiftUI.framework; do
+    local framework="$sdk/System/Library/Frameworks/$fw"
+    [[ -d "$framework" ]] || continue
+    while IFS= read -r iface; do
+      [[ -n "$iface" ]] || continue
+      if grep -q 'StateMacro' "$iface"; then
+        return 0
+      fi
+    done < <(find -L "$framework" -name '*.swiftinterface' 2>/dev/null || true)
+  done
+  return 1
 }
 
 swiftui_macros_plugin_present() {

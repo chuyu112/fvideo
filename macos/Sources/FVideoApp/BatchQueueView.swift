@@ -260,6 +260,8 @@ struct BatchQueueView: View {
                                     minDuration: vm.currentModelSpec.minDuration,
                                     maxDuration: vm.currentModelSpec.maxDuration,
                                     wardrobeOutfits: vm.wardrobeOutfits,
+                                    skeletons: vm.enabledSkeletons,
+                                    isRegenerating: vm.regeneratingCopyJobId != nil,
                                     isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(job.id),
                                     isSelected: vm.selectedJobIds.contains(job.id),
                                     isExpanded: vm.expandedJobIds.contains(job.id),
@@ -277,7 +279,10 @@ struct BatchQueueView: View {
                                     onReveal: { path in vm.revealInFinder(path: path) },
                                     onRetrySingle: { vm.runCurrentBatchVideos(onlyJobId: job.id) },
                                     onDeleteSingle: { vm.confirmDeleteJobIds = [job.id] },
-                                    onOpenPostEdit: { vm.openPostEditSheet(for: job.id) }
+                                    onOpenPostEdit: { vm.openPostEditSheet(for: job.id) },
+                                    onRegenerateCopy: { id, onlyStage2 in
+                                        vm.regenerateJobWithSkeleton(jobId: job.id, skeletonId: id, onlyStage2: onlyStage2)
+                                    }
                                 )
                             }
                         }
@@ -440,6 +445,8 @@ private struct JobCardView: View {
     let minDuration: Int
     let maxDuration: Int
     let wardrobeOutfits: [WardrobeOutfit]
+    let skeletons: [NarrativeSkeleton]
+    let isRegenerating: Bool
     let isOutfitPinned: Bool
     let isSelected: Bool
     let isExpanded: Bool
@@ -452,6 +459,42 @@ private struct JobCardView: View {
     let onRetrySingle: () -> Void
     let onDeleteSingle: () -> Void
     let onOpenPostEdit: () -> Void
+    let onRegenerateCopy: (String?, Bool) -> Void
+
+    @ViewBuilder private var skeletonMenu: some View {
+        let title = job.skeletonId.map {
+            "\(job.skeletonFamily ?? "")·\($0) \(job.skeletonShortTag ?? job.skeletonName ?? "")"
+        } ?? "选用叙事骨架"
+        if job.status == "done" || isBusy {
+            if let family = job.skeletonFamily { SkeletonChip(text: title, family: family) }
+        } else if job.skeletonId != nil || !skeletons.isEmpty {
+            Menu {
+                if !skeletons.isEmpty {
+                    Button("随机换骨架重写") { onRegenerateCopy(nil, false) }
+                    Menu("指定骨架重写") {
+                        ForEach(skeletons) { skeleton in
+                            Button(skeleton.chipTitle) { onRegenerateCopy(skeleton.id, false) }
+                        }
+                    }
+                }
+                if job.guestCopy != nil {
+                    Button("按当前口播仅重出分镜") { onRegenerateCopy(nil, true) }
+                }
+            } label: {
+                SkeletonChip(text: title, family: job.skeletonFamily ?? "")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(isRegenerating)
+        }
+    }
+
+    private func copySegment(_ label: String, _ copy: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).font(.caption2.bold()).foregroundStyle(.secondary)
+            Text(copy).font(.caption)
+        }
+    }
 
     private var effectiveDuration: Int {
         job.duration ?? fallbackDuration
@@ -537,8 +580,8 @@ private struct JobCardView: View {
                     .progressViewStyle(.linear)
             }
 
-            if (job.outfitName != nil && !(job.outfitName?.isEmpty ?? true)) || wardrobeOutfits.count > 1 {
-                HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                if (job.outfitName != nil && !(job.outfitName?.isEmpty ?? true)) || wardrobeOutfits.count > 1 {
                     if let oPath = job.outfitPath,
                        FileManager.default.fileExists(atPath: oPath),
                        let thumb = AppViewModel.cachedThumbnail(path: oPath, maxPixel: 120) {
@@ -604,8 +647,9 @@ private struct JobCardView: View {
                             .clipShape(Capsule())
                             .lineLimit(1)
                     }
-                    Spacer()
                 }
+                skeletonMenu
+                Spacer(minLength: 0)
             }
 
             Text(job.copywriting)
@@ -803,7 +847,15 @@ private struct JobCardView: View {
                         .font(.caption2.monospacedDigit())
                         .controlSize(.small)
                     }
+                    if let guest = job.guestCopy, let pivot = job.pivotLine, let spokesperson = job.spokespersonCopy {
+                        VStack(alignment: .leading, spacing: 5) {
+                            copySegment("上半场 · 客人段", guest)
+                            copySegment("转身句", pivot)
+                            copySegment("下半场 · 代言段", spokesperson)
+                        }
+                    }
                     TextEditor(text: $job.copywriting)
+                        .help(job.guestCopy == nil ? "编辑完整口播" : "重出分镜前可按三行分别填写客人段、转身句和代言段")
                         .font(.callout)
                         .frame(height: 58)
                         .padding(4)

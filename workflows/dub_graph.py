@@ -359,23 +359,52 @@ def build_dub_graph(skills_dir: str | Path = "skills") -> WorkflowGraph:
         bg_path = stem_info.get("background_path")
         mixed_audio = dub_artifact
         if bg_path and Path(bg_path).is_file():
-            mix_res = await ctx.executor.execute(
-                CapabilityRequest(
-                    capability=CapabilityType.MEDIA_PROCESS,
-                    run_id=ctx.run_id,
-                    node_name=f"mix_bg.seg_{seg_idx}",
-                    payload={
-                        "operation": "mix_with_ducking",
-                        "file_path": dub_artifact,
-                        "bgm_path": bg_path,
-                        "output_path": str(work_dir / f"mixed_seg_{seg_idx}.wav"),
-                    },
-                    input_files=[dub_artifact, bg_path],
-                    idempotent=True,
-                    artifact_path_field="output_path",
-                ),
-                ctx.budget,
-            )
+            try:
+                mix_res = await ctx.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=ctx.run_id,
+                        node_name=f"mix_bg.seg_{seg_idx}",
+                        payload={
+                            "operation": "mix_with_ducking",
+                            "file_path": dub_artifact,
+                            "bgm_path": bg_path,
+                            "output_path": str(work_dir / f"mixed_seg_{seg_idx}.wav"),
+                        },
+                        input_files=[dub_artifact, bg_path],
+                        idempotent=True,
+                        artifact_path_field="output_path",
+                    ),
+                    ctx.budget,
+                )
+            except RuntimeError as exc:
+                if "could not choose their formats: Parsed_sidechaincompress" not in str(exc):
+                    raise
+                # Older FFmpeg rejects implicit sidechain layouts. The commercial mixer
+                # sets explicit formats on both stems and keeps the background in the cut.
+                mix_res = await ctx.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=ctx.run_id,
+                        node_name=f"mix_bg.explicit_format_seg_{seg_idx}",
+                        payload={
+                            "operation": "mix_commercial_tracks",
+                            "file_path": seg_info["path"],
+                            "vocal_path": dub_artifact,
+                            "bgm_path": bg_path,
+                            "bgm_volume_db": -6.0,
+                            "duck_threshold": 0.02,
+                            "duck_ratio": 8.0,
+                            "duck_attack_ms": 20.0,
+                            "duck_release_ms": 250.0,
+                            "output_path": str(work_dir / f"mixed_seg_{seg_idx}.mp4"),
+                        },
+                        input_files=[seg_info["path"], dub_artifact, bg_path],
+                        idempotent=True,
+                        artifact_path_field="output_path",
+                    ),
+                    ctx.budget,
+                )
             mixed_audio = mix_res.data["output_path"]
 
         mux_res = await ctx.executor.execute(

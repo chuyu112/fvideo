@@ -45,29 +45,73 @@ export function renderModelPrompt({ systemPrompt, transcript, tools }) {
   ].join("\n")
 }
 
-export function parseModelJson(raw) {
-  const text = String(raw || "").trim()
-  if (!text) return { text: "" }
+function unwrapEnvelopeText(parsed) {
+  for (const key of ["result", "response", "content", "output"]) {
+    const val = parsed[key]
+    if (typeof val === "string" && val.trim()) return val.trim()
+  }
+  if (parsed.message && typeof parsed.message === "object") {
+    const content = parsed.message.content
+    if (typeof content === "string" && content.trim()) return content.trim()
+    if (Array.isArray(content)) {
+      const joined = content
+        .map((part) => (typeof part === "string" ? part : part?.type === "text" ? part.text : ""))
+        .filter(Boolean)
+        .join("\n")
+        .trim()
+      if (joined) return joined
+    }
+  }
+  return ""
+}
+
+function extractJsonObject(text) {
+  try {
+    const direct = JSON.parse(text)
+    if (direct && typeof direct === "object") return direct
+  } catch {
+    // Not a bare JSON object; try markdown fence or brace slice below.
+  }
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  const candidate = fenced ? fenced[1] : text
+  const candidate = fenced ? fenced[1].trim() : text
   const start = candidate.indexOf("{")
   const end = candidate.lastIndexOf("}")
   if (start >= 0 && end > start) {
     try {
       const parsed = JSON.parse(candidate.slice(start, end + 1))
-      if (parsed && typeof parsed === "object") {
-        const inner = typeof parsed.text === "string" || Array.isArray(parsed.toolCalls)
-          ? parsed
-          : (parsed.structured_output && typeof parsed.structured_output === "object"
-            ? parsed.structured_output
-            : parsed)
-        return {
-          text: typeof inner.text === "string" ? inner.text : "",
-          toolCalls: Array.isArray(inner.toolCalls) ? inner.toolCalls : [],
-        }
-      }
+      if (parsed && typeof parsed === "object") return parsed
     } catch {
-      // 模型没有按 JSON 回答时，整段当作聊天正文。
+      return null
+    }
+  }
+  return null
+}
+
+export function parseModelJson(raw) {
+  const text = String(raw || "").trim()
+  if (!text) return { text: "" }
+  const parsed = extractJsonObject(text)
+  if (parsed) {
+    if (parsed.type === "error" || parsed.is_error === true || String(parsed.status || "").toUpperCase() === "ERROR") {
+      const detail = String(parsed.message || parsed.error || parsed.structuredOutputError || "CLI 返回错误").trim()
+      throw new Error(detail)
+    }
+    if (typeof parsed.text === "string" || Array.isArray(parsed.toolCalls)) {
+      return {
+        text: typeof parsed.text === "string" ? parsed.text : "",
+        toolCalls: Array.isArray(parsed.toolCalls) ? parsed.toolCalls : [],
+      }
+    }
+    const structured = parsed.structured_output ?? parsed.structuredOutput
+    if (structured && typeof structured === "object") {
+      return {
+        text: typeof structured.text === "string" ? structured.text : "",
+        toolCalls: Array.isArray(structured.toolCalls) ? structured.toolCalls : [],
+      }
+    }
+    const envelopeText = unwrapEnvelopeText(parsed)
+    if (envelopeText) {
+      return parseModelJson(envelopeText)
     }
   }
   return { text }

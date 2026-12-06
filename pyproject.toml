@@ -22,7 +22,7 @@ mcp = ["mcp>=1.2.0"]
 dev = ["pytest>=8.3.0", "pytest-asyncio>=0.24.0", "ruff>=0.6.0"]
 
 [tool.setuptools.packages.find]
-include = ["kernel*", "transports*", "server*", "evals*", "workflows*"]
+include = ["kernel*", "transports*", "server*", "evals*", "workflows*", "copy_brain*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

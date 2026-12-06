@@ -73,6 +73,10 @@ export function createDirectorTools(host) {
         market: Type.String({ description: "用户说的市场，如 TH、泰国、台湾" }),
         count: Type.Number({ description: "用户说的条数" }),
         wardrobe: Type.Optional(Type.String({ description: "只有用户提到衣柜时才填，如 random" })),
+        skeleton_mode: Type.Optional(Type.Union(
+          [Type.Literal("random"), Type.Literal("sequential")],
+          { description: "用户明确指定叙事骨架随机抽签或顺序轮换时填写" },
+        )),
         plan_only: Type.Optional(Type.Boolean({ description: "只有用户明确说先看文案时才设为 true" })),
         overrides: Type.Optional(Type.Record(Type.String(), Type.Any())),
       }),
@@ -84,6 +88,9 @@ export function createDirectorTools(host) {
         }
         const explicit = { market, count }
         if (params?.wardrobe) explicit.wardrobe = String(params.wardrobe)
+        if (params?.skeleton_mode === "random" || params?.skeleton_mode === "sequential") {
+          explicit.skeleton_mode = params.skeleton_mode
+        }
         if (typeof params?.plan_only === "boolean") explicit.plan_only = params.plan_only
         if (params?.overrides && typeof params.overrides === "object" && Object.keys(params.overrides).length) {
           explicit.overrides = params.overrides
@@ -94,6 +101,8 @@ export function createDirectorTools(host) {
           detail: [
             `市场 ${explicit.market}，条数 ${explicit.count}`,
             explicit.wardrobe ? `衣柜 ${explicit.wardrobe}` : "衣柜沿用左侧当前设置",
+            explicit.skeleton_mode === "random" ? "，骨架随机抽签"
+              : explicit.skeleton_mode === "sequential" ? "，骨架顺序轮换" : "，骨架沿用左侧当前设置",
             explicit.plan_only ? "只出文案，不生视频" : "按拾花集 SOP 出片",
             "没写明的参数用左侧现有默认值。",
             "如果左侧已经有一批在跑，确认后这条会排队，排在它后面，不会并行开第二批。",

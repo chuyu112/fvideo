@@ -22,6 +22,16 @@ final class AppViewModel: ObservableObject {
     @Published var isGarmentDropTargeted: Bool = false
     @Published var manuallyPinnedOutfitJobIds: Set<String> = []
 
+    @Published var narrativeSkeletons: [NarrativeSkeleton] = []
+    @Published var skeletonMode: SkeletonMode = .random
+    @Published var skeletonNextIndex = 0
+    @Published var showSkeletonManager = false
+    @Published var skeletonDraft: NarrativeSkeleton?
+    @Published var skeletonPendingDeleteId: String?
+    @Published private(set) var isSavingSkeletons = false
+    @Published private(set) var regeneratingCopyJobId: String?
+    private var nextCustomSkeletonNumber = 16
+
     // AI Try-On Wardrobe Generator state (General image Pro / Seedream 5.0 Pro / Seedream 5.5 / etc.)
     @Published var imageModels: [ImageModelSpec] = ImageModelSpec.defaults
     @Published var wardrobeSelectedImageModelId: String = "general_pro"
@@ -64,10 +74,16 @@ final class AppViewModel: ObservableObject {
         }
     }
     @Published var directorLLMModel: String = "gpt-6.2-sol" {
-        didSet { UserDefaults.standard.set(directorLLMModel, forKey: "fvideo.directorLLMModel") }
+        didSet {
+            UserDefaults.standard.set(directorLLMModel, forKey: "fvideo.directorLLMModel")
+            persistSeparatedModelSelections()
+        }
     }
     @Published var directorReasoningEffort: String = "high" {
-        didSet { UserDefaults.standard.set(directorReasoningEffort, forKey: "fvideo.directorReasoningEffort") }
+        didSet {
+            UserDefaults.standard.set(directorReasoningEffort, forKey: "fvideo.directorReasoningEffort")
+            persistSeparatedModelSelections()
+        }
     }
 
     // 24 Master Templates (P01-P12 + Z01-Z12)
@@ -245,6 +261,7 @@ final class AppViewModel: ObservableObject {
         }
 
         try? FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
+        loadLocalSkeletonLibrary()
         if let savedModel = UserDefaults.standard.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
             self.selectedLLMModel = savedModel
         }
@@ -516,6 +533,8 @@ final class AppViewModel: ObservableObject {
                 "variants_per_region": variantsPerRegion,
                 "wardrobe_mode": wardrobeMode.rawValue,
                 "wardrobe_start_index": wardrobeNextIndex,
+                "skeleton_mode": skeletonMode.rawValue,
+                "skeleton_start_index": skeletonNextIndex,
                 "brand_brief": brandBrief,
                 "enable_portrait_check": enablePortraitCheck,
                 "concurrency": concurrency,
@@ -1745,13 +1764,14 @@ final class AppViewModel: ObservableObject {
     private func apiRequest(
         method: String,
         path: String,
-        body: [String: Any]? = nil
+        body: [String: Any]? = nil,
+        timeout: TimeInterval = 300
     ) async throws -> [String: Any] {
         let cleanPath = path.hasPrefix("/") ? String(path.dropFirst()) : path
         let url = serverBaseURL.appendingPathComponent(cleanPath)
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 300
+        req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -1885,12 +1905,14 @@ final class AppViewModel: ObservableObject {
             }
 
         case "plan_ready":
+            await refreshSkeletonLibrary()
             if runId == activeRunId || currentBatch?.id == runId {
                 await refreshBatch(runId: runId, expandPlanned: true)
             }
 
         case "run_completed", "run_escalated":
             if runId == activeRunId || currentBatch?.id == runId {
+                await refreshSkeletonLibrary()
                 await refreshBatch(runId: runId, expandPlanned: true)
                 if runId == activeRunId {
                     activeRunId = nil
@@ -1937,6 +1959,9 @@ final class AppViewModel: ObservableObject {
         await ensureMicrokernelServerRunning()
         do {
             let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/bootstrap")
+            if let raw = obj["skeleton_library"] as? [String: Any], !isSavingSkeletons {
+                try? applySkeletonLibrary(raw)
+            }
             if let tools = obj["tools"] as? [String: Any] {
                 if let mk = tools["microkernel"] as? [String: Any] {
                     health.adkReady = (mk["ok"] as? Bool) ?? false
@@ -1947,9 +1972,11 @@ final class AppViewModel: ObservableObject {
                 }
                 if let cx = tools["codex"] as? [String: Any] {
                     health.codexReady = (cx["ok"] as? Bool) ?? false
+                    health.codexPath = (cx["path"] as? String) ?? ""
                 }
                 if let agy = tools["agy"] as? [String: Any] {
                     health.agyReady = (agy["ok"] as? Bool) ?? false
+                    health.agyPath = (agy["path"] as? String) ?? ""
                 }
                 if let ff = tools["ffmpeg"] as? [String: Any] {
                     health.ffmpegReady = (ff["ok"] as? Bool) ?? false
@@ -2020,6 +2047,23 @@ final class AppViewModel: ObservableObject {
         } catch {
             health.adkReady = false
             showNotice("连接 FMcore 控制面失败：\(error.localizedDescription)", isError: true)
+        }
+        await refreshDirectorHealth()
+    }
+
+    func refreshDirectorHealth() async {
+        do {
+            let obj = try await directorRequest(method: "GET", path: "/health")
+            let ok = (obj["ok"] as? Bool) ?? false
+            health.directorReady = ok
+            let model = (obj["model_id"] as? String) ?? ""
+            let effort = (obj["effort"] as? String) ?? ""
+            health.directorDetail = ok
+                ? "本地 Pi 导演台在线（\(directorBaseURL.absoluteString) · \(model) \(effort)）"
+                : "本地 Pi 导演台未就绪"
+        } catch {
+            health.directorReady = false
+            health.directorDetail = "本地 Pi 导演台未连接（\(directorBaseURL.absoluteString)）"
         }
     }
 
@@ -2228,7 +2272,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func launchADKProduction(planOnly: Bool = false) {
-        guard !isRunningADK else { return }
+        guard !isRunningADK, !isSavingSkeletons, regeneratingCopyJobId == nil else { return }
         if !planOnly && !coreThreeReferencesLocked {
             showNotice("请至少上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头）；如需先看文案，请点紫色「先看文案」按钮", isError: true)
             return
@@ -2253,6 +2297,7 @@ final class AppViewModel: ObservableObject {
             "protagonist_wardrobe": wardrobePayload,
             "wardrobe_mode": wardrobeMode.rawValue,
             "wardrobe_start_index": currentStartIdx,
+            "skeleton_mode": skeletonMode.rawValue,
             "regions": regions,
             "variants_per_region": variantsPerRegion,
             "template_id": selectedTemplateId,
@@ -2306,6 +2351,176 @@ final class AppViewModel: ObservableObject {
             } catch {
                 isRunningADK = false
                 showNotice("提交 FMcore 批次失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    // MARK: - Narrative Skeleton Library
+
+    var enabledSkeletons: [NarrativeSkeleton] { narrativeSkeletons.filter(\.enabled) }
+
+    private func loadLocalSkeletonLibrary() {
+        for path in [workspaceDir.appendingPathComponent("skeletons.json"),
+                     projectRoot.appendingPathComponent("assets_library/skeletons.json")] {
+            if let data = try? Data(contentsOf: path),
+               let config = try? JSONDecoder().decode(SkeletonLibrarySettings.self, from: data) {
+                useSkeletonSettings(config)
+                return
+            }
+        }
+    }
+
+    private func useSkeletonSettings(_ config: SkeletonLibrarySettings) {
+        narrativeSkeletons = config.skeletons
+        skeletonMode = config.mode
+        let count = config.skeletons.filter(\.enabled).count
+        skeletonNextIndex = count > 0 ? max(0, config.nextSequentialIndex) % count : 0
+        nextCustomSkeletonNumber = max(
+            config.nextCustomSkeletonNumber ?? 16,
+            (config.skeletons.compactMap { Int($0.id.dropFirst()) }.max() ?? 15) + 1
+        )
+    }
+
+    private func applySkeletonLibrary(_ payload: [String: Any]) throws {
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let config = try JSONDecoder().decode(SkeletonLibrarySettings.self, from: data)
+        useSkeletonSettings(config)
+        persistSeparatedModelSelections()
+    }
+
+    private func refreshSkeletonLibrary() async {
+        guard !isSavingSkeletons,
+              let raw = try? await apiRequest(method: "GET", path: "/api/v1/studio/skeletons"),
+              !isSavingSkeletons else { return }
+        try? applySkeletonLibrary(raw)
+    }
+
+    func openSkeletonManager() {
+        showSkeletonManager = true
+        Task { await refreshSkeletonLibrary() }
+    }
+
+    private func saveSkeletonSettings(
+        items: [NarrativeSkeleton]? = nil, mode: SkeletonMode? = nil, startIndex: Int? = nil,
+        nextCustomNumber: Int? = nil, dismissEditor: Bool = false
+    ) {
+        guard !isSavingSkeletons else { return }
+        let updated = items ?? narrativeSkeletons
+        let newEnabled = updated.filter(\.enabled)
+        let priorNext = enabledSkeletons.indices.contains(skeletonNextIndex) ? enabledSkeletons[skeletonNextIndex].id : nil
+        let next = startIndex ?? newEnabled.firstIndex(where: { $0.id == priorNext }) ?? skeletonNextIndex
+        let config = SkeletonLibrarySettings(
+            mode: mode ?? skeletonMode,
+            nextSequentialIndex: newEnabled.isEmpty ? 0 : max(0, next) % newEnabled.count,
+            skeletons: updated,
+            nextCustomSkeletonNumber: nextCustomNumber ?? nextCustomSkeletonNumber
+        )
+        isSavingSkeletons = true
+        Task {
+            defer { isSavingSkeletons = false }
+            do {
+                let data = try JSONEncoder().encode(config)
+                guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw URLError(.cannotDecodeContentData)
+                }
+                let raw = try await apiRequest(method: "PUT", path: "/api/v1/studio/skeletons", body: body)
+                try applySkeletonLibrary(raw)
+                if dismissEditor { skeletonDraft = nil }
+            } catch {
+                showNotice("骨架库保存失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    func setSkeletonMode(_ mode: SkeletonMode) {
+        guard skeletonMode != mode else { return }
+        saveSkeletonSettings(mode: mode)
+    }
+
+    func setSkeletonStartIndex(_ index: Int) {
+        guard enabledSkeletons.indices.contains(index) else { return }
+        saveSkeletonSettings(mode: .sequential, startIndex: index)
+    }
+
+    func toggleSkeletonEnabled(_ id: String) {
+        guard let index = narrativeSkeletons.firstIndex(where: { $0.id == id }) else { return }
+        var items = narrativeSkeletons
+        items[index].enabled.toggle()
+        saveSkeletonSettings(items: items)
+    }
+
+    func moveSkeleton(_ id: String, by offset: Int) {
+        guard let index = narrativeSkeletons.firstIndex(where: { $0.id == id }),
+              narrativeSkeletons.indices.contains(index + offset) else { return }
+        var items = narrativeSkeletons
+        items.swapAt(index, index + offset)
+        saveSkeletonSettings(items: items)
+    }
+
+    func addCustomSkeleton() {
+        showSkeletonManager = true
+        skeletonDraft = NarrativeSkeleton(id: String(format: "S%02d", nextCustomSkeletonNumber))
+    }
+
+    func updateSkeleton(_ skeleton: NarrativeSkeleton) {
+        var updated = skeleton
+        updated.name = skeleton.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.shortTag = skeleton.shortTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.generatorQuestions = skeleton.generatorQuestions.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+        updated.spokespersonLogic.preferredTrustLevers = skeleton.spokespersonLogic.preferredTrustLevers.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+        if updated.shortTag.isEmpty { updated.shortTag = updated.name }
+        var items = narrativeSkeletons
+        if let index = items.firstIndex(where: { $0.id == skeleton.id }) {
+            items[index] = updated
+        } else {
+            items.append(updated)
+        }
+        let next = max(nextCustomSkeletonNumber, (Int(skeleton.id.dropFirst()) ?? 15) + 1)
+        saveSkeletonSettings(items: items, nextCustomNumber: next, dismissEditor: true)
+    }
+
+    func deleteCustomSkeleton(_ id: String) {
+        guard narrativeSkeletons.contains(where: { $0.id == id && $0.isCustom }) else { return }
+        saveSkeletonSettings(items: narrativeSkeletons.filter { $0.id != id })
+    }
+
+    func regenerateJobWithSkeleton(jobId: String, skeletonId: String? = nil, onlyStage2: Bool = false) {
+        guard regeneratingCopyJobId == nil, !isCurrentBatchRunning, let batch = currentBatch,
+              let job = batch.jobs.first(where: { $0.id == jobId }), job.status != "done" else { return }
+        var body: [String: Any] = ["only_stage2": onlyStage2]
+        if let skeletonId { body["skeleton_id"] = skeletonId }
+        if onlyStage2 {
+            body["copywriting"] = job.copywriting
+            let saved = batches.first(where: { $0.id == batch.id })?.jobs.first(where: { $0.id == job.id })
+            if let duration = job.duration, duration != saved?.duration { body["duration"] = duration }
+        }
+        regeneratingCopyJobId = jobId
+        showNotice(onlyStage2 ? "正在依口播定稿重出分镜…" : "正在按骨架重写口播及分镜…", isError: false)
+        Task {
+            defer { regeneratingCopyJobId = nil }
+            do {
+                let raw = try await apiRequest(
+                    method: "POST", path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/regenerate-copy",
+                    body: body, timeout: 900
+                )
+                if let record = raw["batch"],
+                   let data = try? JSONSerialization.data(withJSONObject: record),
+                   let updated = try? JSONDecoder().decode(BatchRecord.self, from: data) {
+                    if currentBatch?.id == batch.id, let returned = updated.jobs.first(where: { $0.id == jobId }),
+                       var current = currentBatch, let index = current.jobs.firstIndex(where: { $0.id == jobId }) {
+                        current.jobs[index] = returned
+                        currentBatch = current
+                        expandedJobIds.insert(jobId)
+                    }
+                    upsertBatch(updated)
+                }
+                showNotice(onlyStage2 ? "分镜已更新" : "新口播与分镜已就绪", isError: false)
+            } catch {
+                showNotice("重出失败：\(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -2524,7 +2739,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
-        guard !isRunningADK, let batch = currentBatch else { return }
+        guard !isRunningADK, regeneratingCopyJobId == nil, let batch = currentBatch else { return }
         guard coreThreeReferencesLocked else {
             showNotice("请至少在左侧上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头），再点击生成视频", isError: true)
             return
@@ -2655,20 +2870,29 @@ final class AppViewModel: ObservableObject {
             showNotice("找不到导演台启动脚本", isError: true)
             return
         }
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = [script.path]
-        proc.currentDirectoryURL = projectRoot
-        proc.environment = enrichedEnvironment()
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-        } catch {
+        let rootURL = projectRoot
+        let env = enrichedEnvironment()
+        let result: Result<Int32, Error> = await Task.detached(priority: .utility) {
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = [script.path]
+            proc.currentDirectoryURL = rootURL
+            proc.environment = env
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                return .success(proc.terminationStatus)
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        switch result {
+        case .failure(let error):
             showNotice("启动导演台失败：\(error.localizedDescription)", isError: true)
-            return
-        }
-        if proc.terminationStatus != 0 {
+        case .success(let code) where code != 0:
             showNotice("导演台没有就绪，请查看 workspace/fvideo_app/director.log", isError: true)
+        case .success:
+            break
         }
     }
 
@@ -2853,6 +3077,11 @@ final class AppViewModel: ObservableObject {
             }
             if let mode = fields["wardrobe_mode"] as? String {
                 setWardrobeMode(mode.lowercased() == "random" ? .random : .sequential)
+            }
+            let mode = (fields["skeleton_mode"] as? String).flatMap(SkeletonMode.init(rawValue:))
+            let index = fields["skeleton_start_index"] as? Int
+            if mode != nil || index != nil {
+                saveSkeletonSettings(mode: mode, startIndex: index)
             }
             if let brief = fields["brand_brief"] as? String {
                 brandBrief = brief

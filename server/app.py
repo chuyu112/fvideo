@@ -14,6 +14,11 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from copy_brain.api import build_copy_brain_router
+from copy_brain.config import CopyBrainConfig
+from copy_brain.scheduler import CopyBrainScheduler
+from copy_brain.seed_snapshot import import_patterns_snapshot_if_empty
+from copy_brain.store import CopyBrainStore
 from kernel.context import ContextCompiler
 from kernel.graph import GraphScheduler
 from kernel.guard import GuardedExecutor
@@ -81,6 +86,8 @@ class ControlPlaneRuntime:
     heartbeat: DualHeartbeatService
     custom_plugins_dir: Path | None = None
     heartbeat_task: asyncio.Task[None] | None = field(default=None, repr=False)
+    copy_brain_scheduler: CopyBrainScheduler | None = field(default=None, repr=False)
+    copy_brain_scheduler_task: asyncio.Task[None] | None = field(default=None, repr=False)
 
 
 class SubmitRunReq(BaseModel):
@@ -127,6 +134,7 @@ def create_control_plane_app(
     register_builtin_workflows: bool = True,
     max_active_runs: int = 100,
     enable_heartbeat: bool = True,
+    enable_copy_brain_scheduler: bool = False,
     watchdog_interval_sec: float = 30.0,
     stale_threshold_sec: float = 600.0,
     polling_timeout_sec: float = 1800.0,
@@ -188,6 +196,20 @@ def create_control_plane_app(
                 runtime.heartbeat.start(),
                 name="control_plane_dual_heartbeat",
             )
+        if enable_copy_brain_scheduler:
+            cb_cfg: CopyBrainConfig = getattr(_app.state, "copy_brain_config", None) or CopyBrainConfig()
+            cb_store: CopyBrainStore = getattr(_app.state, "copy_brain_store", None) or CopyBrainStore(cb_cfg)
+            await cb_store.init()
+            await import_patterns_snapshot_if_empty(cb_store)
+            _app.state.copy_brain_config = cb_cfg
+            _app.state.copy_brain_store = cb_store
+            _app.state._copy_brain_inited = True
+            cb_scheduler = CopyBrainScheduler(cb_store, runtime.executor, cb_cfg)
+            runtime.copy_brain_scheduler = cb_scheduler
+            runtime.copy_brain_scheduler_task = asyncio.create_task(
+                cb_scheduler.start(),
+                name="copy_brain_scheduler",
+            )
 
         async def _director_queue_pump() -> None:
             while True:
@@ -209,6 +231,13 @@ def create_control_plane_app(
             director_queue_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await director_queue_task
+            if runtime.copy_brain_scheduler_task is not None:
+                if runtime.copy_brain_scheduler is not None:
+                    runtime.copy_brain_scheduler.stop()
+                runtime.copy_brain_scheduler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await runtime.copy_brain_scheduler_task
+                runtime.copy_brain_scheduler_task = None
             if runtime.heartbeat_task is not None:
                 runtime.heartbeat.stop()
                 runtime.heartbeat_task.cancel()
@@ -475,7 +504,8 @@ def create_control_plane_app(
         return StreamingResponse(event_gen(), media_type="text/event-stream")
 
     api.include_router(build_studio_router())
+    api.include_router(build_copy_brain_router())
     return api
 
 
-app = create_control_plane_app()
+app = create_control_plane_app(enable_copy_brain_scheduler=True)

@@ -44,4 +44,4 @@ done
 
 rm -rf "$LOCK_DIR"
 rm -f "$PID_FILE"
-echo "已清理导演台进程（会话文件仍留在 $SESSION_DIR）"
+echo "已清理导演台进程（会话文件仍留在 ${SESSION_DIR}）"

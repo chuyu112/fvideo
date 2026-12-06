@@ -3,12 +3,27 @@
 
 from __future__ import annotations
 
+import fcntl
+import itertools
 import json
+import os
 import random
 import re
+from collections import Counter, deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
+
+from workflows.product_showcase_library import (
+    extract_copy_categories,
+    format_showcase_shots_for_prompt,
+    select_showcase_shots,
+)
 
 SHIHUAJI_SHOWROOM_AREA = "超过三千平方米"
 # Use rounded-down local thresholds for natural speech (3,000 m² is 907.5 坪 or about 32,292 ft²).
@@ -20,9 +35,9 @@ SHOWROOM_AREA_BY_UNIT = {
     "平方英尺": "超过三万两千平方英尺",
 }
 SHIHUAJI_BRAND_ORIGIN = (
-    "货源按 24 条原版说，都是缅甸源头、直营。"
+    "货源说「缅甸源头翡翠」或直接说「源头翡翠」、产地直营。"
     "原版原句：「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「就是拾花集珠宝，产地源头，直营拿货仓」「源头工坊直出」。"
-    "不要说「广东源头」或「廣東源頭」。母版里的「广东源头直供 / 广东源头直发」改成「缅甸源头货源，直营」。"
+    "严禁说「广东源头」「廣東源頭」「四会源头」「四會源頭」。母版里涉及此类词一律改为「缅甸源头翡翠」或「源头翡翠」。"
     "翡翠只讲强信任：用肯定句，不要质疑，不要反问，不要猜测，口播不要写问号。"
 )
 SHIHUAJI_SHOWROOM_RULES = (
@@ -58,10 +73,24 @@ class RegionProfile:
     region_markers: tuple[str, ...] = ()
     is_overseas_direct_ship: bool = True
     showroom_location: str = ""
+    dialogue_language: str = ""
+    hairstyle_guide: str = ""
+    wardrobe_guide: str = ""
+    street_and_scenes: str = ""
 
     @property
     def showroom_area(self) -> str:
         return SHOWROOM_AREA_BY_UNIT.get(self.area_unit, SHIHUAJI_SHOWROOM_AREA)
+
+    def localization_block(self) -> str:
+        """Render the region-driven 6-pillar localization contract (copy -> prompt -> video)."""
+        return (
+            f"- 对白与旁白语言：{self.dialogue_language or self.tone_guide}\n"
+            f"- 地区人物发型审美：{self.hairstyle_guide or '自然清爽、贴合当地日常审美的发型（绑定@图片1主讲人时严格保持参考图原貌，此规范作用于同框客人/路人/氛围群像）'}\n"
+            f"- 地区气候与服饰穿搭：{self.wardrobe_guide or '贴合当地气候季节与都市生活圈的自然质感穿搭（绑定@图片1主讲人时遵循原貌，同框客人/路人须严格贴合本地区穿搭）'}\n"
+            f"- 城市标志性地标：{self.landmarks or self.name}\n"
+            f"- 微观街景与高频生活场景：{self.street_and_scenes or self.local_cues}"
+        )
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -101,6 +130,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         is_overseas_direct_ship=False,
         showroom_location="台灣",
+        dialogue_language="自然台灣國語口音、親切生活化繁體中文對白與旁白（口語可用「喔、啦、呢、真的、私訊、影片」），繁體中文字幕（可選繁英雙語）",
+        hairstyle_guide="溫婉柔和自然微捲長髮、低馬尾或氣質中長直髮，偏日台系柔和空氣感瀏海與自然黑棕髮色，清爽日常不誇張",
+        wardrobe_guide="台系亞熱帶簡約知性穿搭：淺米/奶白/霧灰亞麻襯衫、輕薄針織開衫、低飽和棉麻連衣裙或輕新中式（男士為休閒 POLO 衫或素色襯衫），杜絕厚重冬裝",
+        street_and_scenes="台北/新北真實十字路口斑馬線與小綠人紅綠燈、台灣林蔭騎樓老街、停放機車與小黃計程車、繁體豎排商鋪招牌（自然虛化）、百貨專櫃、質感咖啡館、居家茶桌與拱頂展廳",
     ),
     RegionProfile(
         id="sg",
@@ -124,6 +157,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "武吉知马", "实龙岗", "裕廊", "淡滨尼", "榜鹅", "新币",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="自然新加坡华语对白与旁白（带轻松南洋日常节奏、干脆实在，可自然衔接 PM/逛 Mall 等本地习惯），配中英或繁英双语字幕",
+        hairstyle_guide="适配全年热带湿热气候的利落清爽盘发、空气感中短发、低丸子头或自然垂顺中长发，轻盈不闷热",
+        wardrobe_guide="全年热带冷气都会轻奢穿搭：透气真丝无袖/短袖衬衫、棉麻连衣裙、轻薄马甲或清爽新中式短袖（严禁大衣、厚毛衣、围巾等秋冬装）",
+        street_and_scenes="新加坡滨海湾与鱼尾狮晴空、乌节路 ION 商圈绿荫步道、热带棕榈树与洁净双语路牌、南洋五脚基骑楼、高端冷气商场中庭、现代洋房客厅与源头展厅",
     ),
     RegionProfile(
         id="hk",
@@ -153,6 +190,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         is_overseas_direct_ship=True,
         showroom_location="香港",
+        dialogue_language="地道香港粵語（廣東話）自然對白與旁白（「睇下、唔使、真係、好抵、揀、私訊、港紙」），配繁體粵語字幕 + 英文字幕",
+        hairstyle_guide="幹練精緻港風中長髮、微捲外翻鎖骨髮、俐落低盤髮或清爽都會短髮，講究俐落高階氣場與立體層次",
+        wardrobe_guide="都會港風輕奢通勤穿搭：剪裁俐落的小香風/淺色西裝外套、真絲襯衫、高質感修身針織或雅緻盤扣新中式（男士為合身商務襯衫或休閒西裝）",
+        street_and_scenes="維多利亞港夜景與中環摩天樓、中環/尖沙咀繁華街頭與紅色香港的士、雙層叮叮車、高密度繁字招牌（自然虛化）、中環寫字樓、高端珠寶金行商圈、粵式茶樓與實體展廳",
     ),
     RegionProfile(
         id="my",
@@ -176,6 +217,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "新山", "怡保", "马六甲", "沙巴", "马币", "令吉",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="自然马来西亚华语（亲切热情南洋语感），简体中文配中英双语字幕",
+        hairstyle_guide="热带清爽自然长发、优雅半扎发或利落短发，柔和亲和",
+        wardrobe_guide="常年热带轻盈穿搭：透气棉麻上衣、雪纺连衣裙、清爽新中式短袖或轻薄防晒开衫（严禁厚冬装）",
+        street_and_scenes="吉隆坡双峰塔街景、武吉免登商圈、槟城南洋骑楼老街、热带庭院绿植、华人茶室与高端商场展厅",
     ),
     RegionProfile(
         id="vn",
@@ -196,6 +241,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         cta_style="底下留言「六六六 / 翡翠」，发最新款式画册和详细报价",
         region_markers=("越南", "胡志明", "西贡", "西貢", "河内", "河內", "海防", "岘港", "峴港", "平阳"),
         is_overseas_direct_ship=True,
+        dialogue_language="在越华人干脆真诚自然华语，简体中文配中英或中越双语字幕",
+        hairstyle_guide="热带自然长发、利落低马尾或优雅清爽盘发",
+        wardrobe_guide="东南亚热带轻盈优雅穿搭：真丝短袖、浅色棉麻长裙或改良奥黛风轻新中式（严禁厚冬装）",
+        street_and_scenes="胡志明市第一郡法式林荫大道、摩托流与现代金融塔远景、法式咖啡馆与雅致展厅",
     ),
     RegionProfile(
         id="th",
@@ -217,6 +266,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         region_markers=("泰国", "泰國", "曼谷", "清迈", "清邁", "芭提雅", "普吉", "合艾", "泰铢"),
         is_overseas_direct_ship=False,
         showroom_location="泰国曼谷",
+        dialogue_language="在泰华人温和真诚自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="热带温润光泽长发、优雅盘发或柔和斜刘海齐肩发",
+        wardrobe_guide="曼谷热带轻奢穿搭：透气真丝短袖/无袖裙装、米白/香槟色轻优雅套装或新中式薄缎短袖（严禁大衣毛衣）",
+        street_and_scenes="曼谷暹罗高端商场与轻轨街景、湄南河夜景、热带棕榈商业区、高端酒店大堂与曼谷三千平米拱顶展厅",
     ),
     RegionProfile(
         id="ca",
@@ -240,6 +293,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "万锦", "萬錦", "卡加利", "蒙特利尔", "北美", "加币",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="北美华人轻松坦率自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="北美都市松弛自然长发、蓬松柔和微卷或随性低盘发",
+        wardrobe_guide="北美四季都市质感穿搭：剪裁利落的浅驼/燕麦色羊绒大衣、质感针织衫、极简丝巾或低调轻奢日常装",
+        street_and_scenes="温哥华雪山海滨步道、列治文华人商圈、多伦多 CN Tower 与秋日枫叶林荫街、北美独栋住宅客厅与源头展厅",
     ),
     RegionProfile(
         id="au",
@@ -263,6 +320,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "布里斯班", "珀斯", "阿德莱德", "堪培拉", "澳币",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="澳洲华人阳光随和自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="阳光松弛自然披肩发、清爽微卷或随意低马尾",
+        wardrobe_guide="澳洲明朗休闲优雅穿搭：浅色亚麻衬衫、透气棉质针织、极简西装外套或海滨都市风连衣裙",
+        street_and_scenes="悉尼海港大桥与晴空海滨、墨尔本现代电车与咖啡街区、阳光花园洋房与源头展厅",
     ),
     RegionProfile(
         id="us",
@@ -286,6 +347,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "旧金山", "舊金山", "湾区", "灣區", "西雅图", "休斯顿", "波士顿", "美金", "美元",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="北美华人直爽干脆自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="大气自信现代都市长卷发、利落偏分中长发或干练低马尾",
+        wardrobe_guide="美式现代老钱/轻奢都市穿搭：纯色羊绒针织、利落风衣/西装外套、真丝衬衫配简洁首饰",
+        street_and_scenes="纽约曼哈顿都市街景、加州洛杉矶棕榈大道、旧金山湾区海景商业街、高端家居岛台与源头展厅",
     ),
     RegionProfile(
         id="uk",
@@ -306,6 +371,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         cta_style="底下留言「六六六 / 加一」，发最新款式画册与报价目录",
         region_markers=("英国", "英國", "伦敦", "倫敦", "曼城", "伯明翰", "爱丁堡", "剑桥", "英镑"),
         is_overseas_direct_ship=True,
+        dialogue_language="在英华人从容优雅自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="英伦知性复古低盘发、优雅柔和波浪或精致锁骨发",
+        wardrobe_guide="经典英伦质感穿搭：卡其/深米色风衣、羊绒开衫、真丝立领衬衫或低调格纹呢外套",
+        street_and_scenes="伦敦泰晤士河与塔桥晴空、石砌建筑英伦林荫街、复古咖啡厅与高端源头展厅",
     ),
     RegionProfile(
         id="jp",
@@ -329,6 +398,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "名古屋", "福冈", "福岡", "神户", "神戶", "银座", "銀座", "日元",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="在日华人精致克制、细腻礼貌自然华语，配中英或中日双语字幕",
+        hairstyle_guide="日系轻盈空气感低盘发、温柔层次锁骨发或整洁自然齐肩直发",
+        wardrobe_guide="日系极简通勤轻奢穿搭：低饱和莫兰迪色羊绒针织、垂感风衣、精致真丝衬衫或雅致轻新中式",
+        street_and_scenes="东京铁塔/晴空塔晴空、银座与表参道极净斑马线与林荫街景、日文竖排店招（自然虚化）、精致咖啡馆与源头展厅",
     ),
     RegionProfile(
         id="nz",
@@ -352,6 +425,10 @@ PRESET_REGIONS: list[RegionProfile] = [
             "惠灵顿", "惠靈頓", "基督城", "汉密尔顿", "皇后镇", "纽币", "紐幣",
         ),
         is_overseas_direct_ship=True,
+        dialogue_language="新西兰华人松弛随和自然华语，简体中文配中英双语字幕",
+        hairstyle_guide="自然随性柔顺披肩发、轻松低马尾或清爽短发",
+        wardrobe_guide="南半球晴朗自然穿搭：柔和针织衫、亚麻衬衫、轻便风衣或舒适休闲质感裙装",
+        street_and_scenes="奥克兰天空塔与帆船海港、洁净海滨绿荫街道、阳光木质露台家居与源头展厅",
     ),
     RegionProfile(
         id="global",
@@ -372,6 +449,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         cta_style="底下留下你的国家或城市，免费发你最新款式画册和源头报价",
         region_markers=("海外", "全球", "华人", "華人", "国外", "國外", "世界各地"),
         is_overseas_direct_ship=True,
+        dialogue_language="面向全球海外华人的温润自然华语，配中英双语字幕",
+        hairstyle_guide="东方温润大气自然长发或优雅低盘发",
+        wardrobe_guide="国际都市东方轻奢穿搭：垂感真丝衬衫、雅致浅色西装或现代新中式质感套装",
+        street_and_scenes="国际都会天际线、高端现代商业街区、温暖自然光居家桌面与拾花集源头展厅",
     ),
 ]
 
@@ -404,6 +485,10 @@ def get_region_profile(region_id_or_name: str) -> RegionProfile:
         cta_style="底下留言「六六六 / 加一」，免费发最新款式画册与报价目录",
         region_markers=(key,),
         is_overseas_direct_ship=True,
+        dialogue_language=f"面向{key}当地华人的自然亲切母语/华语口播，配适合当地的双语字幕",
+        hairstyle_guide=f"贴合{key}气候与当地日常审美的自然清爽发型",
+        wardrobe_guide=f"贴合{key}气候季节与都市生活圈的自然质感日常穿搭（严禁违背当地气候的衣着）",
+        street_and_scenes=f"{key}标志性地标街景、当地日常商业街区与拾花集源头展厅",
     )
 
 
@@ -1308,9 +1393,13 @@ def validate_sop_item(
     copy = str(item.get("copywriting") or "")
     hook = str(item.get("hook") or "")
     prompt = str(item.get("video_prompt") or "")
-    if "广东源头" in copy or "廣東源頭" in copy or "广东源头" in prompt or "廣東源頭" in prompt:
+    title = str(item.get("title") or "")
+    forbidden_origins = ("广东源头", "廣東源頭", "四会源头", "四會源頭")
+    combined_origin_text = f"{title}\n{hook}\n{copy}\n{prompt}"
+    hit_origins = [tok for tok in forbidden_origins if tok in combined_origin_text]
+    if hit_origins:
         issues.append(
-            f"版本#{idx} 不要说「广东源头」。原版是「全是缅甸源头，天然真翡翠」「产地直营批发价」。"
+            f"版本#{idx} 不要说「{'/'.join(hit_origins)}」，请说「缅甸源头翡翠」或直接说「源头翡翠」（原版如「全是缅甸源头，天然真翡翠」「产地直营批发价」）。"
         )
     doubt = [phrase for phrase in SPOKEN_DOUBT_PHRASES if phrase in copy or phrase in hook]
     if doubt:
@@ -1674,6 +1763,16 @@ def build_shihuaji_director_prompt(
         )
         timeline_header = timeline_guide
 
+    matched_cats = extract_copy_categories(brand_brief, profile.pain_points_and_angle)
+    showcase_block = format_showcase_shots_for_prompt(
+        select_showcase_shots(
+            duration_sec=duration,
+            copywriting=brand_brief,
+            focus_category=" ".join(matched_cats),
+        ),
+        matched_categories=matched_cats,
+    )
+    showcase_section = f"\n{showcase_block}\n" if showcase_block else ""
     return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
 {skill_section}
 请严格按照《拾花集AI视频制作SOP（2.1版）》以及 24 套终版实测爆款标准，专门针对【{profile.name}】市场，输出以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。
@@ -1683,9 +1782,9 @@ def build_shihuaji_director_prompt(
 - 主角人设：**花花**，永远以「真实来逛展的爱翡翠姐姐 / 闺蜜分享者」身份在玻璃柜台外侧自然逛展，绝不写死花花具体衣服款式（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
 {ref_section}
 
-================ 二、目标地区【{profile.name}】本土化素材池（⚠️按需挑选，切勿全部硬塞！） ================
+================ 二、目标地区【{profile.name}】全域本土化契约（⚠️地区决定文案、决定提示词、决定生成视频内容！） ================
 - 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
-- 前 3 秒视觉地标：{profile.landmarks}
+{profile.localization_block()}
 - 货币与预算锚点：{profile.currency}
 - 展厅面积：各地区展厅均{SHIHUAJI_SHOWROOM_AREA}。本地区用「{profile.area_unit}」，口播或文案可说「{profile.showroom_area}」。
 - 城市/区域点名池：{profile.cities}
@@ -1694,7 +1793,7 @@ def build_shihuaji_director_prompt(
 - {market_guard}
 - 当地 CTA 习惯：{profile.cta_style}
 - {extra_brief}
-
+{showcase_section}
 ================ 三、爆款口播「活人感」灵魂法则 ================
 1. **绝对禁止电报体/报菜名清单 & 严禁混称「翡翠」和「玉（和田玉）」！**
    - ❌ 极差反例：`台灣愛玉姊妹，專櫃先等等，產地直營，天然翡翠，水頭超清亮，一件也算，產地批發價，幾千塊新台幣，就挑得到，附權威證書，留言寫翡翠，免費傳妳，最新畫冊跟報價，拾花集珠寶，拾花集裡，拾美好。`
@@ -1709,7 +1808,7 @@ def build_shihuaji_director_prompt(
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
 4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「拾花集里，拾美好」/「拾花集裡，拾美好」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
-5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图` 及任何阿拉伯数字 `0-9`。面积用完整单位。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源按原版说「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」，不要说「广东源头」。
+5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图/广东源头/四会源头` 及任何阿拉伯数字 `0-9`。面积用完整单位。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」），严禁说「广东源头」「四会源头」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
 每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
@@ -2010,3 +2109,829 @@ def build_wardrobe_tryon_prompt(
         f"人物位置比例、站姿手势、柔和棚拍光线以及原图干净背景完全不变，严禁更换为其他场景背景，"
         f"除衣服区域外其余画面与原图保持高度一致，无文字无水印。{extra_part}"
     )
+
+
+# Narrative library and freshness memory (Studio workspace)
+SKELETON_LIBRARY_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "skeletons.json"
+SKELETON_COPY_FIELDS = ("guest_copy", "pivot_line", "spokesperson_copy")
+_SKELETON_HISTORY_FIELDS = (
+    "skeleton_id", "family", "pivot_device", "region", "persona", "scene",
+    "trigger", "evidence", "opening_first16", "created_at",
+)
+
+
+def skeleton_workspace(workspace_dir: Path | None = None) -> Path:
+    if workspace_dir is not None:
+        return Path(workspace_dir)
+    override = os.environ.get("FVIDEO_WORKSPACE", "").strip()
+    return Path(override) if override else SKELETON_LIBRARY_PATH.parent.parent / "workspace" / "fvideo_app"
+
+
+def normalize_skeleton_mode(mode: str | None) -> str:
+    return "sequential" if str(mode).strip().lower() == "sequential" else "random"
+
+
+def normalize_skeleton_items(
+    raw_skeletons: list[Any] | None, *, only_enabled: bool = True
+) -> list[dict[str, Any]]:
+    items = []
+    seen = set()
+    for raw in raw_skeletons or []:
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        item["id"] = str(item.get("id") or "").strip().upper()
+        item["enabled"] = item.get("enabled", True)
+        if not item["id"] or item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        if item["enabled"] or not only_enabled:
+            items.append(item)
+    return items
+
+
+def _validate_skeleton_library(payload: dict[str, Any]) -> dict[str, Any]:
+    def require(condition: bool, field: str) -> None:
+        if not condition:
+            raise ValueError(f"骨架库字段无效：{field}")
+
+    def is_text(value: Any) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    def is_text_list(value: Any) -> bool:
+        return isinstance(value, list) and all(is_text(part) for part in value)
+
+    require(isinstance(payload, dict) and payload.get("version") == "2.0", "version")
+    for key in ("structure", "thinkingProtocol", "variationAxes", "ctaIntents", "visualSplit"):
+        require(isinstance(payload.get(key), dict) and bool(payload[key]), key)
+    require(payload["structure"].get("id") == "guest_then_spokesperson", "structure.id")
+    for key in ("families", "pivotDevices"):
+        require(isinstance(payload.get(key), list) and bool(payload[key]), key)
+        require(all(isinstance(v, dict) and all(is_text(v.get(k)) for k in ("id", "name", "logic"))
+                    for v in payload[key]), key)
+        require(len({v["id"] for v in payload[key]}) == len(payload[key]), key)
+    for key in ("trustLevers", "forbiddenClauses", "guestSegmentForbiddenSignals"):
+        require(is_text_list(payload.get(key)) and bool(payload[key]), key)
+    require(isinstance(payload.get("skeletons"), list) and bool(payload["skeletons"]), "skeletons")
+    require(payload.get("mode", "random") in ("random", "sequential"), "mode")
+    index = payload.get("nextSequentialIndex", 0)
+    require(type(index) is int and index >= 0, "nextSequentialIndex")
+    next_custom = payload.get("nextCustomSkeletonNumber", 16)
+    require(type(next_custom) is int and next_custom >= 16, "nextCustomSkeletonNumber")
+
+    families = {v["id"] for v in payload["families"]}
+    pivot_ids = {v["id"] for v in payload["pivotDevices"]}
+    seen = set()
+    for item in payload["skeletons"]:
+        require(isinstance(item, dict), "skeletons 项")
+        ident = item.get("id")
+        require(is_text(ident) and bool(re.fullmatch(r"S(?:0[1-9]|[1-9][0-9]+)", ident)), "id")
+        require(ident not in seen, f"{ident}.id 重复")
+        seen.add(ident)
+        for key in ("name", "shortTag", "family", "mechanism"):
+            require(is_text(item.get(key)), f"{ident}.{key}")
+        require(item["family"] in families, f"{ident}.family")
+        require(item.get("brandRevealPolicy") in ("early", "pivot", "either"), f"{ident}.brandRevealPolicy")
+        for key in ("enabled", "allowSuperCodename"):
+            require(type(item.get(key)) is bool, f"{ident}.{key}")
+        require("openingExamples" not in item, f"{ident}.openingExamples")
+        require(item.get("structure", "guest_then_spokesperson") == "guest_then_spokesperson", f"{ident}.structure")
+        for key, fields in (
+            ("guestLogic", ("motive", "tension", "evidence", "emotionArc")),
+            ("pivotLogic", ("turningReason",)),
+            ("spokespersonLogic", ("promise",)),
+        ):
+            section = item.get(key)
+            require(isinstance(section, dict) and all(is_text(section.get(field)) for field in fields),
+                    f"{ident}.{key}")
+        for key, values, allowed in (
+            ("preferredDevices", item["pivotLogic"].get("preferredDevices"), pivot_ids),
+            ("ctaIntent", item["spokespersonLogic"].get("ctaIntent"), payload["ctaIntents"]),
+            ("preferredTrustLevers", item["spokespersonLogic"].get("preferredTrustLevers"), None),
+            ("generatorQuestions", item.get("generatorQuestions"), None),
+        ):
+            require(is_text_list(values) and bool(values), f"{ident}.{key}")
+            require(allowed is None or all(v in allowed for v in values), f"{ident}.{key}")
+        for key in ("antiPatterns", "referenceOriginals"):
+            require(is_text_list(item.get(key, [])), f"{ident}.{key}")
+        market_fit = item.get("marketFit", {})
+        require(isinstance(market_fit, dict) and is_text_list(market_fit.get("avoid", [])), f"{ident}.marketFit")
+        params = item.get("params", {})
+        require(isinstance(params, dict) and is_text_list(params.get("focusCategory", [])), f"{ident}.params")
+        visual_split = item.get("visualSplit", {})
+        require(isinstance(visual_split, dict) and all(is_text(v) for v in visual_split.values()),
+                f"{ident}.visualSplit")
+
+    result = dict(payload, mode=normalize_skeleton_mode(payload.get("mode")))
+    enabled_count = len(normalize_skeleton_items(result["skeletons"]))
+    result["nextSequentialIndex"] = index % enabled_count if enabled_count else 0
+    return result
+
+
+def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
+    local = skeleton_workspace(workspace_dir) / "skeletons.json"
+    try:
+        return _validate_skeleton_library(json.loads(local.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return _validate_skeleton_library(json.loads(SKELETON_LIBRARY_PATH.read_text(encoding="utf-8")))
+
+
+@contextmanager
+def _skeleton_file_lock(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _write_skeleton_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+            stream.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def _sync_skeleton_defaults(workspace: Path, mode: str, next_index: int, *, mode_changed: bool = False) -> None:
+    path = workspace / "left_panel_defaults.json"
+    try:
+        defaults = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(defaults, dict) and (mode_changed or defaults.get("skeleton_mode") == mode):
+        defaults.update(skeleton_mode=mode, skeleton_start_index=next_index)
+        _write_skeleton_json(path, defaults)
+
+
+def save_skeleton_library(payload: dict[str, Any], workspace_dir: Path | None = None) -> dict[str, Any]:
+    validated = _validate_skeleton_library(payload)
+    workspace = skeleton_workspace(workspace_dir)
+    with _skeleton_file_lock(workspace / ".skeleton_library.lock"):
+        _write_skeleton_json(SKELETON_LIBRARY_PATH, validated)
+        _write_skeleton_json(workspace / "skeletons.json", validated)
+        _sync_skeleton_defaults(workspace, validated["mode"], validated["nextSequentialIndex"], mode_changed=True)
+    return validated
+
+
+def resolve_skeleton_pool(library: dict[str, Any], pool: list[Any] | None) -> list[dict[str, Any]] | None:
+    if pool is None:
+        return None
+    by_id = {skeleton["id"]: skeleton for skeleton in library["skeletons"]}
+    selected = []
+    for entry in pool:
+        if isinstance(entry, str):
+            ident = entry.strip().upper()
+            if ident not in by_id:
+                raise ValueError(f"未知叙事骨架：{ident}")
+            selected.append(by_id[ident])
+        elif isinstance(entry, dict):
+            ident = str(entry.get("id") or "").strip().upper()
+            selected.append({**by_id.get(ident, {}), **entry, "id": ident})
+        else:
+            raise ValueError("skeleton_pool 须包含骨架编号或对象")
+    return _validate_skeleton_library(dict(library, skeletons=selected))["skeletons"]
+
+
+def reserve_skeletons_for_batch(
+    library: dict[str, Any],
+    skeletons: list[dict[str, Any]],
+    region_ids: list[str],
+    mode: str,
+    start_index: int | None,
+    workspace_dir: Path,
+) -> tuple[list[dict[str, Any]], int]:
+    if mode != "sequential":
+        return _select_skeletons_for_regions(skeletons, region_ids, mode, start_index=start_index or 0)
+    with _skeleton_file_lock(workspace_dir / ".skeleton_library.lock"):
+        current = load_skeleton_library(workspace_dir)
+        picked, next_index = _select_skeletons_for_regions(
+            skeletons, region_ids, mode,
+            start_index=current["nextSequentialIndex"] if start_index is None else start_index,
+        )
+        if current["skeletons"] == library["skeletons"] and skeletons == library["skeletons"]:
+            current["nextSequentialIndex"] = next_index
+            _write_skeleton_json(workspace_dir / "skeletons.json", current)
+            _sync_skeleton_defaults(workspace_dir, mode, next_index)
+        return picked, next_index
+
+
+def select_skeletons_for_batch(
+    skeletons: list[dict[str, Any]],
+    count: int,
+    mode: str = "random",
+    *,
+    start_index: int = 0,
+    region_id: str = "",
+    last_used_family: str = "",
+    last_used_pivot: str = "",
+    rng: random.Random | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    return _select_skeletons_for_regions(
+        skeletons, [region_id] * count, mode, start_index=start_index,
+        last_used_family=last_used_family, last_used_pivot=last_used_pivot, rng=rng,
+    )
+
+
+def _select_skeletons_for_regions(
+    skeletons: list[dict[str, Any]],
+    region_ids: list[str],
+    mode: str,
+    *,
+    start_index: int = 0,
+    last_used_family: str = "",
+    last_used_pivot: str = "",
+    rng: random.Random | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    enabled = normalize_skeleton_items(skeletons)
+    if not enabled:
+        return [], 0
+    index = start_index % len(enabled)
+    if not region_ids:
+        return [], index
+    rng = rng if rng is not None else random.Random()
+    pools = [
+        [sk for sk in enabled if region not in sk.get("marketFit", {}).get("avoid", [])] or enabled
+        for region in region_ids
+    ]
+
+    def devices(sk: dict[str, Any]) -> list[str]:
+        return sk["pivotLogic"]["preferredDevices"]
+
+    chosen: list[tuple[dict[str, Any], str]] = []
+    if normalize_skeleton_mode(mode) == "sequential":
+        prior = last_used_pivot
+        for offset, region in enumerate(region_ids):
+            sk = dict(enabled[(index + offset) % len(enabled)])
+            fit = sk.get("marketFit", {})
+            if region in fit.get("avoid", []) and pools[offset] is not enabled:
+                sk["market_fit_note"] = fit.get("note") or f"{sk['name']}与 {region} 的默认市场适配不同"
+            prior = next((device for device in devices(sk) if device != prior), devices(sk)[0])
+            chosen.append((sk, prior))
+        index = (index + len(region_ids)) % len(enabled)
+    else:
+        n_slots = len(region_ids)
+        cap = 1 if n_slots <= 3 else (n_slots * 3 // 10)
+        shuffled = [rng.sample(pool, len(pool)) for pool in pools]
+        uses: Counter[str] = Counter()
+        unique_prefix = len({sk["id"] for pool in pools for sk in pool})
+
+        def search(position: int, family: str, pivot: str, special: int) -> bool:
+            nonlocal remaining
+            if position == len(region_ids):
+                return True
+            remaining -= 1
+            if remaining < 0:
+                return False
+            candidates = sorted(shuffled[position], key=lambda sk: uses[sk["id"]])
+            for sk in candidates:
+                if sk["family"] == family or (special >= cap and sk.get("allowSuperCodename")):
+                    continue
+                if uses[sk["id"]] and position < unique_prefix and unique_only:
+                    continue
+                for device in devices(sk):
+                    if device == pivot:
+                        continue
+                    uses[sk["id"]] += 1
+                    chosen.append((sk, device))
+                    if search(position + 1, sk["family"], device, special + bool(sk.get("allowSuperCodename"))):
+                        return True
+                    chosen.pop()
+                    uses[sk["id"]] -= 1
+                    if remaining < 0:
+                        return False
+            return False
+
+        # Reuse items only when the enabled, market-compatible pool cannot fill the
+        # batch uniquely under the adjacency rules and the codename quota.
+        for unique_only in (True, False):
+            remaining = max(3000, len(region_ids) * 30)
+            if search(0, last_used_family, last_used_pivot, 0):
+                break
+        else:
+            raise ValueError("随机抽签无法满足家族、转身手法交替或超级代号配额，请调整启用项或使用顺序轮换")
+
+    focuses: Counter[str] = Counter()
+    picked = []
+    for sk, pivot in chosen:
+        result = dict(sk, assigned_pivot_device=pivot)
+        categories = sk.get("params", {}).get("focusCategory", [])
+        if categories:
+            focus_index = focuses[sk["id"]]
+            if focus_index == 0 and mode == "random":
+                focus_index = rng.randrange(len(categories))
+            result["focus_category"] = categories[focus_index % len(categories)]
+            focuses[sk["id"]] = focus_index + 1
+        picked.append(result)
+    return picked, index
+
+
+def _read_skeleton_history(path: Path) -> Iterator[dict[str, Any]]:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                try:
+                    item = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(item, dict):
+                    yield item
+    except FileNotFoundError:
+        return
+
+
+class SkeletonHistoryStore:
+    def __init__(self, workspace_dir: Path | None = None) -> None:
+        self.path = skeleton_workspace(workspace_dir) / "skeleton_history.jsonl"
+
+    def append(self, record: dict[str, Any]) -> None:
+        entry = {field: record.get(field, "") for field in _SKELETON_HISTORY_FIELDS}
+        entry["created_at"] = entry["created_at"] or datetime.now(UTC).isoformat()
+        record_id = record.get("record_id")
+        if record_id:
+            entry["record_id"] = record_id
+        with _skeleton_file_lock(self.path.with_suffix(".lock")):
+            if record_id and any(row.get("record_id") == record_id for row in _read_skeleton_history(self.path)):
+                return
+            with self.path.open("a+b") as stream:
+                if stream.tell():
+                    stream.seek(-1, os.SEEK_END)
+                    if stream.read(1) != b"\n":
+                        stream.write(b"\n")
+                stream.write((json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8"))
+
+    def recent(self, skeleton_id: str, *, limit: int = 8) -> list[dict[str, Any]]:
+        result = deque(
+            (row for row in _read_skeleton_history(self.path) if row.get("skeleton_id") == skeleton_id),
+            maxlen=max(0, limit),
+        )
+        return list(reversed(result))
+
+
+def append_skeleton_history(record: dict[str, Any], workspace_dir: Path | None = None) -> None:
+    SkeletonHistoryStore(workspace_dir).append(record)
+
+
+def load_recent_skeleton_history(
+    skeleton_id: str, *, limit: int = 8, workspace_dir: Path | None = None
+) -> list[dict[str, Any]]:
+    return SkeletonHistoryStore(workspace_dir).recent(skeleton_id, limit=limit)
+
+
+_STAGE1_BRIEF_TEXT_FIELDS = (
+    "persona", "scene", "trigger", "tension", "evidence", "emotion_arc", "turning_reason", "promise",
+)
+_STAGE1_TEXT_FIELDS = ("title", "hook", *SKELETON_COPY_FIELDS, "copywriting", "cta_keyword")
+STAGE1_COPY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["creative_brief", *_STAGE1_TEXT_FIELDS, "duration"],
+    "properties": {
+        "creative_brief": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": [*_STAGE1_BRIEF_TEXT_FIELDS, "trust_levers", "cta_intent", "local_cues"],
+            "properties": {
+                **{key: {"type": "string", "minLength": 1} for key in (*_STAGE1_BRIEF_TEXT_FIELDS, "cta_intent")},
+                "trust_levers": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string"}},
+                "local_cues": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+            },
+        },
+        **{key: {"type": "string", "minLength": 1} for key in _STAGE1_TEXT_FIELDS},
+        "duration": {"type": "integer", "minimum": 4},
+    },
+}
+STAGE2_STORYBOARD_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["video_prompt"],
+    "additionalProperties": False,
+    "properties": {"video_prompt": {"type": "string", "minLength": 1}},
+}
+
+
+def build_stage1_copywriter_prompt(
+    *,
+    profile: RegionProfile,
+    skeleton: dict[str, Any],
+    library_meta: dict[str, Any],
+    recent_history: list[dict[str, Any]] | None = None,
+    batch_used_briefs: list[dict[str, Any]] | None = None,
+    duration: int,
+    auto_duration: bool = True,
+    min_duration: int = 4,
+    brand_brief: str = "",
+    revision_feedback: str = "",
+) -> str:
+    skeleton_data = {key: skeleton[key] for key in (
+        "id", "name", "mechanism", "guestLogic", "pivotLogic", "spokespersonLogic", "generatorQuestions",
+        "antiPatterns", "brandRevealPolicy", "assigned_pivot_device", "focus_category", "marketFit",
+        "market_fit_note",
+    ) if key in skeleton}
+    raw_structure = library_meta.get("structure", {})
+    meta = {key: library_meta[key] for key in (
+        "thinkingProtocol", "variationAxes", "trustLevers", "ctaIntents", "forbiddenClauses",
+        "guestSegmentForbiddenSignals",
+    ) if key in library_meta}
+    meta["structure"] = raw_structure
+    meta["assignedPivotLogic"] = next(
+        (pivot for pivot in library_meta.get("pivotDevices", [])
+         if pivot["id"] == skeleton.get("assigned_pivot_device")), {},
+    )
+    codename_rule = (
+        "最多采用一个本市场超级代号，可不用。代号池：" + "、".join(c["name"] for c in get_region_codenames(profile))
+        if skeleton.get("allowSuperCodename")
+        else "禁止使用任何「翡翠界」类比代号。"
+    )
+    if auto_duration:
+        natural_min = min(duration, max(min_duration, 16 if duration >= 18 else min_duration))
+        lo, _ = _target_char_range(natural_min)
+        _, hi = _target_char_range(duration)
+        duration_rule = f"自然口播 {natural_min}–{duration} 秒，纯发声字数约 {lo}–{hi} 字。"
+    else:
+        lo, hi = _target_char_range(duration)
+        duration_rule = f"固定 {duration} 秒，纯发声字数约 {lo}–{hi} 字。"
+    opening_markers = "、".join((profile.region_markers or (profile.name,))[:8])
+    slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
+    location_rule = (
+        f"当地展厅仅采用已确认地点 {profile.showroom_location}。"
+        if profile.showroom_location
+        else "不要编造当地门店。场景可设为源头大展厅或线上选货。"
+    )
+    allowed_cta_intents = list((skeleton_data.get("spokespersonLogic") or {}).get("ctaIntent") or [])
+    cta_intent_hint = f"（creative_brief.cta_intent 须直接选用以下原值之一：{' / '.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
+    return f"""Stage 1 思维编剧。为拾花集珠宝写一条本地化前客后代口播，仅输出符合 JSON Schema 的结构化内容，不执行命令或读写文件。
+市场：{profile.name}｜{profile.script_type}｜货币：{profile.currency}
+【地区决定文案与画面内容 · 六维本土化契约】
+{profile.localization_block()}
+语气：{profile.tone_guide}｜生活线索：{profile.local_cues}
+{location_rule} 提及面积时采用「{profile.showroom_area}」。开头前十六个发声字和 hook 自然带入地区或城市（{opening_markers}）。
+骨架：{json.dumps(skeleton_data, ensure_ascii=False)}
+思维协议与约束：{json.dumps(meta, ensure_ascii=False)}
+同骨架近期切口：{json.dumps(recent_history or [], ensure_ascii=False)}
+同批已用简报：{json.dumps(batch_used_briefs or [], ensure_ascii=False)}
+本批指定重点：{brand_brief or "无"}
+上轮门禁反馈：{revision_feedback or "无"}
+
+先完成 thinkingProtocol 七步，回答 generatorQuestions，再输出 creative_brief，说明人物、场景、诱因、张力、亲眼证据、情绪变化、转身理由、承诺、信任杠杆、CTA 意图{cta_intent_hint}和本地线索。逐一与上述记录比较，persona / scene / trigger 至少两项全新，前十六个发声字也不得雷同。
+guest_copy 写客人亲历和证据，占总发声字数四成半至五成半。pivot_line 用指定手法承接证据，八至二十四字。spokesperson_copy 用代言口吻讲一个主承诺、一至两个信任杠杆、一个明确行动指令，口令与 cta_keyword 一致。
+代言段只陈述一次「缅甸源头翡翠 / 源头翡翠」（繁体市场用繁体）。按 brandRevealPolicy 做品牌露出，early 在客人段提及拾花集珠宝，pivot 由转身句揭晓，全片品牌至少两处，结尾用「{slogan}」。
+{codename_rule}
+title 十至十八字，hook 取自 guest_copy 的开头。copywriting 为三段严格按顺序拼接。{duration_rule} 预留约两秒闭唇微笑，只给整数 duration。口播用肯定句和本地口语，禁数字、问号、质疑词和把翡翠混称为玉。"""
+
+
+def combine_skeleton_copy(item: dict[str, Any]) -> str:
+    return "".join(str(item.get(key) or "").strip() for key in SKELETON_COPY_FIELDS)
+
+
+def skeleton_brief_summary(item: dict[str, Any]) -> dict[str, Any]:
+    brief = item.get("creative_brief") or {}
+    return {
+        **{key: brief.get(key, "") for key in ("persona", "scene", "trigger", "evidence")},
+        "opening_first16": _spoken_only(str(item.get("guest_copy") or ""))[:16],
+    }
+
+
+def _opening_is_repeated(opening: str, previous: str) -> bool:
+    if not opening or not previous:
+        return False
+    if len(opening) >= 8 and opening[:8] == previous[:8]:
+        return True
+    current_bigrams = set(itertools.pairwise(opening))
+    prior_bigrams = set(itertools.pairwise(previous))
+    union = current_bigrams | prior_bigrams
+    return bool(union) and len(current_bigrams & prior_bigrams) / len(union) >= 0.55
+
+
+def validate_stage1_copy(
+    item: dict[str, Any],
+    profile: RegionProfile,
+    skeleton: dict[str, Any],
+    library_meta: dict[str, Any],
+    *,
+    recent_history: list[dict[str, Any]] | None = None,
+    batch_used_briefs: list[dict[str, Any]] | None = None,
+    duration: int | None = None,
+    auto_duration: bool = True,
+    min_duration: int = 4,
+) -> list[str]:
+    issues = []
+    guest, pivot, spokesperson = (str(item.get(key) or "").strip() for key in SKELETON_COPY_FIELDS)
+    copy = combine_skeleton_copy(item)
+    if not all(_count_spoken_chars(part) for part in (guest, pivot, spokesperson)):
+        issues.append("客人段、转身句、代言段均须有口播内容")
+    spoken_chars = _count_spoken_chars(copy)
+    if duration is not None:
+        floor = min(duration, max(min_duration, 16 if duration >= 18 else min_duration)) if auto_duration else duration
+        lo, _ = _target_char_range(floor)
+        _, hi = _target_char_range(duration)
+        if not lo <= spoken_chars <= hi + 10:
+            issues.append(f"口播有 {spoken_chars} 个发声字，预留末尾两秒后请控制在 {lo}–{hi} 字")
+    if not 0.40 <= _count_spoken_chars(guest) / max(1, spoken_chars) <= 0.60:
+        issues.append("客人段发声字数占比须在 40%–60% 内（目标 45%–55%）")
+    if not 8 <= _count_spoken_chars(pivot) <= 26:
+        issues.append("转身句发声字数须在 8–26 字内")
+    guest_signals = (
+        *library_meta.get("guestSegmentForbiddenSignals", []), "評論", "畫冊", "發你", "帶你挑",
+        "帶妳挑", "帶你揀", "帶妳揀", "幫你揀", "發畀你", "我們", "咱們", "我哋", "我屋企間舖",
+    )
+    if hits := sorted({term for term in guest_signals if term in guest}):
+        issues.append(f"客人段出现推销或商家身份信号：{'、'.join(hits)}")
+
+    policy = skeleton.get("brandRevealPolicy")
+    if policy == "pivot" and "拾花集" in guest:
+        issues.append("客人段提前泄露拾花集，留到转身揭晓")
+    if policy == "pivot" and not re.search(r"拾花集珠[宝寶]", pivot + spokesperson):
+        issues.append("转身句或代言段须揭晓拾花集珠宝")
+    if policy == "early" and not re.search(r"拾花集珠[宝寶]", guest):
+        issues.append("early 骨架须在客人段自然提及拾花集珠宝")
+    spoken_spokesperson = _spoken_only(spokesperson)
+    if copy.count("拾花集") < 2 or not re.search(r"拾花集[里裡裏]拾美好$", spoken_spokesperson):
+        issues.append("口播至少两处拾花集，结尾须带品牌 Slogan")
+    origin_hits = re.findall(r"(?:[缅緬]甸)?源[头頭](?:翡翠)?", copy)
+    if not origin_hits or not re.search(r"(?:[缅緬]甸)?源[头頭](?:翡翠)?", pivot + spokesperson):
+        issues.append("转身句或代言段须自然陈述一次缅甸源头翡翠或源头翡翠事实")
+    elif len(origin_hits) > 2:
+        issues.append("源头翡翠表述过多，请控制在 1–2 次内避免机械复读")
+
+    hook = str(item.get("hook") or "")
+    title = str(item.get("title") or "")
+    cta = str(item.get("cta_keyword") or "").strip()
+    if not 6 <= _count_spoken_chars(title) <= 24:
+        issues.append("标题发声字数须在 6–24 字内")
+    spoken = "\n".join((copy, hook, title, cta))
+    spoken_hook = _spoken_only(hook)
+    spoken_guest = _spoken_only(guest)
+    if not spoken_hook or (
+        not spoken_guest.startswith(spoken_hook)
+        and spoken_hook[:6] != spoken_guest[:6]
+    ):
+        issues.append("hook 须取自客人段开头")
+    if not cta or cta not in spokesperson:
+        issues.append("代言段须包含 cta_keyword 行动口令")
+    banned = (
+        *library_meta.get("forbiddenClauses", []), *SPOKEN_FORBIDDEN_TERMS, *JADE_CONFUSION_TERMS,
+        *(term for term in SPOKEN_DOUBT_PHRASES if term not in {"带回家", "帶回家"}),
+        "到底真不真", "到底是不是真的", "可能是", "说不定", "說不定",
+        "順手要了份畫冊", "找店員要了畫冊", "一件件挑出來的", "嚴苛把關", "歡迎蒞臨",
+    )
+    if hits := sorted({term for term in banned if term in spoken}):
+        issues.append(f"文案触碰口播红线：{'、'.join(hits)}")
+    if re.search(r"[?？\d]", spoken):
+        issues.append("口播、标题与口令不得用问号或阿拉伯数字")
+    if re.search(r"(?:这|這|那|块|塊|件|懂|挑|選|选|买|買|戴|卖|賣|真)玉(?!米|兰|蘭)", spoken):
+        issues.append("翡翠不得混称为玉")
+    if is_cantonese_profile(profile) and not any(marker in copy for marker in CANTONESE_MARKERS):
+        issues.append("香港版须有地道繁体粤语口语特征")
+    if not _has_first_3s_region_marker(copy, hook, profile):
+        issues.append(f"开头前十六个发声字及 hook 须含【{profile.name}】地区或城市标识")
+    if "翡翠界" in spoken and not skeleton.get("allowSuperCodename"):
+        issues.append("本骨架未授权使用翡翠界超级代号")
+    if copy.count("翡翠界") > 1:
+        issues.append("全篇最多使用一个超级代号")
+    if fact_issue := showroom_fact_issue(dict(item, copywriting=copy), profile):
+        issues.append(fact_issue)
+
+    brief = skeleton_brief_summary(item)
+    cta_intent = str((item.get("creative_brief") or {}).get("cta_intent") or "").strip()
+    allowed_cta = [str(x).strip() for x in (skeleton.get("spokespersonLogic", {}).get("ctaIntent") or []) if str(x).strip()]
+    if allowed_cta:
+        _t2s = str.maketrans("發畫冊報價對選領圖單開給點留訊問與為實這點來們", "发画册报价对选领图单开给点留讯问与为实这点来们")
+        norm_cta = cta_intent.translate(_t2s)
+        matched_cta = any(
+            norm_cta == a.translate(_t2s)
+            or a.translate(_t2s) in norm_cta
+            or norm_cta in a.translate(_t2s)
+            for a in allowed_cta
+        )
+        if not norm_cta or not matched_cta:
+            issues.append(f"creative_brief.cta_intent 须符合骨架的 CTA 意图（可选：{' / '.join(allowed_cta)}）")
+    for target, used in (("同批", batch_used_briefs), ("历史", recent_history)):
+        for old in used or []:
+            comparable = [key for key in ("persona", "scene", "trigger") if old.get(key)]
+            matched = sum(
+                _spoken_only(str(brief[key])).casefold() == _spoken_only(str(old[key])).casefold()
+                for key in comparable
+            )
+            if matched >= 2:
+                issues.append(f"{target}人物、场景、诱因至少两项须全新")
+                break
+        if any(_opening_is_repeated(brief["opening_first16"], str(old.get("opening_first16") or ""))
+               for old in used or []):
+            issues.append(f"{target}开头撞车，请换掉前十六个发声字")
+    return issues
+
+
+def apply_skeleton_copy_edits(item: dict[str, Any], edits: dict[str, Any]) -> dict[str, Any]:
+    """Map edits in the combined editor back onto the confirmed three spoken sections."""
+    updated = dict(item)
+    edited = edits.get("copywriting")
+    if isinstance(edited, str) and edited != str(item.get("copywriting") or ""):
+        parts = [str(item.get(field) or "") for field in SKELETON_COPY_FIELDS]
+        explicit_lines = [line.strip() for line in edited.strip().splitlines() if line.strip()]
+        if len(explicit_lines) == 3:
+            updated.update(zip(SKELETON_COPY_FIELDS, explicit_lines, strict=True))
+        elif all(parts):
+            previous = "".join(parts)
+            cuts = (len(parts[0]), len(parts[0]) + len(parts[1]))
+            projected = []
+            edits_map = SequenceMatcher(None, previous, edited, autojunk=False).get_opcodes()
+            for cut in cuts:
+                for _, old_start, old_end, new_start, new_end in edits_map:
+                    if old_start <= cut <= old_end and old_end > old_start:
+                        fraction = (cut - old_start) / (old_end - old_start)
+                        projected.append(round(new_start + fraction * (new_end - new_start)))
+                        break
+            if len(projected) == 2:
+                first, second = projected
+                updated.update(zip(SKELETON_COPY_FIELDS, (edited[:first], edited[first:second], edited[second:]), strict=True))
+    for field in SKELETON_COPY_FIELDS:
+        if edits.get(field) is not None:
+            updated[field] = edits[field]
+    for field in SKELETON_COPY_FIELDS:
+        updated[field] = str(updated.get(field) or "").strip()
+    if not all(_count_spoken_chars(updated[field]) for field in SKELETON_COPY_FIELDS):
+        raise ValueError("请提供完整客人段、转身句和代言段，可在完整口播中用三行分别填写")
+    updated["copywriting"] = combine_skeleton_copy(updated)
+    return updated
+
+
+def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
+    counts = [_count_spoken_chars(str(item.get(field) or "")) for field in SKELETON_COPY_FIELDS]
+    if not all(counts):
+        raise ValueError("三段口播均须有发声字")
+    duration = float(item["duration"])
+    speak_end = duration - 2.0
+    if speak_end < 2.0:
+        raise ValueError("成片至少四秒，须预留两秒定格时间")
+    total = sum(counts)
+    pivot_length = min(1.5, max(1.0, round(speak_end * counts[1] / total, 1)))
+    guest_end = round((speak_end - pivot_length) * counts[0] / (counts[0] + counts[2]), 1)
+    guest_end = max(0.1, min(round(speak_end - pivot_length - 0.1, 1), guest_end))
+    return {
+        "guest_end_sec": guest_end,
+        "pivot_end_sec": round(guest_end + pivot_length, 1),
+        "speak_end_sec": speak_end,
+    }
+
+
+def _storyboard_ref_tags(is_three_ref: bool, model_id: str = "") -> tuple[str, ...]:
+    audio = "@音频3" if is_three_ref and model_id != "wan_3_0" else "@音频1"
+    return ("@图片1", "@图片2", audio) if is_three_ref else ("@图片1", "@图片2", "@图片3", audio)
+
+
+_STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物与背景同光向、色温、景深、曝光与颗粒，反射与接触阴影可信，无贴图感。满屏无黑边、无字幕、无水印。遵循花花参考图原貌、服装和饰品，不加领夹麦。配角过肩不露正脸，镜内无对白，嘴部动作自然。
+翡翠可用满盘快切，物件静止摆放、不自转，宏观与微距比例真实。手镯圈口 50–62mm（50–53mm 小圈口、54–58mm 常规款、59–62mm 大圈口），无凹槽平安扣 20–38mm（20–24mm、25–30mm、32–38mm 梯次），扁平观音佛公在无隔断黑绒盘按 25–52mm 陈列，蛋面钻戒 7–16mm。
+色系只写正向描写。手镯与平安扣选飘蓝花、飘绿花、白冰、晴水、淡春彩、满绿、紫罗兰、粉紫或黄翡，手镯以浅亮透润为主。雕刻件可用白冰、晴水、满绿、黄翡、紫罗兰或少量黑亮墨翠。蛋面纯净起荧、纯色匀净，只用白冰、晴水、满绿、黄翡、紫罗兰、粉紫。
+净腕单镯：干净无表无金属的单侧手腕只戴唯一一只，另一腕不戴镯。优先拍已妥帖佩戴后轻转端详。若拍套戴，五指并拢、拇指内扣，沿中空圆环轴线缓慢穿入，保证零穿模。按剧情选一到两个可见信任动作（净腕试戴、同行举手机拍货、鉴定打灯、自然光实拍、深绿开盒、过肩选货）。代言段可翻实体高清画册，末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
+
+
+def build_stage2_storyboard_prompt(
+    *,
+    profile: RegionProfile,
+    item: dict[str, Any],
+    skeleton: dict[str, Any],
+    model_name: str,
+    ratio: str,
+    is_three_ref: bool,
+    revision_feedback: str = "",
+    model_id: str = "",
+) -> str:
+    duration = int(item["duration"])
+    timeline = calculate_stage2_timeline(item)
+    guest, pivot, end = (timeline[key] for key in ("guest_end_sec", "pivot_end_sec", "speak_end_sec"))
+    *images, audio = _storyboard_ref_tags(is_three_ref, model_id)
+    refs = "、".join(f"{tag}={label}" for tag, label in zip(
+        images, ["花花", "拱顶大展厅"] if is_three_ref else ["花花", "门头", "拱顶大展厅"], strict=True,
+    ))
+    voice = (
+        "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
+        "用地道香港繁体粤语（廣東話）自然口播。每段画外音重申粤语音色锁。"
+        if is_cantonese_profile(profile)
+        else f"100% 复刻花花本人音色、清亮声线及亲切尾音，以{profile.name}口语自然演绎。"
+    )
+    visual = skeleton.get("visualSplit") or {}
+    copy_text = str(item.get("copywriting") or "")
+    title_text = str(item.get("title") or "")
+    focus_cat = str(skeleton.get("focus_category") or "")
+    matched_cats = extract_copy_categories(copy_text, title_text, focus_cat)
+    showcase_block = format_showcase_shots_for_prompt(
+        select_showcase_shots(
+            duration_sec=duration,
+            copywriting=copy_text,
+            title=title_text,
+            focus_category=focus_cat,
+        ),
+        matched_categories=matched_cats,
+    )
+    showcase_section = f"\n{showcase_block}" if showcase_block else ""
+    return f"""Stage 2 分镜导演。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
+骨架：{skeleton.get("name", "")}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
+【地区决定提示词与成片内容 · 六维本土化契约（同框客人/路人/氛围群像的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 主讲人花花时严格遵循参考图原貌）】
+{profile.localization_block()}
+展厅参考图只用于实际陈列，未确认的市场不要暗示有当地门店。{showcase_section}
+参考绑定：{refs}、{audio}=花花纯净干声。只用上述标签。全程 no music。声音总控与各段画外音只锁定 {audio}。{voice}
+尾镜「拾花集里，拾美好」/「拾花集裡，拾美好」逗号为 0.1–0.2 秒轻气口，一气呵成。
+{sync_prompt_duration_spec("", duration)}
+保持以下四段起止时间，允许在各段内编排快切镜头。每个发声段的画外音完整逐字引用一次，禁止改写、删节或调序：
+客人段（0.0–{guest:.1f}秒）：{visual.get("guest", "手持跟拍、过肩看柜、同框顾客、上手端详。")}
+画外音：{item["guest_copy"]}
+转身镜头（{guest:.1f}–{pivot:.1f}秒）：{visual.get("pivot", "花花停步转身或抬头，正面看镜头。")}
+画外音：{item["pivot_line"]}
+代言段（{pivot:.1f}–{end:.1f}秒）：{visual.get("spokesperson", "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向留言区。")}
+画外音：{item["spokesperson_copy"]}
+定格（{end:.1f}–{duration:.1f}秒）：无台词，闭唇微笑定格。
+{_STAGE2_VISUAL_RULES}
+上轮门禁反馈：{revision_feedback or "无"}"""
+
+
+def _timeline_covers_checkpoints(actual: list[tuple[float, float]], expected: list[float], tol: float = 0.25) -> bool:
+    """
+    Accept either exact 4-segment windows OR fast-cut sub-shots that sequentially
+    bridge every boundary checkpoint (0.0 -> guest_end -> pivot_end -> speak_end -> duration).
+    """
+    if not actual or len(expected) < 2:
+        return False
+    idx = 0
+    for seg_start, seg_end in itertools.pairwise(expected):
+        # Advance to first window starting near seg_start
+        while idx < len(actual) and actual[idx][0] < seg_start - tol:
+            idx += 1
+        if idx >= len(actual) or abs(actual[idx][0] - seg_start) > tol:
+            return False
+        cur_end = actual[idx][1]
+        idx += 1
+        # Allow fast-cut sub-shots inside the segment bridging up to seg_end
+        while cur_end < seg_end - tol and idx < len(actual):
+            nxt_start, nxt_end = actual[idx]
+            if nxt_start > cur_end + tol:
+                return False
+            cur_end = max(cur_end, nxt_end)
+            idx += 1
+        if abs(cur_end - seg_end) > tol:
+            return False
+    return True
+
+
+def _find_line_or_clauses_in_order(script: str, line: str, start_pos: int) -> int:
+    """Match a spoken segment verbatim OR as ordered fast-cut voiceover clauses."""
+    found = script.find(line, start_pos)
+    if found >= 0:
+        return found + len(line)
+    clauses = [c for c in re.split(r"[，,。！？!?；;、]+", line) if len(c) >= 2]
+    if not clauses:
+        return -1
+    pos = start_pos
+    for clause in clauses:
+        hit = script.find(clause, pos)
+        if hit < 0:
+            return -1
+        pos = hit + len(clause)
+    return pos
+
+
+def validate_stage2_storyboard(
+    video_prompt: str,
+    item: dict[str, Any],
+    profile: RegionProfile,
+    *,
+    is_three_ref: bool,
+    model_id: str = "",
+) -> list[str]:
+    issues = []
+    normalized = video_prompt.translate(str.maketrans({"圖": "图", "頻": "频"}))
+    actual_refs = set(re.findall(r"@(?:图片|音频)\d+", normalized))
+    if actual_refs != set(_storyboard_ref_tags(is_three_ref, model_id)):
+        issues.append("参考素材标签缺失或混用了其他标签")
+    script = re.sub(r"\s+", "", video_prompt)
+    position = 0
+    for field in SKELETON_COPY_FIELDS:
+        line = re.sub(r"\s+", "", str(item.get(field) or ""))
+        next_pos = _find_line_or_clauses_in_order(script, line, position) if line else -1
+        if next_pos < 0:
+            issues.append(f"分镜必须顺序逐字保留定稿 {field}")
+        else:
+            position = next_pos
+    points = calculate_stage2_timeline(item)
+    expected = [0.0, *points.values(), float(item["duration"])]
+    actual = [
+        (float(start), float(end)) for start, end in re.findall(
+            r"(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)",
+            video_prompt,
+        )
+    ]
+    if not _timeline_covers_checkpoints(actual, expected):
+        issues.append("分镜须依次使用确定性客人、转身、代言、定格切点")
+    hits = [term for term in PROMPT_FORBIDDEN_TERMS if term in video_prompt]
+    hits.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(video_prompt, term))
+    if hits:
+        issues.append(f"分镜出现 2.1 视觉禁词：{'、'.join(hits)}")
+    if is_cantonese_profile(profile):
+        if not re.search(r"粵語|粤语|廣東話|广东话", video_prompt) or not re.search(r"跨[语語]([种種]|言)", video_prompt):
+            issues.append("香港分镜须显式锁定花花本人音色的跨语种粤语旁白")
+    if fact_issue := showroom_fact_issue({"video_prompt": video_prompt}, profile):
+        issues.append(fact_issue)
+    return issues

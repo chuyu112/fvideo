@@ -16,6 +16,7 @@ from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
     get_region_profile,
+    normalize_skeleton_mode,
     normalize_wardrobe_mode,
 )
 
@@ -36,6 +37,8 @@ ALLOWED_OVERRIDE_KEYS = {
     "normalize_loudness",
     "direct_load_taiwan_template",
     "sample_count",
+    "skeleton_mode",
+    "skeleton_start_index",
 }
 
 
@@ -222,6 +225,10 @@ def merge_dispatch(
     for key, value in overrides.items():
         if key in ALLOWED_OVERRIDE_KEYS and key != "sample_count":
             merged[key] = value
+    if explicit.get("skeleton_mode"):
+        merged["skeleton_mode"] = normalize_skeleton_mode(explicit["skeleton_mode"])
+    elif "skeleton_mode" in merged:
+        merged["skeleton_mode"] = normalize_skeleton_mode(merged["skeleton_mode"])
     if "sample_count" in overrides:
         merged["count"] = int(overrides["sample_count"])
     else:
@@ -254,6 +261,7 @@ def merge_dispatch(
             "region": profile.name,
             "count": count,
             **({"wardrobe": merged["wardrobe_mode"]} if explicit.get("wardrobe") else {}),
+            **({"skeleton_mode": merged["skeleton_mode"]} if "skeleton_mode" in merged else {}),
             "plan_only": merged["plan_only"],
         },
         "filled_from_defaults": filled,

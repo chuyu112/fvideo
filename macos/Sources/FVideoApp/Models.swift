@@ -66,6 +66,72 @@ enum WardrobeMode: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+enum SkeletonMode: String, CaseIterable, Codable, Identifiable {
+    case random, sequential
+
+    var id: String { rawValue }
+    var title: String { self == .random ? "随机抽签" : "顺序轮换" }
+}
+
+struct NarrativeSkeleton: Identifiable, Codable, Equatable, Hashable {
+    struct GuestLogic: Codable, Equatable, Hashable {
+        var motive = ""
+        var tension = ""
+        var evidence = ""
+        var emotionArc = ""
+    }
+
+    struct PivotLogic: Codable, Equatable, Hashable {
+        var turningReason = ""
+        var preferredDevices = ["anchor"]
+    }
+
+    struct SpokespersonLogic: Codable, Equatable, Hashable {
+        var promise = ""
+        var preferredTrustLevers = ["每件都有权威鉴定证书"]
+        var ctaIntent = ["brochure"]
+    }
+
+    struct MarketFit: Codable, Equatable, Hashable {
+        var avoid: [String]? = []
+        var note: String?
+        var noLocalShowroomAdapt: String?
+    }
+
+    struct Params: Codable, Equatable, Hashable {
+        var focusCategory: [String]?
+    }
+
+    let id: String
+    var name = ""
+    var shortTag = ""
+    var family = "A"
+    var enabled = true
+    var mechanism = ""
+    var guestLogic = GuestLogic()
+    var pivotLogic = PivotLogic()
+    var spokespersonLogic = SpokespersonLogic()
+    var generatorQuestions: [String] = []
+    var antiPatterns: [String]?
+    var brandRevealPolicy = "either"
+    var allowSuperCodename = false
+    var marketFit: MarketFit? = MarketFit()
+    var params: Params?
+    var referenceOriginals: [String]?
+    var visualSplit: [String: String]?
+    var structure: String?
+
+    var isCustom: Bool { (Int(id.dropFirst()) ?? 0) >= 16 }
+    var chipTitle: String { "\(family)·\(id) \(shortTag)" }
+}
+
+struct SkeletonLibrarySettings: Codable {
+    var mode: SkeletonMode
+    var nextSequentialIndex: Int
+    var skeletons: [NarrativeSkeleton]
+    var nextCustomSkeletonNumber: Int?
+}
+
 struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {
     let id: String
     var name: String
@@ -534,6 +600,15 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var outfitName: String?
     var outfitPath: String?
 
+    var skeletonId: String?
+    var skeletonName: String?
+    var skeletonShortTag: String?
+    var skeletonFamily: String?
+    var pivotDevice: String?
+    var guestCopy: String?
+    var pivotLine: String?
+    var spokespersonCopy: String?
+
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
         case videoPrompt = "video_prompt"
@@ -549,6 +624,14 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case outfitId = "outfit_id"
         case outfitName = "outfit_name"
         case outfitPath = "outfit_path"
+        case skeletonId = "skeleton_id"
+        case skeletonName = "skeleton_name"
+        case skeletonShortTag = "skeleton_short_tag"
+        case skeletonFamily = "skeleton_family"
+        case pivotDevice = "pivot_device"
+        case guestCopy = "guest_copy"
+        case pivotLine = "pivot_line"
+        case spokespersonCopy = "spokesperson_copy"
     }
 }
 
@@ -575,6 +658,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var enablePortraitCheck: Bool?
     var wardrobeMode: String?
     var wardrobeCount: Int?
+    var nextSequentialIndex: Int?
     var jobs: [BatchJob]
 
     private func parsedCreatedDate() -> Date? {
@@ -633,6 +717,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case enablePortraitCheck = "enable_portrait_check"
         case wardrobeMode = "wardrobe_mode"
         case wardrobeCount = "wardrobe_count"
+        case nextSequentialIndex
     }
 }
 
@@ -640,8 +725,12 @@ struct ToolHealth: Equatable {
     var adkReady: Bool = false
     var adkVersion: String = ""
     var piReady: Bool = false
+    var directorReady: Bool = false
+    var directorDetail: String = "检查中…"
     var codexReady: Bool = false
+    var codexPath: String = ""
     var agyReady: Bool = false
+    var agyPath: String = ""
     var ffmpegReady: Bool = false
     var libtvInstalled: Bool = false
     var libtvLoggedIn: Bool = false

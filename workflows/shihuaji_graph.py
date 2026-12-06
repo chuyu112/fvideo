@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from copy_brain.tracker import register_studio_jobs_silently
 from kernel.graph import ExecutionContext, WorkflowGraph
 from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome, RunStatus
 from kernel.skills import SkillLoader
@@ -30,6 +31,7 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     plan_libtv_count_chunks,
 )
+from workflows.shihuaji import SKELETON_JOB_FIELDS, plan_narrative_batch
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -233,7 +235,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         master_tpl = get_master_template(template_id) if template_id else None
         draft_sem = asyncio.Semaphore(4)
 
-        async def _draft_single_region(region_name: str, r_idx: int) -> tuple[str, list[dict[str, Any]], str]:
+        async def _direct_item(region_name: str, r_idx: int) -> dict[str, Any] | None:
             profile = get_region_profile(region_name)
 
             # 0-latency verified Taiwan master template load when no overrides requested
@@ -265,7 +267,18 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         node_name=f"draft_r{r_idx}",
                         detail={"message": f"【{profile.name}】{note}"},
                     )
-                    return profile.name, [direct_item], note
+                    return direct_item
+            return None
+
+        direct_items = {
+            index: item for index, region in enumerate(regions)
+            if (item := await _direct_item(region, index + 1)) is not None
+        }
+
+        async def _draft_single_region(region_name: str, r_idx: int) -> tuple[str, list[dict[str, Any]], str]:
+            profile = get_region_profile(region_name)
+            if direct := direct_items.get(r_idx - 1):
+                return profile.name, [direct], f"0秒直载已验证 2.1 台湾终版母版 [{direct['template_id']}]"
 
             if use_fallback:
                 items = build_fallback_sop_items(
@@ -436,9 +449,12 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             all_items.sort(key=lambda it: int(it.get("variant", 0)))
             return profile.name, all_items, "；".join(notes[:2]) or "拾花集 2.1 SOP 质检通过"
 
-        results = await asyncio.gather(
-            *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]
-        )
+        if not use_fallback and ctx.state.get("two_stage_copy", True) and len(direct_items) < len(regions):
+            results = await plan_narrative_batch(ctx, regions, variants, direct_items)
+        else:
+            results = await asyncio.gather(
+                *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]
+            )
         ctx.state["drafted_regions"] = [
             {"region": rname, "items": items, "quality_notes": qnote}
             for rname, items, qnote in results
@@ -461,6 +477,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 item_dur = int(item.get("duration") or ctx.state.get("duration", 21))
                 jobs.append(
                     {
+                        **{key: item[key] for key in SKELETON_JOB_FIELDS if key in item},
                         "id": f"job_{idx:02d}_{uuid.uuid4().hex[:6]}",
                         "index": idx,
                         "region": item.get("region") or rname,
@@ -486,7 +503,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         "error": None,
                         "gate_check": None,
                         "adk_stage": "assembled",
-                        "quality_notes": qnote,
+                        "quality_notes": " · ".join(filter(None, (qnote, item.get("market_fit_note")))),
                         "outfit_id": None,
                         "outfit_name": None,
                         "outfit_path": None,
@@ -520,7 +537,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     },
                 )
 
+        await register_studio_jobs_silently(ctx.run_id, jobs)
         ctx.state["jobs"] = jobs
+        ctx.state.pop("skeleton_drafts", None)
+        ctx.state.pop("skeleton_library_snapshot", None)
         await ctx.store.emit_trace(
             ctx.run_id,
             "plan_ready",

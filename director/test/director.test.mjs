@@ -5,6 +5,7 @@ import path from "node:path"
 import test from "node:test"
 
 import { buildCliInvocation } from "../src/cli-args.mjs"
+import { parseModelJson } from "../src/cli-model.mjs"
 import { acquireLease } from "../src/lease.mjs"
 import { sanitizeTranscript } from "../src/sanitize.mjs"
 import { createDirectorHost } from "../src/session-host.mjs"
@@ -38,7 +39,13 @@ function scripted() {
       if (text.includes("生成泰国")) {
         return {
           text: "请点右侧确认卡。还没有开工。",
-          toolCalls: [{ name: "propose_dispatch", arguments: { market: "TH", count: 3, wardrobe: "random" } }],
+          toolCalls: [{
+            name: "propose_dispatch",
+            arguments: {
+              market: "TH", count: 3, wardrobe: "random",
+              ...(text.includes("骨架顺序") ? { skeleton_mode: "sequential" } : {}),
+            },
+          }],
         }
       }
       if (text.includes("画一张")) {
@@ -234,6 +241,24 @@ test("明确出片先给确认卡，确认后才按原话派单", async () => {
   }
 })
 
+test("骨架轮换模式随确认卡原样派单", async () => {
+  const app = await boot()
+  try {
+    const asked = await app.api("/v1/turn", {
+      method: "POST",
+      body: { text: "生成泰国视频 3 条，衣柜随机，骨架顺序轮换" },
+    })
+    const card = asked.messages.find((item) => item.kind === "confirm")
+    assert.ok(card)
+    assert.match(card.text, /骨架顺序轮换/)
+    assert.equal(app.left.calls.length, 0)
+    await app.api("/v1/confirm", { method: "POST", body: { card_id: card.id } })
+    assert.equal(app.left.calls.find((call) => call.kind === "dispatch").body.skeleton_mode, "sequential")
+  } finally {
+    await app.close()
+  }
+})
+
 test("单次生图走导演台自己的工具，确认前不执行", async () => {
   const app = await boot()
   try {
@@ -294,4 +319,26 @@ test("同一把锁不能启动第二个导演台", () => {
   const second = acquireLease(path.join(dir, "lock"))
   assert.equal(first.ok, true)
   assert.equal(second.ok, false)
+})
+
+test("parseModelJson 正确解包 grok / agy 的 JSON 外壳与错误包", () => {
+  const grokOut = parseModelJson(JSON.stringify({
+    type: "result",
+    result: '{"text":"泰国3条已准备好","toolCalls":[{"name":"propose_dispatch","arguments":{"market":"TH","count":3}}]}',
+  }))
+  assert.equal(grokOut.text, "泰国3条已准备好")
+  assert.equal(grokOut.toolCalls.length, 1)
+  assert.equal(grokOut.toolCalls[0].name, "propose_dispatch")
+
+  const agyOut = parseModelJson(JSON.stringify({
+    response: '```json\n{"text":"翡翠种水讲法","toolCalls":[]}\n```',
+    denied_actions: [],
+  }))
+  assert.equal(agyOut.text, "翡翠种水讲法")
+  assert.deepEqual(agyOut.toolCalls, [])
+
+  assert.throws(
+    () => parseModelJson(JSON.stringify({ type: "error", message: "Not signed in" })),
+    /Not signed in/,
+  )
 })

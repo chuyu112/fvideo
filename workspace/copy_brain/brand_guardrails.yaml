@@ -1,0 +1,82 @@
+# CopyBrain 只读品牌与合规底线（Agent 严格不可修改本文件）
+version: 1
+read_only: true
+
+brand_names:
+  - 拾花集珠宝
+  - 拾花集珠寶
+  - 拾花集
+require_brand_presence: true
+min_chars_for_brand_check: 12
+
+allowed_origins:
+  - 缅甸源头翡翠
+  - 緬甸源頭翡翠
+  - 源头翡翠
+  - 源頭翡翠
+
+forbidden_origins:
+  - 广东源头
+  - 廣東源頭
+  - 四会源头
+  - 四會源頭
+
+# 翡翠与和田玉严格隔离，严禁混称为玉/爱玉/玉友
+forbidden_jade_terms:
+  - 和田玉
+  - 爱玉
+  - 愛玉
+  - 玉友
+  - 买玉
+  - 買玉
+  - 挑好玉
+  - 好玉
+  - 美玉
+  - 戴玉
+  - 玉石
+  - 玉文化
+  - 赏玉
+  - 賞玉
+  - 翡翠玉
+  - 玉镯
+  - 玉手镯
+  - 玉鐲
+  - 玉手鐲
+forbid_standalone_jade_char: true
+allowed_jade_exceptions:
+  - 玉米
+  - 玉兰
+  - 玉蘭
+  - 宝玉石级
+
+# 口播正文禁止阿拉伯数字 0-9（避免 TTS 误读）
+forbid_arabic_digits: true
+
+# 平台投流及地区合规风控词
+compliance_risk_terms:
+  - 中国台湾
+  - 中國台灣
+  - A货
+  - A貨
+  - a货
+  - a貨
+  - 保值
+  - 升值
+  - 稳赚
+  - 穩賺
+  - 包赚
+  - 包賺
+  - 投资回报
+  - 投資回報
+  - 假一赔十
+  - 假一賠十
+  - 买到就是赚到
+  - 買到就是賺到
+  - 全网最低
+  - 全網最低
+  - 工厂价
+  - 工廠價
+  - 家人们
+  - 家人們
+  - 不仙图
+  - 不仙圖

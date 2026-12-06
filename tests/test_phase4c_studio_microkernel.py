@@ -329,7 +329,12 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert "来自缅甸源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
     guangdong_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是从广东源头来的。拾花集珠宝，拾花集里，拾美好。"}
-    assert any("全是缅甸源头" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
+    assert any("缅甸源头翡翠" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
+    sihui_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是四会源头直发的。拾花集珠宝，拾花集里，拾美好。"}
+    sihui_issues = validate_sop_item(sihui_copy, 1, profile, item["duration"])
+    assert any("四会源头" in issue and "缅甸源头翡翠" in issue for issue in sihui_issues)
+    sihui_trad = {**item, "video_prompt": item["video_prompt"] + "\n四會源頭直供"}
+    assert any("四會源頭" in issue for issue in validate_sop_item(sihui_trad, 1, profile, item["duration"]))
 
     wrong = "曼谷的翠友们，拾花集珠宝在广东有个三千平米的源头直营大展厅。"
     for field in ("copywriting", "video_prompt"):
@@ -803,14 +808,14 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         rt.router.register_provider("agy.claude_opus", mock_llm)
         rt.router.reload_from_yaml()
 
-        # 1. Bootstrap reports all 4 microkernel workflows, 24 master templates, 11 regions & AG models
+        # 1. Bootstrap reports all 4 microkernel workflows, 24 master templates, 13 regions & AG models
         boot = client.get("/api/v1/studio/bootstrap")
         assert boot.status_code == 200
         bdata = boot.json()
         assert bdata["engine"] == "self-hosted-microkernel"
         assert {"bgm", "dub", "drama", "shihuaji"}.issubset(set(bdata["workflows"]))
         assert len(bdata["master_templates"]) == 24
-        assert len(bdata["regions"]) == 11
+        assert len(bdata["regions"]) == 13
 
         # 2. Audio probe warns > 30s cleanly via local.ffmpeg_pool
         probe_resp = client.post("/api/v1/studio/probe-audio", json={"path": str(long_audio)})
@@ -918,7 +923,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert client.delete("/api/v1/studio/chat/default").status_code == 200
         assert client.get("/api/v1/studio/chat/default").json()["messages"] == []
 
-        # 8. Linear 1-20 distinct scripts + auto_duration under 30s ceiling (Seedance 2.5 -> 21s & 25s in prompt)
+        # 8. Legacy mode still produces distinct scripts with per-item automatic durations.
         prev_llm_calls = mock_llm.calls
         multi_resp = client.post(
             "/api/v1/studio/batches",
@@ -931,6 +936,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                 },
                 "regions": ["新加坡"],
                 "variants_per_region": 5,
+                "two_stage_copy": False,
                 "model_id": "seedance_2_5",
                 "llm_model": "agy:claude-opus-5-5",
                 "reasoning_effort": "high",
@@ -1120,7 +1126,6 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                 "sfx_prompt": "展厅轻柔氛围与翡翠轻碰声",
                 "use_ref_voice": True,
                 "replace_video_audio": True,
-                "audio_provider": "libtv.cli",
             },
         )
         assert r_sa.status_code == 200

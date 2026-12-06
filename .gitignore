@@ -26,8 +26,17 @@ macos/.swiftpm/
 FVideo.app/
 
 # Runtime workspaces & large raw media archives
-workspace/
+workspace/*
+!workspace/copy_brain/
+workspace/copy_brain/*
+!workspace/copy_brain/PLAYBOOK.md
+!workspace/copy_brain/brand_guardrails.yaml
+!workspace/copy_brain/playbook_versions/
 归档/
+
+# Local extracted product showcase review/approved images (text prompt library JSON stays tracked)
+assets_library/product_showcase_approved_170/
+assets_library/product_showcase_review_50/
 
 # Temp & OS files
 output.txt

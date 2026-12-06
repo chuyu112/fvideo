@@ -609,19 +609,20 @@ class MediaProcessPool:
             return f"volume={db:.2f}dB," if abs(db) >= 0.05 else ""
 
         pad_trim = f"apad=whole_dur={dur:.3f},atrim=0:{dur:.3f},asetpts=PTS-STARTPTS"
+        fmt_norm = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
         if has_vocal and has_bgm and has_sfx:
             mix_mode = "dual_pass"
             inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path), "-i", str(sfx_path)])
             fc = (
                 f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
-                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,asplit=2[v_mix][v_sc];"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
                 f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,volume={bgm_volume_db:.1f}dB[bgm_base];"
+                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
                 f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
                 f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
                 f"[3:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
                 "[v_mix][bgm_ducked][sfx_lvl]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
                 "alimiter=limit=0.95[a_out]"
             )
@@ -630,9 +631,9 @@ class MediaProcessPool:
             inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path)])
             fc = (
                 f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
-                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,asplit=2[v_mix][v_sc];"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
                 f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,volume={bgm_volume_db:.1f}dB[bgm_base];"
+                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
                 f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
                 f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
                 "[v_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
@@ -643,9 +644,9 @@ class MediaProcessPool:
             inputs.extend(["-i", str(vocal_path), "-i", str(sfx_path)])
             fc = (
                 f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
-                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11[v_mix];"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm}[v_mix];"
                 f"[2:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
                 "[v_mix][sfx_lvl]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
                 "alimiter=limit=0.95[a_out]"
             )

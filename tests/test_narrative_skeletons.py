@@ -1,0 +1,480 @@
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import random
+import time
+from collections import Counter
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from jsonschema import validate
+
+from kernel.models import CapabilityRequest, CapabilityResult
+from server.app import create_control_plane_app
+from server.director_tasks import merge_dispatch
+from tests.mock_providers import MockSuccessProvider
+from workflows import shihuaji_assets as assets
+
+STUDIO = "/api/v1/studio"
+
+
+@pytest.fixture
+def library() -> dict[str, Any]:
+    return assets.load_skeleton_library(Path("/nonexistent-fvideo-workspace"))
+
+
+@pytest.fixture
+def isolated_library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, library: dict) -> Path:
+    default = tmp_path / "assets_library" / "skeletons.json"
+    default.parent.mkdir()
+    default.write_text(json.dumps(library, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(assets, "SKELETON_LIBRARY_PATH", default)
+    workspace = tmp_path / "studio"
+    monkeypatch.setenv("FVIDEO_WORKSPACE", str(workspace))
+    return workspace
+
+
+def test_v2_authoritative_data(library: dict) -> None:
+    assert library["version"] == "2.0"
+    assert library["structure"]["id"] == "guest_then_spokesperson"
+    assert len(library["thinkingProtocol"]["steps"]) == 7
+    assert len(library["pivotDevices"]) == 7
+    skeletons = library["skeletons"]
+    assert [s["id"] for s in skeletons] == [f"S{i:02d}" for i in range(1, 16)]
+    assert Counter(s["family"] for s in skeletons) == dict.fromkeys("ABCDE", 3)
+    assert all(s.get("structure", library["structure"]["id"]) == "guest_then_spokesperson" for s in skeletons)
+    assert "openingExamples" not in json.dumps(library)
+    assert {s["id"] for s in skeletons if s["allowSuperCodename"]} == {"S07", "S09", "S13"}
+
+
+def test_workspace_load_save_and_validation(library: dict, isolated_library: Path) -> None:
+    local = isolated_library
+    local.mkdir()
+    (local / "skeletons.json").write_text('{"version":"2.0","skeletons":[]}', encoding="utf-8")
+    assert assets.load_skeleton_library(local) == library
+    edited = copy.deepcopy(library)
+    edited["skeletons"][0]["enabled"] = False
+    edited["mode"] = "sequential"
+    edited["nextSequentialIndex"] = 17
+    saved = assets.save_skeleton_library(edited, local)
+    assert saved["nextSequentialIndex"] == 3
+    assert assets.load_skeleton_library(local) == assets.load_skeleton_library(local / "other") == saved
+    broken = copy.deepcopy(saved)
+    broken["skeletons"].append(broken["skeletons"][0])
+    with pytest.raises(ValueError, match="重复"):
+        assets.save_skeleton_library(broken, local)
+    assert assets.load_skeleton_library(local) == saved
+    del broken["skeletons"][0]["guestLogic"]["motive"]
+    with pytest.raises(ValueError, match="guestLogic"):
+        assets.save_skeleton_library(broken, local)
+
+
+def test_sequential_respects_order_market_and_disabled_items(library: dict) -> None:
+    skeletons = library["skeletons"]
+    skeletons[9]["enabled"] = False
+    picked, cursor = assets.select_skeletons_for_batch(skeletons, 10, "sequential", start_index=8, region_id="tw")
+    assert [s["id"] for s in picked] == ["S09", "S11", "S12", "S13", "S14", "S15", "S01", "S02", "S03", "S04"]
+    assert picked[0]["market_fit_note"]
+    assert cursor == 4
+    assert assets.select_skeletons_for_batch(skeletons, 0, "sequential", start_index=8) == ([], 8)
+    assert assets.select_skeletons_for_batch([], 3) == ([], 0)
+
+
+@pytest.mark.parametrize("region", ["tw", "th", "hk", "sg"])
+def test_fifty_random_batches_are_diverse(library: dict, region: str) -> None:
+    skeletons = library["skeletons"]
+    rng = random.Random(581)
+    for _ in range(50):
+        # Tighter than a typical batch: exercise every eligible item.
+        count = 15 if region == "sg" else 14
+        picked, _ = assets.select_skeletons_for_batch(
+            skeletons, count, region_id=region, last_used_family="A", last_used_pivot="reveal", rng=rng,
+        )
+        assert len({s["id"] for s in picked}) == count
+        assert all(a["family"] != b["family"] for a, b in pairwise(picked))
+        assert all(a["assigned_pivot_device"] != b["assigned_pivot_device"] for a, b in pairwise(picked))
+        assert picked[0]["family"] != "A" and picked[0]["assigned_pivot_device"] != "reveal"
+        assert sum(s["allowSuperCodename"] for s in picked) / count <= 0.30
+        assert all(s["assigned_pivot_device"] in s["pivotLogic"]["preferredDevices"] for s in picked)
+        s15 = next(s for s in picked if s["id"] == "S15")
+        assert s15["focus_category"] in s15["params"]["focusCategory"]
+        if region != "sg":
+            assert "S09" not in {s["id"] for s in picked}
+
+
+def test_random_small_pools_and_dynamic_s16(library: dict) -> None:
+    skeletons = library["skeletons"]
+    custom = copy.deepcopy(skeletons[-1])
+    custom.update(id="S16", name="旧物新戴", shortTag="旧物新戴")
+    picked, _ = assets.select_skeletons_for_batch(
+        [*skeletons, custom], 16, region_id="sg", rng=random.Random(42),
+    )
+    assert any(s["id"] == "S16" for s in picked)
+    with pytest.raises(ValueError, match="家族"):
+        assets.select_skeletons_for_batch([custom], 6, rng=random.Random(42))
+    picked, _ = assets.select_skeletons_for_batch([custom, skeletons[9]], 8, rng=random.Random(42))
+    assert len({s["focus_category"] for s in picked if s["id"] == "S16"}) == 4
+    assert len(picked) == 8
+    assert all(a["family"] != b["family"] for a, b in pairwise(picked))
+    # Small batches (1-3) allow at most 1 codename skeleton so S07/S09/S13 remain reachable!
+    small_codename_hits = 0
+    for seed in range(40):
+        picked, _ = assets.select_skeletons_for_batch(skeletons, 3, region_id="sg", rng=random.Random(seed))
+        cnt = sum(bool(s["allowSuperCodename"]) for s in picked)
+        assert cnt <= 1
+        small_codename_hits += cnt
+    assert small_codename_hits > 0
+    # Even a single-item pool containing only a codename skeleton works cleanly for count=1
+    s07 = next(s for s in skeletons if s["id"] == "S07")
+    assert assets.select_skeletons_for_batch([s07], 1, region_id="sg")[0][0]["id"] == "S07"
+    market_fallback = dict(custom, marketFit={"avoid": ["tw"]})
+    assert assets.select_skeletons_for_batch([market_fallback], 1, region_id="tw")[0][0]["id"] == "S16"
+
+
+def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_path: Path) -> None:
+    store = assets.SkeletonHistoryStore(tmp_path)
+    for i in range(12):
+        store.append({"skeleton_id": "S03", "persona": f"客人{i}", "record_id": str(i)})
+        store.append({"skeleton_id": "S04", "persona": "另一组"})
+    store.append({"skeleton_id": "S03", "persona": "不应覆盖", "record_id": "11"})
+    with store.path.open("ab") as stream:
+        stream.write(b'{"incomplete"')
+    store.append({"skeleton_id": "S04", "persona": "餐饮店老板"})
+    recent = store.recent("S03", limit=3)
+    assert [row["persona"] for row in recent] == ["客人11", "客人10", "客人9"]
+    assert all(row["created_at"] for row in recent)
+    assert store.recent("S04", limit=1)[0]["persona"] == "餐饮店老板"
+    assert store.recent("S03", limit=0) == []
+    skeleton = dict(library["skeletons"][2], assigned_pivot_device="reveal")
+    prompt = assets.build_stage1_copywriter_prompt(
+        profile=assets.get_region_profile("sg"), skeleton=skeleton, library_meta=library,
+        recent_history=recent, batch_used_briefs=[{"persona": "雨伞店老板"}], duration=26,
+    )
+    for expected in [
+        skeleton["generatorQuestions"][0], "客人11", "雨伞店老板", '"assignedPivotLogic"', "creative_brief",
+    ]:
+        assert expected in prompt
+    for visual in ["50–62mm", "20–38mm", "无凹槽", "@图片1", "光学融合", "翡翠界山姆", "代号池"]:
+        assert visual not in prompt
+    authorized = assets.build_stage1_copywriter_prompt(
+        profile=assets.get_region_profile("tw"), skeleton=library["skeletons"][6],
+        library_meta=library, duration=26,
+    )
+    assert "翡翠界全聯" in authorized
+
+
+def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> dict[str, Any]:
+    starts = [
+        "新加坡下班后去接妹妹", "乌节路那天雨刚停", "裕廊邻居借了我一把伞",
+        "狮城清晨我陪姑妈出门", "新币刚换好我就出发了", "新加坡周末我提早收摊",
+        "乌节路上我闻到咖啡香", "裕廊那趟巴士刚换路线", "狮城那次同学聚会散得晚",
+    ]
+    hook = starts[number]
+    if market == "hk":
+        hook = "香港嗰日收工我去接細妹"
+    guest = f"{hook}。朋友递来一只手镯，窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
+    if skeleton["brandRevealPolicy"] == "early":
+        guest += "我在拾花集珠宝逛到忘了时间。"
+    pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
+    spokesperson = (
+        "这批都是缅甸源头翡翠，件件有鉴定证书，能慢慢挑到合眼缘的那件。"
+        "底下留言加一。拾花集珠宝，拾花集里，拾美好。"
+    )
+    if market == "hk":
+        pivot = "親眼睇過，我願替拾花集珠寶講句實話。"
+        guest = f"{hook}。佢遞畀我一隻手鐲，窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
+        spokesperson = (
+            "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
+            "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
+        )
+    return {
+        "creative_brief": {
+            "persona": f"人物身份{number}", "scene": f"市内场合{number}", "trigger": f"缘由{number}",
+            "tension": "原本不打算买", "evidence": "窗边透出几缕绿花", "emotion_arc": "随意到心动",
+            "turning_reason": "看过实物", "promise": "挑到合眼缘的翡翠",
+            "trust_levers": ["鉴定证书"], "cta_intent": skeleton["spokespersonLogic"]["ctaIntent"][0],
+            "local_cues": [hook],
+        },
+        "title": "下班路上遇见一眼难忘的翡翠",
+        "hook": hook, "guest_copy": guest, "pivot_line": pivot, "spokesperson_copy": spokesperson,
+        "copywriting": guest + pivot + spokesperson, "duration": 26, "cta_keyword": "加一",
+    }
+
+
+@pytest.mark.parametrize("word", ["留言", "花花", "画册", "报价", "我们", "我哋", "畫冊"])
+def test_guest_identity_gate(library: dict, word: str) -> None:
+    sk = library["skeletons"][2]
+    item = _copy(sk)
+    item["guest_copy"] += f"。{word}说了。"
+    assert any(word in issue and "客人段" in issue for issue in _issues(library, sk, item))
+
+
+def _issues(
+    library: dict, skeleton: dict, item: dict, **kwargs: Any,
+) -> list[str]:
+    return assets.validate_stage1_copy(item, assets.get_region_profile("sg"), skeleton, library, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("word", "expected"),
+    [
+        ("广东源头", "红线"), ("四会源头", "红线"), ("順手要了份畫冊", "红线"),
+        ("一件件挑出来的", "红线"), ("翡翠界蜜雪冰城", "未授权"),
+        ("到底真不真", "红线"), ("买玉", "红线"), ("10", "数字"), ("？", "问号"),
+    ],
+)
+def test_copy_red_lines(library: dict, word: str, expected: str) -> None:
+    sk = library["skeletons"][2]
+    item = _copy(sk)
+    item["spokesperson_copy"] = word + item["spokesperson_copy"]
+    assert any(expected in issue for issue in _issues(library, sk, item))
+
+
+def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
+    skeleton = library["skeletons"][2]
+    item = _copy(skeleton)
+    validate(item, assets.STAGE1_COPY_SCHEMA)
+    assert _issues(library, skeleton, item) == []
+    item["copywriting"] += "模型复述的微差"
+    assert _issues(library, skeleton, item) == []
+    summary = assets.skeleton_brief_summary(item)
+    history = [dict(summary, opening_first16="差异很大的开场", trigger="另一诱因")]
+    assert any("历史人物" in issue for issue in _issues(library, skeleton, item, recent_history=history))
+    used = [{"opening_first16": summary["opening_first16"][:8] + "随后直接拿起"}]
+    assert any("同批开头" in issue for issue in _issues(library, skeleton, item, batch_used_briefs=used))
+    shuffled_opening = summary["opening_first16"][4:] + summary["opening_first16"][:4]
+    used = [{"opening_first16": shuffled_opening}]
+    assert any("同批开头" in issue for issue in _issues(library, skeleton, item, batch_used_briefs=used))
+    short = dict(item, guest_copy=item["hook"])
+    long = dict(item, guest_copy=item["guest_copy"] * 8)
+    for edited in (short, long):
+        assert any("占比" in issue for issue in _issues(library, skeleton, edited))
+    leaked = dict(item, guest_copy=item["guest_copy"] + "来到拾花集珠宝。")
+    assert any("提前泄露" in issue for issue in _issues(library, skeleton, leaked))
+    assert any("8–26" in issue for issue in _issues(library, skeleton, dict(item, pivot_line="转身")))
+    assert any("结尾" in issue for issue in _issues(library, skeleton, dict(item, spokesperson_copy="到此为止")))
+
+
+def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_tags(library: dict) -> None:
+    skeleton = library["skeletons"][2]
+    profile = assets.get_region_profile("hk")
+    item = _copy(skeleton, market="hk")
+    assert assets.validate_stage1_copy(item, profile, skeleton, library) == []
+    timeline = assets.calculate_stage2_timeline(item)
+    assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 24
+    assert 1 <= timeline["pivot_end_sec"] - timeline["guest_end_sec"] <= 1.5
+    for is_three_ref, model_id, audio in [(True, "", "@音频3"), (True, "wan_3_0", "@音频1"), (False, "", "@音频1")]:
+        prompt = assets.build_stage2_storyboard_prompt(
+            profile=profile, item=item, skeleton=skeleton, model_name="测试模型", ratio="9:16",
+            is_three_ref=is_three_ref, model_id=model_id, revision_feedback="校正手镯",
+        )
+        for text in [audio, "50–62mm", "20–38mm", "0.1–0.2 秒", "跨语种", "校正手镯"]:
+            assert text in prompt
+        assert ("@图片3" in prompt) != is_three_ref
+        issues = assets.validate_stage2_storyboard(
+            _storyboard_from_prompt(prompt), item, profile, is_three_ref=is_three_ref, model_id=model_id,
+        )
+        assert issues == []
+        invalid = _storyboard_from_prompt(prompt).replace(audio, "@音频7").replace(item["pivot_line"], "改词") + " 糯种"
+        issues = assets.validate_stage2_storyboard(
+            invalid, item, profile, is_three_ref=is_three_ref, model_id=model_id,
+        )
+        assert len(issues) == 3
+
+    # Real-world fast-cut shots inside guest/spokesperson segments + negated visual reminder must PASS
+    t = assets.calculate_stage2_timeline(item)
+    g_mid = round(t["guest_end_sec"] / 2, 1)
+    s_mid = round((t["pivot_end_sec"] + t["speak_end_sec"]) / 2, 1)
+    guest_parts = item["guest_copy"].split("。")
+    fast_cut_prompt = (
+        "参考绑定：@图片1=花花、@图片2=门头、@图片3=拱顶大展厅、@音频1=花花纯净干声。全程 no music。"
+        "跨语种 100% 复刻花花本人音色演绎地道香港粤语。绝无墨翠蛋面。\n"
+        f"镜头1（0.0-{g_mid:.1f}秒）：街景跟拍。画外音：{guest_parts[0]}。\n"
+        f"镜头2（{g_mid:.1f}-{t['guest_end_sec']:.1f}秒）：柜台上手看货。画外音：{'。'.join(guest_parts[1:])}\n"
+        f"镜头3（{t['guest_end_sec']:.1f}-{t['pivot_end_sec']:.1f}秒）：转身正面看镜头。画外音：{item['pivot_line']}\n"
+        f"镜头4（{t['pivot_end_sec']:.1f}-{s_mid:.1f}秒）：展厅近景。画外音：{item['spokesperson_copy'][:18]}\n"
+        f"镜头5（{s_mid:.1f}-{t['speak_end_sec']:.1f}秒）：翻画册指向留言区。画外音：{item['spokesperson_copy'][18:]}\n"
+        f"镜头6（{t['speak_end_sec']:.1f}-{float(item['duration']):.1f}秒）：闭唇微笑定格。"
+    )
+    assert assets.validate_stage2_storyboard(fast_cut_prompt, item, profile, is_three_ref=False) == []
+
+
+def _storyboard_from_prompt(prompt: str) -> str:
+    lines = prompt.splitlines()
+    return "\n".join(
+        line for line in lines
+        if line.startswith(("参考绑定：", "客人段（", "转身镜头（", "代言段（", "定格（", "画外音："))
+    )
+
+
+def _mock_narrative(*, fail_first_copy: bool = False, fail_storyboard: bool = False) -> MockSuccessProvider:
+    stage1_calls = 0
+
+    async def respond(req: CapabilityRequest) -> CapabilityResult:
+        nonlocal stage1_calls
+        prompt = str(req.payload["prompt"])
+        if prompt.startswith("Stage 1"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            data = _copy(skeleton, stage1_calls)
+            if fail_first_copy and stage1_calls == 0:
+                data["guest_copy"] += "留言拿画册。"
+            stage1_calls += 1
+        else:
+            assert prompt.startswith("Stage 2")
+            data = {"video_prompt": "缺少分镜" if fail_storyboard else _storyboard_from_prompt(prompt)}
+        return CapabilityResult(status="completed", provider="codex.cli", data=data)
+
+    return MockSuccessProvider("codex.cli", delay_sec=0.008, response_factory=respond)
+
+
+def _create_app(tmp_path: Path) -> Any:
+    registry = tmp_path / "registry.yaml"
+    registry.write_text("routes:\n  llm.structured: [codex.cli]\n", encoding="utf-8")
+    return create_control_plane_app(
+        db_path=tmp_path / "runs.db", registry_path=registry,
+        memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
+    )
+
+
+def _wait_batch(client: TestClient, run_id: str) -> dict[str, Any]:
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        batch = client.get(f"{STUDIO}/batches/{run_id}").json()["batch"]
+        if batch["run_status"] in {"DONE", "ESCALATED"}:
+            return batch
+        time.sleep(0.025)
+    raise AssertionError("批次未结束")
+
+
+def test_two_stage_api_and_regeneration(tmp_path: Path, isolated_library: Path) -> None:
+    mock = _mock_narrative()
+    app = _create_app(tmp_path)
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        runtime.router.register_provider("codex.cli", mock)
+        runtime.router.reload_from_yaml()
+        library = client.get(f"{STUDIO}/skeletons").json()
+        assert client.get(f"{STUDIO}/bootstrap").json()["skeleton_library"]["version"] == "2.0"
+        changed = client.put(f"{STUDIO}/skeletons", json={"mode": "sequential", "nextSequentialIndex": 2})
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["nextSequentialIndex"] == 2
+        assert client.put(f"{STUDIO}/skeletons", json={"skeletons": [library["skeletons"][0]] * 2}).status_code == 422
+        assert client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "skeleton_pool": ["S88"]}).status_code == 422
+        assert client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "duration": 2}).status_code == 422
+        submitted = client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 4, "model_id": "seedance_2_5",
+            "llm_model": "gpt-6.2-sol", "duration": 26, "auto_duration": False,
+        })
+        assert submitted.status_code == 200, submitted.text
+        run_id = submitted.json()["run_id"]
+        batch = _wait_batch(client, run_id)
+        assert batch["status"] == "planned", batch
+        assert batch["nextSequentialIndex"] == 6
+        assert client.get(f"{STUDIO}/skeletons").json()["nextSequentialIndex"] == 6
+        assert [job["skeleton_id"] for job in batch["jobs"]] == ["S03", "S04", "S05", "S06"]
+        assert mock.call_count == 8
+        assert mock.max_in_flight == 3
+        assert all("stage1" in req.node_name for req in mock.calls[:4])
+        assert "新加坡下班后去接妹妹" in mock.calls[1].payload["prompt"]
+        job = batch["jobs"][0]
+        assert job["creative_brief"]["evidence"]
+        assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
+        assert job["copywriting"] == assets.combine_skeleton_copy(job)
+        assert "转身镜头" in job["video_prompt"]
+        assert job["storyboard_timeline"]["speak_end_sec"] == 24
+        assert assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)[0]["region"] == "sg"
+
+        url = f"{STUDIO}/batches/{run_id}/jobs/{job['id']}/regenerate-copy"
+        response = client.post(url, json={"skeleton_id": "S10"})
+        assert response.status_code == 200, response.text
+        rewritten = response.json()["job"]
+        assert rewritten["skeleton_id"] == "S10"
+        assert rewritten["copywriting"] != job["copywriting"]
+        assert mock.call_count == 10
+        edited = rewritten["copywriting"].replace("朋友递来", "邻居递来")
+        response = client.post(url, json={"only_stage2": True, "copywriting": edited})
+        assert response.status_code == 200, response.text
+        storyboard = response.json()["job"]
+        assert mock.call_count == 11
+        assert mock.calls[-1].node_name.startswith("stage2_")
+        assert storyboard["skeleton_id"] == "S10"
+        assert storyboard["copywriting"] == edited
+        assert "邻居递来" in storyboard["guest_copy"] and "邻居递来" in storyboard["video_prompt"]
+        assert storyboard["creative_brief"] == rewritten["creative_brief"]
+        assert len(assets.load_recent_skeleton_history("S10", workspace_dir=isolated_library)) == 1
+        assert client.get(f"{STUDIO}/batches/{run_id}").json()["batch"]["jobs"][0] == storyboard
+
+        response = client.post(url, json={})
+        assert response.status_code == 200, response.text
+        assert response.json()["job"]["skeleton_id"] != "S10"
+
+
+@pytest.mark.asyncio
+async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
+    tmp_path: Path, isolated_library: Path,
+) -> None:
+    app = _create_app(tmp_path)
+    async with app.router.lifespan_context(app):
+        mock = _mock_narrative(fail_storyboard=True)
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        graph = rt.scheduler.graphs["shihuaji"]
+        run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
+            "plan_only": True, "regions": ["sg"], "skeleton_mode": "sequential", "skeleton_start_index": 2,
+        })
+        await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
+        rec = await rt.store.get_run(run_id)
+        assert rec["status"] == "ESCALATED"
+        assert [req.node_name for req in mock.calls] == ["stage1_r1_v1_try1", "stage2_r1_v1_try1", "stage2_r1_v1_try2"]
+        assert "参考素材标签缺失" in mock.calls[-1].payload["prompt"]
+        draft = rec["state"]["skeleton_drafts"][0]
+        assert draft["copy"]["skeleton_id"] == "S03" and draft["copy"]["creative_brief"]
+        assert draft["stage2"]["failures"] == 2
+        assert len(assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)) == 1
+
+
+@pytest.mark.asyncio
+async def test_stage1_feedback_retries_before_storyboard_and_history_write(
+    tmp_path: Path, isolated_library: Path,
+) -> None:
+    app = _create_app(tmp_path)
+    async with app.router.lifespan_context(app):
+        mock = _mock_narrative(fail_first_copy=True)
+        rt = app.state.runtime
+        rt.router.register_provider("codex.cli", mock)
+        rt.router.reload_from_yaml()
+        graph = rt.scheduler.graphs["shihuaji"]
+        run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
+            "plan_only": True, "regions": ["sg"], "skeleton_mode": "sequential", "skeleton_start_index": 2,
+        })
+        await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
+        rec = await rt.store.get_run(run_id)
+        assert rec["status"] == "DONE"
+        assert [req.node_name for req in mock.calls] == ["stage1_r1_v1_try1", "stage1_r1_v1_try2", "stage2_r1_v1_try1"]
+        assert "客人段出现推销或商家身份信号" in mock.calls[1].payload["prompt"]
+        history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
+        assert len(history) == 1 and history[0]["persona"] == "人物身份1"
+        messages = [
+            event["detail"]["message"] for event in await rt.store.get_traces(run_id)
+            if event["event_type"] == "studio_stage" and event["node_name"].startswith("stage")
+        ]
+        assert any("Stage 1 思考简报与口播（S03·无意沦陷" in message for message in messages)
+        assert any("Stage 2 导演分镜（前客→转身→代言" in message for message in messages)
+
+
+def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> None:
+    defaults = {"skeleton_mode": "sequential", "skeleton_start_index": 4}
+    inherited = merge_dispatch({"market": "TH", "count": 3}, defaults)
+    assert inherited["request"]["skeleton_mode"] == "sequential"
+    assert inherited["request"]["skeleton_start_index"] == 4
+    explicit = merge_dispatch({
+        "market": "TH", "count": 3, "skeleton_mode": "random", "overrides": {"skeleton_start_index": 7},
+    }, defaults)
+    assert explicit["request"]["skeleton_mode"] == "random"
+    assert explicit["request"]["skeleton_start_index"] == 7

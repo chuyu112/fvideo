@@ -26,11 +26,27 @@ struct ContentView: View {
                     title: (vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn) ? vm.activeLLMBadgeText : "LLM 未就绪",
                     ok: vm.health.codexReady || vm.health.agyReady || vm.health.grokLoggedIn
                 )
+                .help("当前左侧文案模型")
+                StatusPill(
+                    title: vm.health.codexReady ? "Codex 已连接" : "Codex 未就绪",
+                    ok: vm.health.codexReady
+                )
+                .help(vm.health.codexPath.isEmpty ? "本地 Codex CLI Worker" : "本地 Codex CLI：\(vm.health.codexPath)")
+                StatusPill(
+                    title: vm.health.agyReady ? "AGY 已连接" : "AGY 未就绪",
+                    ok: vm.health.agyReady
+                )
+                .help(vm.health.agyPath.isEmpty ? "本地 AG 反重力 CLI Worker" : "本地 AG 反重力 CLI：\(vm.health.agyPath)")
                 StatusPill(
                     title: vm.health.adkReady ? "FMcore \(vm.health.adkVersion)" : "FMcore 未连接",
                     ok: vm.health.adkReady
                 )
-                StatusPill(title: "记忆对话", ok: vm.health.piReady)
+                .help("本地微内核控制面 Worker（\(vm.serverBaseURL.absoluteString)）")
+                StatusPill(
+                    title: vm.health.directorReady ? "Pi 导演台" : "Pi 未连接",
+                    ok: vm.health.directorReady
+                )
+                .help(vm.health.directorDetail)
                 StatusPill(title: "FFmpeg", ok: vm.health.ffmpegReady)
 
                 if vm.health.libtvLoggedIn {
@@ -158,6 +174,7 @@ struct ContentView: View {
                     VStack(spacing: 12) {
                         LLMModelPanel(vm: vm)
                         ReferencePanel(vm: vm)
+                        SkeletonPanelCard(vm: vm)
                         ControlPanel(vm: vm)
                     }
                     .padding(.vertical, 2)

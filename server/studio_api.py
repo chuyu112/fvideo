@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from kernel.graph import ExecutionContext
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.flova_cli import (
     check_flova_auth,
@@ -70,6 +71,7 @@ from server.director_tasks import (
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
+from workflows.shihuaji import NarrativeDraftError, NarrativeEngine
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -78,14 +80,24 @@ from workflows.shihuaji_assets import (
     MIN_VARIANTS_PER_REGION,
     SHIHUAJI_BRAND_ORIGIN,
     SHIHUAJI_SHOWROOM_RULES,
+    apply_skeleton_copy_edits,
     build_wardrobe_tryon_prompt,
     estimate_copywriting_duration_sec,
+    get_region_profile,
     list_llm_models,
     list_master_template_summaries,
     list_preset_regions,
+    load_skeleton_library,
+    normalize_skeleton_items,
+    normalize_skeleton_mode,
     normalize_wardrobe_items,
     normalize_wardrobe_mode,
     resolve_llm_route,
+    resolve_skeleton_pool,
+    save_skeleton_library,
+    select_skeletons_for_batch,
+    skeleton_brief_summary,
+    skeleton_workspace,
     sync_prompt_duration_spec,
 )
 
@@ -240,6 +252,9 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "concurrency": int(state.get("concurrency", 2)),
         "brand_brief": str(state.get("brand_brief") or ""),
         "normalize_loudness": bool(state.get("normalize_loudness", False)),
+        "skeleton_mode": state.get("skeleton_mode"),
+        "nextSequentialIndex": state.get("skeleton_next_index"),
+        "two_stage_copy": state.get("two_stage_copy", False),
         "wardrobe_mode": normalize_wardrobe_mode(state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE),
         "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
         "references": list(state.get("locked_refs") or []),
@@ -288,6 +303,10 @@ class CreateBatchReq(BaseModel):
     protagonist_wardrobe: list[dict[str, Any]] = Field(default_factory=list)
     wardrobe_mode: str = DEFAULT_WARDROBE_MODE
     wardrobe_start_index: int = 0
+    skeleton_mode: str | None = None
+    skeleton_start_index: int | None = Field(default=None, ge=0)
+    skeleton_pool: list[str | dict[str, Any]] | None = None
+    two_stage_copy: bool = True
     regions: list[str] = Field(min_length=1)
     variants_per_region: int = 1
     template_id: str = ""
@@ -311,6 +330,16 @@ class CreateBatchReq(BaseModel):
     use_fallback_planner: bool = False
     batch_name: str | None = None
     video_provider: str = "libtv.cli"
+
+
+class RegenerateCopyReq(BaseModel):
+    skeleton_id: str = ""
+    only_stage2: bool = False
+    copywriting: str | None = None
+    guest_copy: str | None = None
+    pivot_line: str | None = None
+    spokesperson_copy: str | None = None
+    duration: int | None = Field(default=None, ge=4)
 
 
 class ProduceBatchReq(BaseModel):
@@ -425,6 +454,7 @@ class DirectorDispatchReq(BaseModel):
     market: str
     count: int
     wardrobe: str | None = None
+    skeleton_mode: str | None = None
     plan_only: bool | None = None
     overrides: dict[str, Any] = Field(default_factory=dict)
 
@@ -495,11 +525,21 @@ async def submit_studio_batch(
     model_min_dur = int(spec["min_duration"])
     model_max_dur = int(spec["max_duration"])
     clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
+    if req.two_stage_copy and not req.use_fallback_planner and clamped_max_dur < 4:
+        raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒，包含末尾两秒静止定格")
     clamped_min_dur = (
         max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
         if req.min_duration is not None
         else None
     )
+    try:
+        skeleton_pool = (
+            resolve_skeleton_pool(load_skeleton_library(), req.skeleton_pool)
+            if req.two_stage_copy and req.skeleton_pool is not None else None
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     ratio = normalize_ratio(model_id, req.ratio)
     resolution = normalize_resolution(model_id, req.resolution)
     run_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -527,6 +567,10 @@ async def submit_studio_batch(
         "protagonist_wardrobe": norm_wardrobe,
         "wardrobe_mode": normalize_wardrobe_mode(req.wardrobe_mode),
         "wardrobe_start_index": max(0, int(req.wardrobe_start_index)),
+        "skeleton_mode": normalize_skeleton_mode(req.skeleton_mode) if req.skeleton_mode is not None else None,
+        "skeleton_start_index": req.skeleton_start_index,
+        "skeleton_pool": skeleton_pool,
+        "two_stage_copy": req.two_stage_copy,
         "regions": list(req.regions),
         "variants_per_region": max(
             MIN_VARIANTS_PER_REGION,
@@ -573,6 +617,7 @@ async def submit_studio_batch(
 
 def build_studio_router() -> APIRouter:
     router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
+    regenerating: set[str] = set()
 
     def _rt(request: Request) -> ControlPlaneRuntime:
         return request.app.state.runtime
@@ -624,6 +669,7 @@ def build_studio_router() -> APIRouter:
             "regions": list_preset_regions(),
             "llm_models": list_llm_models(active_router_providers=active_providers),
             "master_templates": list_master_template_summaries(),
+            "skeleton_library": await asyncio.to_thread(load_skeleton_library),
             "models": list(LIBTV_MODELS.values()),
             "image_models": list(LIBTV_IMAGE_MODELS.values()),
             "audio_providers": [
@@ -656,6 +702,18 @@ def build_studio_router() -> APIRouter:
                 },
             ],
         }
+
+    @router.get("/skeletons")
+    async def studio_get_skeletons() -> dict[str, Any]:
+        return await asyncio.to_thread(load_skeleton_library)
+
+    @router.put("/skeletons")
+    async def studio_put_skeletons(payload: dict[str, Any]) -> dict[str, Any]:
+        try:
+            current = await asyncio.to_thread(load_skeleton_library)
+            return await asyncio.to_thread(save_skeleton_library, current | payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.post("/probe-audio")
     async def studio_probe_audio(req: ProbeAudioReq, request: Request) -> dict[str, Any]:
@@ -1395,8 +1453,120 @@ def build_studio_router() -> APIRouter:
     async def studio_create_batch(req: CreateBatchReq, request: Request) -> dict[str, Any]:
         return await submit_studio_batch(_rt(request), req)
 
+    @router.post("/batches/{run_id}/jobs/{job_id}/regenerate-copy")
+    async def studio_regenerate_copy(
+        run_id: str, job_id: str, req: RegenerateCopyReq, request: Request,
+    ) -> dict[str, Any]:
+        rt = _rt(request)
+        if run_id in regenerating:
+            raise HTTPException(status_code=409, detail="当前批次正在重写文案或分镜")
+        regenerating.add(run_id)
+        try:
+            rec = await rt.store.get_run(run_id)
+            if not rec or rec["workflow"] != "shihuaji":
+                raise HTTPException(status_code=404, detail="拾花集批次不存在")
+            if rec["status"] in {
+                RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value,
+                RunStatus.WAITING_APPROVAL.value,
+            }:
+                raise HTTPException(status_code=409, detail="请待批次结束后再重写文案或分镜")
+            state = rec["state"]
+            jobs = state.get("jobs") or []
+            job = next((job for job in jobs if job["id"] == job_id), None)
+            if job is None:
+                raise HTTPException(status_code=404, detail="文案不存在")
+            if job.get("status") == "done":
+                raise HTTPException(status_code=409, detail="该条文案已有成片，请保留成片后另开批次创作")
+
+            workspace = skeleton_workspace()
+            library = await asyncio.to_thread(load_skeleton_library, workspace)
+            engine = NarrativeEngine(
+                ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor), library, workspace,
+            )
+            profile = get_region_profile(job["region"])
+            current_id = job.get("skeleton_id")
+            skeletons = normalize_skeleton_items(library["skeletons"])
+            requested_id = req.skeleton_id.strip().upper()
+            draft: dict[str, Any] = {
+                "key": f"{job_id}_revision_{uuid.uuid4().hex[:8]}",
+                "region": job["region"], "variant": job["variant"],
+            }
+
+            async def checkpoint() -> None:
+                await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
+
+            if req.only_stage2:
+                if requested_id and current_id != requested_id:
+                    raise HTTPException(status_code=422, detail="仅重出分镜时沿用原骨架")
+                skeleton = job.get("skeleton_snapshot") or next(
+                    (sk for sk in library["skeletons"] if sk["id"] == current_id), None,
+                )
+                if skeleton is None:
+                    raise HTTPException(status_code=422, detail="该条暂无前客后代分段，请先选骨架重写")
+                item = apply_skeleton_copy_edits(job, req.model_dump(exclude_none=True))
+                if req.duration is not None:
+                    if not engine.min_duration <= req.duration <= engine.duration:
+                        allowed = f"{engine.min_duration}–{engine.duration} 秒"
+                        raise ValueError(f"分镜时长须在当前批次范围内（{allowed}）")
+                    item["duration"] = req.duration
+                elif engine.auto_duration and item["copywriting"] != job["copywriting"]:
+                    item["duration"] = estimate_copywriting_duration_sec(
+                        item["copywriting"], min_duration=engine.min_duration, max_duration=engine.duration,
+                    )
+                guest = item["guest_copy"]
+                if guest != job.get("guest_copy") and not guest.startswith(job.get("hook") or ""):
+                    item["hook"] = re.split(r"[，。！；\n]", guest, maxsplit=1)[0] or guest[:16]
+                draft.update(skeleton=dict(skeleton, focus_category=job.get("focus_category")), copy=item)
+            else:
+                candidates = [sk for sk in skeletons if sk["id"] == requested_id] if requested_id else [
+                    sk for sk in skeletons if sk["id"] != current_id
+                ]
+                if not candidates:
+                    detail = "指定骨架不存在或未启用" if requested_id else "没有其他启用的骨架"
+                    raise HTTPException(status_code=422, detail=detail)
+                # An explicit selection is equivalent to pinning an outfit. For auto redraw,
+                # apply the market and one-item quota if possible.
+                mode = "sequential" if requested_id else "random"
+                if not requested_id and all(sk.get("allowSuperCodename") for sk in candidates):
+                    raise ValueError("自动换骨架需要普通骨架，也可以手动指定一套启用骨架")
+                picked, _ = select_skeletons_for_batch(candidates, 1, mode, region_id=profile.id)
+                draft["skeleton"] = picked[0]
+                await engine.stage1(
+                    draft,
+                    [
+                        skeleton_brief_summary(other) for other in jobs
+                        if other["id"] != job_id and other.get("creative_brief")
+                    ],
+                    checkpoint,
+                )
+            storyboard = await engine.stage2(draft, checkpoint)
+            fresh = await rt.store.get_run(run_id)
+            if not fresh or fresh["updated_at"] != rec["updated_at"]:
+                raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
+            job.update(draft["copy"], **storyboard, status="planned", progress=0, error=None, cached=False)
+            if not req.only_stage2:
+                job.pop("template_id", None)
+            job["detail"] = "已更新分镜" if req.only_stage2 else "已重写口播与分镜"
+            quality = "2.1 分镜通过门禁" if req.only_stage2 else "前客后代口播与 2.1 分镜均通过门禁"
+            job["quality_notes"] = " · ".join(filter(None, (quality, job.get("market_fit_note"))))
+            if not any(other.get("status") == "done" for other in jobs):
+                state["batch_status"] = "planned"
+            if not any(other.get("status") == "failed" for other in jobs):
+                state["last_error"] = None
+            await rt.store.update_run(
+                run_id, status=RunStatus.DONE, current_node=None, state=state, budget=rec["budget"],
+            )
+            await rt.store.emit_trace(run_id, "job_update", node_name="regenerate_copy", detail={"job": job})
+            return {"ok": True, "job": job, "batch": _format_batch_record(dict(rec, status=RunStatus.DONE.value))}
+        except (NarrativeDraftError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        finally:
+            regenerating.discard(run_id)
+
     @router.post("/batches/{run_id}/produce")
     async def studio_produce_batch(run_id: str, req: ProduceBatchReq, request: Request) -> dict[str, Any]:
+        if run_id in regenerating:
+            raise HTTPException(status_code=409, detail="请先等待口播或分镜更新完成")
         rt = _rt(request)
         rec = await rt.store.get_run(run_id)
         if not rec:
@@ -1454,6 +1624,11 @@ def build_studio_router() -> APIRouter:
                 orig_copy = str(job.get("copywriting") or "")
                 if "copywriting" in patch and patch["copywriting"] is not None:
                     job["copywriting"] = str(patch["copywriting"])
+                    if job.get("skeleton_id") and job["copywriting"] != orig_copy:
+                        try:
+                            job.update(apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), patch))
+                        except ValueError as exc:
+                            raise HTTPException(status_code=422, detail=str(exc)) from exc
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
                     job["video_prompt"] = str(patch["video_prompt"])
                 if "duration" in patch and patch["duration"] is not None:
@@ -2386,7 +2561,7 @@ def build_studio_router() -> APIRouter:
                 "- 活人口播：前 3 秒（前 16 字内）必带明确地区/城市标识；写 4–6 句肯定句，用「！/。」，"
                 "不要质疑，不要反问，不要猜测，不要写问号。每条聚焦 1 个钩子，禁止电报体；"
                 "禁用词：中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们及阿拉伯数字。"
-                "货源按原版说「全是缅甸源头，天然真翡翠」「产地直营批发价」，不要说广东源头。"
+                "货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「产地直营批发价」），不要说广东源头或四会源头。"
                 "面积单位写全，结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
                 "- 香港专属语言：香港地区文案与分镜旁白必须全程使用地道香港繁体粤语（广东话），"
                 "并在 video_prompt 显式注明粤语配音，严禁写成普通话书面语。\n"
