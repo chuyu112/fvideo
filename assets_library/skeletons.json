@@ -19,17 +19,17 @@
       "chars": { "min": 8, "max": 24 }
     },
     "spokespersonSegment": {
-      "logic": "代言人用『我 / 花花』说话，替拾花集珠宝做出可信承诺（源头事实 + 一到两个信任保障），并给出一个简单直接的行动指令，最后带品牌收尾。",
-      "must": "至少一处源头事实（缅甸源头翡翠 / 源头翡翠）、一到两个信任保障、一个行动指令、品牌 Slogan"
+      "logic": "承接访客经历自然引出品牌（如『这就是拾花集珠宝 / 呢度就係拾花集珠寶』），替拾花集珠宝讲清源头事实、一到两个信任保障与低阻力行动指令（优先发最新翡翠画册或报价，不用刻意要地址），最后带品牌收尾。严禁前段演访客、后段突然自称『我是花花 / 我係花花』导致买家与老板身份冲突；只有非访客、品牌主理人直说模式才可自称『我是花花』。",
+      "must": "至少一处源头事实（缅甸源头翡翠 / 源头翡翠）、一到两个信任保障、一个行动指令（优先发最新翡翠画册或报价）、品牌 Slogan"
     },
-    "brandRule": "品牌名只有拾花集珠宝。客人段可以在经历中自然提到店名，也可以留到转身句揭晓，由骨架的 brandRevealPolicy 决定。全片至少出现两次品牌（含结尾 Slogan）。"
+    "brandRule": "品牌名只有拾花集珠宝。前十五秒客人段完全可以自然提到拾花集珠宝，也可以留到转身句再点名，两种都自然；全片至少出现两次品牌（含结尾 Slogan）。"
   },
 
   "thinkingProtocol": {
     "summary": "先想后写。Stage 1 编剧必须先输出 creative_brief，回答本骨架的 generatorQuestions，再写三段口播。门禁只校验结构和红线，不校验固定措辞。",
     "creativeBriefFields": {
-      "persona": "这个客人是谁：年龄层、身份或职业、与翡翠的关系、此刻的处境",
-      "scene": "时间、地点、场合（本地生活化，带一个当地文化或城市细节）",
+      "persona": "这个客人是谁：保持简单自然（普通本地姐妹/买家/陪朋友或给家人挑礼的人即可，严禁硬编复杂职业链或多段转场支线）",
+      "scene": "时间、地点、场合（简单日常的本地生活场景，不编造『请假跨岛』等刻意折腾）",
       "trigger": "是什么让她开始这段经历",
       "tension": "这段经历里的张力或反差来自哪里",
       "evidence": "她亲眼看到或亲手感受到的一到两个具体证据（要具体到物件、动作或细节）",
@@ -37,7 +37,7 @@
       "turningReason": "她凭什么转身替拾花集珠宝说话",
       "promise": "代言人做出的核心承诺（只选一个主承诺）",
       "trustLevers": "选用的一到两个信任保障",
-      "ctaIntent": "希望观众做的那一件事（要画册 / 要地址 / 要报价 / 让花花带挑 / 留城市）",
+      "ctaIntent": "希望观众做的那一件事（优先发最新翡翠画册 / 详细报价 / 品类画册，不刻意要地址，访客视角不写让花花带你挑）",
       "localCues": "本条使用的本地化线索（城市、地标、货币、称呼、方言）"
     },
     "steps": [
@@ -53,7 +53,7 @@
 
   "variationAxes": {
     "summary": "以下是全局可组合的创作维度。每个维度给的是方向，不是词表，模型应在方向内自由生成新的具体内容。维度之间相乘即是源源不断的组合。",
-    "persona": "年龄层（三十多岁到六七十岁）、身份（退休教师、开店老板娘、全职妈妈、职场高管、移民多年的华人、刚当婆婆的人）、与翡翠的关系（新手、老藏家、被种草者、送礼者）",
+    "persona": "保持简单自然的普通本地买家（三十多岁到六七十岁爱翡翠的姐妹、陪朋友逛的人、给妈妈或女儿挑礼的人、刚入坑的新手或老客，严禁编造复杂职业链或牵强转场）",
     "scene": "时间（周末清晨、下班后、节日前、寿宴前）、场合（陪人逛、专程来、路过、朋友聚会后）、本地生活细节",
     "trigger": "消息、朋友、偶遇、纪念日、遗憾、需求、好奇",
     "evidence": "感官细节（迎光的透度、上手的温润、圈口合手）、现场细节（人气、开箱、师傅驻场、鉴定证书）、他人行为（同行拿货、熟客回购）、价格体感（预算与收获的反差，但不编造具体价格）",
@@ -94,12 +94,12 @@
   ],
 
   "ctaIntents": {
-    "brochure": "要最新画册",
-    "location": "要地址或位置",
-    "quote": "要详细报价",
-    "guide": "让花花带你挑",
-    "city": "留下所在城市",
-    "category": "留下想要的品类"
+    "brochure": "发最新翡翠画册（首选：留言画册/一一一/六六六/八八八/加一）",
+    "location": "顺带可提线下，但不用刻意留言要地址（优先改为发最新翡翠画册或报价）",
+    "quote": "发最新翡翠画册与详细报价（留言报价/八八八/六六六）",
+    "guide": "发最新翡翠画册与选款建议（访客不自称花花，不写空泛的『我带你挑』）",
+    "city": "留下所在城市发最新翡翠画册",
+    "category": "留下想要的品类词（手镯/平安扣/无事牌/翡翠）发最新翡翠画册"
   },
 
   "forbiddenClauses": [
@@ -174,20 +174,20 @@
       "enabled": true,
       "mechanism": "代价证明价值：一个人愿意付出时间、距离或精力，说明这里值得。观众会默认『她跑这么远一定有理由』。",
       "guestLogic": {
-        "motive": "为了一个目的付出明显的代价（距离、时间、特意请假、跨城）",
-        "tension": "付出的代价 vs 得到的回报是否值得",
-        "evidence": "超出预期的体验：体量、好逛、可以随意上手、有人帮忙鉴定",
-        "emotionArc": "期待 → 震撼 → 值了"
+        "motive": "专门抽出周末或顺路跑一趟看货（自然合情理，严禁编造『请假去』『请假跨岛/跨城折腾』等刻意剧情）",
+        "tension": "专程跑一趟的期待 vs 进门后的超预期体验",
+        "evidence": "超出预期的体验：好逛、可以随意上手试戴、自然光看种水、有人拿手电卡尺陪看厚装",
+        "emotionArc": "期待 → 惊喜 → 值了"
       },
-      "pivotLogic": { "turningReason": "亲自跑过一趟，所以有资格告诉别人值不值", "preferredDevices": ["causal", "endorse"] },
-      "spokespersonLogic": { "promise": "值得专程来，也可以先在家看款", "preferredTrustLevers": ["全场明码实价", "每件都有权威鉴定证书"], "ctaIntent": ["location", "brochure"] },
+      "pivotLogic": { "turningReason": "亲自看过一趟，所以有资格告诉别人值不值", "preferredDevices": ["causal", "endorse"] },
+      "spokespersonLogic": { "promise": "值得来看看，太忙也能先在家看翡翠画册选款", "preferredTrustLevers": ["全场明码实价", "每件都有权威鉴定证书"], "ctaIntent": ["brochure", "quote", "location"] },
       "generatorQuestions": [
-        "她为这趟付出了什么具体代价",
+        "她为什么趁周末或空闲专门跑这一趟（简单自然，绝不写请假折腾）",
         "出发前她心里的期待或顾虑是什么",
         "到达后哪一个体验让她觉得完全值回",
-        "她离开时最舍不得的是什么"
+        "她最想把哪一点分享给同样怕白跑的姐妹"
       ],
-      "antiPatterns": ["硬报展厅面积数字", "用『面积超过XXXX的展厅/拾花集』前置定语腔（确需提面积必须拆短句且符合当地商业常识）", "把曼谷/台湾郊区三千平米乱套到寸土寸金的香港/新加坡或几百平级别的加澳", "在没有门店的市场编造当地展厅或编造搭早班机飞去展厅"],
+      "antiPatterns": ["编造『特意请假』『请假跨岛/跨城折腾』等刻意剧情", "硬报展厅面积数字", "用『面积超过XXXX的展厅/拾花集』前置定语腔（确需提面积必须拆短句且符合当地商业常识）", "把曼谷/台湾郊区三千平米乱套到寸土寸金的香港/新加坡或几百平级别的加澳", "在没有门店的市场编造当地展厅或编造搭早班机飞去展厅"],
       "brandRevealPolicy": "early",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [], "noLocalShowroomAdapt": "没有确认本地门店的市场，改为线上自然光实拍挑货、公司在广东四会专业做翡翠二十年、缅甸源头直发包邮到家，不写展厅不报面积" },
@@ -207,7 +207,7 @@
         "emotionArc": "淡定 → 心动 → 沦陷"
       },
       "pivotLogic": { "turningReason": "连不打算买的我都动心了，所以我敢推荐", "preferredDevices": ["reveal", "endorse"] },
-      "spokespersonLogic": { "promise": "每个人都能在这里遇到合眼缘的那一件，而且负担得起", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["guide"] },
+      "spokespersonLogic": { "promise": "每个人都能在这里遇到合眼缘的那一件，而且负担得起", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["brochure", "category"] },
       "generatorQuestions": [
         "她原本是陪谁来、为什么来，原本的心态是什么",
         "是哪一件、哪个瞬间打破了她的淡定",
@@ -234,7 +234,7 @@
         "emotionArc": "意外 → 恍然大悟 → 庆幸"
       },
       "pivotLogic": { "turningReason": "内行人自己都选这里，我也替大家验证过了", "preferredDevices": ["endorse", "handover"] },
-      "spokespersonLogic": { "promise": "把内行人的渠道公开给普通人", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "全场明码实价"], "ctaIntent": ["location", "brochure"] },
+      "spokespersonLogic": { "promise": "把内行人的渠道公开给普通人", "preferredTrustLevers": ["缅甸源头翡翠，没有中间商层层加价", "全场明码实价"], "ctaIntent": ["brochure", "quote", "location"] },
       "generatorQuestions": [
         "这位内行是谁，和她是什么关系",
         "内行在什么情境下说了什么，阻止了她做什么",
@@ -261,14 +261,14 @@
         "emotionArc": "羡慕 → 好奇 → 惊喜"
       },
       "pivotLogic": { "turningReason": "我也成了那个被追问的人，所以把答案告诉大家", "preferredDevices": ["reveal", "handover"] },
-      "spokespersonLogic": { "promise": "让每个人都能戴上被羡慕的那一件", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["category", "brochure"] },
+      "spokespersonLogic": { "promise": "让每个人都能戴上被羡慕的那一件", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["brochure", "category"] },
       "generatorQuestions": [
         "在什么社交场合、谁身上的哪件翡翠让她注意到",
         "她是怎么追问的，对方的回答哪一点让她意外",
         "她自己去看之后，有没有找到同款或更喜欢的",
-        "后来她自己又被谁追问了"
+        "她自己上手试戴后最满意的细节是什么（聚焦这一件事，绝不另起复杂职业支线）"
       ],
-      "antiPatterns": ["把熟人写成托", "只说『朋友推荐』没有具体实物", "编造『连线超过三万两千平方尺源头展厅』等反人类口语"],
+      "antiPatterns": ["硬编复杂职业人设与二段转场支线（如回某区教琴再被学生家长追问）", "把熟人写成托", "只说『朋友推荐』没有具体实物", "编造『连线超过三万两千平方尺源头展厅』等反人类口语"],
       "brandRevealPolicy": "either",
       "allowSuperCodename": false,
       "marketFit": { "avoid": [] },
@@ -315,7 +315,7 @@
         "emotionArc": "好奇 → 惊讶 → 信服"
       },
       "pivotLogic": { "turningReason": "我替大家亲自验证了传言", "preferredDevices": ["reveal", "anchor"] },
-      "spokespersonLogic": { "promise": "传言里的好处都是真的", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["location"] },
+      "spokespersonLogic": { "promise": "传言里的好处都是真的", "preferredTrustLevers": ["一件也是源头批发价", "自然光实拍，所见即所得"], "ctaIntent": ["brochure", "quote", "location"] },
       "generatorQuestions": [
         "传言在哪个圈子、以什么形式流传",
         "传言里最常被提到的说法或称号是什么（可以是一个超级代号）",
@@ -396,7 +396,7 @@
         "emotionArc": "感慨 → 释然 → 温暖"
       },
       "pivotLogic": { "turningReason": "从个人感悟上升为一句态度，再交给拾花集珠宝", "preferredDevices": ["elevate"] },
-      "spokespersonLogic": { "promise": "一件能陪伴一辈子的天然翡翠，预算也贴心", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["guide"] },
+      "spokespersonLogic": { "promise": "一件能陪伴一辈子的天然翡翠，预算也贴心", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["brochure", "guide"] },
       "generatorQuestions": [
         "她这些年为谁付出了什么",
         "是什么时刻让她决定对自己好一点",
@@ -423,7 +423,7 @@
         "emotionArc": "郑重 → 用心 → 感动"
       },
       "pivotLogic": { "turningReason": "这么重要的心意，我放心交给拾花集珠宝", "preferredDevices": ["entrust"] },
-      "spokespersonLogic": { "promise": "送得出手、戴得长久的天然翡翠", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["guide", "category"] },
+      "spokespersonLogic": { "promise": "送得出手、戴得长久的天然翡翠", "preferredTrustLevers": ["每件都有权威鉴定证书", "专业搭配师一对一帮挑"], "ctaIntent": ["brochure", "category", "guide"] },
       "generatorQuestions": [
         "她要送给谁，是什么场合",
         "她为什么选择翡翠而不是别的礼物",
@@ -531,7 +531,7 @@
         "emotionArc": "执着 → 惊喜 → 圆满"
       },
       "pivotLogic": { "turningReason": "让我找到的地方就是拾花集珠宝", "preferredDevices": ["reveal", "endorse"] },
-      "spokespersonLogic": { "promise": "这个品类在这里一次看够", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["category"] },
+      "spokespersonLogic": { "promise": "这个品类在这里一次看够", "preferredTrustLevers": ["自然光实拍，所见即所得", "每件都有权威鉴定证书"], "ctaIntent": ["category", "brochure"] },
       "generatorQuestions": [
         "她在找哪个品类、什么样的品相，找了多久",
         "过去为什么一直没找到合适的",

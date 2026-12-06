@@ -255,8 +255,12 @@ def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
     long = dict(item, guest_copy=item["guest_copy"] * 8)
     for edited in (short, long):
         assert any("占比" in issue for issue in _issues(library, skeleton, edited))
-    leaked = dict(item, guest_copy=item["guest_copy"] + "来到拾花集珠宝。")
-    assert any("提前泄露" in issue for issue in _issues(library, skeleton, leaked))
+    # 前 15 秒客人段自然提到拾花集完全允许（不再判定提前泄露）
+    early_brand = dict(item, guest_copy=item["guest_copy"] + "来到拾花集珠宝。")
+    assert _issues(library, skeleton, early_brand) == []
+    # 访客视角后段严禁突然自称「我是花花 / 我係花花」
+    identity_collision = dict(item, spokesperson_copy="我是花花，" + item["spokesperson_copy"])
+    assert any("访客视角" in issue and "花花" in issue for issue in _issues(library, skeleton, identity_collision))
     assert any("8–26" in issue for issue in _issues(library, skeleton, dict(item, pivot_line="转身")))
     assert any("结尾" in issue for issue in _issues(library, skeleton, dict(item, spokesperson_copy="到此为止")))
 
@@ -697,8 +701,8 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     hk_typo["copywriting"] = assets.combine_skeleton_copy(hk_typo)
     assert any("交畀" in issue for issue in assets.validate_stage1_copy(hk_typo, hk, sk_s04, library))
 
-    # 5. Non-showroom markets (SG/CA/AU) reject oversized 3000sqm / 32000 sqft and awkward "连线/飞去",
-    #    while allowing "公司在广东四会专业做翡翠二十年" company endorsement alongside Myanmar origin
+    # 5. SG allows realistic offline visit (without oversized 32,000 sqft), while rejecting oversized areas,
+    #    awkward "连线展厅", forced "请假跨岛", and AI jargon "看晶底"; CA/AU reject unconfirmed showroom areas
     sk_s05 = library["skeletons"][4]
     sg_awkward = _copy(sk_s05, market="sg")
     sg_awkward["hook"] = "新加坡下班后喝茶"
@@ -708,8 +712,25 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     sg_awkward["copywriting"] = assets.combine_skeleton_copy(sg_awkward)
     sg_issues = assets.validate_stage1_copy(sg_awkward, sg, sk_s05, library)
     assert any("违背常识" in issue for issue in sg_issues)
-    assert any("未确认本地实体展厅" in issue for issue in sg_issues)
     assert any("违和" in issue for issue in sg_issues)
+
+    sg_forced_leave = _copy(sk_s05, market="sg")
+    sg_forced_leave["hook"] = "在新加坡请假从裕廊跨岛去"
+    sg_forced_leave["guest_copy"] = (
+        "在新加坡请假从裕廊跨岛去拾花集珠宝，自然光下顾问陪看晶底，这块厚装冰晴水比专柜省好多新币。"
+    )
+    sg_forced_leave["copywriting"] = assets.combine_skeleton_copy(sg_forced_leave)
+    sg_forced_issues = assets.validate_stage1_copy(sg_forced_leave, sg, sk_s05, library)
+    assert any("请假" in issue for issue in sg_forced_issues)
+    assert any("看晶底" in issue for issue in sg_forced_issues)
+
+    hk_unnatural = _copy(sk_s04, market="hk")
+    hk_unnatural["hook"] = "放工同同事拼紅的士去睇貨"
+    hk_unnatural["guest_copy"] = (
+        "放工同同事拼紅的士去香港拾花集珠寶睇貨，摸過佢條冰種手鍊睇埋證書，真係平過金行一大截。"
+    )
+    hk_unnatural["copywriting"] = assets.combine_skeleton_copy(hk_unnatural)
+    assert any("夾紅的" in issue for issue in assets.validate_stage1_copy(hk_unnatural, hk, sk_s04, library))
 
     for region_prof, opener in ((ca, "温哥华姐姐挑翡翠"), (au, "悉尼姐姐挑翡翠")):
         overseas_big = _copy(sk_s05, market="sg")
@@ -718,6 +739,7 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         overseas_big["copywriting"] = assets.combine_skeleton_copy(overseas_big)
         overseas_issues = assets.validate_stage1_copy(overseas_big, region_prof, sk_s05, library)
         assert any("违背常识" in issue for issue in overseas_issues)
+        assert any("未确认本地实体展厅" in issue for issue in overseas_issues)
 
     sg_online = _copy(sk_s05, market="sg")
     sg_online["spokesperson_copy"] = (
@@ -741,7 +763,12 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     picked_sg, _ = assets.select_skeletons_for_batch(
         library["skeletons"], 6, mode="random", region_id="sg", rng=random.Random(7),
     )
-    assert sum(sk["assigned_narrative_mode"] == "direct_online" for sk in picked_sg) >= 2
+    assert {sk["assigned_narrative_mode"] for sk in picked_sg} == {"direct_online", "guest_then_spokesperson"}
+
+    picked_ca, _ = assets.select_skeletons_for_batch(
+        library["skeletons"], 6, mode="random", region_id="ca", rng=random.Random(7),
+    )
+    assert sum(sk["assigned_narrative_mode"] == "direct_online" for sk in picked_ca) >= 2
 
     # 2. direct_online permits brand/host opening (广东四会二十年 + 缅甸源头直营) and forbids showroom/area
     sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")  # S13
@@ -755,13 +782,13 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     direct_item = _copy(sk_direct, market="sg")
     direct_item["hook"] = "台灣的姐姐注意了"
     direct_item["guest_copy"] = (
-        "台灣的姐姐注意了，我們是拾花集珠寶，緬甸翡翠源頭直營，"
+        "台灣的姐姐注意了，我是花花，拾花集珠寶，緬甸翡翠源頭直營，"
         "公司在廣東四會專業做翡翠二十年，自然光實拍看清種水。"
     )
     direct_item["pivot_line"] = "專櫃一件的預算，在這裡能挑好幾件。"
     direct_item["spokesperson_copy"] = (
         "飄花手鐲、平安扣、蛋面件件帶權威證書，線上挑好直接包郵送到家。"
-        "底下留言加一，免費發你畫冊報價。拾花集珠寶，拾花集裡，拾美好。"
+        "底下留言加一，免費發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
     )
     direct_item["copywriting"] = assets.combine_skeleton_copy(direct_item)
     assert assets.validate_stage1_copy(direct_item, tw, sk_direct, library) == []
