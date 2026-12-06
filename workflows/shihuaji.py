@@ -46,6 +46,7 @@ SKELETON_JOB_FIELDS = (
     "narrative_mode", "creative_brief", "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword",
     "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
+MAX_NARRATIVE_WAVE_CONCURRENCY = 10
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
 
 
@@ -84,6 +85,23 @@ def _record_draft_timing(draft: dict[str, Any], key: str, elapsed_sec: float) ->
     timings[key] = round(max(0.0, float(elapsed_sec)), 2)
     stage_keys = ("topic_sec", "copy_sec", "storyboard_sec")
     timings["total_sec"] = round(sum(float(timings[k]) for k in stage_keys if timings.get(k) is not None), 2)
+
+
+def plan_balanced_waves(items: list[Any], max_per_wave: int = MAX_NARRATIVE_WAVE_CONCURRENCY) -> list[list[Any]]:
+    """Split tasks into balanced concurrent waves (e.g., cap 10: 9 -> [9], 12 -> [6, 6], 15 -> [8, 7])."""
+    if not items:
+        return []
+    cap = max(1, int(max_per_wave))
+    total = len(items)
+    num_waves = (total + cap - 1) // cap
+    base, extra = divmod(total, num_waves)
+    waves: list[list[Any]] = []
+    start = 0
+    for idx in range(num_waves):
+        size = base + (1 if idx < extra else 0)
+        waves.append(items[start : start + size])
+        start += size
+    return waves
 
 
 def narrative_job_id(run_id: str, draft: dict[str, Any]) -> str:
@@ -401,10 +419,32 @@ async def plan_narrative_batch(
         await engine.write_copy(draft, [], checkpoint)
         await engine.write_storyboard(draft, checkpoint)
 
-    outcomes = await asyncio.gather(*(run_draft(draft) for draft in drafts), return_exceptions=True)
-    for outcome in outcomes:
-        if isinstance(outcome, BaseException):
-            raise outcome
+    wave_cap = MAX_NARRATIVE_WAVE_CONCURRENCY
+    router = getattr(ctx.executor, "router", None)
+    if router is not None and hasattr(router, "get_status"):
+        prov_meta = (router.get_status().get("providers") or {}).get(engine.provider)
+        if isinstance(prov_meta, dict) and prov_meta.get("limit"):
+            wave_cap = max(1, min(wave_cap, int(prov_meta["limit"])))
+
+    pending_drafts = [draft for draft in drafts if "storyboard" not in draft]
+    waves = plan_balanced_waves(pending_drafts, max_per_wave=wave_cap)
+    for wave_idx, wave in enumerate(waves, start=1):
+        if len(waves) > 1:
+            await ctx.store.emit_trace(
+                ctx.run_id,
+                "studio_stage",
+                node_name="draft_and_gate_regions",
+                detail={
+                    "message": (
+                        f"共 {len(pending_drafts)} 条任务，均衡分 {len(waves)} 轮并发执行"
+                        f"（第 {wave_idx}/{len(waves)} 轮 · {len(wave)} 条）"
+                    )
+                },
+            )
+        outcomes = await asyncio.gather(*(run_draft(draft) for draft in wave), return_exceptions=True)
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException):
+                raise outcome
     buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
     for draft in drafts:
         timings = dict(draft.get("timings") or {})

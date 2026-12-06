@@ -351,7 +351,9 @@ def test_storyboard_timing_rejects_real_shot_errors(timed_shots: str, original: 
     assert not assets._timeline_covers_checkpoints(windows, [0.0, 13.0, 14.5, 26.0, 28.0])
 
 
-def _mock_narrative(*, fail_first_copy: bool = False, fail_storyboard: bool = False) -> MockSuccessProvider:
+def _mock_narrative(
+    *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03,
+) -> MockSuccessProvider:
     topic_calls = 0
     copy_calls = 0
 
@@ -377,7 +379,7 @@ def _mock_narrative(*, fail_first_copy: bool = False, fail_storyboard: bool = Fa
             data = {"video_prompt": "缺少分镜" if fail_storyboard else _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
 
-    return MockSuccessProvider("codex.cli", delay_sec=0.008, response_factory=respond)
+    return MockSuccessProvider("codex.cli", delay_sec=delay_sec, response_factory=respond)
 
 
 def _create_app(tmp_path: Path) -> Any:
@@ -866,6 +868,62 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
         regen_job = regen_resp.json()["job"]
         assert isinstance(regen_job["copy_elapsed_sec"], float)
         assert "已重写口播与分镜（耗时" in regen_job["detail"]
+
+
+def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
+    tmp_path: Path, isolated_library: Path,
+) -> None:
+    """Cap is 10 per wave; 12 tasks split evenly into 6 + 6 instead of 10 + 2."""
+    from workflows.shihuaji import plan_balanced_waves
+
+    assert [len(w) for w in plan_balanced_waves(list(range(9)), 10)] == [9]
+    assert [len(w) for w in plan_balanced_waves(list(range(10)), 10)] == [10]
+    assert [len(w) for w in plan_balanced_waves(list(range(11)), 10)] == [6, 5]
+    assert [len(w) for w in plan_balanced_waves(list(range(12)), 10)] == [6, 6]
+    assert [len(w) for w in plan_balanced_waves(list(range(15)), 10)] == [8, 7]
+    assert [len(w) for w in plan_balanced_waves(list(range(21)), 10)] == [7, 7, 7]
+
+    async def fast_respond(req: CapabilityRequest) -> CapabilityResult:
+        prompt = str(req.payload["prompt"])
+        if prompt.startswith("第 1 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, 0)
+            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
+        elif prompt.startswith("第 2 步"):
+            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            item = _copy(skeleton, 0)
+            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
+        else:
+            data = {"video_prompt": _storyboard_from_prompt(prompt)}
+        return CapabilityResult(status="completed", provider="codex.cli", data=data)
+
+    app = _create_app(tmp_path)
+    mock = MockSuccessProvider("codex.cli", delay_sec=0.04, response_factory=fast_respond)
+    with TestClient(app) as client:
+        runtime = app.state.runtime
+        runtime.router.register_provider("codex.cli", mock, max_concurrency=10)
+        runtime.router.reload_from_yaml()
+        submitted = client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 12, "model_id": "seedance_2_5",
+            "llm_model": "gpt-6.2-sol", "reasoning_effort": "high",
+            "duration": 26, "auto_duration": False, "plan_only": True,
+        })
+        assert submitted.status_code == 200, submitted.text
+        run_id = submitted.json()["run_id"]
+        batch = _wait_batch(client, run_id)
+        assert batch["status"] == "planned", batch
+        assert len(batch["jobs"]) == 12
+        assert mock.call_count == 36  # 12 drafts * 3 stages
+        assert mock.max_in_flight == 6  # evenly split 6 + 6 instead of 10 + 2
+        # Verify the wave progress traces confirm two balanced waves of 6
+        traces = client.get(f"/api/v1/runs/{run_id}/traces").json()
+        wave_msgs = [
+            t["detail"].get("message", "")
+            for t in traces if t["event_type"] == "studio_stage" and "均衡分" in t["detail"].get("message", "")
+        ]
+        assert any("第 1/2 轮 · 6 条" in m for m in wave_msgs), wave_msgs
+        assert any("第 2/2 轮 · 6 条" in m for m in wave_msgs), wave_msgs
+
 
 
 

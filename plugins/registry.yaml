@@ -173,14 +173,14 @@ routes:
     - local.ffmpeg_pool
 
 concurrency_limits:
-  codex.local: 9
-  agy.neon4: 9
-  agy.neon4_xhigh: 6
-  agy.claude_opus: 9
-  agy.claude_sonnet: 9
-  agy.hydrogen: 6
-  agy.carbon: 6
-  agy.orchestrator: 6
+  codex.local: 10
+  agy.neon4: 10
+  agy.neon4_xhigh: 10
+  agy.claude_opus: 10
+  agy.claude_sonnet: 10
+  agy.hydrogen: 10
+  agy.carbon: 10
+  agy.orchestrator: 10
   grok.build: 2
   kimi.k2: 20
   glm.4: 20
