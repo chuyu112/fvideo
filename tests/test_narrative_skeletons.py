@@ -1006,6 +1006,11 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     assert "非访客·品牌/主理人直接推荐" in prompt_direct
     assert "严禁提及「展厅/展廳」" in prompt_direct
     assert "曼谷" not in prompt_direct
+    assert assets.TAIWAN_COPY_RULE in prompt_direct
+    assert assets.TAIWAN_COPY_RULE in assets.build_narrative_topic_prompt(
+        profile=tw, skeleton=sk_direct, library_meta=library,
+        recent_history=[], batch_used_briefs=[],
+    )
 
     direct_item = _copy(sk_direct, market="sg")
     direct_item["hook"] = "台灣的姐姐注意了"
@@ -1015,11 +1020,16 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     )
     direct_item["pivot_line"] = "專櫃一件的預算，在這裡能挑好幾件。"
     direct_item["spokesperson_copy"] = (
-        "飄花手鐲、平安扣、蛋面件件帶權威證書，線上挑好直接包郵送到家。"
-        "底下留言加一，免費發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
+        "飄花手鐲、平安扣、蛋面件件都有鑑定證書。"
+        "想看新款，就留言畫冊，我私訊傳給妳。拾花集珠寶，拾花集裡，拾美好。"
     )
+    direct_item["cta_keyword"] = "畫冊"
     direct_item["copywriting"] = assets.combine_skeleton_copy(direct_item)
     assert assets.validate_stage1_copy(direct_item, tw, sk_direct, library) == []
+
+    online_item = dict(direct_item, spokesperson_copy="妳在網路上挑好。" + direct_item["spokesperson_copy"])
+    online_item["copywriting"] = assets.combine_skeleton_copy(online_item)
+    assert any("网上选购或下单" in issue for issue in assets.validate_stage1_copy(online_item, tw, sk_direct, library))
 
     # Showroom or area mention in direct_online is deterministically rejected
     bad_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")

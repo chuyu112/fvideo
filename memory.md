@@ -1,0 +1,14 @@
+# FVideo 项目记忆
+
+## 2026-12-07 拾花集台湾口播
+
+- 开头称「台灣的姊姊」。涨价题举「便當又漲了」这样的日常例子，直接讲同预算能买到更透的翡翠。
+- 口播先讲货品卖点，去掉「妳在網路上挑好」「線上下單」之类的购买指令。收口用「留言『畫冊』，我私訊傳給妳」。
+
+## 2026-12-05 仓库基线
+
+- `agents.md` 保存执行规范，`agent.md` 保存微内核架构蓝图。当前实现以源码为准。
+- macOS 工作台使用 SwiftUI，通过 `macos/Sources/FVideoApp/EngineBridge.swift` 连接本地 FastAPI 控制面。当前工作台入口是 `server/studio_api.py`，由 `kernel/` 调度。旧 README 和 `docs/HANDOFF.md` 中的 Pi Agent、Google ADK 与 Phase 4 待启动记录属于历史架构。
+- `workflows/__init__.py` 注册拾花集量产（`shihuaji`）、重配 BGM/音效（`bgm`）、中文翻配（`dub`）和视频广播剧（`drama`）。外部工具适配在 `plugins/custom/`，FFmpeg 媒体处理和交付检查在 `transports/media_pool.py`。
+- 共享参考和衣橱在 `assets_library/`，本地成片在 `workspace/fvideo_app/outputs/`，运行时记忆在 `data/memory/`。
+- 本机已有 `FVideo.app`、`.venv-platform/bin/python`（Python 3.12）、`ffmpeg`、`ffprobe`、Codex、`agy`、即梦、LibTV 和 Flova CLI。2026-12-05 的目录检查未验证账号授权或真实生成。

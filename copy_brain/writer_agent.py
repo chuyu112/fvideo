@@ -340,8 +340,11 @@ class CopyBrainWriterAgent:
         brief: str,
         include_skit: bool = False,
     ) -> str:
+        from workflows.shihuaji_assets import TAIWAN_COPY_RULE, get_region_profile
+
         explore_pct = round(max(0.25, float(self.config.explore_ratio)) * 100)
         brief_line = f"\n补充简报：{brief}" if brief.strip() else ""
+        regional_copy_rule = f"{TAIWAN_COPY_RULE}\n" if get_region_profile(region).id == "tw" else ""
         skit_rule = (
             "- 短剧模式已手动开启（`include_skit: true`）：除商业宣传片外，"
             "可按需加入情景短剧、主客对话、街头拦截小剧场等剧情形态。\n"
@@ -371,7 +374,7 @@ class CopyBrainWriterAgent:
             "务必完整体现该地区的六维本土化细节。\n"
             "真实人设、多元叙事与商业常识铁律（最高准则：写文案要带脑子，懂常识，懂人性，不浮夸！）：\n"
             "1. 叙事结构多元化随机：绝不是每条都写成「访客去逛展厅」！"
-            "自由在「品牌/主理人直接推荐（线上直卖、包邮到家）」「单品自然光实拍/预算对比」「痛点解答/物流清障」「偶尔来客逛展」之间多元随机切换。\n"
+            "自由在「品牌/主理人直接推荐」「单品自然光实拍/预算对比」「痛点解答」「偶尔来客逛展」之间多元随机切换。\n"
             "2. 真实人设与身份边界（访客就不是花花！）："
             "若前 15 秒采用当地访客/顾客视角，她就只是普通买家——保持人设简单自然"
             "（一条讲透一个日常场景，绝不硬编复杂职业支线如回某区教琴再被家长追问，"
@@ -380,12 +383,13 @@ class CopyBrainWriterAgent:
             "应自然承接「这就是拾花集珠宝 / 呢度就係拾花集珠寶」；"
             "只有非访客、由主理人亲自直说时才可自称「我是花花」"
             "（大陆专业做翡翠二十年的团队，照顾当地字形、称呼与货币习惯，不堆砌「呢/啦/喔」尾音）。\n"
-            "3. 线下展厅与收口 CTA 原则：台湾、新加坡、香港均可自然写线下看货体验或线上实拍直发"
-            "（非访客直卖模式则不写展厅不报面积）；但**不用刻意留言要地址**——"
+            "3. 展厅与收口 CTA 原则：根据主题选择当地展厅体验或品牌直接推荐，开头直接讲货品卖点。"
+            "主理人直接推荐不报展厅面积，结尾不用刻意请观众留言要地址。"
             "按实测百条原片数据，八成高转化收口为极简评论口令"
             "（中文数字「一一一/六六六/八八八/加一」或两字词「画册/报价/平安扣/无事牌/翡翠」）"
             "搭配**「发你最新翡翠画册 / 详细报价」**（比空泛的「我带你挑」更有获得感）。"
             "原料产地永远说缅甸翡翠，严禁说「广东源头/四会源头」，口播禁用阿拉伯数字。\n"
+            f"{regional_copy_rule}"
             "4. 懂商业地产常识、时间线逻辑与地道行话：\n"
             "   - 三千平米超大展厅（如曼谷三千多平 / 台湾郊区九百多坪）只限于特定大场地，严禁一刀切统一套用到其他地区！"
             "香港、新加坡寸土寸金，展厅面积不可能跟台湾郊区比（严禁写香港三万二千呎、新加坡三万两千平方尺）；"
@@ -415,7 +419,10 @@ class CopyBrainWriterAgent:
         preferred_provider: str | None,
         budget_state: dict[str, Any],
     ) -> ReviewVerdict:
+        from workflows.shihuaji_assets import TAIWAN_COPY_RULE, get_region_profile
+
         # Fresh-context Independent Reviewer: no writer tool_trace or thought history.
+        regional_copy_rule = f"{TAIWAN_COPY_RULE}\n" if get_region_profile(region).id == "tw" else ""
         prompt = (
             "你是完全独立的前端获客文案质检评审员（全新隔离上下文，未参与创作，禁止为作者辩护）。\n"
             f"目标市场：{region}｜目标平台：{platform}｜北极星目标：{goal}\n"
@@ -431,6 +438,7 @@ class CopyBrainWriterAgent:
             "或「面积超过XXXX的展厅」前置定语腔；非访客直卖不写展厅；"
             "香港粤语不得出现「交界」代「交畀」、「拼紅的士」代「夾紅的」；翡翠行话不得造词「看晶底」）；\n"
             "5. 前端边界（是否过度解释或抢占后端销售讲课，导致说完就走、没有咨询缺口）。\n\n"
+            f"{regional_copy_rule}"
             f"待审标题：{draft.get('title', '')}\n"
             f"内容形态与时长：{draft.get('content_format', 'freeform')} / {draft.get('duration_sec', 30)}s\n"
             f"待审文案正文：\n{draft.get('copywriting', '')}\n\n"
