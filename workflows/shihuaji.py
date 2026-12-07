@@ -388,7 +388,7 @@ class NarrativeEngine:
                         "tension": str(skeleton.get("name") or ""),
                         "evidence": str(act2_info.get("name") or "缅甸源头直供"),
                         "emotion_arc": "抓停→省钱背书→免费领画册",
-                        "turning_reason": "源头直供比专柜省一半",
+                        "turning_reason": "缅甸源头直营一手价",
                         "promise": "免费发最新翡翠画册",
                         "trust_levers": ["缅甸源头直供", "一物一证"],
                         "cta_intent": "brochure",

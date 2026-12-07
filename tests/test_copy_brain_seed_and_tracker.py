@@ -133,7 +133,7 @@ def test_region_profile_6_pillar_localization_and_default_promo_mode(tmp_path: P
     )
     assert "默认宣传片模式" in default_prompt
     assert "禁止默认输出情景短剧" in default_prompt
-    assert "地区全域本土化铁律" in default_prompt
+    assert "大白话写稿要求" in default_prompt
 
     skit_prompt = agent._build_writer_system_prompt(
         region="香港",

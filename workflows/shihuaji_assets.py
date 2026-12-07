@@ -26,6 +26,7 @@ from workflows.product_showcase_library import (
     recommended_showcase_count,
     select_showcase_shots,
 )
+from workflows.wardrobe_quality import load_ratings, rating_for_path, recommendation_weight
 
 SHIHUAJI_SHOWROOM_AREA = "超过三千平方米"
 TAIWAN_COPY_RULE = "台灣版面向全台灣姐姐，正常大白話說話不刻意拗方言，自然輪換留言口令免費發最新畫冊。"
@@ -187,7 +188,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="香港",
         flag="🇭🇰",
         script_type="繁體中文",
-        currency="港幣（口播用「幾千港幣起 / 比專櫃省一半」，嚴禁阿拉伯數字）",
+        currency="港幣（口播用「幾千港幣起 / 源頭直營價」，嚴禁阿拉伯數字）",
         tone_guide=(
             "正常通用大白話（繁體中文，不要刻意說方言，說話爽快直接有帶貨衝擊力）。"
         ),
@@ -269,7 +270,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="泰国",
         flag="🇹🇭",
         script_type="简体中文",
-        currency="泰铢（口播用「几千泰铢起 / 不到专柜一半」，严禁阿拉伯数字）",
+        currency="泰铢（口播用「几千泰铢起 / 缅甸源头直营一手价」，严禁阿拉伯数字）",
         tone_guide="面向在泰华人的温和真诚口吻，重翡翠护身、观音笑佛吉祥寓意与源头安心品质（严禁混称玉/玉石）。",
         local_cues="曼谷/清迈/芭提雅/普吉/合艾华人圈，当地盛产彩宝但优质天然翡翠稀缺偏贵，看重佛公观音寓意。",
         default_selected=False,
@@ -296,7 +297,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="加拿大",
         flag="🇨🇦",
         script_type="简体中文",
-        currency="加币（口播用「几百加币起 / 比专柜省一半」，严禁阿拉伯数字）",
+        currency="加币（口播用「几百加币起 / 源头直营价」，严禁阿拉伯数字）",
         tone_guide="正常通用大白话（温暖坦率有带货冲击力，自然贴合加拿大华人语境）。",
         local_cues="加拿大华人圈，本地好翡翠极少且翻倍贵、怕买假被税难退换。",
         default_selected=False,
@@ -324,7 +325,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="澳大利亚",
         flag="🇦🇺",
         script_type="简体中文",
-        currency="澳币（口播用「几百澳币起 / 比本地专柜省一半」，严禁阿拉伯数字）",
+        currency="澳币（口播用「几百澳币起 / 源头直营价」，严禁阿拉伯数字）",
         tone_guide="澳洲华人轻松阳光口吻，随和真实、节奏明快，戳中不用等回国才能买好翡翠的痛点。",
         local_cues="悉尼/墨尔本/布里斯班/珀斯/阿德莱德/堪培拉，南半球难买到正宗高冰翡翠、等回国带太麻烦。",
         default_selected=False,
@@ -430,7 +431,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="新西兰",
         flag="🇳🇿",
         script_type="简体中文",
-        currency="纽币（口播用「几百纽币起 / 比本地专柜省一半以上」，严禁阿拉伯数字）",
+        currency="纽币（口播用「几百纽币起 / 源头直营价」，严禁阿拉伯数字）",
         tone_guide="新西兰华人松弛自然、真诚随和的聊天口吻，戳中南半球小众难买正宗天然翡翠、不用等回国带的痛点。",
         local_cues="奥克兰/惠灵顿/基督城/汉密尔顿/皇后镇华人圈，当地几乎买不到正宗缅甸天然A货翡翠、看重包清关直达家门。",
         default_selected=False,
@@ -457,7 +458,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="全球华人",
         flag="🌍",
         script_type="简体中文",
-        currency="不报单一外币，统一讲「不到当地专柜一半 / 三分之一、源头一手批发价」",
+        currency="不报单一外币，统一讲「缅甸源头直营一手批发价、去掉中间商加价」",
         tone_guide="面向全球海外华人的温润共鸣口吻，唤起东方天然翡翠文化情结，直击海外买翡翠难痛点（严禁混称玉）。",
         local_cues="海外各地华人生活圈，评论区引导用户「留下你的国家或城市」，天然筛出高意向地区线索。",
         default_selected=False,
@@ -494,7 +495,7 @@ def get_region_profile(region_id_or_name: str) -> RegionProfile:
         name=key,
         flag="🌏",
         script_type="简体中文",
-        currency="当地货币（口播不用阿拉伯数字，强调比当地专柜省一半以上）",
+        currency="当地货币（口播不用阿拉伯数字，强调缅甸源头直营一手价）",
         tone_guide=f"面向{key}当地华人的自然亲切口播语气，像爱翡翠的姐妹真诚分享，杜绝大陆播音腔、电报体和把翡翠混称为玉。",
         local_cues=f"结合{key}本地华人生活圈，直击海外难买正宗天然翡翠、怕买假货痛点，强调缅甸源头直发包邮包清关。",
         default_selected=False,
@@ -1057,7 +1058,7 @@ VALUE_CODENAMES: list[ValueCodename] = [
         id="dutyfree",
         simp="翡翠界免税店",
         trad="翡翠界免稅店",
-        signal="绕开海外商场天价铺租与层层加价、源头直发包邮包清关省一半",
+        signal="绕开海外商场天价铺租与层层加价、源头直发包邮包清关",
         markets=("overseas",),
     ),
 ]
@@ -1950,7 +1951,7 @@ def build_shihuaji_director_prompt(
 
 2. **前 3 秒必须同时精准锚定「地区 + 目标人群」双标识**：每条 `copywriting` 开头前 16 个发声字内及 `hook` 必须含【{profile.name}】地区或城市标识（可用词：{marker_examples}）**并且强烈建议直接点出精准人群与年龄段**（例如「{profile.name}四十到六十岁的姐姐们」「{profile.name}四五十岁爱翡翠的姐妹们」「{profile.name}懂翡翠的姐姐们」——注意口播里年龄必须用中文汉字如「四十到六十岁」「四五十岁」，严禁写阿拉伯数字 `40-60`！）。
 3. **多版本差异化钩子与「高性价比超级代号」打法**：
-   - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/省一半”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
+   - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/源头价”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
 4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「拾花集里，拾美好」/「拾花集裡，拾美好」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
@@ -2129,6 +2130,7 @@ def normalize_wardrobe_items(
     """Normalize protagonist wardrobe entries into validated `[{id, name, path}]` dicts."""
     normalized: list[dict[str, str]] = []
     seen_ids: set[str] = set()
+    ratings = load_ratings()
     for idx, entry in enumerate(raw_wardrobe or [], start=1):
         if isinstance(entry, dict):
             path_str = str(entry.get("path") or "").strip()
@@ -2145,16 +2147,23 @@ def normalize_wardrobe_items(
         p = Path(path_str)
         if require_existing and not p.is_file():
             continue
+        rating = rating_for_path(p, ratings)
+        weight = recommendation_weight(rating)
+        if weight == 0:
+            continue
         oid = raw_id or f"outfit_{idx:02d}"
         if oid in seen_ids:
             oid = f"{oid}_{idx}"
         seen_ids.add(oid)
         name = raw_name or p.stem or f"穿搭 {idx}"
-        normalized.append({"id": oid, "name": name, "path": str(p)})
+        item = {"id": oid, "name": name, "path": str(p)}
+        if rating:
+            item["recommendation_weight"] = str(weight)
+        normalized.append(item)
 
     if not normalized:
         fb = str(fallback_protagonist_path or "").strip()
-        if fb:
+        if fb and recommendation_weight(rating_for_path(fb, ratings)) > 0:
             fb_path = Path(fb)
             if not require_existing or fb_path.is_file():
                 normalized.append(
@@ -2180,18 +2189,25 @@ def select_wardrobe_outfits(
       - sequential: cycles in wardrobe order starting from `start_index`
       - random: balanced shuffled-deck sampling with zero consecutive repeats when len(outfits) >= 2
     """
+    outfits = [outfit for outfit in outfits if outfit.get("recommendation_weight") != "0"]
     n = len(outfits)
     if n == 0 or count <= 0:
         return []
     if n == 1:
         return [dict(outfits[0]) for _ in range(count)]
 
+    normal = [outfit for outfit in outfits if outfit.get("recommendation_weight") == "3"]
+    mixed = 0 < len(normal) < n
     eff_mode = normalize_wardrobe_mode(mode)
     if eff_mode == "sequential":
-        base = int(start_index) % n
-        return [dict(outfits[(base + i) % n]) for i in range(count)]
+        cycle = outfits + normal + normal if mixed else outfits
+        base = int(start_index) % len(cycle)
+        return [dict(cycle[(base + i) % len(cycle)]) for i in range(count)]
 
     gen = rng if rng is not None else random.Random()
+    if mixed:
+        weights = [3 if outfit.get("recommendation_weight") == "3" else 1 for outfit in outfits]
+        return [dict(outfit) for outfit in gen.choices(outfits, weights, k=count)]
     picked: list[dict[str, str]] = []
     bag: list[int] = []
     prev_idx: int | None = None
@@ -2926,7 +2942,7 @@ def build_narrative_topic_prompt(
   6. 内行秘密/绝不去热门商圈：「到了新加坡才發現，真正懂行的人從來不逛烏節路，而是直奔源頭！」
   7. 敢公开底价/物价反差：「我敢說，我們是少數敢把緬甸源頭底價攤開講的二十年老牌！」「新加坡什麼都在漲價，買翡翠卻不用花大錢！」
   8. 限时赶场/情绪走心犒劳：「還好趕到了，台灣這場源頭翡翠特選展！」「台灣的姐姐，辛苦賺錢連自己喜歡的翡翠都不捨得買，賺錢的意義在哪！」
-- **真实价差常识**：源头价差只说真实可信的「这里只要专柜一半」「专柜买一件的钱，这里可以拿两三件 / 拿三件」「同预算种水升一档」；**严禁吹「专柜几万这里几千」的十倍夸张差价，也严禁写「几千块买冰种/高冰」**。
+- **真实价差常识**：源头价差只说真实可信的「专柜买一件的钱，这里可以拿两三件」「同预算种水升一档」「去掉中间商差价直接拿一手源头价」；**严禁吹「专柜几万这里几千」的十倍夸张差价，也严禁写「几千块买冰种/高冰」**。
 - **3–8 秒（紧接第二句 = 8 秒内把事情说清）**：拉停后 5 秒内必须立刻交代清楚「到底是什么事 / 是什么源头直营或展厅 / 核心价格或品质反差在哪」，绝不拖拖拉拉铺垫背景。
 - **严禁 101 条爆款中 0 条使用的流水账日记开头**（如「周末在台北百货看中……」）。creative_brief.scene 只用一句简短日常话写清地点场合，不要抄写街景地标/红绿灯/穿搭等视觉镜头词（画面留给第 3 步分镜）。
 骨架：{json.dumps(topic_skeleton, ensure_ascii=False)}
@@ -3019,84 +3035,84 @@ AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
     "breaking_announce": {
         "simp": (
             "新加坡昨晚刚传开一件大事，爱翡翠的圈子已经开始人传人了！懂行的姐妹早就不去商场专柜当冤大头，全都在抢拾花集珠宝的缅甸源头一手货！专柜买一件的钱这里直接带走两三件，几百新币就能挑到水头透亮的好货，件件配权威证书直接寄到家！想要新款画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
-            "从今天起大家全都要眼红新加坡了，因为以前去商场咬牙才买得起的天然翡翠现在直接源头价拿！拾花集珠宝从缅甸源头直接供货，上千款飘花手镯和挂件挑到手软，硬生生比商场专柜省下一半，件件带证书包邮寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "从今天起大家全都要眼红新加坡了，因为以前去商场咬牙才买得起的天然翡翠现在直接源头价拿！拾花集珠宝缅甸源头直营店，上千款飘花手镯和挂件挑到手软，件件带证书包邮寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "這幾天整個台灣翡翠圈都傳瘋了，懂行的姐妹買翡翠早就不去百貨專櫃花冤枉錢！說的就是拾花集珠寶，貨全從緬甸源頭直接過來，台灣展廳上千款手鐲跟平安扣隨便試戴，專櫃買一件的預算這裡直接帶走兩三件，件件附鑑定證書！想看這批新款底下留言翡翠，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
-            "從今天起全都要羨慕台灣姐姐了，在台灣買緬甸源頭天然翡翠竟然能比專櫃便宜一半！拾花集珠寶直接砍掉層層轉手加價，單買一件也是源頭價，滿盤飄花手鐲和平安扣個個水頭清亮，每一件都配鑑定證書！想挑新款底下留言加一，免費發你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "這幾天整個台灣翡翠圈都傳瘋了，懂行的姐妹買翡翠早就不去百貨專櫃花冤枉錢！說的就是拾花集珠寶，緬甸源頭直營店，千款翡翠任你挑，專櫃買一件的預算這裡能帶走兩三件，件件附鑑定證書！想看這批新款底下留言翡翠，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "從今天起全都要羨慕台灣姐姐了，在台灣買緬甸源頭天然翡翠直接按一手源頭價拿！拾花集珠寶砍掉層層轉手加價，單買一件也是源頭價，滿盤翡翠水頭清亮，每一件都配鑑定證書！想挑新款底下留言加一，發你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "呢下香港啲姊妹真係要眼紅喇，喺香港買天然翡翠從此唔使再畀金行專櫃搵笨！講緊嘅就係拾花集珠寶，緬甸源頭一手供貨，過千款飄花手鐲同平安扣任你揀，價錢硬係比香港商場平一半，證書跟足全港包郵送到屋企！想睇最新畫冊下面留言加一，我即刻發畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "呢下香港啲姊妹真係要眼紅喇，喺香港買天然翡翠從此唔使再畀金行專櫃搵笨！講緊嘅就係拾花集珠寶，緬甸源頭直營一手供貨，過千款翡翠任你揀，唔使交商場天價舖租，證書跟足全港包郵送到屋企！想睇最新畫冊下面留言加一，我即刻發畀你。拾花集珠寶，拾花集裡，拾美好。",
             "呢幾日香港翡翠圈已經傳開晒，識貨嘅姊妹買完一隻即刻介紹成班老友去搶！就係拾花集珠寶，緬甸源頭直接供貨，滿盤手鐲水頭通透到發光，商場買一件嘅錢呢度直接帶走兩三件，一物一證寄到屋企門口！想睇新款下面留言翡翠，我發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "warning_compare": {
         "simp": (
-            "在新加坡买翡翠最亏的一件事，就是还没看源头货就直接冲去商场专柜刷卡！专柜贵就贵在天价铺租和层层加价，拾花集珠宝从缅甸源头直接供货，同样种水的飘花手镯硬生生便宜差不多一半，几百新币起就能挑到透亮好货，配齐证书包邮寄到家！想看画册底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "在新加坡买翡翠最亏的一件事，就是还没看源头货就直接冲去商场专柜刷卡！专柜贵就贵在天价铺租和层层加价，拾花集珠宝是缅甸源头直营店，去掉中间商之后几百新币起就能挑到透亮好货，配齐证书包邮寄到家！想看画册底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
             "新加坡现在吃的用的全都在疯涨，买天然好翡翠却根本不用花大钱！说白了绕开商场中间差价，直接找拾花集珠宝拿缅甸源头一手货，专柜买一件的预算这里直接挑两三件，自然光实拍所见即所得，件件带证书寄到家！想挑心仪款式底下留言加一，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "台灣的姐姐，不要去專櫃買了！直接找拾花集珠寶挑這支飄花手鐲，緬甸源頭直供，上千款隨便挑、同款直接省快一半，台灣展廳現場隨便試戴，每件都配鑑定證書。想看新款底下留言手鐲，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
-            "台灣現在便當咖啡樣樣都在漲，買翡翠千萬別再去百貨專櫃多花一半冤枉錢！直接找拾花集珠寶拿緬甸源頭一手貨，專櫃買一件的預算這裡直接帶走兩三件，件件附鑑定證書。想逛逛這批新貨底下留言六六六，免費發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣的姐姐，不要去專櫃買貴了！直接找拾花集珠寶，緬甸源頭直營店，千款翡翠任你挑，自然光實拍看清種水，每件都配鑑定證書。想看新款底下留言手鐲，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣現在便當咖啡樣樣都在漲，買翡翠千萬別再去百貨專櫃花冤枉錢！直接找拾花集珠寶拿緬甸源頭一手貨，專櫃買一件的預算這裡能帶走兩三件，件件附鑑定證書。想逛逛這批新貨底下留言六六六，發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
             "九成九香港朋友都唔知，喺香港買天然翡翠，最蝕就係急住喺商場金行埋單！商場貴就貴喺天價舖租同轉手加價，拾花集珠寶緬甸源頭一手直供，慳返呢一大截之後，金行買一件嘅錢呢度直接揀兩三件，證書跟足順豐送到屋企！想睇最新款式下面留言加一，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
-            "香港姊妹買翡翠千祈唔好再做水魚，畀商場專櫃賺走一半差價！直接搵拾花集珠寶拿緬甸源頭貨，一樣水頭嘅手鐲同平安扣平過香港金行一大截，自然光實拍清清楚楚，件件跟權威證書送到屋企門口！想睇新款下面留言翡翠，我發畫冊畀你揀。拾花集珠寶，拾花集裡，拾美好。",
+            "香港姊妹買翡翠千祈唔好再做水魚，畀商場專櫃層層加價！直接搵拾花集珠寶拿緬甸源頭貨，一樣水頭嘅翡翠平過香港金行一大截，自然光實拍清清楚楚，件件跟權威證書送到屋企門口！想睇新款下面留言翡翠，我發畫冊畀你揀。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "product_spotlight": {
         "simp": (
-            "新加坡四十到七十岁的姐姐们听我一句劝，买飘花手镯千万别再去商场多花冤枉钱！看看拾花集珠宝这批缅甸源头一手货，水头清透戴上手立刻显白提气场，价钱比商场专柜硬生生省一半，几百新币起就能带走，配齐证书包邮寄到家！想看这批手镯底下留言手镯，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡四十到七十岁的姐姐们听我一句劝，买飘花手镯千万别再去商场多花冤枉钱！看看拾花集珠宝这批缅甸源头一手货，水头清透戴上手立刻提气场，直接按源头价拿，几百新币起就能带走，配齐证书包邮寄到家！想看这批手镯底下留言手镯，拾花集珠宝，拾花集里，拾美好。",
             "新加坡爱戴平安扣的姐姐先别划走，同样预算你在商场只能看普通款，在拾花集珠宝直接拿下冰透源头货！缅甸源头直接供货，温润清亮怎么搭衣服都显高级，专柜一件的钱这里直接挑两三件，件件带证书寄到家！想要款式画册底下留言平安扣，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "台灣四十到七十歲的姐姐們，別去百貨專櫃買貴了！看看拾花集珠寶這批緬甸源頭翡翠佛公，水頭清亮笑臉飽滿，上千款隨便挑，專櫃買一件的錢這裡能拿兩三件，台灣展廳還能現場試戴到滿意。想看新款底下留言佛公，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
-            "台灣愛戴飄花手鐲的姐姐，不要去專櫃多花冤枉錢了！看看拾花集珠寶剛到的緬甸源頭飄花手鐲，戴上手超顯白，滿盤隨便挑、同款直接省快一半，每件都附鑑定證書。想看手鐲款式底下留言手鐲，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣四十到七十歲的姐姐們，別去百貨專櫃買貴了！看看拾花集珠寶這批緬甸源頭翡翠，水頭清亮，千款翡翠任你挑，專櫃買一件的錢這裡能拿兩三件，件件配權威證書。想看新款底下留言畫冊，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣愛戴飄花手鐲的姐姐，不要去專櫃多花冤枉錢了！看看拾花集珠寶剛到的緬甸源頭飄花手鐲，滿盤隨便挑，少了中間商層層加價，每件都附鑑定證書。想看手鐲款式底下留言手鐲，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "香港姊妹買飄花手鐲千祈唔好急住去金行捱貴價，睇下拾花集珠寶呢批緬甸源頭貨先！水頭清亮戴上手即刻顯白顯貴氣，價錢比香港商場平差唔多一半，證書跟足包郵送到屋企門口！想睇下呢批手鐲下面留言手鐲，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "香港姊妹買飄花手鐲千祈唔好急住去金行捱貴價，睇下拾花集珠寶呢批緬甸源頭貨先！水頭清亮戴上手即刻顯貴氣，唔使交商場舖租，證書跟足包郵送到屋企門口！想睇下呢批手鐲下面留言手鐲，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
             "香港四十歲以上嘅姊妹最識貨，戴翡翠蛋面戒指想夠體面又唔使使冤枉錢，直接睇拾花集珠寶！緬甸源頭一手供貨，顆顆飽滿起光，專櫃買一件嘅錢呢度揀兩三件，一物一證送到屋企！想睇最新款式下面留言戒指，我發畫冊畀你慢慢揀。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "short_punch": {
         "simp": (
-            "在新加坡买翡翠不想当冤大头被专柜多赚一半，认准拾花集珠宝这一家源头就够了！全都是缅甸源头一手好货，上千款手镯挂件任你挑，专柜一件的钱这里直接带走两三件，配证书包邮寄到家！想要画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
-            "新加坡懂翡翠的姐妹早就集体绕开商场专柜，全都在抢拾花集珠宝的缅甸源头一手货！同样水头便宜差不多一半，几百新币起就能挑到透亮好货，每件带证书直接寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "在新加坡买翡翠不想在专柜多花冤枉钱，认准拾花集珠宝这一家缅甸源头直营店就够了！全都是缅甸源头一手好货，千款翡翠任你挑，专柜一件的钱这里直接带走两三件，配证书包邮寄到家！想要画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡懂翡翠的姐妹早就集体绕开商场专柜，全都在找拾花集珠宝的缅甸源头一手货！直接省掉中间商差价，几百新币起就能挑到透亮好货，每件带证书直接寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "這下全都要羨慕台灣姐姐了，在台灣買緬甸源頭翡翠竟然直接省下專櫃一半價！拾花集珠寶上千款手鐲跟掛件隨便挑，專櫃一件預算這裡帶走兩三件，件件配鑑定證書！想看最新款式底下留言加一，免費發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
-            "台灣買天然翡翠最不吃虧的地方我直接告訴你，認準拾花集珠寶台灣展廳就夠了！緬甸源頭一手供貨，上千款隨便挑、同樣種水比專櫃便宜一半，現場隨便試戴沒人空手走！底下留言翡翠，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "這下全都要羨慕台灣姐姐了，在台灣買緬甸源頭翡翠直接按源頭一手價拿！拾花集珠寶千款翡翠任你挑，專櫃一件預算這裡帶走兩三件，件件配鑑定證書！想看最新款式底下留言加一，發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣買天然翡翠最不吃虧的地方我直接告訴你，認準拾花集珠寶就夠了！緬甸源頭直營店，千款翡翠任你挑，少了中間商加價，自然光實拍看清種水！底下留言翡翠，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "香港姊妹買天然翡翠唔想再畀專櫃搵笨，記住拾花集珠寶呢間緬甸源頭直營就夠喇！上千款手鐲吊墜平過香港金行一半，專櫃一件錢呢度帶走兩三件，證書跟足包郵到屋企！想睇畫冊下面留言加一，拾花集珠寶，拾花集裡，拾美好。",
-            "香港搵好翡翠唔使再周圍撲喇，認住拾花集珠寶緬甸源頭一手貨，價錢直接劈半！水頭清亮件件跟權威證書，全港包郵送到屋企門口！想睇最新款式下面留言翡翠，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "香港姊妹買天然翡翠唔想再畀專櫃搵笨，記住拾花集珠寶呢間緬甸源頭直營就夠喇！過千款翡翠任你揀，專櫃一件錢呢度帶走兩三件，證書跟足包郵到屋企！想睇畫冊下面留言加一，拾花集珠寶，拾花集裡，拾美好。",
+            "香港搵好翡翠唔使再周圍撲喇，認住拾花集珠寶緬甸源頭一手貨，唔使交商場天價舖租！水頭清亮件件跟權威證書，全港包郵送到屋企門口！想睇最新款式下面留言翡翠，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "guest_story": {
         "simp": (
-            "到了新加坡才发现，真正懂翡翠的姐妹早就不逛商场专柜，全都偷偷直奔这家源头好货！我上手一试整盘飘花手镯水头清透起光，算下来竟然比专柜便宜一半，差点就多花大几千冤枉钱！亲眼验过才敢喊你来看，这就是拾花集珠宝！缅甸源头一手供货配鉴定证书，底下留言加一领画册，拾花集珠宝，拾花集里，拾美好。",
-            "差点在新加坡商场专柜多花一半冤枉钱，还好懂行的闺蜜一把拦住我，带我直奔这家缅甸源头好货！整盘手镯和挂件在自然光下透亮到惊艳，专柜一件的钱这里居然直接挑两三件，试完根本不想空手走！亲身比过才敢推，这就是拾花集珠宝！每件带证书包邮到家，底下留言画册看新款，拾花集珠宝，拾花集里，拾美好。",
+            "到了新加坡才发现，真正懂翡翠的姐妹早就不逛商场专柜，全都偷偷直奔这家源头好货！我上手一试整盘飘花手镯水头清透起光，算下来根本不用交专柜铺租，差点就多花大几千冤枉钱！亲眼验过才敢喊你来看，这就是拾花集珠宝！缅甸源头一手供货配鉴定证书，底下留言加一领画册，拾花集珠宝，拾花集里，拾美好。",
+            "差点在新加坡商场专柜多花冤枉钱，还好懂行的闺蜜一把拦住我，带我直奔这家缅甸源头好货！整盘手镯和挂件在自然光下透亮到惊艳，专柜一件的钱这里居然直接挑两三件，试完根本不想空手走！亲身比过才敢推，这就是拾花集珠宝！每件带证书包邮到家，底下留言画册看新款，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "台灣的姐姐，千萬別去專櫃買了，我剛在拾花集珠寶台灣展廳挑了這支飄花手鐲，水頭清透到驚豔，同款竟然直接省快一半！滿盤手鐲跟平安扣現場隨便試戴，難怪懂行的都往這跑。親眼驗過才敢推薦，這就是拾花集珠寶！緬甸源頭直供件件附證書，底下留言畫冊我傳給妳。拾花集珠寶，拾花集裡，拾美好。",
-            "差點在百貨專櫃多花一半冤枉錢，還好懂行朋友一把攔住我，帶我直奔拾花集珠寶台灣展廳！走進去整排飄花手鐲和蛋面超透亮，專櫃一件的錢這裡直接拿兩三件，逛完真不想空手走。親身挑過才敢說，這就是拾花集珠寶！緬甸源頭翡翠配權威證書，底下留言畫冊領最新款式。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣的姐姐，千萬別去專櫃買貴了，我剛看了拾花集珠寶這支飄花手鐲，水頭清透到驚豔，直接按源頭一手價拿！難怪懂行的都往這跑。親眼驗過才敢推薦，這就是拾花集珠寶！緬甸源頭直供件件附證書，底下留言畫冊我傳給妳。拾花集珠寶，拾花集裡，拾美好。",
+            "差點在百貨專櫃多花冤枉錢，還好懂行朋友一把攔住我，帶我找到拾花集珠寶！整盤飄花手鐲和蛋面超透亮，專櫃一件的錢這裡直接拿兩三件，逛完真不想空手走。親身挑過才敢說，這就是拾花集珠寶！緬甸源頭翡翠配權威證書，底下留言畫冊領最新款式。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "差啲喺商場金行多使一半冤枉錢，好彩識貨老友一把拉住我，帶我直衝呢間緬甸源頭好貨！上手一睇滿盤飄花手鐲同平安扣通透到發光，價錢平過金行一大截，睇完真係忍唔住挑多隻！親眼驗過先敢推介，呢度就係拾花集珠寶！件件跟權威證書全港包郵，下面留言畫冊發新款畀你，拾花集珠寶，拾花集裡，拾美好。",
+            "差啲喺商場金行多使冤枉錢，好彩識貨老友一把拉住我，帶我直衝呢間緬甸源頭好貨！上手一睇滿盤飄花手鐲同平安扣通透到發光，價錢平過金行一大截，睇完真係忍唔住挑多隻！親眼驗過先敢推介，呢度就係拾花集珠寶！件件跟權威證書全港包郵，下面留言畫冊發新款畀你，拾花集珠寶，拾花集裡，拾美好。",
             "嚟到香港先知，真正識貨嘅姊妹早就唔去金行專櫃做水魚，全搵呢間緬甸源頭直營！我親手試戴咗幾隻飄花手鐲，水頭又清又顯白，同樣預算喺呢度直接揀兩三件，難怪人人買完都回頭！親身睇過先敢講，呢度就係拾花集珠寶！證書跟足送到屋企，下面留言加一發畫冊畀你，拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "light_qa": {
         "simp": (
             "新加坡好多姐妹最怕买翡翠花冤枉钱，其实只要记住一条：绕开商场铺租，直接找源头！拾花集珠宝缅甸源头一手供货，专柜买一件的钱这里直接拿两三件，几百新币起就能挑到透亮好货，每件配权威证书直接寄到家！想先看款式底下留言翡翠，我发画册给你。拾花集珠宝，拾花集里，拾美好。",
-            "新加坡不少姐妹问我，同样预算凭什么别人戴的翡翠就是更透更亮？秘密就一句话：人家早就不去专柜交智商税了！拾花集珠宝缅甸源头直供，比商场专柜便宜差不多一半，自然光实拍配齐证书包邮寄到家！想看今年新款底下留言加一，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡不少姐妹问我，同样预算凭什么别人戴的翡翠就是更透更亮？秘密就一句话：人家早就不去专柜交铺租了！拾花集珠宝缅甸源头直营店，自然光实拍配齐证书包邮寄到家！想看今年新款底下留言加一，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "台灣好多姐姐買翡翠最怕買貴又怕看走眼，其實記住一條就夠了：直接跳過百貨專櫃找源頭！拾花集珠寶緬甸源頭一手供貨，上千款手鐲掛件隨便挑、同樣種水硬是比專櫃省一半，每件配權威證書，台灣展廳還能現場試戴到滿意！想先逛逛新款底下留言加一，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
-            "台灣不少姐妹聊到挑翡翠，都說百貨櫃位隨便問問就貴到嚇人，其實早就可以直接看源頭！拾花集珠寶緬甸源頭直供，砍掉層層轉手加價，專櫃一件預算這裡直接挑兩三件，每一件自然光看清實物、證書跟足！想看最新款式底下留言翡翠，免費領新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣好多姐姐買翡翠最怕買貴又怕看走眼，其實記住一條就夠了：直接跳過百貨專櫃找源頭！拾花集珠寶緬甸源頭一手供貨，千款翡翠任你挑，少了中間商加價，每件配權威證書！想先逛逛新款底下留言加一，發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣不少姐妹聊到挑翡翠，都說百貨櫃位隨便問問就貴到嚇人，其實早就可以直接看源頭！拾花集珠寶緬甸源頭直供，砍掉層層轉手加價，專櫃一件預算這裡直接挑兩三件，每一件自然光看清實物、證書跟足！想看最新款式底下留言翡翠，發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "香港好多街坊成日問，點解人哋用一樣預算買到嘅翡翠靚咁多，秘密得一句：唔好再去金行交舖租！拾花集珠寶緬甸源頭一手供貨，價錢平過香港商場差唔多一半，證書跟足順豐送到屋企門口！想睇最新款式下面留言加一，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "香港好多街坊成日問，點解人哋用一樣預算買到嘅翡翠靚咁多，秘密得一句：唔好再去金行交舖租！拾花集珠寶緬甸源頭一手供貨，唔使層層加價，證書跟足順豐送到屋企門口！想睇最新款式下面留言加一，我即刻發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
             "香港唔少姊妹第一次挑翡翠最驚做水魚買貴貨，其實認準緬甸一手源頭就搞掂！拾花集珠寶慳返商場層層加價，金行買一件嘅錢呢度直接揀兩三件，自然光實拍清清楚楚，一物一證寄到屋企！想睇下新款下面留言翡翠，我發畫冊畀你揀。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
@@ -3133,7 +3149,7 @@ def _pick_format_exemplars(
                 ("新加坡", target_name),
                 ("几百新币就能挑到水头透亮的好货", "同样预算直接挑到高出两档的好货"),
                 ("几百新币起就能挑到透亮好货", "同样预算直接挑到高出两档的好货"),
-                ("几百新币起就能带走", "花专柜一半预算就能带走"),
+                ("几百新币起就能带走", "直接按源头一手价带走"),
             ):
                 ex1 = ex1.replace(old, new)
                 ex2 = ex2.replace(old, new)
@@ -3154,7 +3170,10 @@ def _short_voice_style(profile: RegionProfile) -> str:
     return f"正常通用大白话（{profile.script_type}，不刻意拗方言），像爆款投流带货主播一样爽快有冲击力"
 
 
-_HIT_ORIGINALS_RAW_STONE_KEYWORDS = ("原石", "赌石", "切石", "开石", "毛料", "公盘", "切垮", "切涨")
+_HIT_ORIGINALS_RAW_STONE_KEYWORDS = (
+    "原石", "赌石", "切石", "开石", "毛料", "公盘", "切垮", "切涨",
+    "當場切", "当场切", "開一次窗", "开一次窗", "領一塊料", "领一块料", "切出",
+)
 _HIT_ORIGINALS_BRAND_SWAPS: tuple[tuple[str, str], ...] = (
     ("錦蟬珠寶", "拾花集珠寶"),
     ("锦蝉珠宝", "拾花集珠宝"),
@@ -3167,6 +3186,8 @@ _HIT_ORIGINALS_BRAND_SWAPS: tuple[tuple[str, str], ...] = (
     ("老彭", "花花"),
     ("中國台灣", "台灣"),
     ("中国台湾", "台湾"),
+    ("雲南瑞麗", "緬甸"),
+    ("云南瑞丽", "缅甸"),
     ("雲南源頭", "緬甸源頭"),
     ("云南源头", "缅甸源头"),
     ("家人們", "姐妹們"),
@@ -3234,13 +3255,8 @@ def load_copy_brain_playbook_notes(playbook_path: Path | None = None, *, max_cha
     raw = path.read_text(encoding="utf-8").strip()
     if not raw:
         return ""
-    # Prefer the concise user-preference section when present, or the whole short playbook
-    if "## 4. 主理人实改偏好" in raw and len(raw) > max_chars:
-        idx = raw.index("## 4. 主理人实改偏好")
-        snippet = raw[idx : idx + max_chars].strip()
-    else:
-        snippet = raw[:max_chars].strip()
-    block = f"【CopyBrain 现行文案心法与主理人偏好（实时同步自 PLAYBOOK.md）】\n{snippet}"
+    snippet = raw[:max_chars].strip()
+    block = f"【CopyBrain 现行大白话心法与口吻标杆（实时同步自 PLAYBOOK.md）】\n{snippet}"
     _COPY_BRAIN_PLAYBOOK_CACHE = (key, mtime, block)
     return block
 
@@ -3263,6 +3279,16 @@ def _primary_opening_region(profile: RegionProfile) -> str:
     return _PRIMARY_REGION_OPENERS.get(profile.id, profile.name)
 
 
+_CONVERSATIONAL_ANGLES: tuple[str, ...] = (
+    "日常佩戴与挑货质感（怎么挑不显老、衬肤色、配素色衣服，不提专柜）",
+    "二十年实体老店口碑与千款现货慢慢挑（在广东四会做了二十年，老客回头、千款翡翠任你挑，不提专柜）",
+    "自然光实拍看清种水与底子（不修图、发灰发闷的先刷掉、附权威鉴定证书，不提专柜）",
+    "犒劳自己或体面送礼（精美礼盒、自己戴或送长辈闺蜜都合适，不提专柜）",
+    "缅甸源头直营一手货盘（单买一件也按源头价、全境包邮到家省心放心，不提专柜）",
+    "同预算怎么把钱全花在翡翠上（聊清楚绕开中间商加价的实在道理，可自然带一句专柜租金对比，不硬骂）",
+)
+
+
 def build_stage1_copywriter_prompt(
     *,
     profile: RegionProfile,
@@ -3280,19 +3306,10 @@ def build_stage1_copywriter_prompt(
     ad_format = get_skeleton_ad_format(skeleton)
     spec = AD_FORMAT_SPECS[ad_format]
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    compact_skeleton: dict[str, Any] = {
-        "id": skeleton.get("id"),
-        "name": skeleton.get("name"),
-        "hook_logic": str(skeleton.get("mechanism") or "")[:90],
-        "focus_category": skeleton.get("focus_category") or "自选",
-    }
-    if topic is None and skeleton.get("generatorQuestions"):
-        compact_skeleton["question"] = skeleton["generatorQuestions"][0]
-    if skeleton.get("market_fit_note"):
-        compact_skeleton["market_fit_note"] = skeleton["market_fit_note"]
+    focus_category = str(skeleton.get("focus_category") or "").strip()
 
     codename_rule = (
-        "｜可用代号：" + "、".join(c["name"] for c in get_region_codenames(profile))
+        "｜可自然带一个代号：" + "、".join(c["name"] for c in get_region_codenames(profile))
         if skeleton.get("allowSuperCodename")
         else ""
     )
@@ -3319,32 +3336,13 @@ def build_stage1_copywriter_prompt(
     if is_direct_online:
         location_rule = "场景：品牌主理人直接推荐（不写展厅或面积）。"
     elif profile.id == "hk":
-        location_rule = "场景：可写香港当地展厅/巡展试戴，或源头直供包邮到家（不说展厅面积）。"
+        location_rule = "场景：可写香港当地展厅/巡展试戴，或缅甸源头直营包邮到家（不说展厅面积）。"
     elif profile.id == "tw":
         area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：可写台灣当地展厅/巡展试戴（{area_tip}），或源头直供寄到家。"
+        location_rule = f"场景：可写台灣当地展厅/巡展试戴（{area_tip}），或缅甸源头直营寄到家。"
     else:
         area_tip = "如需提规模自然说「千平米展厅 / 上千平米」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：可写{profile.name}当地展厅/巡展试戴（{area_tip}），或源头直供包邮到家。"
-
-    raw_proof = skeleton.get("assigned_act2_proof")
-    if isinstance(raw_proof, dict) and _proof_eligible_for_slot(
-        raw_proof, has_showroom=bool(profile.showroom_location), is_direct_online=is_direct_online,
-    ):
-        act2_proof = raw_proof
-    else:
-        act2_proof = _pick_single_act2_proof(
-            profile,
-            is_direct_online=is_direct_online,
-            skeleton_id=str(skeleton.get("id") or ""),
-            batch_used_briefs=batch_used_briefs,
-        )
-    act2_block = ""
-    if act2_proof:
-        act2_block = (
-            f"\n第二段实力背书（{act2_proof['id']}·{act2_proof['name']}）："
-            f"{act2_proof['proofAngle']}（要点：{'；'.join(act2_proof.get('keyClaims') or [])}）"
-        )
+        location_rule = f"场景：可写{profile.name}当地展厅/巡展试戴（{area_tip}），或缅甸源头直营包邮到家。"
 
     hit_corpus_block = format_hit_originals_101_block()
     if not hit_corpus_block:
@@ -3355,9 +3353,9 @@ def build_stage1_copywriter_prompt(
         hit_corpus_block = f"{hit_corpus_block}\n\n{playbook_notes}"
 
     stage_hdr = (
-        "第 1 步 选题与口播｜你是出海翡翠投流爆款编剧，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
+        "第 1 步 选题与口播｜你是拾花集珠宝的主播花花，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
         if topic is None
-        else "第 2 步 口播文案｜你是出海翡翠投流爆款编剧，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
+        else "第 2 步 口播文案｜你是拾花集珠宝的主播花花，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
     )
     topic_block = f"\n锁定选题：{json.dumps(topic, ensure_ascii=False)}" if topic is not None else ""
     avoid_parts = []
@@ -3369,11 +3367,13 @@ def build_stage1_copywriter_prompt(
     extra_block = f"\n本批重点：{brand_brief}" if brand_brief.strip() else ""
     fb_block = f"\n【修正意见】：{revision_feedback}" if revision_feedback.strip() else ""
 
-    spotlight_tail = (
-        f"顺势带出本条聚焦品类「{compact_skeleton['focus_category']}」的质感与价差，不套陈词"
-        if compact_skeleton["focus_category"] != "自选"
-        else "像 101 原片一样直接打透源头实力与价差，不必每条硬塞单品举例；若自然顺口提货品，可在吊坠、蛋面戒指、珠串项链、耳坠、套装、无事牌、手镯、平安扣里自由选或直接说「满盘源头翡翠」，避免千篇一律"
-    )
+    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
+    angle_hint = _CONVERSATIONAL_ANGLES[(len(batch_used_briefs or []) + sk_seed) % len(_CONVERSATIONAL_ANGLES)]
+    if focus_category and focus_category != "自选":
+        angle_hint = f"{angle_hint}｜本条可顺带聊「{focus_category}」"
+    elif skeleton.get("id") == "S25":
+        angle_hint = "四十到七十岁的姐姐们日常挑翡翠（亲切点名、自然聊挑款质感，不提专柜）"
+
     cta_pool = (
         ("加一", "六六六", "八八八", "翡翠", "新款", "畫冊", "圖冊")
         if profile.script_type == "繁體中文"
@@ -3385,7 +3385,6 @@ def build_stage1_copywriter_prompt(
         if str(b.get("cta_keyword") or "").strip()
     }
     fresh_ctas = [c for c in cta_pool if c not in used_ctas] or list(cta_pool)
-    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
     suggested_cta = fresh_ctas[sk_seed % len(fresh_ctas)]
     return f"""{stage_hdr}
 
@@ -3393,17 +3392,17 @@ def build_stage1_copywriter_prompt(
 
 ---
 【本次任务】
-市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}）｜体裁：{spec['name']}（{duration_rule}）
+市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}）｜节奏：{spec['name']}（{duration_rule}）
 口吻：{_short_voice_style(profile)}{codename_rule}
 {location_rule}
-骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
+切入方向：{angle_hint}{topic_block}{avoid_block}{extra_block}{fb_block}
 
-【三段式结构（同一人一口气说完，大胆说人话、有冲击力）】
-1. 第一段·抓停点题：第一句话最好同时包含「地区（{opening_markers}）+ 人群（姐姐/姐妹）+ 货（翡翠）」三要素（至少含 2 个，防浪费精准流量，如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们买翡翠…」），自然成句不写孤立电报体，并点题拾花集珠宝；学 101 原片直接讲翡翠和反差，不必每次报一串品类菜名。
-2. 第二段·实力背书：紧接拾花集珠宝缅甸源头直供实力，结合上方实力背书自由发挥，{spotlight_tail}。
-3. 第三段·发画册引咨询：自然收口发最新翡翠画册或图册（本条建议留言口令：「{suggested_cta}」，句式随正文变化不死背），落「{slogan}」（全片至少两处拾花集，不写网购/线上下单）。
-
-输出 JSON：先写 title 和一口气说完的整篇 copywriting，按三段自然句界原样切进 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；附 hook（第一句开头）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑）。"""
+【5 条大白话要求（像面对面聊天一样自然说完）】
+1. 好好说人话：句子完整连贯、有自然语气过渡，只聊透 1–2 个真实看点；绝不把卖点切成四字/六字广告标语硬拼，也别老重复「老实说/说句实在话」同一个口头禅。
+2. 开头自然圈人：第一句话自然带出「地区（{opening_markers}）+ 姐姐/姐妹 + 翡翠」（至少占两样），自然成句不写孤立电报体，除非切入方向明确提到，否则别动不动踩专柜。
+3. 品牌与红线：自然提到两处「拾花集珠宝」，结尾落「{slogan}」；原料说缅甸翡翠（严禁广东源头/四会源头），不说「同款」也不复读「省快一半/省一半」，不写阿拉伯数字、不写「免费」、不写网购/线上下单。
+4. 收口发图册：自然请姐姐在底下留言口令「{suggested_cta}」，发你最新翡翠图册/画册（句式随正文走，不死背）。
+5. 输出 JSON：先写 title 和一口气说完的整篇 copywriting，再按自然句界把整篇原样分成 guest_copy（开头）/ pivot_line（中段）/ spokesperson_copy（收口），三段直接拼起来等于 copywriting；附 hook（第一句）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑）。"""
 
 
 _CHINESE_DIGITS = "零一二三四五六七八九"
@@ -3469,7 +3468,6 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
         ("A貨", "天然真翡翠"), ("A货", "天然真翡翠"), ("a货", "天然真翡翠"),
         ("評論區扣", "底下留言"), ("评论区扣", "底下留言"),
         ("工廠價", "源頭價"), ("工厂价", "源头价"),
-        ("買到就是賺到", "比專櫃省一半"), ("买到就是赚到", "比专柜省一半"),
         ("愛玉", "愛翡翠"), ("爱玉", "爱翡翠"),
         ("買玉", "買翡翠"), ("买玉", "买翡翠"),
         ("挑玉", "挑翡翠"), ("選玉", "選翡翠"), ("选玉", "选翡翠"),
@@ -3477,8 +3475,6 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
         ("玉石", "翡翠"), ("玉友", "翠友"),
         ("這塊玉", "這塊翡翠"), ("这块玉", "这块翡翠"),
         ("這件玉", "這件翡翠"), ("这件玉", "这件翡翠"),
-        ("省一筆", "省一半"), ("省一笔", "省一半"),
-        ("貴一截", "貴一半"), ("贵一截", "贵一半"),
     )
     for old, new in replacements:
         if old in out:
@@ -3709,12 +3705,12 @@ def validate_stage1_copy(
     if duration is not None and _WEAK_MOMENTS_OPENER_RE.search(first_sentence):
         issues.append(
             "开篇第一句太弱或太绕（没语言冲击力、不像爆款广告），"
-            "请直接用强劝阻、专柜价差或省一半狠句拍停滑屏"
+            "请直接用强劝阻、专柜价差或一手源头直营狠句拍停滑屏"
         )
     if duration is not None and not _AD_HOOK_PUNCH_RE.search(guest[:50]):
         issues.append(
             "开篇第一段缺少爆款广告抓停钩子（不够抓注意力），"
-            "请自然带出强劝阻/价差/热议/眼红/省一半/宽龄段姐姐喊停之一"
+            "请自然带出强劝阻/价差/热议/眼红/源头直营/宽龄段姐姐喊停之一"
         )
     if not _has_first_3s_region_marker(copy, hook, profile):
         issues.append(f"开头前十六个发声字及 hook 须含【{profile.name}】地区或城市标识")
@@ -3764,12 +3760,12 @@ def validate_stage1_copy(
     if _EXAGGERATED_PRICE_GAP_RE.search(copy):
         issues.append(
             "价差表述过于夸张（请勿写「专柜几万块、这里只要几千块」这种十倍价差），"
-            "请改为真实可信的「这里只要专柜一半」或「专柜买一件的钱，这里可以拿两三件 / 拿三件」"
+            "请改为真实可信的「专柜买一件的钱，这里可以拿两三件」或「同预算种水直接升一档」"
         )
     if _LOW_PRICE_HIGH_ICE_RE.search(copy):
         issues.append(
             "价格与种水档次不符常识（请勿写「几百/几千块买冰种/高冰/玻璃种」），"
-            "请改为「这里只要专柜一半」或「专柜买一件的钱，这里可以拿三件」"
+            "请改为「专柜买一件的钱，这里可以拿两三件」或「同预算种水升一档」"
         )
 
     return issues

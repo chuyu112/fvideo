@@ -132,7 +132,8 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
             assert f"开口喊国家/地区大名：{expected_opener}" in task_part
             leaks = [city for city in subcities if city in task_part]
             assert leaks == [], f"{profile.id}/{sk['id']} 残留小城市词：{leaks}"
-            assert "第二段实力背书（" in task_part
+            assert "切入方向：" in task_part
+            assert "第二段实力背书（" not in task_part
             assert len(task_part) < 1500
 
     sk25 = next(s for s in library["skeletons"] if s["id"] == "S25")
@@ -330,9 +331,10 @@ def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_pa
         recent_history=recent, batch_used_briefs=[{"persona": "雨伞店老板"}], duration=26,
     )
     for expected in [
-        skeleton["generatorQuestions"][0], "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
+        "切入方向：", "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
     ]:
         assert expected in prompt
+    assert skeleton["generatorQuestions"][0] not in prompt
     for visual in ["50–62mm", "20–38mm", "无凹槽", "@图片1", "光学融合", "代号池"]:
         assert visual not in prompt
     authorized = assets.build_stage1_copywriter_prompt(
@@ -572,7 +574,11 @@ def _mock_narrative(
         nonlocal copy_calls
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             idx = copy_calls % 9
             item = _copy(skeleton, idx)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
@@ -580,11 +586,19 @@ def _mock_narrative(
                 data["guest_copy"] += "留言拿画册。"
             copy_calls += 1
         elif prompt.startswith("第 1 步"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             item = _copy(skeleton, copy_calls % 9)
             data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
         elif prompt.startswith("第 2 步"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             topic = json.loads(prompt.split("已确定的选题与简报：", 1)[1].splitlines()[0])
             number = int(topic["creative_brief"]["persona"].removeprefix("人物身份"))
             item = _copy(skeleton, number)
@@ -1232,7 +1246,11 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
     async def same_story_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             item = _copy(skeleton, 0)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
         else:
@@ -1296,7 +1314,11 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
     async def fast_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             item = _copy(skeleton, 0)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
         else:
@@ -1435,7 +1457,11 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
     async def partial_fail_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            skeleton = (
+            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
+            if "骨架：" in prompt
+            else {"id": "S01", "name": "口播测试"}
+        )
             item = _copy(skeleton, 0)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
             if "r1_v2" in req.node_name:

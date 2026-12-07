@@ -150,10 +150,21 @@ class CopyBrainWriterAgent:
                 }
             except Exception:
                 pass
+            sample_hits: list[str] = []
+            try:
+                from workflows.shihuaji_assets import load_hit_originals_101
+
+                entries = load_hit_originals_101()
+                same_reg = [e["text"] for e in entries if default_region in e.get("region", "")]
+                pool = same_reg[:12] if same_reg else [e["text"] for e in entries[:12]]
+                sample_hits = pool[:12]
+            except Exception:
+                pass
             return {
                 "playbook_version": self.store.current_playbook_version(),
                 "playbook_md": playbook_md,
                 "playbook_chars": len(playbook_md),
+                "real_hit_spoken_samples": sample_hits,
                 "region_localization_spec": region_spec,
                 "brand_guardrails": {
                     "read_only": True,
@@ -356,56 +367,29 @@ class CopyBrainWriterAgent:
             )
         )
         return (
-            "你是 CopyBrain 前端获客自主编剧 Agent。\n"
-            "核心「道」（不可动摇的第一性原理）：\n"
-            "1. 唯一北极星目标 = 获客（让公域刷到视频的人停下来，并带着低阻力理由立刻评论留暗号/问价/问地址/私信）。\n"
-            "2. 前端绝不抢后端的活：不在公域长篇讲课、不做深度科普或强行推销。\n"
-            "3. 合规底线只读不可违背（由 brand_guardrails.yaml 定义）。\n\n"
-            "开放「术」（绝不锁死单一形态或固定时长）：\n"
-            "- 你可以自由选择任意商业宣传片形态 `content_format`（如 15s 视觉冲击快剪、20–30s 探展口播、"
-            "黑底金字 Q&A 卡、纯高端货运镜、自问自答物流清障或自创 `freeform`）"
-            "与任意合适时长 `duration_sec`，无需拘泥于单一骨架。\n"
+            "你是拾花集珠宝的主播口播编剧（CopyBrain），面对手机镜头跟海外华人姐姐聊天卖翡翠。\n"
+            f"本次任务：为地区 `{region}`、平台 `{platform}`、目标 `{goal}` "
+            f"写 {count} 条自然顺口的口播文案。{brief_line}\n\n"
+            "【大白话写稿要求】\n"
+            "1. 像真人面对面跟熟客姐姐聊天一样说完整人话：句子连贯有喘气感，"
+            "每条只聊透 1–2 个真看点，绝不把卖点切成四字/六字广告标语硬拼，也不套书面营销黑话。\n"
+            "2. 第一句话自然带出地区大名 + 姐姐/姐妹 + 翡翠（至少两样），自然成句；"
+            "多条之间切入角度拉开（日常佩戴质感、二十年实体口碑、千款现货、自然光实拍、"
+            "犒劳自己/送礼等），不要条条都在踩专柜。\n"
+            "3. 品牌底线只读不可违背（见 brand_guardrails.yaml）：品牌叫「拾花集珠宝」"
+            "（提两处，结尾落品牌 slogan），原料说缅甸翡翠（严禁广东源头/四会源头），"
+            "不说「同款」也不复读「省快一半/省一半」，不写阿拉伯数字，不写「免费」，"
+            "不写网购/线上下单。\n"
+            "4. 时长默认 20–26 秒（约 100–135 字）；收口用简短顺手的评论口令"
+            "（加一/六六六/八八八/翡翠/新款/图册/画册）发最新翡翠图册/画册。\n"
+            f"5. 至少 {explore_pct}% 尝试新切入角度（`explore_mode: true`）。\n"
             f"{skit_rule}"
-            f"- 保留至少 {explore_pct}% 的探索配额（`explore_mode: true`）用于验证拆解出的高实证新基因或新形态。\n\n"
-            f"本次任务：为地区 `{region}`、平台 `{platform}`、目标 `{goal}` 创作 {count} 条文案。{brief_line}\n"
-            "地区全域本土化铁律（地区 → 文案 → 提示词 → 生成视频内容）："
-            "目标地区直接决定对白与旁白语言（含字形/货币/双语字幕）、出镜人物发型、气候与阶层服饰穿搭、"
-            "城市地标、微观街景与生活场景；写 `copywriting` 与 `structure_beats` 时"
-            "务必完整体现该地区的六维本土化细节。\n"
-            "真实人设、多元叙事与商业常识铁律（最高准则：写文案要带脑子，懂常识，懂人性，不浮夸！）：\n"
-            "1. 叙事结构多元化随机：绝不是每条都写成「访客去逛展厅」！"
-            "自由在「品牌/主理人直接推荐」「单品自然光实拍/预算对比」「痛点解答」「偶尔来客逛展」之间多元随机切换。\n"
-            "2. 真实人设与身份边界（访客就不是花花！）："
-            "若前 15 秒采用当地访客/顾客视角，她就只是普通买家——保持人设简单自然"
-            "（一条讲透一个日常场景，绝不硬编复杂职业支线如回某区教琴再被家长追问，"
-            "也不编造「请假跨岛/请假去」等刻意折腾），前 15 秒完全可以自然提及「拾花集珠宝」；"
-            "转入后段时**严禁突然自称「我是花花 / 我係花花」或写「花花带你挑」**，"
-            "应自然承接「这就是拾花集珠宝 / 呢度就係拾花集珠寶」；"
-            "只有非访客、由主理人亲自直说时才可自称「我是花花」"
-            "（大陆专业做翡翠二十年的团队，照顾当地字形、称呼与货币习惯，不堆砌「呢/啦/喔」尾音）。\n"
-            "3. 展厅与收口 CTA 原则：根据主题选择当地展厅体验或品牌直接推荐，开头直接讲货品卖点。"
-            "主理人直接推荐不报展厅面积，结尾不用刻意请观众留言要地址。"
-            "按实测百条原片数据，八成高转化收口为极简评论口令"
-            "（中文数字「一一一/六六六/八八八/加一」或两字词「画册/报价/平安扣/无事牌/翡翠」）"
-            "搭配**「发你最新翡翠画册 / 详细报价」**（比空泛的「我带你挑」更有获得感）。"
-            "原料产地永远说缅甸翡翠，严禁说「广东源头/四会源头」，口播禁用阿拉伯数字。\n"
             f"{regional_copy_rule}"
-            "4. 懂商业地产常识、时间线逻辑与地道行话：\n"
-            "   - 三千平米超大展厅（如曼谷三千多平 / 台湾郊区九百多坪）只限于特定大场地，严禁一刀切统一套用到其他地区！"
-            "香港、新加坡寸土寸金，展厅面积不可能跟台湾郊区比（严禁写香港三万二千呎、新加坡三万两千平方尺）；"
-            "加拿大、澳大利亚即便开展厅也就几百平精品空间。\n"
-            "   - 即使在合适地区且确实是来客视角提到面积（同批最多一条，绝不条条复读），"
-            "**绝对禁止说「面积超过XXXX的展厅/拾花集」「专程去超过XXXX的拾花集珠宝展厅」**（太假！），"
-            "必须拆成真人自然短句（例：「表姐带我去拾花集珠宝，展厅很大，有九百多坪」「我专程去了拾花集珠宝，展厅就在曼谷，有三千多平，很阔气」；"
-            "香港则写精致雅致或「展厅很宽敞，有一两千呎」或不报面积）。"
-            "香港粤语用字准确（「交畀」勿写「交界」，「夾紅的」勿写「拼紅的士」，「等好翡翠人人戴得起」勿写「讓」，且严禁放工与午休混用等时间线矛盾）；翡翠行话说「打灯看种水、量厚装」，勿造词「看晶底」。\n"
             "工作流程：\n"
-            f"- 你有最多 {self.config.max_writer_tool_turns} 轮自主决策机会。"
-            "可调用工具：`read_playbook_and_guardrails`、`query_attribution_leaderboard`、"
-            "`search_viral_patterns`、`get_recent_copies`、`browse_strategy_seeds`。\n"
-            "- 收集足够依据后，输出 `action: \"finalize_drafts\"` 提交最终 `drafts`"
-            "（每条必须附带 `hypothesis`、`explore_mode`、`content_format`、"
-            "`duration_sec`、`structure_beats`、`lineage`）。"
+            f"- 最多 {self.config.max_writer_tool_turns} 轮工具调用，先调用 "
+            "`read_playbook_and_guardrails` 看大白话心法和真实爆款原话"
+            "（也可按需查 `get_recent_copies` 避重或 `query_attribution_leaderboard`），"
+            "然后输出 `action: \"finalize_drafts\"` 提交最终 `drafts`。"
         )
 
     async def _review_draft_fresh(
@@ -424,26 +408,17 @@ class CopyBrainWriterAgent:
         # Fresh-context Independent Reviewer: no writer tool_trace or thought history.
         regional_copy_rule = f"{TAIWAN_COPY_RULE}\n" if get_region_profile(region).id == "tw" else ""
         prompt = (
-            "你是完全独立的前端获客文案质检评审员（全新隔离上下文，未参与创作，禁止为作者辩护）。\n"
-            f"目标市场：{region}｜目标平台：{platform}｜北极星目标：{goal}\n"
-            "请围绕以下前端获客维度严格评审：\n"
-            "1. 前 3 秒停滑抓力（Hook stop-scroll power）；\n"
-            "2. 低阻力真实联系/询盘理由（优先用极简评论口令换取「发你最新翡翠画册 / 详细报价」，"
-            "不用刻意要地址，也避免空泛的「我带你挑」）；\n"
-            "3. 身份边界与人设自然度（访客绝不能前半段演买家、后半段突然自称「我是花花 / 我係花花」；"
-            "访客人设保持简单自然，严禁硬编复杂职业支线如回某区教琴再被家长追问，"
-            "严禁编造「请假跨岛/请假去」等刻意折腾，严禁放工与午休混用等时间线穿帮；"
-            "台湾口播不得连发油腻「呢/啦/喔」尾音）；\n"
-            "4. 商业常识 + 地道行话检查（严禁给香港/新加坡或加澳乱套三千平米/三万二千呎超大面积"
-            "或「面积超过XXXX的展厅」前置定语腔；非访客直卖不写展厅；"
-            "香港粤语不得出现「交界」代「交畀」、「拼紅的士」代「夾紅的」；翡翠行话不得造词「看晶底」）；\n"
-            "5. 前端边界（是否过度解释或抢占后端销售讲课，导致说完就走、没有咨询缺口）。\n\n"
+            "你是独立的口播文案听审员（全新隔离上下文）。只看两点：有没有说人话、有没有踩品牌红线。\n"
+            f"目标市场：{region}｜平台：{platform}\n"
+            "检查标准：\n"
+            "1. 读出声像不像真人在正常聊天（严禁把卖点拼成电报短句或广告腔，但不要把自然口语改死板）；\n"
+            "2. 第一句是否自然圈人，收口留口令发图册是否顺手，时长是否 ≥ 20 秒；\n"
+            "3. 有没有踩红线（广东源头/四会源头、阿拉伯数字、同款、省快一半复读、混称玉、违背当地常识）。\n\n"
             f"{regional_copy_rule}"
             f"待审标题：{draft.get('title', '')}\n"
-            f"内容形态与时长：{draft.get('content_format', 'freeform')} / {draft.get('duration_sec', 30)}s\n"
+            f"时长：{draft.get('duration_sec', 24)}s\n"
             f"待审文案正文：\n{draft.get('copywriting', '')}\n\n"
-            "请严格按 JSON Schema 返回评审结论（verdict: pass|fail|uncertain, score, blocking_issues, "
-            "non_blocking_issues, evidence_checked, recommended_next_step）。"
+            "请按 JSON Schema 返回评审结论。"
         )
         req = CapabilityRequest(
             capability=CapabilityType.LLM_STRUCTURED,
