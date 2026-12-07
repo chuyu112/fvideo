@@ -955,11 +955,11 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "ESCALATED"
         assert [req.node_name for req in mock.calls] == [
-            "copy_r1_v1_try1", "prompt_r1_v1_try1", "prompt_r1_v1_try2",
+            "copy_r1_v1_try1", "prompt_r1_v1_try1",
         ]
         draft = rec["state"]["skeleton_drafts"][0]
         assert draft["copy"]["skeleton_id"] == "S03" and draft["copy"]["creative_brief"]
-        assert draft["stage2"]["failures"] == 2
+        assert draft["stage2"]["failures"] == 1
         assert len(assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)) == 1
 
 

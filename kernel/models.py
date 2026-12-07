@@ -53,6 +53,7 @@ class CapabilityRequest(BaseModel):
     input_files: list[str] = Field(default_factory=list)
     output_schema: dict[str, Any] | None = None
     preferred_provider: str | None = None  # 允许显式覆写默认路由
+    allow_fallback: bool = True  # False 时仅调用 preferred_provider，失败直接报错不自动切换其他插件
     idempotent: bool = True
     artifact_path_field: str | None = None  # 缓存命中时需校验磁盘文件非空的字段名
     quota_bucket: str | None = None  # 如 "hero_video_shots"

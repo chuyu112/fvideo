@@ -139,10 +139,18 @@ class CapabilityRouter:
             },
         }
 
-    def resolve_chain(self, capability: str, preferred: str | None = None) -> tuple[RouterSnapshot, list[str]]:
+    def resolve_chain(
+        self,
+        capability: str,
+        preferred: str | None = None,
+        *,
+        allow_fallback: bool = True,
+    ) -> tuple[RouterSnapshot, list[str]]:
         snap = self._snapshot
         chain = list(snap.routes.get(capability, []))
         if preferred and preferred in snap.providers:
+            if not allow_fallback:
+                return snap, [preferred]
             chain = [preferred] + [p for p in chain if p != preferred]
         if not chain:
             raise LookupError(f"能力 {capability} 未配置任何可用插件路由")

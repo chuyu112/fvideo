@@ -81,13 +81,17 @@ class GuardedExecutor:
                 )
                 raise QuotaExceededError(f"配额超限: {req.quota_bucket} ({cur}/{max_allowed})")
 
-        # 3. 路由解析 + 熔断降级链执行
-        snap, chain = self.router.resolve_chain(req.capability.value, req.preferred_provider)
+        # 3. 路由解析 + 熔断降级链执行（allow_fallback=False 时仅执行用户指定插件，有故障直接报错）
+        snap, chain = self.router.resolve_chain(
+            req.capability.value,
+            req.preferred_provider,
+            allow_fallback=req.allow_fallback,
+        )
         errors: list[str] = []
 
         for provider_name in chain:
             breaker = self.router.get_breaker(provider_name)
-            if breaker.is_open():
+            if req.allow_fallback and breaker.is_open():
                 errors.append(f"{provider_name}: circuit_open")
                 continue
 

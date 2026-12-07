@@ -34,8 +34,8 @@ from plugins.custom.libtv_cli import (
     plan_libtv_count_chunks,
 )
 from workflows.shihuaji import (
-    ParallelVideoProduction,
     SKELETON_JOB_FIELDS,
+    ParallelVideoProduction,
     active_video_batches,
     format_elapsed_sec,
     format_stage_timings,
@@ -364,6 +364,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 payload=payload,
                                 output_schema=SINGLE_REGION_SCHEMA,
                                 preferred_provider=preferred_provider,
+                                allow_fallback=False,
                                 idempotent=False,
                                 timeout_sec=3600,
                             ),
@@ -843,6 +844,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     "work_dir": str(work_dir),
                 },
                 preferred_provider=video_provider,
+                allow_fallback=False,
                 idempotent=False,
                 timeout_sec=240,
             ),
@@ -953,6 +955,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             },
                             input_files=ref_files,
                             preferred_provider=video_provider,
+                            allow_fallback=False,
                             idempotent=True,
                             artifact_path_field="output_path",
                             timeout_sec=min(3600, max(720, 600 * len(chunks))),

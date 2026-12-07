@@ -287,6 +287,7 @@ class NarrativeEngine:
                         payload=payload,
                         output_schema=schema,
                         preferred_provider=self.provider,
+                        allow_fallback=False,
                         idempotent=True,
                         timeout_sec=3600,
                     ),
@@ -299,7 +300,12 @@ class NarrativeEngine:
                 if not issues:
                     return item
                 feedback = "；".join(issues)
-            except (RuntimeError, ValueError) as exc:
+            except RuntimeError as exc:
+                # 选定模型本身报错（超时/配额/进程退出等）：直接如实报错，不静默切模型也不暗中重试
+                attempt_state.update(failures=attempt, feedback=str(exc))
+                await checkpoint()
+                raise NarrativeDraftError(f"{message}失败：{exc}") from exc
+            except ValueError as exc:
                 feedback = str(exc)
             attempt_state.update(failures=attempt, feedback=feedback)
             await checkpoint()

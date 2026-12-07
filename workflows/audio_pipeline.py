@@ -186,6 +186,7 @@ async def run_commercial_seed_audio_pipeline(
                     payload=gen_payload,
                     input_files=input_files,
                     preferred_provider=audio_provider,
+                    allow_fallback=False,
                     idempotent=False,
                     timeout_sec=240,
                 ),

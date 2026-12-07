@@ -486,3 +486,59 @@ async def test_libtv_mcp_adapter_real_tool_mapping_and_auth_guard(monkeypatch: p
             )
         )
     assert token_exc.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_allow_fallback_false_surfaces_error_without_switching_provider(tmp_path: Path) -> None:
+    """When allow_fallback=False, a failing preferred_provider must fail immediately and never invoke fallback providers."""
+    from kernel.guard import GuardedExecutor
+    from kernel.models import CapabilityResult
+    from kernel.router import CapabilityRouter
+    from kernel.store import StateStore
+    from transports.base import BaseProvider
+
+    class _FailProvider(BaseProvider):
+        def __init__(self, name: str) -> None:
+            self.name = name
+            self.calls = 0
+
+        async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
+            self.calls += 1
+            raise RuntimeError("chosen model crashed")
+
+    class _BackupProvider(BaseProvider):
+        def __init__(self, name: str) -> None:
+            self.name = name
+            self.calls = 0
+
+        async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
+            self.calls += 1
+            return CapabilityResult(status="completed", provider=self.name, data={"ok": True})
+
+    reg_path = tmp_path / "registry.yaml"
+    reg_path.write_text("routes:\n  llm.structured:\n    - primary.llm\n    - backup.llm\n", encoding="utf-8")
+    store = StateStore(tmp_path / "runs.db")
+    await store.init()
+    router = CapabilityRouter(reg_path)
+    primary = _FailProvider("primary.llm")
+    backup = _BackupProvider("backup.llm")
+    router.register_provider("primary.llm", primary)
+    router.register_provider("backup.llm", backup)
+    router.reload_from_yaml()
+
+    executor = GuardedExecutor(store, router)
+    with pytest.raises(RuntimeError, match="chosen model crashed"):
+        await executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.LLM_STRUCTURED,
+                run_id="r_nofb",
+                node_name="n1",
+                payload={"prompt": "hi"},
+                preferred_provider="primary.llm",
+                allow_fallback=False,
+                idempotent=False,
+            ),
+            budget_state={},
+        )
+    assert primary.calls == 1
+    assert backup.calls == 0
