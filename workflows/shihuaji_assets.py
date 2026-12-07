@@ -3236,12 +3236,12 @@ def build_stage1_copywriter_prompt(
     if is_direct_online:
         location_rule = "定位：非访客·品牌/主理人直接推荐（可自称花花，严禁提及「展厅/展廳」或面积）。"
     elif profile.id == "hk":
-        location_rule = "地点：可自然写香港当地展厅/精品巡展现场试戴，也可写源头直供包邮到家（香港不写展厅面积）。"
+        location_rule = "地点：可自然写香港当地展厅/精品巡展现场试戴，也可写源头直供包邮到家（香港不说展厅面积）。"
     elif profile.id == "tw":
-        area_tip = "如需提规模自然说「三百坪 / 三百多坪」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
+        area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
         location_rule = f"地点：可自然写台灣当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供寄到家。"
     else:
-        area_tip = "如需提规模自然说「千平米 / 上千平米」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
+        area_tip = "如需提规模自然说「千平米展厅 / 上千平米」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
         location_rule = f"地点：可自然写{profile.name}当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供包邮到家。"
     tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
 

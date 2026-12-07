@@ -1067,9 +1067,9 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
-    assert "三百坪" in tw_prompt_first
-    assert "香港不写展厅面积" in hk_prompt_first
-    assert "千平米" in ca_prompt_first
+    assert "幾百坪展廳" in tw_prompt_first and "三百坪" in tw_prompt_first
+    assert "香港不说展厅面积" in hk_prompt_first
+    assert "千平米展厅" in ca_prompt_first
 
     # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
     from dataclasses import replace
