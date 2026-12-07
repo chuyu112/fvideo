@@ -3399,7 +3399,7 @@ def build_stage1_copywriter_prompt(
 骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
 
 【三段式结构（同一人一口气说完，大胆说人话、有冲击力）】
-1. 第一段·抓停点题：前 16 字喊地区大名，直切痛点/反差或宽龄段点名（如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」）并点题拾花集珠宝；学 101 原片直接讲翡翠和反差，不必每次报一串品类菜名。
+1. 第一段·抓停点题：第一句话最好同时包含「地区（{opening_markers}）+ 人群（姐姐/姐妹）+ 货（翡翠）」三要素（至少含 2 个，防浪费精准流量，如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们买翡翠…」），自然成句不写孤立电报体，并点题拾花集珠宝；学 101 原片直接讲翡翠和反差，不必每次报一串品类菜名。
 2. 第二段·实力背书：紧接拾花集珠宝缅甸源头直供实力，结合上方实力背书自由发挥，{spotlight_tail}。
 3. 第三段·发画册引咨询：自然收口发最新翡翠画册或图册（本条建议留言口令：「{suggested_cta}」，句式随正文变化不死背），落「{slogan}」（全片至少两处拾花集，不写网购/线上下单）。
 
