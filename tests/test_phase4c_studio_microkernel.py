@@ -1061,6 +1061,59 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         after_del = del_resp.json()["batch"]
         assert len(after_del["jobs"]) == 3
         assert [j["index"] for j in after_del["jobs"]] == [1, 2, 3]
+        assert del_resp.json()["run_deleted"] is False
+
+        # Individual job PATCH edit: title + free-form copywriting + video_prompt + duration persist to DB
+        edit_target_id = after_del["jobs"][1]["id"]
+        edit_resp = client.patch(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
+            json={
+                "title": "手动精修标题测试",
+                "copywriting": "台湾的姐姐们，买翡翠别去百货多花冤枉钱，来拾花集三百坪源头展厅自然光随便挑，比专柜省一半，留言画册免费发你。拾花集珠宝，拾花集里，拾美好。",
+                "video_prompt": "【本条视频总时长：26秒｜手动精修提示词】自然光实拍飘花手镯特写",
+                "duration": 26,
+            },
+        )
+        assert edit_resp.status_code == 200
+        assert set(edit_resp.json()["changed"]) >= {"标题", "文案", "提示词"}
+        reloaded_batch = client.get(f"/api/v1/studio/batches/{sel_run_id}").json()["batch"]
+        edited_job = next(j for j in reloaded_batch["jobs"] if j["id"] == edit_target_id)
+        assert edited_job["title"] == "手动精修标题测试"
+        assert "手动精修提示词" in edited_job["video_prompt"]
+        assert edited_job["duration"] == 26
+
+        # Deleting the sole job of a standalone batch deletes the run itself cleanly (run_deleted=True)
+        solo_resp = client.post(
+            "/api/v1/studio/batches",
+            json={
+                "regions": ["新加坡"],
+                "variants_per_region": 1,
+                "model_id": "wan_3_0",
+                "duration": 26,
+                "resolution": "720p",
+                "ratio": "9:16",
+                "references": {
+                    "protagonist": str(huahua),
+                    "storefront": str(storefront),
+                    "lobby": str(lobby),
+                    "reference_audio": str(long_audio),
+                },
+                "use_fallback_planner": True,
+                "plan_only": True,
+            },
+        )
+        assert solo_resp.status_code == 200
+        solo_run_id = solo_resp.json()["run_id"]
+        solo_batch = _wait_run(solo_run_id)
+        solo_job_id = solo_batch["jobs"][0]["id"]
+        solo_del = client.post(
+            f"/api/v1/studio/batches/{solo_run_id}/jobs/delete",
+            json={"job_ids": [solo_job_id]},
+        )
+        assert solo_del.status_code == 200
+        assert solo_del.json()["run_deleted"] is True
+        assert solo_del.json()["batch"] is None
+        assert client.get(f"/api/v1/studio/batches/{solo_run_id}").status_code == 404
 
         # Produce ONLY 2 selected jobs out of 3 on Wan 3.0 -> video stays 25-28s while 33s ref audio auto-trims <=14.5s!
         pick_ids = [after_del["jobs"][0]["id"], after_del["jobs"][2]["id"]]

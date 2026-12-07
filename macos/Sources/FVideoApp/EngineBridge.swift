@@ -30,6 +30,7 @@ final class AppViewModel: ObservableObject {
     @Published var skeletonPendingDeleteId: String?
     @Published private(set) var isSavingSkeletons = false
     @Published private(set) var regeneratingCopyJobIds: Set<String> = []
+    @Published private(set) var savingJobIds: Set<String> = []
     private var nextCustomSkeletonNumber = 16
 
     // AI Try-On Wardrobe Generator state (General image Pro / Seedream 5.0 Pro / Seedream 5.5 / etc.)
@@ -2495,6 +2496,7 @@ final class AppViewModel: ObservableObject {
         var body: [String: Any] = ["only_stage2": onlyStage2]
         if let skeletonId { body["skeleton_id"] = skeletonId }
         if onlyStage2 {
+            body["title"] = job.title
             body["copywriting"] = job.copywriting
             let saved = batches.first(where: { $0.id == batch.id })?.jobs.first(where: { $0.id == job.id })
             if let duration = job.duration, duration != saved?.duration { body["duration"] = duration }
@@ -2577,10 +2579,100 @@ final class AppViewModel: ObservableObject {
         selectedJobIds = selectedJobIds.intersection(validIds)
     }
 
+    @discardableResult
+    func saveJobEdits(runId: String, job: BatchJob) async -> Bool {
+        guard !savingJobIds.contains(job.id) else { return false }
+        savingJobIds.insert(job.id)
+        defer { savingJobIds.remove(job.id) }
+        var body: [String: Any] = [
+            "title": job.title,
+            "copywriting": job.copywriting,
+            "video_prompt": job.videoPrompt
+        ]
+        if let dur = job.duration {
+            body["duration"] = dur
+        }
+        do {
+            let obj = try await apiRequest(
+                method: "PATCH",
+                path: "/api/v1/studio/batches/\(runId)/jobs/\(job.id)",
+                body: body
+            )
+            if let rawBatch = obj["batch"],
+               !(rawBatch is NSNull),
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
+            }
+            let changed = (obj["changed"] as? [String]) ?? []
+            let msg = changed.isEmpty ? "内容无变化" : "已保存：\(changed.joined(separator: "、"))"
+            showNotice(msg, isError: false)
+            return true
+        } catch {
+            showNotice("保存修改失败：\(error.localizedDescription)", isError: true)
+            return false
+        }
+    }
+
+    func deleteJob(runId: String, jobId: String) {
+        guard !isPostEditing, !runId.isEmpty, !jobId.isEmpty else { return }
+        Task {
+            do {
+                let obj = try await apiRequest(
+                    method: "POST",
+                    path: "/api/v1/studio/batches/\(runId)/jobs/delete",
+                    body: ["job_ids": [jobId]]
+                )
+                let runDeleted = (obj["run_deleted"] as? Bool) ?? false
+                if runDeleted || obj["batch"] == nil || obj["batch"] is NSNull {
+                    if activeRunId == runId {
+                        activeRunId = nil
+                        isRunningADK = false
+                        activeRunPollTask?.cancel()
+                        activeRunPollTask = nil
+                    }
+                    batches.removeAll { $0.id == runId }
+                    if currentBatch?.id == runId {
+                        currentBatch = batches.first
+                    }
+                    if let curPreview = previewVideoPath,
+                       !batches.contains(where: { b in b.jobs.contains(where: { $0.outputPath == curPreview }) }) {
+                        previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                    }
+                } else if let rawBatch = obj["batch"],
+                          let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+                          let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                    upsertBatch(decoded)
+                    if currentBatch?.id == decoded.id {
+                        currentBatch = decoded
+                    }
+                    if let curPreview = previewVideoPath,
+                       currentBatch?.id == decoded.id,
+                       !decoded.jobs.contains(where: { $0.outputPath == curPreview }) {
+                        previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                    }
+                }
+                selectedJobIds.remove(jobId)
+                expandedJobIds.remove(jobId)
+                showNotice("已删除该任务", isError: false)
+            } catch {
+                showNotice("删除任务失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
     func deleteJobs(jobIds: [String]) {
-        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return }
+        guard !isPostEditing, let batch = currentBatch else { return }
         let uniqueIds = Array(Set(jobIds)).filter { !$0.isEmpty }
         guard !uniqueIds.isEmpty else { return }
+        if uniqueIds.count == 1, let onlyId = uniqueIds.first {
+            deleteJob(runId: batch.id, jobId: onlyId)
+            return
+        }
+        guard !isCurrentBatchRunning else { return }
         Task {
             do {
                 let obj = try await apiRequest(
@@ -2784,6 +2876,7 @@ final class AppViewModel: ObservableObject {
         var edits: [String: [String: Any]] = [:]
         for job in batch.jobs where !job.isDrafting && (!joining || job.id == onlyJobId) {
             var patch: [String: Any] = [
+                "title": job.title,
                 "copywriting": job.copywriting,
                 "video_prompt": job.videoPrompt
             ]
@@ -3039,6 +3132,29 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func sendJobToDirectorReview(run: BatchRecord, job: BatchJob) {
+        if isPiThinking {
+            showNotice("导演台正在回答中，请稍候再点审核", isError: false)
+            return
+        }
+        let durationSec = job.duration ?? run.duration
+        let titleText = job.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let copyText = job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines)
+        let promptText = job.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        var sections: [String] = [
+            "【送审工作区任务】",
+            "run_id: \(run.id) | job_id: \(job.id) | #\(job.index) · \(job.region) · \(durationSec)秒",
+            "【标题】\n\(titleText.isEmpty ? "（空）" : titleText)",
+            "【口播文案】\n\(copyText.isEmpty ? "（空）" : copyText)",
+            "【视频提示词】\n\(promptText.isEmpty ? "（空）" : promptText)",
+            "请审核这条任务的标题、文案和提示词：先给出简洁直接的优化建议；如果你建议改动，可以附带一张「一键写入导演修改到工作区」确认卡，方便我选择手动修改或一键应用；如果我让你直接改，就直接帮我写回工作区。"
+        ]
+        if let sk = job.skeletonId, !sk.isEmpty {
+            sections.insert("骨架：\(sk) \(job.skeletonName ?? "")", at: 2)
+        }
+        sendPiMessage(sections.joined(separator: "\n\n"))
+    }
+
     func confirmDirectorCard(_ cardId: String) {
         Task {
             do {
@@ -3088,6 +3204,22 @@ final class AppViewModel: ObservableObject {
 
     private func applyDirectorPatch(_ patch: [String: Any]) {
         let target = patch["target"] as? String ?? ""
+        if target == "job" {
+            if let rawBatch = patch["batch"],
+               !(rawBatch is NSNull),
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
+            } else {
+                Task { await loadBatches() }
+            }
+            let report = (patch["report"] as? String) ?? "导演台修改已同步到工作区"
+            showNotice(report, isError: false)
+            return
+        }
         if target == "copy" || target == "left" {
             if let model = patch["model_id"] as? String {
                 let norm = model.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -93,6 +93,19 @@ function fakeLeft() {
       calls.push({ kind: "batch" })
       return { batch: { status: "done", run_status: "DONE" } }
     },
+    async editJob(runId, jobId, body) {
+      calls.push({ kind: "edit_job", runId, jobId, body })
+      return {
+        ok: true,
+        run_id: runId,
+        changed: Object.keys(body),
+        batch: {
+          id: runId,
+          status: "planned",
+          jobs: [{ id: jobId, ...body }],
+        },
+      }
+    },
   }
 }
 
@@ -341,4 +354,79 @@ test("parseModelJson 正确解包 grok / agy 的 JSON 外壳与错误包", () =>
     () => parseModelJson(JSON.stringify({ type: "error", message: "Not signed in" })),
     /Not signed in/,
   )
+})
+
+test("导演台审核工作区任务：支持修改确认卡一键写回，也支持直接 edit_job 写回工作区", async () => {
+  const dir = tempDir()
+  const left = fakeLeft()
+  const host = await createDirectorHost({
+    root: dir,
+    sessionDir: path.join(dir, "session"),
+    runModel: async (input) => {
+      const last = (input.transcript || []).at(-1)
+      if (last?.role === "tool") {
+        return { text: `处理完成：${last.text}` }
+      }
+      const userText = [...(input.transcript || [])].reverse().find((m) => m.role === "user")?.text || ""
+      if (userText.includes("【送审工作区任务】")) {
+        return {
+          text: "开头可以更狠一点，我把改写方案放到确认卡了，你可以手动改也可以直接点确认。",
+          toolCalls: [{
+            name: "propose_job_edit",
+            arguments: {
+              run_id: "run_abc",
+              job_id: "job_1",
+              title: "新加坡姐姐挑翡翠先看这两点",
+              copywriting: "新加坡的姐姐们，选翡翠手镯别光看灯下发绿，来拾花集千平米源头展厅自然光下挑，价格比专柜省一半，评论区留画册免费发你。拾花集珠宝，拾花集里，拾美好。",
+              summary: "收紧开头抓停力并补足自然光信任点",
+            },
+          }],
+        }
+      }
+      if (userText.includes("直接帮我改提示词")) {
+        return {
+          text: "好的，已直接把提示词写回工作区。",
+          toolCalls: [{
+            name: "edit_job",
+            arguments: {
+              run_id: "run_abc",
+              job_id: "job_1",
+              video_prompt: "【本条视频总时长：20秒】自然光实拍翡翠飘花手镯特写...",
+            },
+          }],
+        }
+      }
+      return { text: "收到" }
+    },
+    left,
+    media: { async generate() { return { ok: true } } },
+    pollIntervalMs: 40,
+    modelId: "gpt-6.2-sol",
+    effort: "high",
+  })
+  try {
+    // 1. Review -> proposes confirm card without mutating left yet
+    const rev = await host.turn("【送审工作区任务】run_id: run_abc | job_id: job_1")
+    const cardMsg = rev.messages.find((m) => m.kind === "confirm" && m.card?.kind === "job_edit")
+    assert.ok(cardMsg, "应生成 job_edit 确认卡")
+    assert.equal(left.calls.filter((c) => c.kind === "edit_job").length, 0)
+
+    // 2. Clicking confirm applies editJob and returns a live job patch
+    const confirmed = await host.confirm(cardMsg.card.id)
+    const editCalls = left.calls.filter((c) => c.kind === "edit_job")
+    assert.equal(editCalls.length, 1)
+    assert.equal(editCalls[0].runId, "run_abc")
+    assert.equal(editCalls[0].jobId, "job_1")
+    assert.equal(editCalls[0].body.title, "新加坡姐姐挑翡翠先看这两点")
+    assert.ok(confirmed.patches.some((p) => p.target === "job" && p.run_id === "run_abc"))
+
+    // 3. Direct edit_job writes immediately without a confirm card
+    const direct = await host.turn("直接帮我改提示词")
+    const editCallsAfter = left.calls.filter((c) => c.kind === "edit_job")
+    assert.equal(editCallsAfter.length, 2)
+    assert.match(editCallsAfter[1].body.video_prompt, /自然光实拍/)
+    assert.ok(direct.patches.some((p) => p.target === "job" && p.job_id === "job_1"))
+  } finally {
+    await host.dispose()
+  }
 })

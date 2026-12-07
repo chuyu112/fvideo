@@ -438,6 +438,20 @@ export class DirectorHost {
         }, { triggerTurn: false })
         return this.snapshot({ media: result })
       }
+      if (item.card.kind === "job_edit") {
+        const { run_id: runId, job_id: jobId, patch } = item.card.params || {}
+        const result = await this.left.editJob(runId, jobId, patch || {})
+        const changed = Array.isArray(result.changed) && result.changed.length ? result.changed.join("、") : "内容"
+        this.pushStatus(`已将导演修改写回工作区（更新：${changed}）。`, { runId })
+        this.patches.push({
+          target: "job",
+          run_id: runId,
+          job_id: jobId,
+          batch: result.batch || null,
+          report: `已将导演修改写入工作区（${changed}）`,
+        })
+        return this.snapshot({ job_edit: result })
+      }
       throw new Error("未知的确认卡")
     } catch (error) {
       this.updateCard(cardId, "failed")

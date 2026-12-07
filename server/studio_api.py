@@ -102,8 +102,8 @@ from workflows.shihuaji_assets import (
     normalize_skeleton_mode,
     normalize_wardrobe_items,
     normalize_wardrobe_mode,
-    resolve_llm_route,
     reserve_skeletons_for_batch,
+    resolve_llm_route,
     resolve_skeleton_pool,
     save_skeleton_library,
     select_skeletons_for_batch,
@@ -381,6 +381,7 @@ class CreateBatchReq(BaseModel):
 class RegenerateCopyReq(BaseModel):
     skeleton_id: str = ""
     only_stage2: bool = False
+    title: str | None = None
     copywriting: str | None = None
     guest_copy: str | None = None
     pivot_line: str | None = None
@@ -407,6 +408,13 @@ class ProduceBatchReq(BaseModel):
 
 class DeleteJobsReq(BaseModel):
     job_ids: list[str] = Field(min_length=1)
+
+
+class EditJobReq(BaseModel):
+    title: str | None = None
+    copywriting: str | None = None
+    video_prompt: str | None = None
+    duration: int | None = Field(default=None, ge=4)
 
 
 class PostEditJobReq(BaseModel):
@@ -1597,6 +1605,8 @@ def build_studio_router() -> APIRouter:
                 if skeleton is None:
                     raise HTTPException(status_code=422, detail="该条暂无前客后代分段，请先选骨架重写")
                 item = apply_skeleton_copy_edits(job, req.model_dump(exclude_none=True))
+                if req.title is not None and req.title.strip():
+                    item["title"] = req.title.strip()
                 if req.duration is not None:
                     if not engine.min_duration <= req.duration <= engine.duration:
                         allowed = f"{engine.min_duration}–{engine.duration} 秒"
@@ -1765,13 +1775,16 @@ def build_studio_router() -> APIRouter:
             patch = req.edits.get(job["id"]) if queue is None or not queue.planning else None
             if patch:
                 orig_copy = str(job.get("copywriting") or "")
+                if "title" in patch and patch["title"] is not None:
+                    job["title"] = str(patch["title"]).strip()
                 if "copywriting" in patch and patch["copywriting"] is not None:
                     job["copywriting"] = str(patch["copywriting"])
                     if job.get("skeleton_id") and job["copywriting"] != orig_copy:
                         try:
                             job.update(apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), patch))
-                        except ValueError as exc:
-                            raise HTTPException(status_code=422, detail=str(exc)) from exc
+                        except ValueError:
+                            # 允许用户自由手动改文案，不因 3 行分段格式报错拦截生视频
+                            pass
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
                     job["video_prompt"] = str(patch["video_prompt"])
                 if "duration" in patch and patch["duration"] is not None:
@@ -1941,40 +1954,149 @@ def build_studio_router() -> APIRouter:
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
 
+    @router.patch("/batches/{run_id}/jobs/{job_id}")
+    async def studio_edit_job(
+        run_id: str, job_id: str, req: EditJobReq, request: Request
+    ) -> dict[str, Any]:
+        rt = _rt(request)
+        if run_id in regenerating:
+            raise HTTPException(status_code=409, detail="当前任务正在重写文案或分镜，请稍候再保存")
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前任务运行中，请先停止后再编辑")
+
+        state = dict(rec["state"])
+        jobs = [dict(j) for j in (state.get("jobs") or narrative_job_preview(run_id, state, stopped=True))]
+        target_idx = next((i for i, j in enumerate(jobs) if str(j.get("id") or "") == job_id), None)
+        if target_idx is None:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+
+        job = jobs[target_idx]
+        model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
+        spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
+        min_dur = int(spec["min_duration"])
+        max_dur = int(spec["max_duration"])
+
+        changed_fields: list[str] = []
+        if req.title is not None:
+            new_title = req.title.strip()
+            if new_title != str(job.get("title") or ""):
+                job["title"] = new_title
+                changed_fields.append("标题")
+
+        if req.copywriting is not None:
+            orig_copy = str(job.get("copywriting") or "")
+            new_copy = req.copywriting.strip()
+            if new_copy != orig_copy:
+                job["copywriting"] = new_copy
+                changed_fields.append("文案")
+                if job.get("skeleton_id") and new_copy:
+                    try:
+                        mapped = apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), {"copywriting": new_copy})
+                        for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
+                            if seg_key in mapped:
+                                job[seg_key] = mapped[seg_key]
+                    except ValueError:
+                        pass
+
+        if req.video_prompt is not None:
+            new_prompt = req.video_prompt.strip()
+            if new_prompt != str(job.get("video_prompt") or ""):
+                job["video_prompt"] = new_prompt
+                changed_fields.append("提示词")
+
+        if req.duration is not None:
+            clamped_dur = max(min_dur, min(max_dur, int(req.duration)))
+            if clamped_dur != job.get("duration"):
+                job["duration"] = clamped_dur
+                changed_fields.append("时长")
+                if req.video_prompt is None and str(job.get("video_prompt") or "").strip():
+                    job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_dur)
+
+        if job.get("status") == "drafting" and str(job.get("video_prompt") or "").strip():
+            job["status"] = "planned"
+            job["adk_stage"] = "assembled"
+
+        if changed_fields and job.get("status") != "done":
+            job["detail"] = f"已更新{'、'.join(changed_fields)}"
+        jobs[target_idx] = job
+        state["jobs"] = jobs
+
+        await rt.store.update_run(
+            run_id,
+            status=RunStatus(rec["status"]),
+            current_node=rec["current_node"],
+            state=state,
+            budget=rec["budget"],
+        )
+        await rt.store.emit_trace(
+            run_id,
+            "job_update",
+            node_name="edit_job",
+            detail={"job_id": job_id, "changed": changed_fields},
+        )
+        updated = await rt.store.get_run(run_id)
+        return {
+            "ok": True,
+            "run_id": run_id,
+            "job": job,
+            "changed": changed_fields,
+            "batch": _format_batch_record(updated) if updated else None,
+        }
+
     @router.post("/batches/{run_id}/jobs/delete")
     async def studio_delete_batch_jobs(run_id: str, req: DeleteJobsReq, request: Request) -> dict[str, Any]:
         rt = _rt(request)
         rec = await rt.store.get_run(run_id)
         if not rec:
             raise HTTPException(status_code=404, detail="run_id 不存在")
-        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
-            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再删除文案")
 
         target_ids = {str(jid).strip() for jid in req.job_ids if str(jid).strip()}
         if not target_ids:
-            raise HTTPException(status_code=400, detail="请至少选择 1 条要删除的文案")
+            raise HTTPException(status_code=400, detail="请至少选择 1 条要删除的任务")
 
         state = dict(rec["state"])
         old_jobs = list(state.get("jobs") or _format_batch_record(rec)["jobs"])
         remaining = [dict(j) for j in old_jobs if str(j.get("id") or "") not in target_ids]
         deleted_count = len(old_jobs) - len(remaining)
         if deleted_count == 0:
-            raise HTTPException(status_code=404, detail="未找到要删除的文案条目")
+            raise HTTPException(status_code=404, detail="未找到要删除的任务条目")
+
+        # Deleting the sole / all remaining job(s) removes the task run itself cleanly
+        # (including standalone tasks even if still active/drafting), while preserving exported outputs/.
+        if not remaining:
+            task = rt.scheduler._active_tasks.get(run_id)
+            if task and not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            await rt.store.delete_run(run_id)
+            runs_root = (_project_root() / "workspace" / "fvideo_app" / "runs").resolve()
+            run_dir = (runs_root / run_id).resolve()
+            if run_dir.is_dir() and run_dir.is_relative_to(runs_root) and run_dir != runs_root:
+                shutil.rmtree(run_dir, ignore_errors=True)
+            return {
+                "ok": True,
+                "run_id": run_id,
+                "deleted_count": deleted_count,
+                "remaining_count": 0,
+                "run_deleted": True,
+                "batch": None,
+            }
+
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再删除其中单条任务")
 
         for idx, job in enumerate(remaining, start=1):
             job["index"] = idx
         state["jobs"] = remaining
-        if not remaining and state.get("task_index"):
-            state["hidden_from_tasks"] = True
         state.pop("only_job_id", None)
         state.pop("only_job_ids", None)
 
         done_n = sum(1 for j in remaining if j.get("status") == "done")
         fail_n = sum(1 for j in remaining if j.get("status") == "failed")
-        if not remaining:
-            state["batch_status"] = "planned"
-            state["last_error"] = None
-        elif done_n == len(remaining):
+        if done_n == len(remaining):
             state["batch_status"] = "done"
             state["last_error"] = None
         elif done_n > 0:
@@ -2001,6 +2123,7 @@ def build_studio_router() -> APIRouter:
             "run_id": run_id,
             "deleted_count": deleted_count,
             "remaining_count": len(remaining),
+            "run_deleted": False,
             "batch": _format_batch_record(updated) if updated else None,
         }
 

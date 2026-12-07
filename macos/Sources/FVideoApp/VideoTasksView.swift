@@ -21,8 +21,18 @@ struct VideoTasksView: View {
         let original: BatchJob
         let updated: BatchJob
 
+        var hasChanges: Bool {
+            original.title != updated.title
+                || original.copywriting != updated.copywriting
+                || original.videoPrompt != updated.videoPrompt
+                || original.duration != updated.duration
+        }
+
         func applies(to job: BatchJob) -> Bool {
-            original.copywriting == job.copywriting && original.videoPrompt == job.videoPrompt && original.duration == job.duration
+            original.title == job.title
+                && original.copywriting == job.copywriting
+                && original.videoPrompt == job.videoPrompt
+                && original.duration == job.duration
         }
     }
 
@@ -84,13 +94,14 @@ struct VideoTasksView: View {
             Button("取消", role: .cancel) {}
             Button("删除", role: .destructive) {
                 if let row = deleting {
-                    activate(row)
-                    vm.deleteJobs(jobIds: [row.id])
+                    edits.removeValue(forKey: row.id)
+                    if selectedTask == row.id { selectedTask = nil }
+                    vm.deleteJob(runId: row.run.id, jobId: row.id)
                 }
                 deleting = nil
             }
         } message: {
-            Text("已导出的成片保留在输出目录。")
+            Text("任务本身会被删除，已导出的成片仍保留在输出目录。")
         }
         .sheet(
             isPresented: Binding(
@@ -102,25 +113,37 @@ struct VideoTasksView: View {
         }
     }
 
+    private func canDelete(_ row: TaskRow) -> Bool {
+        !vm.isPostEditing && (row.run.independentTask == true || row.run.jobs.count <= 1 || (!row.run.isActive && !row.job.isDrafting))
+    }
+
+    private func canReview(_ row: TaskRow) -> Bool {
+        let cur = editableJob(row)
+        return !cur.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !cur.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !cur.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private func taskTable(_ rows: [TaskRow]) -> some View {
         VStack(spacing: 8) {
             Table(rows, selection: $selectedTask) {
                 TableColumn("序号") { row in Text("\(row.job.index)").monospacedDigit() }.width(36)
                 TableColumn("地区") { row in Text(row.job.region) }.width(54)
                 TableColumn("选题") { row in
-                    Text(row.job.title.isEmpty ? "正在选题" : row.job.title)
+                    let curTitle = editableJob(row).title
+                    Text(curTitle.isEmpty ? "正在选题" : curTitle)
                         .lineLimit(1)
-                        .help(row.job.title)
-                }.width(min: 112, ideal: 230)
+                        .help(curTitle)
+                }.width(min: 112, ideal: 210)
                 TableColumn("状态") { row in
                     Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
                         .help(row.job.error ?? row.job.detail)
-                }.width(min: 72, ideal: 94)
+                }.width(min: 68, ideal: 88)
                 TableColumn("时长") { row in
-                    Text(row.job.duration.map { "\($0)s" } ?? "—").monospacedDigit()
-                }.width(44)
+                    Text(editableJob(row).duration.map { "\($0)s" } ?? "—").monospacedDigit()
+                }.width(42)
                 TableColumn("操作") { row in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         if vm.canSubmitSingleVideo(row.job, in: row.run) {
                             Button(row.job.status == "failed" ? "重试视频" : "生视频") {
                                 activate(row)
@@ -131,17 +154,31 @@ struct VideoTasksView: View {
                         } else if let path = row.job.outputPath {
                             Button("播放") { activate(row); vm.playPreviewVideo(path: path) }
                         }
-                        Button("详情") {
+                        Button("编辑") {
                             selectedTask = selectedTask == row.id ? nil : row.id
                             vm.expandedJobIds.insert(row.id)
                         }
+                        if canReview(row) {
+                            Button("审核") {
+                                vm.sendJobToDirectorReview(run: row.run, job: editableJob(row))
+                            }
+                            .foregroundColor(.purple)
+                            .disabled(vm.isPiThinking)
+                        }
+                        if canDelete(row) {
+                            Button(action: { deleting = row }) {
+                                Image(systemName: "trash")
+                                    .foregroundColor(.red.opacity(0.85))
+                            }
+                            .help("删除这条任务")
+                        }
                     }
                     .buttonStyle(.borderless)
-                }.width(min: 96, ideal: 125)
+                }.width(min: 148, ideal: 185)
             }
             if let row = rows.first(where: { $0.id == selectedTask }) {
                 ScrollView { taskCard(row) }
-                    .frame(maxHeight: 270)
+                    .frame(maxHeight: 340)
             }
         }
     }
@@ -149,10 +186,16 @@ struct VideoTasksView: View {
     private func editableJob(_ row: TaskRow) -> BatchJob {
         guard let edit = edits[row.id], edit.applies(to: row.job) else { return row.job }
         var job = row.job
+        job.title = edit.updated.title
         job.copywriting = edit.updated.copywriting
         job.videoPrompt = edit.updated.videoPrompt
         job.duration = edit.updated.duration
         return job
+    }
+
+    private func hasUnsavedEdits(_ row: TaskRow) -> Bool {
+        guard let edit = edits[row.id], edit.applies(to: row.job) else { return false }
+        return edit.hasChanges
     }
 
     private func activate(_ row: TaskRow) {
@@ -175,9 +218,14 @@ struct VideoTasksView: View {
             wardrobeOutfits: vm.wardrobeOutfits,
             skeletons: vm.enabledSkeletons,
             isRegenerating: vm.regeneratingCopyJobIds.contains(row.id),
+            isSaving: vm.savingJobIds.contains(row.id),
+            hasUnsavedChanges: hasUnsavedEdits(row),
             isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(row.id),
             isExpanded: vm.expandedJobIds.contains(row.id),
             isBusy: row.run.isActive || vm.isPostEditing,
+            canDelete: canDelete(row),
+            canReview: canReview(row),
+            isDirectorBusy: vm.isPiThinking,
             canStartVideo: vm.canSubmitSingleVideo(row.job, in: row.run),
             isStopped: row.run.runStatus == "CANCELLED",
             onStop: row.canStop ? { vm.stopVideoTask(row.run.id) } : nil,
@@ -187,6 +235,21 @@ struct VideoTasksView: View {
                 } else {
                     vm.expandedJobIds.insert(row.id)
                 }
+            },
+            onSaveEdits: {
+                let draft = editableJob(row)
+                Task {
+                    let ok = await vm.saveJobEdits(runId: row.run.id, job: draft)
+                    if ok {
+                        edits.removeValue(forKey: row.id)
+                    }
+                }
+            },
+            onDiscardEdits: {
+                edits.removeValue(forKey: row.id)
+            },
+            onReviewInDirector: {
+                vm.sendJobToDirectorReview(run: row.run, job: editableJob(row))
             },
             onSelectOutfit: { activate(row); vm.assignManualOutfit(jobId: row.id, outfit: $0) },
             onPlay: { activate(row); vm.playPreviewVideo(path: $0) },
@@ -301,13 +364,21 @@ private struct JobCardView: View {
     let wardrobeOutfits: [WardrobeOutfit]
     let skeletons: [NarrativeSkeleton]
     let isRegenerating: Bool
+    let isSaving: Bool
+    let hasUnsavedChanges: Bool
     let isOutfitPinned: Bool
     let isExpanded: Bool
     let isBusy: Bool
+    let canDelete: Bool
+    let canReview: Bool
+    let isDirectorBusy: Bool
     let canStartVideo: Bool
     let isStopped: Bool
     let onStop: (() -> Void)?
     let onToggleExpand: () -> Void
+    let onSaveEdits: () -> Void
+    let onDiscardEdits: () -> Void
+    let onReviewInDirector: () -> Void
     let onSelectOutfit: (WardrobeOutfit?) -> Void
     let onPlay: (String) -> Void
     let onReveal: (String) -> Void
@@ -530,19 +601,38 @@ private struct JobCardView: View {
             }
 
             HStack(spacing: 7) {
-                if !job.isDrafting || !job.copywriting.isEmpty {
-                    let expandTitle = job.videoPrompt.isEmpty ? "查看文案" : "查看文案和提示词"
+                let canOpenEditor = (!isBusy && (!job.isDrafting || isStopped)) || !job.copywriting.isEmpty || !job.videoPrompt.isEmpty
+                if canOpenEditor {
+                    let expandTitle = (!isBusy && (!job.isDrafting || isStopped)) ? "编辑" : (job.videoPrompt.isEmpty ? "查看文案" : "查看详情")
                     Button(action: onToggleExpand) {
                         HStack(spacing: 3) {
                             Image(systemName: isExpanded ? "chevron.up" : "square.and.pencil")
                                 .font(.system(size: 10.5, weight: .medium))
-                            Text(isExpanded ? "收起" : (job.isDrafting ? expandTitle : "编辑文案"))
+                            Text(isExpanded ? "收起" : (hasUnsavedChanges ? "\(expandTitle)·未保存" : expandTitle))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .lineLimit(1)
                         }
+                        .foregroundColor(hasUnsavedChanges && !isExpanded ? .orange : .accentColor)
                     }
                     .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(.link)
+                }
+
+                if canReview {
+                    Button(action: onReviewInDirector) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "checkmark.bubble")
+                                .font(.system(size: 10.5, weight: .medium))
+                            Text("导演审核")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.purple)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(.link)
+                    .disabled(isDirectorBusy)
+                    .help("把本条任务的标题、文案和提示词发到右侧导演台审核，可给建议或直接修改")
                 }
 
                 if !job.videoPrompt.isEmpty {
@@ -562,7 +652,7 @@ private struct JobCardView: View {
                     .buttonStyle(.link)
                 }
 
-                if !isBusy && !job.isDrafting {
+                if canDelete {
                     Button(action: onDeleteSingle) {
                         HStack(spacing: 3) {
                             Image(systemName: "trash")
@@ -671,16 +761,26 @@ private struct JobCardView: View {
                 }
             }
 
-            if isExpanded && !job.isDrafting {
+            if isExpanded && !isBusy && (!job.isDrafting || isStopped) {
                 Divider()
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     if let q = job.qualityNotes, !q.isEmpty {
-                        Text("FMcore 质检：\(q)")
+                        Text("FMcore 备注：\(q)")
                             .font(.caption2)
                             .foregroundColor(.purple)
                     }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("任务标题")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                        TextField("输入任务标题", text: $job.title)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.callout)
+                    }
+
                     HStack {
-                        Text("地区口播文案（可直接微调）")
+                        Text("口播文案（可直接修改）")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
                         Spacer()
@@ -700,21 +800,21 @@ private struct JobCardView: View {
                         .controlSize(.small)
                     }
                     if let guest = job.guestCopy, let pivot = job.pivotLine, let spokesperson = job.spokespersonCopy {
-                        VStack(alignment: .leading, spacing: 5) {
-                            copySegment("上半场 · 客人段", guest)
-                            copySegment("转身句", pivot)
-                            copySegment("下半场 · 代言段", spokesperson)
+                        VStack(alignment: .leading, spacing: 4) {
+                            copySegment("第一段 · 开场", guest)
+                            copySegment("第二段 · 实力与货品", pivot)
+                            copySegment("第三段 · 收口", spokesperson)
                         }
                     }
                     TextEditor(text: $job.copywriting)
-                        .help(job.guestCopy == nil ? "编辑完整口播" : "重出分镜前可按三行分别填写客人段、转身句和代言段")
+                        .help("直接编辑完整口播文案")
                         .font(.callout)
-                        .frame(height: 58)
+                        .frame(height: 76)
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                    Text("全能参考视频提示词（\(job.videoPrompt.count) 字 · 拾花集 2.1 SOP）")
+                    Text("视频提示词（\(job.videoPrompt.count) 字 · 可直接修改）")
                         .font(.caption.bold())
                         .foregroundColor(.secondary)
                     TextEditor(text: $job.videoPrompt)
@@ -723,6 +823,44 @@ private struct JobCardView: View {
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    HStack(spacing: 8) {
+                        Button(action: onSaveEdits) {
+                            HStack(spacing: 4) {
+                                if isSaving {
+                                    ProgressView().controlSize(.mini)
+                                } else {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .font(.system(size: 11, weight: .semibold))
+                                }
+                                Text(isSaving ? "保存中…" : "保存修改")
+                                    .font(.caption.bold())
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(!hasUnsavedChanges || isSaving)
+
+                        if hasUnsavedChanges {
+                            Button("还原", action: onDiscardEdits)
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .disabled(isSaving)
+                        }
+
+                        Spacer()
+
+                        if canReview {
+                            Button(action: onReviewInDirector) {
+                                Label("发给右侧导演台审核", systemImage: "checkmark.bubble")
+                                    .font(.caption.bold())
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(.purple)
+                            .controlSize(.small)
+                            .disabled(isDirectorBusy)
+                        }
+                    }
                 }
             } else if isExpanded && !job.videoPrompt.isEmpty {
                 Divider()

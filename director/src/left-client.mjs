@@ -49,5 +49,15 @@ export function createHttpLeft(base = process.env.FVIDEO_STUDIO_URL || DEFAULT_B
     async getBatch(runId) {
       return request(`${root}/api/v1/studio/batches/${encodeURIComponent(runId)}`, { timeoutMs: 10000 })
     },
+    async editJob(runId, jobId, body) {
+      return request(
+        `${root}/api/v1/studio/batches/${encodeURIComponent(runId)}/jobs/${encodeURIComponent(jobId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(body),
+          timeoutMs: 15000,
+        },
+      )
+    },
   }
 }
