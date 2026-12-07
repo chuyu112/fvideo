@@ -641,19 +641,22 @@ private struct JobCardView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Text(job.detail)
-                    .font(.caption)
-                    .foregroundColor(job.error != nil ? .red : .secondary)
-                    .lineLimit(2)
-                Spacer()
-                if let gate = job.gateCheck {
-                    Label(
-                        gate.passed ? "体检通过" : "体检警告",
-                        systemImage: gate.passed ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
-                    )
-                    .font(.caption2)
-                    .foregroundColor(gate.passed ? .green : .orange)
+            let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasGateWarning = job.gateCheck?.passed == false
+            if !errText.isEmpty || hasGateWarning {
+                HStack(spacing: 8) {
+                    if !errText.isEmpty {
+                        Text(errText)
+                            .font(.caption)
+                            .foregroundColor(.red)
+                            .lineLimit(2)
+                    }
+                    Spacer()
+                    if hasGateWarning {
+                        Label("体检警告", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption2)
+                            .foregroundColor(.orange)
+                    }
                 }
             }
 
@@ -821,12 +824,6 @@ private struct JobCardView: View {
             if isExpanded && !isBusy && (!job.isDrafting || isStopped) {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    if let q = job.qualityNotes, !q.isEmpty {
-                        Text("FMcore 备注：\(q)")
-                            .font(.caption2)
-                            .foregroundColor(.purple)
-                    }
-
                     VStack(alignment: .leading, spacing: 4) {
                         Text("任务标题")
                             .font(.caption.bold())
