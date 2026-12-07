@@ -413,7 +413,12 @@ def test_copy_red_lines(library: dict, word: str, expected: str) -> None:
 def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
     skeleton = library["skeletons"][2]
     item = _copy(skeleton)
-    validate(item, assets.STAGE1_COPY_SCHEMA)
+    topic_fields = set(assets.NARRATIVE_TOPIC_SCHEMA["properties"])
+    for schema in (assets.STAGE1_COPY_SCHEMA, assets.NARRATIVE_TOPIC_SCHEMA, assets.NARRATIVE_COPY_SCHEMA):
+        assert set(schema["required"]) == set(schema["properties"])
+    validate({key: value for key, value in item.items() if key != "creative_brief"}, assets.STAGE1_COPY_SCHEMA)
+    validate({key: item[key] for key in topic_fields}, assets.NARRATIVE_TOPIC_SCHEMA)
+    validate({key: value for key, value in item.items() if key not in topic_fields}, assets.NARRATIVE_COPY_SCHEMA)
     assert _issues(library, skeleton, item) == []
     item["copywriting"] += "模型复述的微差"
     assert _issues(library, skeleton, item) == []

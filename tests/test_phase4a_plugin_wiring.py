@@ -234,6 +234,10 @@ async def test_cli_runner_real_presets_schema_file_and_error_handling(tmp_path: 
             out_path = pathlib.Path(args[args.index("-o") + 1])
             schema = json.loads(schema_path.read_text(encoding="utf-8"))
             prompt = sys.stdin.read()
+            if prompt == "bad_schema":
+                print("OpenAI Codex" + "\\n------------" * 40, file=sys.stderr)
+                print("ERROR: Invalid schema for response_format: Missing 'creative_brief'.", file=sys.stderr)
+                sys.exit(1)
             out_path.write_text(
                 json.dumps({"ok": True, "pong": prompt, "schema_type": schema["type"]}),
                 encoding="utf-8",
@@ -251,16 +255,17 @@ async def test_cli_runner_real_presets_schema_file_and_error_handling(tmp_path: 
         use_output_file=codex_preset.use_output_file,
         timeout_sec=30.0,
     )
-    res_codex = await codex_runner.invoke(
-        CapabilityRequest(
-            capability=CapabilityType.LLM_STRUCTURED,
-            run_id="p4a_codex_1",
-            node_name="ping",
-            payload={"prompt": "codex_ping"},
-            output_schema=schema,
-        )
+    codex_req = CapabilityRequest(
+        capability=CapabilityType.LLM_STRUCTURED,
+        run_id="p4a_codex_1",
+        node_name="ping",
+        payload={"prompt": "codex_ping"},
+        output_schema=schema,
     )
+    res_codex = await codex_runner.invoke(codex_req)
     assert res_codex.data == {"ok": True, "pong": "codex_ping", "schema_type": "object"}
+    with pytest.raises(RetryableTransportError, match="Missing 'creative_brief'"):
+        await codex_runner.invoke(codex_req.model_copy(update={"payload": {"prompt": "bad_schema"}}))
 
 
 # =============================================================================

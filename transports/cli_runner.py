@@ -154,9 +154,12 @@ def parse_codex_exec_output(raw: CliRawOutput, _req: CapabilityRequest) -> dict[
     Reads deterministic output from `-o` output file first, falling back to stdout.
     """
     if raw.exit_code != 0:
-        raise RetryableTransportError(
-            f"codex exec exited with code {raw.exit_code}: {raw.stderr.strip()[:300]}"
-        )
+        detail = raw.stderr.strip()
+        for line in reversed(detail.splitlines()):
+            if line.lower().startswith("error:"):
+                detail = line.partition(":")[2].strip() or line
+                break
+        raise RetryableTransportError(f"codex exec exited with code {raw.exit_code}: {detail[:300]}")
     content = (raw.output_file_content if raw.output_file_content is not None else raw.stdout).strip()
     if not content:
         raise RetryableTransportError("codex exec produced empty output")

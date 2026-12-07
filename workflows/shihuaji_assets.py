@@ -2859,6 +2859,14 @@ STAGE1_COPY_SCHEMA: dict[str, Any] = {
     "properties": {
         **{key: {"type": "string", "minLength": 1} for key in _STAGE1_TEXT_FIELDS},
         "duration": {"type": "integer", "minimum": 4},
+    },
+}
+NARRATIVE_TOPIC_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["title", "creative_brief"],
+    "properties": {
+        "title": STAGE1_COPY_SCHEMA["properties"]["title"],
         "creative_brief": {
             "type": "object",
             "additionalProperties": False,
@@ -2870,11 +2878,6 @@ STAGE1_COPY_SCHEMA: dict[str, Any] = {
             },
         },
     },
-}
-NARRATIVE_TOPIC_SCHEMA = {
-    **STAGE1_COPY_SCHEMA,
-    "required": ["title", "creative_brief"],
-    "properties": {key: STAGE1_COPY_SCHEMA["properties"][key] for key in ("title", "creative_brief")},
 }
 NARRATIVE_COPY_SCHEMA = {
     **STAGE1_COPY_SCHEMA,
