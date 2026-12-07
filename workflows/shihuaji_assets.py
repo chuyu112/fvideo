@@ -3215,6 +3215,36 @@ def format_hit_originals_101_block(doc_path: Path | None = None) -> str:
     )
 
 
+_COPY_BRAIN_PLAYBOOK_CACHE: tuple[str, float, str] | None = None
+
+
+def load_copy_brain_playbook_notes(playbook_path: Path | None = None, *, max_chars: int = 1600) -> str:
+    """Read CopyBrain PLAYBOOK.md (mtime-cached) so Stage-1 automatically inherits distilled user preferences."""
+    global _COPY_BRAIN_PLAYBOOK_CACHE
+    path = playbook_path or (Path(__file__).resolve().parent.parent / "workspace" / "copy_brain" / "PLAYBOOK.md")
+    if not path.is_file():
+        return ""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return ""
+    key = str(path.resolve())
+    if _COPY_BRAIN_PLAYBOOK_CACHE and _COPY_BRAIN_PLAYBOOK_CACHE[0] == key and _COPY_BRAIN_PLAYBOOK_CACHE[1] == mtime:
+        return _COPY_BRAIN_PLAYBOOK_CACHE[2]
+    raw = path.read_text(encoding="utf-8").strip()
+    if not raw:
+        return ""
+    # Prefer the concise user-preference section when present, or the whole short playbook
+    if "## 4. 主理人实改偏好" in raw and len(raw) > max_chars:
+        idx = raw.index("## 4. 主理人实改偏好")
+        snippet = raw[idx : idx + max_chars].strip()
+    else:
+        snippet = raw[:max_chars].strip()
+    block = f"【CopyBrain 现行文案心法与主理人偏好（实时同步自 PLAYBOOK.md）】\n{snippet}"
+    _COPY_BRAIN_PLAYBOOK_CACHE = (key, mtime, block)
+    return block
+
+
 _PRIMARY_REGION_OPENERS: dict[str, str] = {
     "tw": "台灣",
     "hk": "香港",
@@ -3320,6 +3350,9 @@ def build_stage1_copywriter_prompt(
     if not hit_corpus_block:
         ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_direct_online)
         hit_corpus_block = f"【真爆款口语标杆】\n1) {ex1}\n2) {ex2}"
+    playbook_notes = load_copy_brain_playbook_notes()
+    if playbook_notes:
+        hit_corpus_block = f"{hit_corpus_block}\n\n{playbook_notes}"
 
     stage_hdr = (
         "第 1 步 选题与口播｜你是出海翡翠投流爆款编剧，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
