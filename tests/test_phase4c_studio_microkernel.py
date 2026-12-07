@@ -1082,6 +1082,19 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert "手动精修提示词" in edited_job["video_prompt"]
         assert edited_job["duration"] == 26
 
+        # Saving edited copywriting with sync_prompt=True automatically updates video_prompt too
+        sync_resp = client.patch(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
+            json={
+                "copywriting": "台湾姐姐别去专柜买贵了，拾花集缅甸源头展厅满盘飘花手镯随便试，同款直接省一半，留言画册免费发你。拾花集珠宝，拾花集里，拾美好。",
+                "sync_prompt": True,
+            },
+        )
+        assert sync_resp.status_code == 200
+        assert sync_resp.json()["prompt_synced"] is True
+        synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
+        assert "满盘飘花手镯随便试" in synced_job["video_prompt"]
+
         # Deleting the sole job of a standalone batch deletes the run itself cleanly (run_deleted=True)
         solo_resp = client.post(
             "/api/v1/studio/batches",

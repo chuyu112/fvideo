@@ -415,6 +415,7 @@ class EditJobReq(BaseModel):
     copywriting: str | None = None
     video_prompt: str | None = None
     duration: int | None = Field(default=None, ge=4)
+    sync_prompt: bool = False
 
 
 class PostEditJobReq(BaseModel):
@@ -1954,6 +1955,98 @@ def build_studio_router() -> APIRouter:
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
 
+    def _split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
+        """Split arbitrary spoken copy into 3 non-empty acts for Stage-2 timeline/prompt sync."""
+        text = re.sub(r"\s+", " ", copy_text).strip()
+        if not text:
+            return ("", "", "")
+        lines = [line.strip() for line in copy_text.strip().splitlines() if line.strip()]
+        if len(lines) == 3:
+            return (lines[0], lines[1], lines[2])
+        sentences = [s.strip() for s in re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]?", text) if s.strip()]
+        if len(sentences) >= 3:
+            total = sum(len(s) for s in sentences)
+            act1_cut = 1
+            acc = len(sentences[0])
+            while act1_cut < len(sentences) - 2 and acc < total * 0.28:
+                acc += len(sentences[act1_cut])
+                act1_cut += 1
+            act2_cut = act1_cut + 1
+            acc2 = len(sentences[act1_cut])
+            while act2_cut < len(sentences) - 1 and (acc + acc2) < total * 0.72:
+                acc2 += len(sentences[act2_cut])
+                act2_cut += 1
+            return (
+                "".join(sentences[:act1_cut]).strip(),
+                "".join(sentences[act1_cut:act2_cut]).strip(),
+                "".join(sentences[act2_cut:]).strip(),
+            )
+        n = len(text)
+        if n < 3:
+            return (text, text, text)
+        c1 = max(1, round(n * 0.30))
+        c2 = max(c1 + 1, min(n - 1, round(n * 0.72)))
+        return (text[:c1].strip(), text[c1:c2].strip(), text[c2:].strip())
+
+    def _sync_prompt_voiceover_inplace(
+        video_prompt: str,
+        old_job: dict[str, Any],
+        new_job: dict[str, Any],
+    ) -> str:
+        """Deterministic fallback to sync spoken quotes & duration header inside video_prompt."""
+        updated = video_prompt.strip()
+        new_copy = str(new_job.get("copywriting") or "").strip()
+        new_parts = [
+            str(new_job.get("guest_copy") or "").strip(),
+            str(new_job.get("pivot_line") or "").strip(),
+            str(new_job.get("spokesperson_copy") or "").strip(),
+        ]
+        if not all(new_parts) and new_copy:
+            new_parts = list(_split_copy_into_three_acts(new_copy))
+        old_parts = [
+            str(old_job.get("guest_copy") or "").strip(),
+            str(old_job.get("pivot_line") or "").strip(),
+            str(old_job.get("spokesperson_copy") or "").strip(),
+        ]
+        old_copy = str(old_job.get("copywriting") or "").strip()
+
+        replaced = False
+        if updated and all(old_parts) and all(new_parts) and all(p in updated for p in old_parts):
+            for old_p, new_p in zip(old_parts, new_parts, strict=True):
+                updated = updated.replace(old_p, new_p, 1)
+            replaced = True
+        elif updated and old_copy and new_copy and old_copy in updated:
+            updated = updated.replace(old_copy, new_copy, 1)
+            replaced = True
+        elif updated and all(new_parts):
+            vo_matches = list(re.finditer(r"(画外音|口播)[「“\"]([^」”\"\n]+)[」”\"]", updated))
+            if len(vo_matches) == 3:
+                pieces: list[str] = []
+                cursor = 0
+                for m, new_p in zip(vo_matches, new_parts, strict=True):
+                    pieces.append(updated[cursor:m.start()])
+                    pieces.append(f"{m.group(1)}「{new_p}」")
+                    cursor = m.end()
+                pieces.append(updated[cursor:])
+                updated = "".join(pieces)
+                replaced = True
+            elif len(vo_matches) == 1 and new_copy:
+                m = vo_matches[0]
+                updated = f"{updated[:m.start()]}{m.group(1)}「{new_copy}」{updated[m.end():]}"
+                replaced = True
+
+        if not replaced and new_copy:
+            if updated:
+                updated = f"{updated}\n画外音「{new_copy}」"
+            else:
+                updated = f"画外音「{new_copy}」"
+
+        dur = new_job.get("duration")
+        if isinstance(dur, int) and dur >= 4 and updated:
+            updated = sync_prompt_duration_spec(updated, dur)
+        return updated
+
+
     @router.patch("/batches/{run_id}/jobs/{job_id}")
     async def studio_edit_job(
         run_id: str, job_id: str, req: EditJobReq, request: Request
@@ -1974,12 +2067,23 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="未找到指定任务条目")
 
         job = jobs[target_idx]
+        old_job = dict(job)
         model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
         min_dur = int(spec["min_duration"])
         max_dur = int(spec["max_duration"])
+        auto_dur = bool(state.get("auto_duration", True))
+        cap_dur = max(min_dur, min(max_dur, int(state.get("duration", max_dur))))
+        range_min = (
+            max(min_dur, min(cap_dur, int(state["min_duration"])))
+            if state.get("min_duration") is not None
+            else min_dur
+        )
 
         changed_fields: list[str] = []
+        copy_changed = False
+        duration_explicitly_changed = False
+
         if req.title is not None:
             new_title = req.title.strip()
             if new_title != str(job.get("title") or ""):
@@ -1990,18 +2094,30 @@ def build_studio_router() -> APIRouter:
             orig_copy = str(job.get("copywriting") or "")
             new_copy = req.copywriting.strip()
             if new_copy != orig_copy:
+                copy_changed = True
                 job["copywriting"] = new_copy
                 changed_fields.append("文案")
-                if job.get("skeleton_id") and new_copy:
-                    try:
-                        mapped = apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), {"copywriting": new_copy})
-                        for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
-                            if seg_key in mapped:
-                                job[seg_key] = mapped[seg_key]
-                    except ValueError:
-                        pass
+                if new_copy:
+                    mapped_ok = False
+                    if job.get("skeleton_id"):
+                        try:
+                            mapped = apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), {"copywriting": new_copy})
+                            for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
+                                if seg_key in mapped:
+                                    job[seg_key] = mapped[seg_key]
+                            mapped_ok = True
+                        except ValueError:
+                            pass
+                    if not mapped_ok:
+                        g_act, p_act, s_act = _split_copy_into_three_acts(new_copy)
+                        job["guest_copy"] = g_act
+                        job["pivot_line"] = p_act
+                        job["spokesperson_copy"] = s_act
+                    guest_txt = str(job.get("guest_copy") or "")
+                    if guest_txt:
+                        job["hook"] = re.split(r"[，。！；\n]", guest_txt, maxsplit=1)[0] or guest_txt[:16]
 
-        if req.video_prompt is not None:
+        if req.video_prompt is not None and not req.sync_prompt:
             new_prompt = req.video_prompt.strip()
             if new_prompt != str(job.get("video_prompt") or ""):
                 job["video_prompt"] = new_prompt
@@ -2010,17 +2126,89 @@ def build_studio_router() -> APIRouter:
         if req.duration is not None:
             clamped_dur = max(min_dur, min(max_dur, int(req.duration)))
             if clamped_dur != job.get("duration"):
+                duration_explicitly_changed = True
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
-                if req.video_prompt is None and str(job.get("video_prompt") or "").strip():
+                if not req.sync_prompt and req.video_prompt is None and str(job.get("video_prompt") or "").strip():
                     job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_dur)
+
+        prompt_synced = False
+        if req.sync_prompt and str(job.get("copywriting") or "").strip():
+            if copy_changed and auto_dur and not duration_explicitly_changed:
+                est_dur = estimate_copywriting_duration_sec(
+                    str(job["copywriting"]),
+                    min_duration=range_min,
+                    max_duration=cap_dur,
+                )
+                if est_dur != job.get("duration"):
+                    job["duration"] = est_dur
+                    if "时长" not in changed_fields:
+                        changed_fields.append("时长")
+            elif not job.get("duration"):
+                job["duration"] = cap_dur
+
+            if not all(str(job.get(k) or "").strip() for k in ("guest_copy", "pivot_line", "spokesperson_copy")):
+                g_act, p_act, s_act = _split_copy_into_three_acts(str(job["copywriting"]))
+                job["guest_copy"] = g_act
+                job["pivot_line"] = p_act
+                job["spokesperson_copy"] = s_act
+
+            regenerated_ok = False
+            if not state.get("use_fallback_planner"):
+                workspace = skeleton_workspace()
+                library = await asyncio.to_thread(load_skeleton_library, workspace)
+                current_sk_id = job.get("skeleton_id")
+                skeleton = job.get("skeleton_snapshot") or next(
+                    (sk for sk in library["skeletons"] if sk["id"] == current_sk_id),
+                    None,
+                )
+                if skeleton is not None:
+                    regenerating.add(run_id)
+                    try:
+                        engine = NarrativeEngine(
+                            ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor),
+                            library,
+                            workspace,
+                        )
+                        draft: dict[str, Any] = {
+                            "key": f"{job_id}_sync_{uuid.uuid4().hex[:8]}",
+                            "region": job["region"],
+                            "variant": job.get("variant", 1),
+                            "skeleton": dict(skeleton, focus_category=job.get("focus_category")),
+                            "copy": dict(job),
+                        }
+
+                        async def _sync_checkpoint() -> None:
+                            await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
+
+                        storyboard = await engine.write_storyboard(draft, _sync_checkpoint)
+                        job.update(**storyboard)
+                        regenerated_ok = True
+                    except Exception:
+                        regenerated_ok = False
+                    finally:
+                        regenerating.discard(run_id)
+
+            if not regenerated_ok:
+                job["video_prompt"] = _sync_prompt_voiceover_inplace(
+                    str(job.get("video_prompt") or ""),
+                    old_job,
+                    job,
+                )
+            prompt_synced = True
+            if "提示词" not in changed_fields:
+                changed_fields.append("提示词")
 
         if job.get("status") == "drafting" and str(job.get("video_prompt") or "").strip():
             job["status"] = "planned"
             job["adk_stage"] = "assembled"
 
         if changed_fields and job.get("status") != "done":
-            job["detail"] = f"已更新{'、'.join(changed_fields)}"
+            job["detail"] = (
+                "已保存文案并同步更新提示词"
+                if prompt_synced
+                else f"已更新{'、'.join(changed_fields)}"
+            )
         jobs[target_idx] = job
         state["jobs"] = jobs
 
@@ -2035,7 +2223,7 @@ def build_studio_router() -> APIRouter:
             run_id,
             "job_update",
             node_name="edit_job",
-            detail={"job_id": job_id, "changed": changed_fields},
+            detail={"job_id": job_id, "changed": changed_fields, "prompt_synced": prompt_synced},
         )
         updated = await rt.store.get_run(run_id)
         return {
@@ -2043,6 +2231,7 @@ def build_studio_router() -> APIRouter:
             "run_id": run_id,
             "job": job,
             "changed": changed_fields,
+            "prompt_synced": prompt_synced,
             "batch": _format_batch_record(updated) if updated else None,
         }
 

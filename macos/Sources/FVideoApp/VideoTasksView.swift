@@ -8,6 +8,7 @@ struct VideoTasksView: View {
     @AppStorage("FVideo.taskTableLayout") private var showTable = false
     @State private var selectedTask: String?
     @State private var deleting: TaskRow?
+    @State private var confirmingSave: TaskRow?
     @State private var edits: [String: TaskEdit] = [:]
 
     private struct TaskRow: Identifiable {
@@ -20,6 +21,16 @@ struct VideoTasksView: View {
     private struct TaskEdit {
         let original: BatchJob
         let updated: BatchJob
+
+        var copyChanged: Bool {
+            original.copywriting.trimmingCharacters(in: .whitespacesAndNewlines)
+                != updated.copywriting.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        var promptChanged: Bool {
+            original.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+                != updated.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
 
         var hasChanges: Bool {
             original.title != updated.title
@@ -102,6 +113,31 @@ struct VideoTasksView: View {
             }
         } message: {
             Text("任务本身会被删除，已导出的成片仍保留在输出目录。")
+        }
+        .alert(
+            "保存修改",
+            isPresented: Binding(
+                get: { confirmingSave != nil },
+                set: { if !$0 { confirmingSave = nil } }
+            )
+        ) {
+            Button("取消", role: .cancel) {}
+            if let row = confirmingSave, hasPromptEdits(row) {
+                Button("仅保存当前内容") {
+                    let target = row
+                    confirmingSave = nil
+                    commitSave(target, syncPrompt: false)
+                }
+            }
+            Button("确定") {
+                if let row = confirmingSave {
+                    let target = row
+                    confirmingSave = nil
+                    commitSave(target, syncPrompt: true)
+                }
+            }
+        } message: {
+            Text("口播文案已修改，确定后将保存文案并自动更新视频提示词（备注：提示词也跟随更新）。")
         }
         .sheet(
             isPresented: Binding(
@@ -198,6 +234,26 @@ struct VideoTasksView: View {
         return edit.hasChanges
     }
 
+    private func hasCopyEdits(_ row: TaskRow) -> Bool {
+        guard let edit = edits[row.id], edit.applies(to: row.job) else { return false }
+        return edit.copyChanged
+    }
+
+    private func hasPromptEdits(_ row: TaskRow) -> Bool {
+        guard let edit = edits[row.id], edit.applies(to: row.job) else { return false }
+        return edit.promptChanged
+    }
+
+    private func commitSave(_ row: TaskRow, syncPrompt: Bool) {
+        let draft = editableJob(row)
+        Task {
+            let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: syncPrompt)
+            if ok {
+                edits.removeValue(forKey: row.id)
+            }
+        }
+    }
+
     private func activate(_ row: TaskRow) {
         guard var run = vm.batches.first(where: { $0.id == row.run.id }),
               let index = run.jobs.firstIndex(where: { $0.id == row.id }) else { return }
@@ -220,6 +276,7 @@ struct VideoTasksView: View {
             isRegenerating: vm.regeneratingCopyJobIds.contains(row.id),
             isSaving: vm.savingJobIds.contains(row.id),
             hasUnsavedChanges: hasUnsavedEdits(row),
+            hasCopyChanges: hasCopyEdits(row),
             isOutfitPinned: vm.manuallyPinnedOutfitJobIds.contains(row.id),
             isExpanded: vm.expandedJobIds.contains(row.id),
             isBusy: row.run.isActive || vm.isPostEditing,
@@ -237,12 +294,10 @@ struct VideoTasksView: View {
                 }
             },
             onSaveEdits: {
-                let draft = editableJob(row)
-                Task {
-                    let ok = await vm.saveJobEdits(runId: row.run.id, job: draft)
-                    if ok {
-                        edits.removeValue(forKey: row.id)
-                    }
+                if hasCopyEdits(row) {
+                    confirmingSave = row
+                } else {
+                    commitSave(row, syncPrompt: false)
                 }
             },
             onDiscardEdits: {
@@ -366,6 +421,7 @@ private struct JobCardView: View {
     let isRegenerating: Bool
     let isSaving: Bool
     let hasUnsavedChanges: Bool
+    let hasCopyChanges: Bool
     let isOutfitPinned: Bool
     let isExpanded: Bool
     let isBusy: Bool
@@ -833,13 +889,19 @@ private struct JobCardView: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 11, weight: .semibold))
                                 }
-                                Text(isSaving ? "保存中…" : "保存修改")
+                                Text(isSaving ? (hasCopyChanges ? "保存并更新提示词中…" : "保存中…") : "保存修改")
                                     .font(.caption.bold())
                             }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(!hasUnsavedChanges || isSaving)
+
+                        if hasCopyChanges {
+                            Text("备注：提示词也跟随更新")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
 
                         if hasUnsavedChanges {
                             Button("还原", action: onDiscardEdits)

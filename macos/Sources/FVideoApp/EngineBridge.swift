@@ -2580,23 +2580,30 @@ final class AppViewModel: ObservableObject {
     }
 
     @discardableResult
-    func saveJobEdits(runId: String, job: BatchJob) async -> Bool {
+    func saveJobEdits(runId: String, job: BatchJob, syncPrompt: Bool = false) async -> Bool {
         guard !savingJobIds.contains(job.id) else { return false }
         savingJobIds.insert(job.id)
         defer { savingJobIds.remove(job.id) }
         var body: [String: Any] = [
             "title": job.title,
             "copywriting": job.copywriting,
-            "video_prompt": job.videoPrompt
+            "sync_prompt": syncPrompt
         ]
+        if !syncPrompt {
+            body["video_prompt"] = job.videoPrompt
+        }
         if let dur = job.duration {
             body["duration"] = dur
+        }
+        if syncPrompt {
+            showNotice("正在保存文案并同步更新视频提示词…", isError: false)
         }
         do {
             let obj = try await apiRequest(
                 method: "PATCH",
                 path: "/api/v1/studio/batches/\(runId)/jobs/\(job.id)",
-                body: body
+                body: body,
+                timeout: syncPrompt ? 300 : 30
             )
             if let rawBatch = obj["batch"],
                !(rawBatch is NSNull),
