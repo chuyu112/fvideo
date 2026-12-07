@@ -351,6 +351,7 @@ struct VideoTasksView: View {
                     stageWidth: stageW,
                     stageHeight: stageH
                 )
+                .id(vidURL.path)
 
                 if let j = matchedJob {
                     Text("#\(j.index) · \(j.region) · \(j.title)")
@@ -1029,6 +1030,7 @@ private struct VideoPostEditSheet: View {
 
                     VStack(spacing: 8) {
                         NativeVideoPlayer(url: vidURL)
+                            .id(vidURL.path)
                             .frame(width: stageW, height: stageH)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .overlay(
@@ -1541,11 +1543,13 @@ private struct RawAVPlayerSurface: NSViewRepresentable {
 
     func updateNSView(_ nsView: AVPlayerView, context: Context) {
         if nsView.player !== player {
+            nsView.player?.pause()
             nsView.player = player
         }
     }
 
     static func dismantleNSView(_ nsView: AVPlayerView, coordinator: ()) {
+        nsView.player?.pause()
         nsView.player = nil
     }
 }
@@ -1573,13 +1577,15 @@ private struct NativeVideoPlayer: View {
     }
 
     private func load(url newURL: URL, autoPlay: Bool = false) {
-        let sameURL = (loadedURL == newURL)
+        let sameURL = (loadedURL?.standardizedFileURL.path == newURL.standardizedFileURL.path)
         if !sameURL {
             cleanupObserver()
             player.pause()
-            let item = AVPlayerItem(url: newURL)
-            player.replaceCurrentItem(with: item)
-            player.isMuted = isMuted
+            player.replaceCurrentItem(with: nil)
+
+            let fresh = AVPlayer(url: newURL)
+            fresh.isMuted = isMuted
+            player = fresh
             loadedURL = newURL
             isPlaying = false
             currentSec = 0
@@ -1587,16 +1593,16 @@ private struct NativeVideoPlayer: View {
             durationSec = (assetDur.isFinite && assetDur > 0) ? assetDur : 0
 
             let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
-            timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
+            timeObserver = fresh.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
                 if !isScrubbing {
                     let s = CMTimeGetSeconds(time)
                     if s.isFinite && s >= 0 { currentSec = s }
                 }
-                if let dur = player.currentItem?.duration {
+                if let dur = fresh.currentItem?.duration {
                     let d = CMTimeGetSeconds(dur)
                     if d.isFinite && d > 0 { durationSec = d }
                 }
-                isPlaying = player.timeControlStatus == .playing
+                isPlaying = fresh.timeControlStatus == .playing
             }
         }
         if autoPlay {
@@ -1718,11 +1724,13 @@ private struct NativeVideoPlayer: View {
             .frame(width: stageWidth)
         }
         .onAppear { load(url: url, autoPlay: playToken > 0) }
-        .onChange(of: url) { newURL in load(url: newURL, autoPlay: playToken > 0) }
-        .onChange(of: playToken) { _ in load(url: url, autoPlay: true) }
+        .onChange(of: "\(url.standardizedFileURL.path)#\(playToken)") { _ in
+            load(url: url, autoPlay: true)
+        }
         .onDisappear {
             player.pause()
             cleanupObserver()
+            player.replaceCurrentItem(with: nil)
         }
     }
 }
