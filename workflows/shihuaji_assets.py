@@ -2933,11 +2933,13 @@ def build_narrative_topic_prompt(
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免数字、问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
 
 
+MIN_AD_DURATION_SEC = 15
+
 AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     "breaking_announce": {
         "name": "官宣热闻体",
-        "target_min": 18,
-        "target_max": 24,
+        "target_min": 19,
+        "target_max": 26,
         "beats": ("开场官宣段", "挑货价差段", "免费画册收口段"),
         "stage2_mode": "官宣热闻直推（单声部快节奏）",
         "stage2_visual": (
@@ -2948,8 +2950,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "warning_compare": {
         "name": "反向警告算账体",
-        "target_min": 18,
-        "target_max": 24,
+        "target_min": 19,
+        "target_max": 26,
         "beats": ("开场劝阻段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "反向警告算账直推（单声部利落算账）",
         "stage2_visual": (
@@ -2960,8 +2962,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "product_spotlight": {
         "name": "单品龄段直推体",
-        "target_min": 17,
-        "target_max": 22,
+        "target_min": 18,
+        "target_max": 24,
         "beats": ("单品抓停段", "挑货价差段", "免费画册收口段"),
         "stage2_mode": "单品龄段直推（高颜值单品特写）",
         "stage2_visual": (
@@ -2972,8 +2974,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "short_punch": {
         "name": "短平快狠话体",
-        "target_min": 15,
-        "target_max": 19,
+        "target_min": 16,
+        "target_max": 21,
         "beats": ("三秒狠话段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "短平快狠话直推（极速高密度快切）",
         "stage2_visual": (
@@ -2984,8 +2986,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "guest_story": {
         "name": "亲历种草体",
-        "target_min": 19,
-        "target_max": 25,
+        "target_min": 20,
+        "target_max": 27,
         "beats": ("抓人开场段", "实力背书货品段", "免费画册收口段"),
         "stage2_mode": "亲历分享三段式（无生硬转身）",
         "stage2_visual": (
@@ -2996,8 +2998,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "light_qa": {
         "name": "轻问答探店体",
-        "target_min": 18,
-        "target_max": 24,
+        "target_min": 19,
+        "target_max": 26,
         "beats": ("熟人问答段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "轻问答聊天直推（自然对谈感）",
         "stage2_visual": (
@@ -3210,9 +3212,16 @@ def build_stage1_copywriter_prompt(
         else "不用「翡翠界」代号"
     )
     if auto_duration:
-        target_hi = min(duration, max(min_duration, int(spec["target_max"])))
-        target_lo = min(target_hi, max(min_duration, int(spec["target_min"])))
-        duration_rule = f"{target_lo}–{target_hi} 秒（约 {round((target_lo - 2) * 5.0)}–{round((target_hi - 2) * 5.6)} 字，不凑字）"
+        hard_floor = min(
+            duration,
+            max(min_duration, MIN_AD_DURATION_SEC if duration >= MIN_AD_DURATION_SEC else min_duration),
+        )
+        target_hi = min(duration, max(hard_floor, int(spec["target_max"])))
+        target_lo = min(target_hi, max(hard_floor, int(spec["target_min"])))
+        duration_rule = (
+            f"最低 {hard_floor} 秒起、推荐 {target_lo}–{target_hi} 秒"
+            f"（最高 {duration} 秒，约 {round((target_lo - 2) * 5.0)}–{round((target_hi - 2) * 5.6)} 字，按内容自然定秒不硬凑）"
+        )
     else:
         lo_chars, hi_chars = _target_char_range(duration)
         duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
@@ -3398,19 +3407,27 @@ def validate_stage1_copy(
     if profile.id == "tw" and _TAIWAN_ONLINE_PURCHASE_RE.search(_spoken_only(copy)):
         issues.append("台湾口播不要写网上选购或下单，请直接讲翡翠卖点，结尾请观众留言拿画册")
     ad_format = get_skeleton_ad_format(skeleton)
-    spec = AD_FORMAT_SPECS[ad_format]
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
     is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
     if not all(_count_spoken_chars(part) for part in (guest, pivot, spokesperson)):
         issues.append("三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容")
     spoken_chars = _count_spoken_chars(copy)
     if duration is not None:
-        fmt_floor = max(min_duration, int(spec["target_min"]) - 2)
-        floor = min(duration, fmt_floor) if auto_duration else duration
+        hard_floor = min(
+            duration,
+            max(min_duration, MIN_AD_DURATION_SEC if duration >= MIN_AD_DURATION_SEC else min_duration),
+        )
+        floor = hard_floor if auto_duration else duration
         lo, _ = _target_char_range(floor)
         _, hi = _target_char_range(duration)
-        if not lo <= spoken_chars <= hi + 10:
-            issues.append(f"口播有 {spoken_chars} 个发声字，预留末尾两秒后请控制在 {lo}–{hi} 字")
+        est_sec = estimate_copywriting_duration_sec(copy, min_duration=4, max_duration=max(duration, 60))
+        if auto_duration and hard_floor >= MIN_AD_DURATION_SEC and est_sec < hard_floor:
+            min_chars_for_floor = max(lo, round((hard_floor - 2) * 5.2))
+            issues.append(
+                f"口播有 {spoken_chars} 个发声字（估算约 {est_sec} 秒），最低不能低于 {hard_floor} 秒（请至少写到 {min_chars_for_floor} 字）"
+            )
+        elif not lo <= spoken_chars <= hi + 10:
+            issues.append(f"口播有 {spoken_chars} 个发声字，预留末尾两秒后须满足至少 {floor} 秒（{lo}–{hi} 字）")
     guest_ratio = _count_spoken_chars(guest) / max(1, spoken_chars)
     pivot_chars = _count_spoken_chars(pivot)
     if is_visitor_story:

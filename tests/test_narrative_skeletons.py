@@ -1584,11 +1584,25 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         "自然光实拍件件带证书，包邮送到家。想看画册底下留言加一，拾花集珠宝，拾花集里，拾美好。"
     )
     punch_item["copywriting"] = assets.combine_skeleton_copy(punch_item)
-    punch_item["duration"] = assets.estimate_copywriting_duration_sec(punch_item["copywriting"], max_duration=28)
-    assert 13 <= punch_item["duration"] <= 19
+    punch_item["duration"] = assets.estimate_copywriting_duration_sec(
+        punch_item["copywriting"], min_duration=15, max_duration=28,
+    )
+    assert 15 <= punch_item["duration"] <= 21
     assert assets.validate_stage1_copy(
         punch_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
     ) == []
+
+    # Under-15s short copy is deterministically blocked when auto_duration=True and max duration >= 15
+    too_short_item = dict(
+        punch_item,
+        pivot_line="同款省一半真划算。",
+        spokesperson_copy="留言加一领画册。拾花集珠宝，拾花集里，拾美好。",
+    )
+    too_short_item["copywriting"] = assets.combine_skeleton_copy(too_short_item)
+    too_short_issues = assets.validate_stage1_copy(
+        too_short_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
+    )
+    assert any("最低不能低于 15 秒" in issue for issue in too_short_issues), too_short_issues
 
     # Unified 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
     s2_punch = assets.build_stage2_storyboard_prompt(

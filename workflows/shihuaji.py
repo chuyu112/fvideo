@@ -17,6 +17,7 @@ from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, norma
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
+    MIN_AD_DURATION_SEC,
     NARRATIVE_COPY_SCHEMA,
     NARRATIVE_TOPIC_SCHEMA,
     STAGE1_COPY_SCHEMA,
@@ -375,7 +376,8 @@ class NarrativeEngine:
                 item = await self._stage(
                     f"copy_{draft['key']}",
                     f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                    NARRATIVE_COPY_SCHEMA,
+                    MIN_AD_DURATION_SEC,
+    NARRATIVE_COPY_SCHEMA,
                     lambda feedback: build_stage1_copywriter_prompt(
                         profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
                         batch_used_briefs=batch_used_briefs, duration=self.duration,
@@ -392,9 +394,13 @@ class NarrativeEngine:
                 item.update(topic)
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item["copywriting"] = combine_skeleton_copy(item)
+            effective_min_duration = (
+                max(self.min_duration, MIN_AD_DURATION_SEC if self.duration >= MIN_AD_DURATION_SEC else self.min_duration)
+                if self.auto_duration else self.duration
+            )
             item["duration"] = (
                 estimate_copywriting_duration_sec(
-                    item["copywriting"], min_duration=self.min_duration, max_duration=self.duration,
+                    item["copywriting"], min_duration=effective_min_duration, max_duration=self.duration,
                 )
                 if self.auto_duration else self.duration
             )
