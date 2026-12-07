@@ -191,7 +191,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     hook = starts[number]
     if market == "hk":
         hook = "香港嗰日收工我去接細妹"
-    guest = f"{hook}，朋友递来一只飘花手镯。窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
+    guest = f"{hook}，朋友递来一只省一半的飘花手镯。窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
     if skeleton.get("brandRevealPolicy") == "early":
         guest += "我在拾花集珠宝逛到忘了时间。"
     pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
@@ -201,7 +201,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     )
     if market == "hk":
         pivot = "親眼睇過，我願替拾花集珠寶講句實話。"
-        guest = f"{hook}，佢遞畀我一隻飄花手鐲。窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
+        guest = f"{hook}，佢遞畀我一隻平過金行一半嘅飄花手鐲。窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
         spokesperson = (
             "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
             "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
@@ -280,8 +280,13 @@ def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
 
 
 def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_tags(library: dict) -> None:
+    from dataclasses import replace
+
     skeleton = library["skeletons"][2]
-    profile = assets.get_region_profile("hk")
+    # Default HK uses universal Mandarin (no forced dialect); explicit Cantonese opt-in still locks cross-lingual voice
+    hk_default = assets.get_region_profile("hk")
+    assert not assets.is_cantonese_profile(hk_default)
+    profile = replace(hk_default, tone_guide="地道香港粵語口語")
     item = _copy(skeleton, market="hk")
     assert assets.validate_stage1_copy(item, profile, skeleton, library) == []
     timeline = assets.calculate_stage2_timeline(item)
@@ -845,10 +850,9 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     ca = assets.get_region_profile("ca")
     au = assets.get_region_profile("au")
 
-    # 1. No fake local-accent filler word lists; authentic mainland-team persona
+    # 1. Normal universal spoken Mandarin (no forced dialects or fake local-accent filler word lists)
     assert "超誇張" not in tw.tone_guide
-    assert "大陸專業做翡翠二十年" in tw.tone_guide
-    assert "大陆专业做翡翠二十年" in sg.tone_guide
+    assert "不要刻意" in sg.tone_guide and "不刻意" in tw.tone_guide and not assets.is_cantonese_profile(hk)
     assert not hk.showroom_area and not sg.showroom_area and not ca.showroom_area and not au.showroom_area
     assert tw.showroom_area == "超過九百坪"
 
@@ -916,13 +920,16 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         batch_used_briefs=[summary], duration=24,
     )
     assert "本条严禁硬报超大面积数字" in prompt_after
-    assert "写文案要带脑子，懂常识，懂人性，不浮夸" in prompt_after
+    assert "懂常识、懂人性" in prompt_after
 
-    # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught
+    # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
+    from dataclasses import replace
+
+    hk_canto = replace(hk, tone_guide="地道香港粵語口語")
     hk_typo = _copy(sk_s04, market="hk")
     hk_typo["pivot_line"] = "咁重嘅心意，我放心交界拾花集珠寶。"
     hk_typo["copywriting"] = assets.combine_skeleton_copy(hk_typo)
-    assert any("交畀" in issue for issue in assets.validate_stage1_copy(hk_typo, hk, sk_s04, library))
+    assert any("交畀" in issue for issue in assets.validate_stage1_copy(hk_typo, hk_canto, sk_s04, library))
 
     # 5. SG allows realistic offline visit (without oversized 32,000 sqft), while rejecting oversized areas,
     #    awkward "连线展厅", forced "请假跨岛", and AI jargon "看晶底"; CA/AU reject unconfirmed showroom areas
@@ -953,7 +960,7 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         "放工同同事拼紅的士去香港拾花集珠寶睇貨，摸過佢條冰種手鍊睇埋證書，真係平過金行一大截。"
     )
     hk_unnatural["copywriting"] = assets.combine_skeleton_copy(hk_unnatural)
-    assert any("夾紅的" in issue for issue in assets.validate_stage1_copy(hk_unnatural, hk, sk_s04, library))
+    assert any("夾紅的" in issue for issue in assets.validate_stage1_copy(hk_unnatural, hk_canto, sk_s04, library))
 
     for region_prof, opener in ((ca, "温哥华姐姐挑翡翠"), (au, "悉尼姐姐挑翡翠")):
         overseas_big = _copy(sk_s05, market="sg")
@@ -1342,28 +1349,34 @@ def test_blocks_online_buy_words_lab_report_cliches_clunky_quotes_and_visitor_we
     split_persona["copywriting"] = assets.combine_skeleton_copy(split_persona)
     assert any("访客视角" in issue for issue in assets.validate_stage1_copy(split_persona, sg, sk_s04, library))
 
-    # 5. Clean natural 101-style copy passes cleanly for HK too
-    hk_clean = _copy(sk_direct, market="hk")
-    hk_clean["hook"] = "香港買翡翠千祈唔好急住喺金行埋單！"
+    # 5. Clean natural universal Mandarin Traditional copy passes cleanly for default HK (no forced dialect)
+    hk_clean = _copy(sk_direct, market="sg")
+    hk_clean["hook"] = "香港的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！"
     hk_clean["guest_copy"] = (
-        "香港買翡翠千祈唔好急住喺金行埋單！拾花集珠寶緬甸翡翠源頭直營，"
-        "喺廣東四會專業做翡翠二十年，同樣種水呢度只要專櫃一半，平過金行一大截。"
+        "香港的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！"
+        "拾花集珠寶緬甸源頭直供，少掉中間商加價。"
     )
-    hk_clean["pivot_line"] = "慳返舖租差價，自然戴得更靚更抵。"
+    hk_clean["pivot_line"] = "同樣預算在這裡能挑到更透的一檔。"
     hk_clean["spokesperson_copy"] = (
-        "上千款冰透手鐲同平安扣任揀，自然光實拍所見即所得，件件有權威鑑定證書，順豐保價包郵送到屋企。"
-        "下面留言加一，發最新翡翠畫冊同報價畀你。拾花集珠寶，拾花集裡，拾美好。"
+        "上千款冰透手鐲和平安扣任挑，件件有權威鑑定證書，包郵送到家。"
+        "底下留言加一，發最新翡翠畫冊給你。拾花集珠寶，拾花集裡，拾美好。"
     )
     hk_clean["copywriting"] = assets.combine_skeleton_copy(hk_clean)
     assert assets.validate_stage1_copy(hk_clean, hk, sk_direct, library) == []
 
-    # 6. HK Cantonese mixing Mandarin "發你" instead of "發畀你" is caught
+    # 6. Explicit Cantonese profile still catches mixing Mandarin "發你" instead of "發畀你"
+    from dataclasses import replace
+
+    hk_canto = replace(hk, tone_guide="地道香港粵語口語")
     hk_mandarin_mix = dict(
-        hk_clean,
-        spokesperson_copy=hk_clean["spokesperson_copy"].replace("發最新翡翠畫冊同報價畀你", "發你最新翡翠畫冊同報價"),
+        _copy(sk_direct, market="hk"),
+        hook="香港買翡翠千祈唔好急住喺金行埋單！",
+        guest_copy="香港買翡翠千祈唔好急住喺金行埋單！拾花集珠寶緬甸源頭直供，平過金行一大截。",
+        pivot_line="慳返舖租差價，自然抵好多。",
+        spokesperson_copy="件件配權威證書包郵到屋企。下面留言加一，發你最新翡翠畫冊同報價。拾花集珠寶，拾花集裡，拾美好。",
     )
     hk_mandarin_mix["copywriting"] = assets.combine_skeleton_copy(hk_mandarin_mix)
-    assert any("發畀你" in issue for issue in assets.validate_stage1_copy(hk_mandarin_mix, hk, sk_direct, library))
+    assert any("發畀你" in issue for issue in assets.validate_stage1_copy(hk_mandarin_mix, hk_canto, sk_direct, library))
 
 
 def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dict) -> None:
@@ -1406,10 +1419,27 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         assets.STAGE1_COPY_SCHEMA["properties"]
     ).index("guest_copy")
 
+    # Weak small-talk / timid softener openers are rejected; direct high-punch ad hook passes
+    for weak_open in (
+        "新加坡的姐妹，翡翠手镯刚到一批，快转给平时跟你一起挑镯子的朋友！",
+        "新加坡的姐妹，专柜贵一截，买同级飘花手镯来拾花集能省一笔。",
+        "新加坡四十岁的姐姐，素色上衣搭翡翠就很有精神，今天来看看！",
+    ):
+        weak_item = _copy(sk_punch, market="sg")
+        weak_item["hook"] = weak_open
+        weak_item["guest_copy"] = weak_open + "拾花集珠宝直接从缅甸源头供货。"
+        weak_item["pivot_line"] = "同样水头比专柜便宜一半。"
+        weak_item["spokesperson_copy"] = "件件配证书包邮到家，底下留言加一领画册。拾花集珠宝，拾花集里，拾美好。"
+        weak_item["copywriting"] = assets.combine_skeleton_copy(weak_item)
+        weak_issues = assets.validate_stage1_copy(
+            weak_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
+        )
+        assert any("没语言冲击力" in issue or "缺少爆款广告抓停钩子" in issue for issue in weak_issues), (weak_open, weak_issues)
+
     punch_item = _copy(sk_punch, market="sg")
-    punch_item["hook"] = "在新加坡挑翡翠最实在的地方，我直接告诉你！"
-    punch_item["guest_copy"] = "在新加坡挑翡翠最实在的地方，我直接告诉你！记住拾花集珠宝，缅甸源头直营。"
-    punch_item["pivot_line"] = "同样种水只要专柜一半。"
+    punch_item["hook"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
+    punch_item["guest_copy"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
+    punch_item["pivot_line"] = "同款直接省快一半。"
     punch_item["spokesperson_copy"] = (
         "自然光实拍件件带证书，包邮送到家。想看画册底下留言加一，拾花集珠宝，拾花集里，拾美好。"
     )

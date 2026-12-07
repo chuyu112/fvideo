@@ -648,8 +648,14 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert f"【本条视频总时长：{it['duration']}秒" in it["video_prompt"]
         assert validate_sop_item(it, idx, tw, int(it["duration"]), auto_duration=True, max_duration=30) == []
 
-    # Hong Kong must speak authentic Hong Kong Cantonese (in prompt, SOP gate, and fallback items)
-    hk = get_region_profile("香港")
+    # Default Hong Kong uses natural universal Mandarin (Traditional script, no forced dialect);
+    # explicit Cantonese opt-in still triggers Cantonese prompt, SOP gate, and fallback items.
+    from dataclasses import replace
+
+    hk_default = get_region_profile("香港")
+    assert not is_cantonese_profile(hk_default)
+    assert "不要刻意說方言" in hk_default.tone_guide
+    hk = replace(hk_default, tone_guide="地道香港粵語（廣東話）口語")
     assert is_cantonese_profile(hk)
     assert "粵語" in hk.tone_guide and "普通話配音" not in hk.tone_guide
     hk_director_prompt = build_shihuaji_director_prompt(
