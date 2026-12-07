@@ -110,50 +110,6 @@ struct LLMModelPanel: View {
             Text("已启用：活人口播防电报体门禁 · 前3秒地区+人群双标识 · 3/4 要素自动兼容")
                 .font(.caption2)
                 .foregroundColor(.secondary)
-
-            Divider()
-
-            // 24 Verified Master Templates Picker (P01-P12 + Z01-Z12)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("24 套终版母版库")
-                        .font(.caption.bold())
-                        .foregroundColor(.primary)
-                    Spacer()
-                    if let tpl = vm.selectedTemplate {
-                        Text("\(tpl.refMode)要素 · \(tpl.duration)s")
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Color.green.opacity(0.15))
-                            .foregroundColor(.green)
-                            .clipShape(Capsule())
-                    }
-                }
-
-                Picker("", selection: Binding(
-                    get: { vm.selectedTemplateId },
-                    set: { vm.selectMasterTemplate($0) }
-                )) {
-                    Text("✨ 原创 2.1 SOP 生成（不指定母版）").tag("")
-                    ForEach(vm.masterTemplates) { tpl in
-                        Text("\(tpl.id)｜\(tpl.duration)s｜\(tpl.title)").tag(tpl.id)
-                    }
-                }
-                .labelsHidden()
-                .controlSize(.small)
-                .font(.system(size: 12))
-
-                if let tpl = vm.selectedTemplate {
-                    Text("开场钩子：\(tpl.hook)")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                    Text("选「台湾」0 秒直载终版；选其他 10 国自动按此母版做跨国本土化裂变")
-                        .font(.system(size: 10))
-                        .foregroundColor(.purple)
-                }
-            }
         }
         .padding(12)
         .background(Color(NSColor.controlBackgroundColor))
