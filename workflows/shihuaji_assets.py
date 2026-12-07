@@ -2938,12 +2938,12 @@ def build_narrative_topic_prompt(
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免数字、问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
 
 
-MIN_AD_DURATION_SEC = 15
+MIN_AD_DURATION_SEC = 20
 
 AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     "breaking_announce": {
         "name": "官宣热闻体",
-        "target_min": 19,
+        "target_min": 20,
         "target_max": 26,
         "beats": ("开场官宣段", "挑货价差段", "免费画册收口段"),
         "stage2_mode": "官宣热闻直推（单声部快节奏）",
@@ -2955,7 +2955,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "warning_compare": {
         "name": "反向警告算账体",
-        "target_min": 19,
+        "target_min": 20,
         "target_max": 26,
         "beats": ("开场劝阻段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "反向警告算账直推（单声部利落算账）",
@@ -2967,8 +2967,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "product_spotlight": {
         "name": "单品龄段直推体",
-        "target_min": 18,
-        "target_max": 24,
+        "target_min": 20,
+        "target_max": 25,
         "beats": ("单品抓停段", "挑货价差段", "免费画册收口段"),
         "stage2_mode": "单品龄段直推（高颜值单品特写）",
         "stage2_visual": (
@@ -2979,8 +2979,8 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "short_punch": {
         "name": "短平快狠话体",
-        "target_min": 16,
-        "target_max": 21,
+        "target_min": 20,
+        "target_max": 24,
         "beats": ("三秒狠话段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "短平快狠话直推（极速高密度快切）",
         "stage2_visual": (
@@ -2991,7 +2991,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "guest_story": {
         "name": "亲历种草体",
-        "target_min": 20,
+        "target_min": 21,
         "target_max": 27,
         "beats": ("抓人开场段", "实力背书货品段", "免费画册收口段"),
         "stage2_mode": "亲历分享三段式（无生硬转身）",
@@ -3003,7 +3003,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     },
     "light_qa": {
         "name": "轻问答探店体",
-        "target_min": 19,
+        "target_min": 20,
         "target_max": 26,
         "beats": ("熟人问答段", "挑货算账段", "免费画册收口段"),
         "stage2_mode": "轻问答聊天直推（自然对谈感）",

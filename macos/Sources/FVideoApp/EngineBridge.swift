@@ -102,7 +102,7 @@ final class AppViewModel: ObservableObject {
     @Published var ratio: String = "9:16" {
         didSet { persistSeparatedModelSelections() }
     }
-    @Published var minDurationSetting: Int = 15
+    @Published var minDurationSetting: Int = 20
     @Published var duration: Int = 28 {
         didSet { persistSeparatedModelSelections() }
     }
@@ -568,7 +568,7 @@ final class AppViewModel: ObservableObject {
             ratio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
         }
         duration = min(28, spec.maxDuration)
-        minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 15 ? 15 : spec.minDuration))
+        minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 20 ? 20 : spec.minDuration))
         autoDuration = true
         generateCount = 1
         variantsPerRegion = min(20, max(1, variantsPerRegion))
