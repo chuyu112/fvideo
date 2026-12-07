@@ -214,7 +214,7 @@ def test_product_showcase_library_selects_4_beat_cadence(tmp_path: Path) -> None
     ]
     # Copy mentioning "手镯" strictly pulls all matching 手镯 shots first
     bangle_shots = select_showcase_shots(
-        duration_sec=15,
+        count=2,
         copywriting="香港姊妹睇下呢批緬甸源頭翡翠手鐲",
         seed="hk:S01",
         library_path=lib_file,

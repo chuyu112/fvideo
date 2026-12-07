@@ -12,7 +12,7 @@ from typing import Any
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SHOWCASE_PROMPTS_PATH = _REPO_ROOT / "assets_library" / "product_showcase_prompts.json"
 DEFAULT_RECENT_HISTORY_PATH = _REPO_ROOT / "workspace" / "fvideo_app" / "showcase_recent_usage.json"
-DEFAULT_RECENT_WINDOW = 40  # ~10-14 recent videos cooldown before a shot can repeat
+DEFAULT_RECENT_WINDOW = 60  # ~10 recent videos cooldown at 5-7 shots/video before a shot can repeat
 
 # Default 4-beat middle-section showcase cadence learned from 101 multimodal references:
 # 1) Full tray volume -> 2) High-grade macro -> 3) Hand/body wearing -> 4) Unboxing/verify/crowd trust
@@ -56,13 +56,28 @@ _BROAD_COMPATIBLE_FALLBACK: dict[str, tuple[str, ...]] = {
 }
 
 
-# Act-2 proof family -> visual showcase cadence mapping (links P01-P50 proof cards to 170 approved shots)
+# Act-2 proof family -> high-density 5-7 shot showcase cadence (links P01-P50 proof cards to 170 approved shots)
 ACT2_FAMILY_SHOWCASE_CADENCE: dict[str, tuple[str, ...]] = {
-    "A": ("full_tray_array", "unboxing_verify_crowd", "macro_single", "hand_body_wearing"),
-    "B": ("full_tray_array", "full_tray_array", "hand_body_wearing", "macro_single"),
-    "C": ("full_tray_array", "macro_single", "hand_body_wearing", "unboxing_verify_crowd"),
-    "D": ("macro_single", "hand_body_wearing", "unboxing_verify_crowd", "full_tray_array"),
-    "E": ("unboxing_verify_crowd", "hand_body_wearing", "full_tray_array", "macro_single"),
+    "A": (
+        "full_tray_array", "unboxing_verify_crowd", "macro_single",
+        "hand_body_wearing", "full_tray_array", "macro_single",
+    ),
+    "B": (
+        "full_tray_array", "full_tray_array", "hand_body_wearing",
+        "macro_single", "full_tray_array", "unboxing_verify_crowd",
+    ),
+    "C": (
+        "full_tray_array", "macro_single", "hand_body_wearing",
+        "full_tray_array", "unboxing_verify_crowd", "macro_single",
+    ),
+    "D": (
+        "macro_single", "hand_body_wearing", "unboxing_verify_crowd",
+        "macro_single", "full_tray_array", "hand_body_wearing",
+    ),
+    "E": (
+        "unboxing_verify_crowd", "hand_body_wearing", "full_tray_array",
+        "macro_single", "unboxing_verify_crowd", "full_tray_array",
+    ),
 }
 
 
@@ -79,21 +94,21 @@ def recommended_showcase_count(
     *,
     act2_duration_sec: float | None = None,
 ) -> int:
-    """Choose how many product showcase shots fit Act 2 (or overall duration) cleanly without clutter."""
+    """Enforce high-density Act-2 proof visuals: minimum 5 product showcase cuts (5–7 shots)."""
     if act2_duration_sec is not None and act2_duration_sec > 0:
-        if act2_duration_sec <= 4.5:
-            return 2
-        if act2_duration_sec <= 7.5:
-            return 3
-        return 4
+        if act2_duration_sec <= 6.5:
+            return 5
+        if act2_duration_sec <= 9.5:
+            return 6
+        return 7
     if duration_sec is None:
-        return 4
+        return 6
     dur = float(duration_sec)
-    if dur <= 15.0:
-        return 2
-    if dur <= 22.0:
-        return 3
-    return 4
+    if dur <= 18.0:
+        return 5
+    if dur <= 24.0:
+        return 6
+    return 7
 
 
 def extract_copy_categories(*texts: str) -> list[str]:
@@ -370,20 +385,27 @@ def format_showcase_shots_for_prompt(
     shots: list[dict[str, Any]],
     *,
     matched_categories: list[str] | None = None,
+    act2_duration_sec: float | None = None,
 ) -> str:
     """Render selected approved product showcase T2V prompts as a concise reference block for Stage 2 / templates."""
     if not shots:
         return ""
     cat_note = f"｜已按文案自动匹配品类：{'、'.join(matched_categories)}" if matched_categories else ""
+    per_shot_sec = (
+        max(0.8, round(act2_duration_sec / len(shots), 1))
+        if act2_duration_sec is not None and act2_duration_sec > 0
+        else None
+    )
+    pace_note = f"｜每镜约 {per_shot_sec:.1f}s 高密度快切" if per_shot_sec is not None else ""
     header = (
-        f"【已审核通过的中段货品展示参考镜头库（共 {len(shots)} 镜{cat_note}；"
-        "优先融入中段货品快切，严禁出现字幕/水印/竞品名）】"
+        f"【已审核通过的第二段高密度翡翠展示镜头库（共 {len(shots)} 镜{pace_note}{cat_note}；"
+        "全部为特写翡翠/满盘展示/佩戴生活/销售讲解翡翠镜头，不含大厅或街景空镜，请全部融入第二段快切，严禁出现字幕/水印/竞品名）】"
     )
     lines = [header]
     for i, s in enumerate(shots, 1):
         sid = s.get("id", f"ps_{i:03d}")
         title = s.get("title_zh", "")
-        dur = float(s.get("recommended_duration_sec") or 2.0)
+        dur = per_shot_sec if per_shot_sec is not None else float(s.get("recommended_duration_sec") or 1.5)
         prompt_zh = s.get("t2v_prompt_zh", "")
-        lines.append(f"- 镜头模板 {i} [{sid}｜{title}｜建议{dur:.1f}s]：{prompt_zh}")
+        lines.append(f"- 镜头模板 {i} [{sid}｜{title}｜约{dur:.1f}s]：{prompt_zh}")
     return "\n".join(lines)

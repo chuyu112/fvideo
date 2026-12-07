@@ -3700,6 +3700,7 @@ def build_stage2_storyboard_prompt(
     showcase_block = format_showcase_shots_for_prompt(
         selected_shots,
         matched_categories=matched_cats,
+        act2_duration_sec=act2_sec,
     )
     showcase_section = f"\n{showcase_block}" if showcase_block else ""
     ad_format = get_skeleton_ad_format(skeleton)
@@ -3707,7 +3708,7 @@ def build_stage2_storyboard_prompt(
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
     vis1, vis2, vis3 = spec["stage2_visual"] or (
         "当地城市街景快切主理人花花自然直面对话，直接抓停注意力。",
-        "集中快切满盘高货、自然光微距水头、净腕单镯上手与验货信任细节。",
+        "高密度快切满盘高货、自然光微距水头、净腕单镯上手与验货信任细节，把实力与满盘货品轰炸到位。",
         "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。",
     )
     proof_note = (
@@ -3715,7 +3716,13 @@ def build_stage2_storyboard_prompt(
         if act2_proof and act2_proof.get("id")
         else ""
     )
-    shot_hint = f"｜共 {act2_sec:.1f} 秒，集中融入上方 {len(selected_shots)} 个货品展示快切镜头" if selected_shots else ""
+    per_shot = max(0.8, round(act2_sec / max(1, len(selected_shots)), 1)) if selected_shots else 1.5
+    shot_hint = (
+        f"｜共 {act2_sec:.1f} 秒，必须高密度快切融入上方全部 {len(selected_shots)} 个货品展示镜头"
+        f"（每镜约 {per_shot:.1f} 秒；这 {len(selected_shots)} 镜只算特写翡翠、满盘展示、戴翡翠喝茶/佩戴及销售讲解翡翠的镜头，大厅/门头/街景空镜绝不算数）"
+        if selected_shots
+        else ""
+    )
     seg_block = (
         f"第一段·抓人开场（0.0–{guest:.1f}秒）：{vis1}\n"
         f"画外音：{item['guest_copy']}\n"
