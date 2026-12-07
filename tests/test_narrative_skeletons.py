@@ -152,28 +152,32 @@ def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -
         assert bad not in raw, f"act2_proofs.json 残留风险词：{bad}"
     assert not any(ch.isdigit() for p in proofs for ch in (p["name"] + p["proofAngle"] + p["talkingHint"] + "".join(p["keyClaims"])))
 
-    # Canada (no showroom): 44 universal cards rotate with zero repeats and zero showroom-only cards
-    ca_picked = assets.select_act2_proofs_for_batch(
+    # Direct-online mode excludes showroom-only cards (44 universal cards rotate with zero repeats)
+    ca_direct = assets.select_act2_proofs_for_batch(
         proofs, ["ca"] * 44, ["direct_online"] * 44, mode="random", rng=random.Random(7),
     )
-    assert len({p["id"] for p in ca_picked}) == 44
-    assert all(not p["requiresShowroom"] for p in ca_picked)
-    assert all(a["family"] != b["family"] for a, b in pairwise(ca_picked))
+    assert len({p["id"] for p in ca_direct}) == 44
+    assert all(not p["requiresShowroom"] for p in ca_direct)
+    assert all(a["family"] != b["family"] for a, b in pairwise(ca_direct))
 
-    # Taiwan (has showroom, visitor mode): all 50 cards rotate cleanly with zero repeats & alternating families
-    tw_picked = assets.select_act2_proofs_for_batch(
-        proofs, ["tw"] * 50, ["guest_then_spokesperson"] * 50, mode="random", rng=random.Random(9),
+    # Any global region (including Canada / Taiwan) can host local showrooms / pop-up exhibitions: all 50 cards unlock!
+    ca_all50 = assets.select_act2_proofs_for_batch(
+        proofs, ["ca"] * 50, ["guest_then_spokesperson"] * 50, mode="random", rng=random.Random(9),
     )
-    assert len({p["id"] for p in tw_picked}) == 50
-    assert any(p["requiresShowroom"] for p in tw_picked)
-    assert all(a["family"] != b["family"] for a, b in pairwise(tw_picked))
+    assert len({p["id"] for p in ca_all50}) == 50
+    assert any(p["requiresShowroom"] for p in ca_all50)
+    assert all(a["family"] != b["family"] for a, b in pairwise(ca_all50))
 
     # Integrated batch selection attaches distinct Act-2 proof cards alongside Act-1 skeletons
     batch, _ = assets.select_skeletons_for_batch(
         library["skeletons"], 20, mode="random", region_id="ca", rng=random.Random(21),
     )
     assert len({s["assigned_act2_proof"]["id"] for s in batch}) == 20
-    assert all(not s["assigned_act2_proof"]["requiresShowroom"] for s in batch)
+    assert all(
+        not s["assigned_act2_proof"]["requiresShowroom"]
+        for s in batch
+        if s["assigned_narrative_mode"] == "direct_online"
+    )
 
 
 @pytest.mark.parametrize(

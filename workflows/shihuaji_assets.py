@@ -2320,7 +2320,7 @@ def load_act2_proof_library(workspace_dir: Path | None = None) -> dict[str, Any]
 def _proof_eligible_for_slot(proof: dict[str, Any], *, has_showroom: bool, is_direct_online: bool) -> bool:
     if not proof.get("enabled", True):
         return False
-    if proof.get("requiresShowroom") and (not has_showroom or is_direct_online):
+    if proof.get("requiresShowroom") and is_direct_online:
         return False
     return True
 
@@ -3132,7 +3132,7 @@ def _pick_format_exemplars(
             ):
                 ex1 = ex1.replace(old, new)
                 ex2 = ex2.replace(old, new)
-    if is_direct_online or not profile.showroom_location:
+    if is_direct_online:
         for old, new in (("台灣展廳", "源頭直營"), ("香港展廳", "源頭直營"), ("本地展厅", "源头直营"), ("展廳", "直營"), ("展厅", "直营")):
             ex1 = ex1.replace(old, new)
             ex2 = ex2.replace(old, new)
@@ -3240,13 +3240,10 @@ def build_stage1_copywriter_prompt(
     )
     if is_direct_online:
         location_rule = "定位：非访客·品牌/主理人直接推荐（可自称花花，严禁提及「展厅/展廳」或面积）。"
-    elif profile.showroom_location:
-        if allow_area_here:
-            location_rule = f"地点：有{profile.name}展厅可现场试戴（如需提规模拆短句提一次，不放门店前缀）。"
-        else:
-            location_rule = f"地点：有{profile.name}展厅可现场试戴（本条严禁硬报超大面积数字）。"
+    elif allow_area_here:
+        location_rule = f"地点：有{profile.name}展厅可现场试戴（如需提规模拆短句提一次，不放门店前缀）。"
     else:
-        location_rule = f"地点：{profile.name}无本地门店，自然讲源头直供寄到家，不写展厅和面积。"
+        location_rule = f"地点：可自然写{profile.name}当地展厅/精品巡展现场试戴，也可写源头直供包邮寄到家（本条严禁硬报超大面积数字）。"
     tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
 
     raw_proof = skeleton.get("assigned_act2_proof")
@@ -3753,7 +3750,7 @@ def build_stage2_storyboard_prompt(
 骨架：{skeleton.get("name", "")}｜体裁：{spec['name']}｜叙事模式：{mode_desc}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
 【地区决定提示词与成片内容 · 六维本土化契约（同框客人/路人/氛围群像的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 主讲人花花时严格遵循参考图原貌）】
 {profile.localization_block()}
-展厅参考图只用于实际陈列，未确认的市场或非到店直推模式不要暗示有当地门店。{showcase_section}
+展厅参考图用于真实陈列与选货氛围；仅非到店直推模式不提展厅。{showcase_section}
 参考绑定：{refs}、{audio}=花花纯净干声。只用上述标签。全程 no music。声音总控与各段画外音只锁定 {audio}。{voice}
 尾镜「拾花集里，拾美好」/「拾花集裡，拾美好」逗号为 0.1–0.2 秒轻气口，一气呵成。
 {sync_prompt_duration_spec("", duration)}
