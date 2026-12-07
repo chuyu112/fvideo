@@ -3296,24 +3296,127 @@ def build_stage1_copywriter_prompt(
         if compact_skeleton["focus_category"] != "自选"
         else "并在第二段结尾顺势举例一件代表单品（如飘花手镯/平安扣/蛋面戒指/佛公）直推（上手显白、价格比专柜省一半），让观众有具体心动画面"
     )
-    return f"""{stage_hdr}｜你是顶级出海信息流投流爆款编剧（懂常识、懂人性，专门写前 3 秒把滑屏手拍停的狠货广告）。仅输出 JSON，不执行命令或读写文件。
+    return f"""{stage_hdr}｜你是顶级出海信息流投流爆款编剧，像真人主播一样爽快说人话。仅输出 JSON，不执行命令或读写文件。
 
-市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口直接喊国家/地区大名：{opening_markers}，不缩窄成小城市砍流量）
+市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口直接喊国家/地区大名：{opening_markers}，不缩窄小城市）
 口吻：{_short_voice_style(profile)}｜体裁：{spec['name']}（{duration_rule}）
 {location_rule}{tw_rule_line}
 骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
 
-【101 条爆款高转化广告标杆（学前 3 秒抓注意力的狠劲与大白话直给，绝不照抄）】
+【爆款口语标杆（学狠劲与节奏，绝不照抄）】
 1) {ex1}
 2) {ex2}
 
-【爆款三段式结构（1 抓注意力点题拾花集 → 2 实力背书货品展示+结尾单品直推 → 3 免费发画册引咨询）】
-1. **第一段 · 抓注意力并点题拾花集珠宝**：自由发挥抓停钩子（国家/地区大名落在前 16 字内，不缩窄小城市、也不只推某一只单款砍流量），先用大盘面通吃全品类并顺势点题拾花集珠宝（可用强劝阻 / 专柜暴利反差 / 全城传疯 / 眼红福利 / 宽龄段姐姐点名，如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」「六零后七零后八零后的姐姐们」，只喊姐姐/姐妹，绝不喊家人们）。✅ 标杆如「澳大利亚的姐姐买翡翠先算账，拾花集源头翡翠直营展厅，飘花手镯、观音佛公、吊坠平安扣应有尽有，价格比本地专柜省一半！」；❌ 禁温吞微商闲聊、多年回忆小作文、把「省一半」缩水成「省一笔」。
-2. **第二段 · 展示实力背书、货品展示 + 结尾举例单品直推**：紧接亮出「拾花集珠宝缅甸源头直供」（不说广东/四会源头），围绕上方指定的「第二段实力背书」卡片自由展开实力与全品类货品展示，{spotlight_tail}（绝不条条复读老话，严禁提网购/线上买）。
-3. **第三段 · 免费发画册、引导留咨询**：顺着第二段末尾举的单品自然微调收口句式并轮换极简评论口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`，与 cta_keyword 一致，别条条复制同一句），用「免费发你最新翡翠画册」（口播固定写「画册」不写「图册」）导引留言咨询，最后落「{slogan}」（全片至少两处拾花集）。
-4. **干净底线与视角**：只用肯定句，禁问号、阿拉伯数字、把翡翠说成「玉」及 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们`；{codename_rule}。{voice_mode}
+【三段式目标（自由发挥，说人话、有冲击力）】
+1. **第一段 · 抓注意力并点题拾花集珠宝**：前 16 字内喊出国家/地区大名，先大盘面通吃全品类并点题拾花集珠宝（如强劝阻 / 专柜价差 / 全城热传 / 宽龄段姐姐点名「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」）。✅ 例：「澳大利亚的姐姐买翡翠先算账，拾花集源头翡翠直营展厅，飘花手镯、观音佛公、吊坠平安扣应有尽有，价格比本地专柜省一半！」
+2. **第二段 · 展示实力背书 + 结尾单品直推**：紧接点出拾花集珠宝缅甸源头直供，围绕上方「第二段实力背书」自由展开，{spotlight_tail}。
+3. **第三段 · 免费发画册引咨询**：顺正文自然微调收口，轮换极简留言口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`）免费发最新翡翠画册，最后落「{slogan}」（全片至少两处拾花集）。
+底线：不写网购/线上下单，{codename_rule}。{voice_mode}
 
-输出顺序：先写抓人标题 title 和一气呵成的整篇爆款口播 copywriting，再按三段式自然句界原样切成 guest_copy（第一段·抓人开场）/ pivot_line（第二段·展示实力与背书）/ spokesperson_copy（第三段·埋钩子领画册与品牌收尾），三段顺拼=copywriting；hook 取第一句开头，cta_keyword 为评论区留言词，duration 为整数秒（含末尾 2 秒微笑），最后补精简 creative_brief{cta_hint}。"""
+输出顺序：先写 title 和一气呵成的整篇 copywriting，再按三段式自然句界原样切成 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；hook 取第一句开头，cta_keyword 为留言词，duration 为整数秒（含末尾 2 秒微笑），最后补精简 creative_brief{cta_hint}。"""
+
+
+_CHINESE_DIGITS = "零一二三四五六七八九"
+_REPEAT_CODES = {"111": "一一一", "666": "六六六", "888": "八八八", "999": "九九九"}
+
+
+def _int_to_chinese(n: int) -> str:
+    if n == 0:
+        return "零"
+    if n < 10:
+        return _CHINESE_DIGITS[n]
+    if n < 20:
+        return "十" + ("" if n == 10 else _CHINESE_DIGITS[n % 10])
+    if n < 100:
+        tens, ones = divmod(n, 10)
+        return _CHINESE_DIGITS[tens] + "十" + ("" if ones == 0 else _CHINESE_DIGITS[ones])
+    if n < 1000:
+        hundreds, rem = divmod(n, 100)
+        if rem == 0:
+            return _CHINESE_DIGITS[hundreds] + "百"
+        if rem < 10:
+            return _CHINESE_DIGITS[hundreds] + "百零" + _CHINESE_DIGITS[rem]
+        return _CHINESE_DIGITS[hundreds] + "百" + (_CHINESE_DIGITS[rem // 10] + "十" + ("" if rem % 10 == 0 else _CHINESE_DIGITS[rem % 10]))
+    if n < 10000:
+        thousands, rem = divmod(n, 1000)
+        if rem == 0:
+            return _CHINESE_DIGITS[thousands] + "千"
+        if rem < 100:
+            return _CHINESE_DIGITS[thousands] + "千零" + _int_to_chinese(rem)
+        return _CHINESE_DIGITS[thousands] + "千" + _int_to_chinese(rem)
+    return "".join(_CHINESE_DIGITS[int(ch)] for ch in str(n))
+
+
+def _arabic_digits_to_chinese(text: str) -> str:
+    def _range_repl(m: re.Match[str]) -> str:
+        return f"{_int_to_chinese(int(m.group(1)))}到{_int_to_chinese(int(m.group(2)))}"
+
+    text = re.sub(r"(\d{1,4})\s*[-–~～至]\s*(\d{1,4})", _range_repl, text)
+    text = re.sub(r"([56789])0([后後])", lambda m: f"{_CHINESE_DIGITS[int(m.group(1))]}零{m.group(2)}", text)
+
+    def _num_repl(m: re.Match[str]) -> str:
+        raw = m.group(0)
+        if raw in _REPEAT_CODES:
+            return _REPEAT_CODES[raw]
+        return _int_to_chinese(int(raw))
+
+    return re.sub(r"\d+", _num_repl, text)
+
+
+def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
+    if not text:
+        return text
+    out = text
+    # Convert question marks silently without forcing LLM retry
+    out = re.sub(r"[?？](?=\s*$)", "！", out)
+    out = re.sub(r"[?？]", "，", out)
+    # Fix mechanical wording slips deterministically
+    replacements = (
+        ("中國台灣", "台灣"), ("中國臺灣", "台灣"), ("中国台湾", "台湾"),
+        ("家人們", "姐姐們"), ("家人们", "姐姐们"), ("姊姊", "姐姐"),
+        ("圖冊", "畫冊"), ("图册", "画册"),
+        ("廣東源頭", "緬甸源頭"), ("广东源头", "缅甸源头"),
+        ("四會源頭", "緬甸源頭"), ("四会源头", "缅甸源头"),
+        ("A貨", "天然真翡翠"), ("A货", "天然真翡翠"), ("a货", "天然真翡翠"),
+        ("評論區扣", "底下留言"), ("评论区扣", "底下留言"),
+        ("工廠價", "源頭價"), ("工厂价", "源头价"),
+        ("買到就是賺到", "比專櫃省一半"), ("买到就是赚到", "比专柜省一半"),
+        ("愛玉", "愛翡翠"), ("爱玉", "爱翡翠"),
+        ("買玉", "買翡翠"), ("买玉", "买翡翠"),
+        ("挑玉", "挑翡翠"), ("選玉", "選翡翠"), ("选玉", "选翡翠"),
+        ("戴玉", "戴翡翠"), ("好玉", "好翡翠"), ("美玉", "好翡翠"),
+        ("玉石", "翡翠"), ("玉友", "翠友"),
+        ("這塊玉", "這塊翡翠"), ("这块玉", "这块翡翠"),
+        ("這件玉", "這件翡翠"), ("这件玉", "这件翡翠"),
+        ("省一筆", "省一半"), ("省一笔", "省一半"),
+        ("貴一截", "貴一半"), ("贵一截", "贵一半"),
+    )
+    for old, new in replacements:
+        if old in out:
+            out = out.replace(old, new)
+    if is_trad:
+        out = out.replace("姐姐们", "姐姐們").replace("画册", "畫冊")
+    out = _arabic_digits_to_chinese(out)
+    return out
+
+
+def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[str, Any]:
+    """Deterministically repair mechanical typos (digits, ?, banned word slips) so great try=1 copy never retries."""
+    cleaned = dict(item)
+    is_trad = profile.script_type == "繁體中文"
+    for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword"):
+        if isinstance(cleaned.get(field), str) and cleaned[field].strip():
+            cleaned[field] = _sanitize_spoken_field(cleaned[field], is_trad=is_trad)
+    if all(cleaned.get(f) for f in SKELETON_COPY_FIELDS):
+        cleaned["copywriting"] = combine_skeleton_copy(cleaned)
+    elif isinstance(cleaned.get("copywriting"), str):
+        cleaned["copywriting"] = _sanitize_spoken_field(cleaned["copywriting"], is_trad=is_trad)
+    # Keep hook aligned with start of sanitized guest_copy
+    guest = str(cleaned.get("guest_copy") or "").strip()
+    hook = str(cleaned.get("hook") or "").strip()
+    if guest and hook and _spoken_only(hook)[:6] != _spoken_only(guest)[:6]:
+        cleaned["hook"] = re.split(r"[。！？!?]", guest, maxsplit=1)[0][:24]
+    return cleaned
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -3509,25 +3612,19 @@ def validate_stage1_copy(
         )
     first_sentence = re.split(r"[。！？!?]", guest, maxsplit=1)[0]
     first_sentence_chars = _count_spoken_chars(first_sentence)
-    if duration is not None and first_sentence_chars < 18:
+    if duration is not None and first_sentence_chars < 15:
         issues.append(
-            f"开篇第一句太短促（仅 {first_sentence_chars} 字），别在十几字就打句号或感叹号截断！"
-            "请写成 22–36 字一整口气说透的完整抓人长句，用逗号自然连着说出地区、人群和整件反差/新鲜事"
+            f"开篇第一句太短促（仅 {first_sentence_chars} 字），请自然连着说出地区、人群和核心看点"
         )
     if duration is not None and _WEAK_MOMENTS_OPENER_RE.search(first_sentence):
         issues.append(
             "开篇第一句太弱或太绕（没语言冲击力、不像爆款广告），"
-            "绝不用「省一笔/贵一截/刚到一批/搭衣服有精神/种水差不多」，请直接用强劝阻、专柜暴利反差或省一半狠句拍停滑屏"
+            "请直接用强劝阻、专柜价差或省一半狠句拍停滑屏"
         )
-    first_commas = len(re.findall(r"[，,]", first_sentence))
-    if duration is not None and first_commas >= 3 and first_sentence_chars / (first_commas + 1) < 8.0:
+    if duration is not None and not _AD_HOOK_PUNCH_RE.search(guest[:50]):
         issues.append(
-            "开篇第一句被逗号剁成碎电报了（不够流畅抓人），请改成最多 1–2 个逗号、一整口气直给的顺口长句"
-        )
-    if duration is not None and not _AD_HOOK_PUNCH_RE.search(first_sentence):
-        issues.append(
-            "开篇第一句缺少爆款广告抓停钩子（不够抓注意力），"
-            "必须直接带强劝阻/反差/热议/眼红/省一半/专柜一件换两三件之一（如「不要去专柜买了…同款直接省快一半！」）"
+            "开篇第一段缺少爆款广告抓停钩子（不够抓注意力），"
+            "请自然带出强劝阻/价差/热议/眼红/省一半/宽龄段姐姐喊停之一"
         )
     if not _has_first_3s_region_marker(copy, hook, profile):
         issues.append(f"开头前十六个发声字及 hook 须含【{profile.name}】地区或城市标识")

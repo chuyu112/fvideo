@@ -39,6 +39,7 @@ from workflows.shihuaji_assets import (
     normalize_skeleton_mode,
     reserve_skeletons_for_batch,
     resolve_llm_route,
+    sanitize_stage1_copy,
     skeleton_brief_summary,
     skeleton_workspace,
     sync_prompt_duration_spec,
@@ -353,7 +354,14 @@ class NarrativeEngine:
             )
             t0 = time.monotonic()
             if topic is None:
-                # 2-step fast path: 选题 + 活人口播一次成稿，避免两段割裂并提速 ~35–40%
+                # 2-step fast path: 选题 + 活人口播一次成稿，先静默修机械错词再校验，避免好稿白重试
+                def _clean_and_validate_stage1(candidate: dict[str, Any]) -> list[str]:
+                    candidate.update(sanitize_stage1_copy(candidate, profile))
+                    return validate_stage1_copy(
+                        candidate, profile, skeleton, self.library,
+                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    )
+
                 item = await self._stage(
                     f"copy_{draft['key']}",
                     f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
@@ -364,30 +372,31 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
                     ),
-                    lambda candidate: validate_stage1_copy(
-                        candidate, profile, skeleton, self.library,
-                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    ),
+                    _clean_and_validate_stage1,
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )
                 draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
             else:
+                def _clean_and_validate_stage1_legacy(candidate: dict[str, Any]) -> list[str]:
+                    merged = sanitize_stage1_copy({**candidate, **topic}, profile)
+                    candidate.update({k: v for k, v in merged.items() if k in candidate or k in ("copywriting", "hook")})
+                    return validate_stage1_copy(
+                        merged, profile, skeleton, self.library,
+                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    )
+
                 item = await self._stage(
                     f"copy_{draft['key']}",
                     f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                    MIN_AD_DURATION_SEC,
-    NARRATIVE_COPY_SCHEMA,
+                    NARRATIVE_COPY_SCHEMA,
                     lambda feedback: build_stage1_copywriter_prompt(
                         profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
                         batch_used_briefs=batch_used_briefs, duration=self.duration,
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                     ),
-                    lambda candidate: validate_stage1_copy(
-                        {**candidate, **topic}, profile, skeleton, self.library,
-                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    ),
+                    _clean_and_validate_stage1_legacy,
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )

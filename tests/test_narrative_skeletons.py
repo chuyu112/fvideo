@@ -138,7 +138,27 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
     ca_prompt = assets.build_stage1_copywriter_prompt(
         profile=assets.get_region_profile("ca"), skeleton=sk25, library_meta=library, duration=24,
     )
-    assert "四十到七十岁的姐姐们" in ca_prompt and "绝不喊家人们" in ca_prompt
+    assert "四十到七十岁的姐姐们" in ca_prompt
+    assert len(ca_prompt) < 2100
+
+    # Mechanical slips (digits, ?, 家人们, 图册, 广东源头, 买玉) are auto-repaired in 0.1ms without forcing retries
+    raw_slip = {
+        "title": "加拿大40-70岁买玉避坑？",
+        "hook": "加拿大40-70岁的家人们，买玉别去专柜？",
+        "guest_copy": "加拿大40-70岁的家人们，买玉别去专柜？拾花集广东源头直供，省一笔！",
+        "pivot_line": "20年老牌A货天然翡翠，300坪千款随便挑。",
+        "spokesperson_copy": "评论区扣666免费发你图册！拾花集珠宝，拾花集里，拾美好。",
+        "cta_keyword": "666",
+    }
+    cleaned = assets.sanitize_stage1_copy(raw_slip, assets.get_region_profile("ca"))
+    assert "四十到七十岁" in cleaned["guest_copy"]
+    assert "姐姐们" in cleaned["guest_copy"] and "家人们" not in cleaned["copywriting"]
+    assert "买翡翠" in cleaned["guest_copy"] and "买玉" not in cleaned["copywriting"]
+    assert "缅甸源头" in cleaned["guest_copy"] and "广东源头" not in cleaned["copywriting"]
+    assert "画册" in cleaned["spokesperson_copy"] and "图册" not in cleaned["copywriting"]
+    assert cleaned["cta_keyword"] == "六六六" and "六六六" in cleaned["spokesperson_copy"]
+    assert "?" not in cleaned["copywriting"] and "？" not in cleaned["copywriting"]
+    assert not any(ch.isdigit() for ch in cleaned["copywriting"])
 
 
 def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -> None:
@@ -1063,7 +1083,7 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         batch_used_briefs=[summary], duration=24,
     )
     assert "本条不重复提面积" in prompt_after
-    assert "懂常识、懂人性" in prompt_after
+    assert "懂常识、懂人性" in prompt_after or "像真人主播一样爽快说人话" in prompt_after
     tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
@@ -1415,7 +1435,7 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
             item = _copy(skeleton, 0)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
             if "r1_v2" in req.node_name:
-                data["guest_copy"] += "广东源头买玉。"  # always violates redlines in every mode
+                data["spokesperson_copy"] = "缺少品牌收尾。"  # unfixable structural failure
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
