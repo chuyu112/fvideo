@@ -44,7 +44,6 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     sync_prompt_duration_spec,
     validate_narrative_topic,
-    validate_stage1_copy,
     validate_stage2_storyboard,
 )
 
@@ -354,13 +353,12 @@ class NarrativeEngine:
             )
             t0 = time.monotonic()
             if topic is None:
-                # 2-step fast path: 选题 + 活人口播一次成稿，先静默修机械错词再校验，避免好稿白重试
-                def _clean_and_validate_stage1(candidate: dict[str, Any]) -> list[str]:
+                # 2-step fast path: 一遍直出不打回重审（仅静默顺掉机械小错、校验三段非空，出来什么就是什么）
+                def _clean_and_accept_stage1(candidate: dict[str, Any]) -> list[str]:
                     candidate.update(sanitize_stage1_copy(candidate, profile))
-                    return validate_stage1_copy(
-                        candidate, profile, skeleton, self.library,
-                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    )
+                    if not all(str(candidate.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
+                        return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
+                    return []
 
                 item = await self._stage(
                     f"copy_{draft['key']}",
@@ -372,19 +370,18 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
                     ),
-                    _clean_and_validate_stage1,
+                    _clean_and_accept_stage1,
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )
                 draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
             else:
-                def _clean_and_validate_stage1_legacy(candidate: dict[str, Any]) -> list[str]:
+                def _clean_and_accept_stage1_legacy(candidate: dict[str, Any]) -> list[str]:
                     merged = sanitize_stage1_copy({**candidate, **topic}, profile)
                     candidate.update({k: v for k, v in merged.items() if k in candidate or k in ("copywriting", "hook")})
-                    return validate_stage1_copy(
-                        merged, profile, skeleton, self.library,
-                        duration=self.duration, auto_duration=self.auto_duration, min_duration=self.min_duration,
-                    )
+                    if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
+                        return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
+                    return []
 
                 item = await self._stage(
                     f"copy_{draft['key']}",
@@ -396,7 +393,7 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                     ),
-                    _clean_and_validate_stage1_legacy,
+                    _clean_and_accept_stage1_legacy,
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )

@@ -980,12 +980,12 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
         await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "DONE"
+        # One-shot direct copywriting delivery: no Stage-1 rejection/retry loop
         assert [req.node_name for req in mock.calls] == [
-            "copy_r1_v1_try1", "copy_r1_v1_try2", "prompt_r1_v1_try1",
+            "copy_r1_v1_try1", "prompt_r1_v1_try1",
         ]
-        assert "客人段出现推销或商家身份信号" in mock.calls[1].payload["prompt"]
         history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
-        assert len(history) == 1 and history[0]["persona"] == "人物身份1"
+        assert len(history) == 1 and history[0]["persona"] == "人物身份0"
         messages = [
             event["detail"]["message"] for event in await rt.store.get_traces(run_id)
             if event["event_type"] == "studio_stage"
@@ -1435,7 +1435,7 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
             item = _copy(skeleton, 0)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
             if "r1_v2" in req.node_name:
-                data["spokesperson_copy"] = "缺少品牌收尾。"  # unfixable structural failure
+                data["spokesperson_copy"] = ""  # missing required section fails cleanly
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
