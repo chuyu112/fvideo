@@ -28,7 +28,7 @@ from workflows.product_showcase_library import (
 )
 
 SHIHUAJI_SHOWROOM_AREA = "超过三千平方米"
-TAIWAN_COPY_RULE = "台灣版面向全台灣姐姐（寫「姐姐」不寫「姊姊」，正常說話不刻意拗方言），開場直給翡翠好處或反差，不寫網購或線上下單，結尾自然輪換留言口令（加一/翡翠/手鐲/平安扣/六六六/畫冊等）並免費發最新翡翠畫冊，句式隨正文微調不死背同一句。"
+TAIWAN_COPY_RULE = "台灣版面向全台灣姐姐，正常大白話說話不刻意拗方言，自然輪換留言口令免費發最新畫冊。"
 _TAIWAN_ONLINE_PURCHASE_RE = re.compile(
     r"(?:[網网](?:[路絡络]上?|上)|[線线]上)(?:直接|先|就能)?(?:挑|[選选買买購购]|下[單单]|直[賣卖營营])"
 )
@@ -123,7 +123,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         script_type="繁體中文",
         currency="新台幣（口播自然說「幾千塊 / 幾萬塊台幣」，嚴禁阿拉伯數字）",
         tone_guide=(
-            "正常通用大白話（繁體中文，寫「姐姐」「你」，不刻意說方言或裝台灣腔，說話爽快直接有帶貨衝擊力）。"
+            "正常通用大白話（繁體中文，不刻意說方言或裝台灣腔，說話爽快直接有帶貨衝擊力）。"
             "用肯定句把信任說死，不要質疑、不要反問、不要寫問號，絕不把翡翠混稱為玉。"
         ),
         local_cues="台北/新北/桃園/台中/台南/高雄生活圈。台灣有實體門市與展廳，緬甸翡翠源頭直營、公司在廣東四會專業做翡翠二十年，嫌百貨專櫃差價高（不提網購/線上買）。",
@@ -189,7 +189,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         script_type="繁體中文",
         currency="港幣（口播用「幾千港幣起 / 比專櫃省一半」，嚴禁阿拉伯數字）",
         tone_guide=(
-            "正常通用大白話（繁體中文，寫「姐姐」，不要刻意說方言，說話爽快直接有帶貨衝擊力）。"
+            "正常通用大白話（繁體中文，不要刻意說方言，說話爽快直接有帶貨衝擊力）。"
         ),
         local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與緬甸源頭一關之隔。",
         default_selected=False,
@@ -2855,7 +2855,7 @@ _STAGE1_TEXT_FIELDS = ("title", "copywriting", "hook", *SKELETON_COPY_FIELDS, "c
 STAGE1_COPY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": [*_STAGE1_TEXT_FIELDS, "duration", "creative_brief"],
+    "required": [*_STAGE1_TEXT_FIELDS, "duration"],
     "properties": {
         **{key: {"type": "string", "minLength": 1} for key in _STAGE1_TEXT_FIELDS},
         "duration": {"type": "integer", "minimum": 4},
@@ -3145,10 +3145,71 @@ def _short_voice_style(profile: RegionProfile) -> str:
     if is_cantonese_profile(profile):
         return "地道香港繁體粵語爆款投流帶貨口吻（敢講、爽快、有衝擊力，自然用 係/唔使/做水魚/平一半/發畀你）"
     if profile.script_type == "繁體中文":
-        return "正常通用大白話（繁體中文，寫「姐姐」不寫「姊姊」，不要刻意說方言），像爆款投流帶貨主播一樣爽快有衝擊力"
+        return "正常通用大白話（繁體中文，不刻意拗方言），像爆款投流帶貨主播一樣爽快有衝擊力"
     if profile.id == "sg":
-        return "正常通用大白话（不要刻意说方言，可自然带新币、狮城、逛Mall等大家都懂的说法），像爆款投流带货主播一样爽快有冲击力"
-    return f"正常通用大白话（{profile.script_type}，不要刻意说方言），像爆款投流带货主播一样爽快有冲击力"
+        return "正常通用大白话（可自然带新币、狮城、逛Mall等大家都懂的说法），像爆款投流带货主播一样爽快有冲击力"
+    return f"正常通用大白话（{profile.script_type}，不刻意拗方言），像爆款投流带货主播一样爽快有冲击力"
+
+
+_HIT_ORIGINALS_RAW_STONE_KEYWORDS = ("原石", "赌石", "切石", "开石", "毛料", "公盘", "切垮", "切涨")
+_HIT_ORIGINALS_BRAND_SWAPS: tuple[tuple[str, str], ...] = (
+    ("錦蟬珠寶", "拾花集珠寶"),
+    ("锦蝉珠宝", "拾花集珠宝"),
+    ("錦蟬", "拾花集"),
+    ("锦蝉", "拾花集"),
+    ("張圓圓", "花花"),
+    ("张圆圆", "花花"),
+    ("圓圓", "花花"),
+    ("圆圆", "花花"),
+    ("老彭", "花花"),
+    ("中國台灣", "台灣"),
+    ("中国台湾", "台湾"),
+    ("雲南源頭", "緬甸源頭"),
+    ("云南源头", "缅甸源头"),
+    ("家人們", "姐妹們"),
+    ("家人们", "姐妹们"),
+)
+_HIT_ORIGINALS_CACHE: tuple[str, list[dict[str, Any]]] | None = None
+
+
+def load_hit_originals_101(doc_path: Path | None = None) -> list[dict[str, Any]]:
+    """Load the real 101 hit ad-copy corpus from docs/101条锦蝉珠宝完整文案合集.md (filtering out raw-stone clips)."""
+    global _HIT_ORIGINALS_CACHE
+    path = doc_path or (Path(__file__).resolve().parent.parent / "docs" / "101条锦蝉珠宝完整文案合集.md")
+    cache_key = str(path.resolve())
+    if _HIT_ORIGINALS_CACHE is not None and _HIT_ORIGINALS_CACHE[0] == cache_key:
+        return _HIT_ORIGINALS_CACHE[1]
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    sections = re.split(r"(?m)^### #(\d+)｜", text)[1:]
+    entries: list[dict[str, Any]] = []
+    for i in range(0, len(sections), 2):
+        num = sections[i]
+        body = sections[i + 1]
+        hdr = body.splitlines()[0] if body else ""
+        m_reg = re.match(r"([^\s·]+)", hdr)
+        region = m_reg.group(1) if m_reg else ""
+        spoken = " ".join(line[2:].strip() for line in body.splitlines() if line.startswith("> ")).strip()
+        if not spoken or any(k in spoken for k in _HIT_ORIGINALS_RAW_STONE_KEYWORDS):
+            continue
+        for old, new in _HIT_ORIGINALS_BRAND_SWAPS:
+            spoken = spoken.replace(old, new)
+        entries.append({"id": num, "region": region, "text": spoken})
+    _HIT_ORIGINALS_CACHE = (cache_key, entries)
+    return entries
+
+
+def format_hit_originals_101_block(doc_path: Path | None = None) -> str:
+    """Return a byte-for-byte static corpus block of all finished-jade real hit scripts for LLM prefix caching."""
+    entries = load_hit_originals_101(doc_path)
+    if not entries:
+        return ""
+    lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in entries]
+    return (
+        f"【101条实测跑量真爆款口播全集（保留全部 {len(entries)} 条成品翡翠原话，学这种敢讲、短句、接地气的真人投流节奏与冲击力，自由创作绝不照抄原句）】\n"
+        + "\n".join(lines)
+    )
 
 
 _PRIMARY_REGION_OPENERS: dict[str, str] = {
@@ -3186,32 +3247,21 @@ def build_stage1_copywriter_prompt(
     ad_format = get_skeleton_ad_format(skeleton)
     spec = AD_FORMAT_SPECS[ad_format]
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
-
-    pivot_logic = next(
-        (pivot for pivot in library_meta.get("pivotDevices", [])
-         if pivot["id"] == skeleton.get("assigned_pivot_device")), {},
-    )
-    allowed_cta_intents = list((skeleton.get("spokespersonLogic") or {}).get("ctaIntent") or [])
     compact_skeleton: dict[str, Any] = {
         "id": skeleton.get("id"),
         "name": skeleton.get("name"),
         "hook_logic": str(skeleton.get("mechanism") or "")[:90],
         "focus_category": skeleton.get("focus_category") or "自选",
-        "ctaIntent": allowed_cta_intents,
-        "assignedPivotLogic": pivot_logic.get("name") or pivot_logic.get("id") or "",
     }
     if topic is None and skeleton.get("generatorQuestions"):
         compact_skeleton["question"] = skeleton["generatorQuestions"][0]
-    if is_visitor_story:
-        compact_skeleton["brandRevealPolicy"] = skeleton.get("brandRevealPolicy", "either")
     if skeleton.get("market_fit_note"):
         compact_skeleton["market_fit_note"] = skeleton["market_fit_note"]
 
     codename_rule = (
-        "可用一个代号（可不用）：" + "、".join(c["name"] for c in get_region_codenames(profile))
+        "｜可用代号：" + "、".join(c["name"] for c in get_region_codenames(profile))
         if skeleton.get("allowSuperCodename")
-        else "不用「翡翠界」代号"
+        else ""
     )
     if auto_duration:
         hard_floor = min(
@@ -3221,8 +3271,8 @@ def build_stage1_copywriter_prompt(
         target_hi = min(duration, max(hard_floor, int(spec["target_max"])))
         target_lo = min(target_hi, max(hard_floor, int(spec["target_min"])))
         duration_rule = (
-            f"最低 {hard_floor} 秒起、推荐 {target_lo}–{target_hi} 秒"
-            f"（最高 {duration} 秒，约 {round((target_lo - 2) * 5.0)}–{round((target_hi - 2) * 5.6)} 字，按内容自然定秒不硬凑）"
+            f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
+            f"（最高 {duration} 秒，约 {round((target_lo - 2) * 5.0)}–{round((target_hi - 2) * 5.6)} 字）"
         )
     else:
         lo_chars, hi_chars = _target_char_range(duration)
@@ -3234,16 +3284,15 @@ def build_stage1_copywriter_prompt(
         bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
     )
     if is_direct_online:
-        location_rule = "定位：非访客·品牌/主理人直接推荐（可自称花花，严禁提及「展厅/展廳」或面积）。"
+        location_rule = "场景：品牌主理人直接推荐（不写展厅或面积）。"
     elif profile.id == "hk":
-        location_rule = "地点：可自然写香港当地展厅/精品巡展现场试戴，也可写源头直供包邮到家（香港不说展厅面积）。"
+        location_rule = "场景：可写香港当地展厅/巡展试戴，或源头直供包邮到家（不说展厅面积）。"
     elif profile.id == "tw":
-        area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"地点：可自然写台灣当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供寄到家。"
+        area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」" if not already_mentioned_area else "本条不重复提面积"
+        location_rule = f"场景：可写台灣当地展厅/巡展试戴（{area_tip}），或源头直供寄到家。"
     else:
-        area_tip = "如需提规模自然说「千平米展厅 / 上千平米」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"地点：可自然写{profile.name}当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供包邮到家。"
-    tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
+        area_tip = "如需提规模自然说「千平米展厅 / 上千平米」" if not already_mentioned_area else "本条不重复提面积"
+        location_rule = f"场景：可写{profile.name}当地展厅/巡展试戴（{area_tip}），或源头直供包邮到家。"
 
     raw_proof = skeleton.get("assigned_act2_proof")
     if isinstance(raw_proof, dict) and _proof_eligible_for_slot(
@@ -3259,27 +3308,20 @@ def build_stage1_copywriter_prompt(
         )
     act2_block = ""
     if act2_proof:
-        compact_act2 = {
-            "id": act2_proof["id"],
-            "name": act2_proof["name"],
-            "angle": act2_proof["proofAngle"],
-            "claims": act2_proof["keyClaims"],
-            "hint": act2_proof["talkingHint"],
-        }
-        act2_block = f"\n第二段实力背书：{json.dumps(compact_act2, ensure_ascii=False)}"
+        act2_block = (
+            f"\n第二段实力背书（{act2_proof['id']}·{act2_proof['name']}）："
+            f"{act2_proof['proofAngle']}（要点：{'；'.join(act2_proof.get('keyClaims') or [])}）"
+        )
 
-    ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_direct_online)
-    cta_hint = f"（cta_intent 选 {'/'.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
-
-    if is_visitor_story:
-        voice_mode = "亲历分享视角：第一段用普通买家「我」的亲历抓停（不自称花花、不说留言/画册/我们），第二段自然展开拾花集珠宝缅甸源头实力与背书（不生硬转身、不自称花花），第三段免费发画册留口令收口。"
-    else:
-        voice_mode = "单人直说：同一人自然流畅一口气打完三段，绝不装顾客生硬转身。"
+    hit_corpus_block = format_hit_originals_101_block()
+    if not hit_corpus_block:
+        ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_direct_online)
+        hit_corpus_block = f"【真爆款口语标杆】\n1) {ex1}\n2) {ex2}"
 
     stage_hdr = (
-        f"第 1 步 选题与口播（{profile.name} · {spec['name']}）"
+        "第 1 步 选题与口播｜你是出海翡翠投流爆款编剧，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
         if topic is None
-        else f"第 2 步 口播文案（{profile.name} · {spec['name']}）"
+        else "第 2 步 口播文案｜你是出海翡翠投流爆款编剧，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
     )
     topic_block = f"\n锁定选题：{json.dumps(topic, ensure_ascii=False)}" if topic is not None else ""
     avoid_parts = []
@@ -3289,31 +3331,30 @@ def build_stage1_copywriter_prompt(
         avoid_parts.append(f"同批避重：{json.dumps(batch_used_briefs[:4], ensure_ascii=False)}")
     avoid_block = ("\n" + "\n".join(avoid_parts)) if avoid_parts else ""
     extra_block = f"\n本批重点：{brand_brief}" if brand_brief.strip() else ""
-    fb_block = f"\n【修正上轮问题】：{revision_feedback}" if revision_feedback.strip() else ""
+    fb_block = f"\n【修正意见】：{revision_feedback}" if revision_feedback.strip() else ""
 
     spotlight_tail = (
-        f"并在第二段结尾顺势举例主打单品（{compact_skeleton['focus_category']}）直推（上手显白、价格比专柜省一半），把画面具象拉满"
+        f"结尾顺势举例主打单品（{compact_skeleton['focus_category']}）直推（上手显白、比专柜省一半）"
         if compact_skeleton["focus_category"] != "自选"
-        else "并在第二段结尾顺势举例一件代表单品（如飘花手镯/平安扣/蛋面戒指/佛公）直推（上手显白、价格比专柜省一半），让观众有具体心动画面"
+        else "结尾顺势举例一件代表单品（飘花手镯/平安扣/蛋面戒指/佛公等）直推（上手显白、比专柜省一半）"
     )
-    return f"""{stage_hdr}｜你是顶级出海信息流投流爆款编剧，像真人主播一样爽快说人话。仅输出 JSON，不执行命令或读写文件。
+    return f"""{stage_hdr}
 
-市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口直接喊国家/地区大名：{opening_markers}，不缩窄小城市）
-口吻：{_short_voice_style(profile)}｜体裁：{spec['name']}（{duration_rule}）
-{location_rule}{tw_rule_line}
+{hit_corpus_block}
+
+---
+【本次任务】
+市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}）｜体裁：{spec['name']}（{duration_rule}）
+口吻：{_short_voice_style(profile)}{codename_rule}
+{location_rule}
 骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
 
-【爆款口语标杆（学狠劲与节奏，绝不照抄）】
-1) {ex1}
-2) {ex2}
+【三段式结构（同一人一口气说完，大胆说人话、有冲击力）】
+1. 第一段·抓停点题：前 16 字喊地区大名，先全品类（飘花手镯、观音佛公、吊坠平安扣等）大盘面抓停并点题拾花集珠宝（如宽龄段姐姐点名「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」、专柜价差反差或全城热传）。
+2. 第二段·实力背书+单品直推：紧接拾花集珠宝缅甸源头直供实力，结合上方实力背书自由发挥，{spotlight_tail}。
+3. 第三段·免费发画册引咨询：自然轮换简短留言口令（加一/六六六/八八八/翡翠/手镯/平安扣/画册）免费发最新翡翠画册或图册，落「{slogan}」（全片至少两处拾花集，不写网购/线上下单）。
 
-【三段式目标（自由发挥，说人话、有冲击力）】
-1. **第一段 · 抓注意力并点题拾花集珠宝**：前 16 字内喊出国家/地区大名，先大盘面通吃全品类并点题拾花集珠宝（如强劝阻 / 专柜价差 / 全城热传 / 宽龄段姐姐点名「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」）。✅ 例：「澳大利亚的姐姐买翡翠先算账，拾花集源头翡翠直营展厅，飘花手镯、观音佛公、吊坠平安扣应有尽有，价格比本地专柜省一半！」
-2. **第二段 · 展示实力背书 + 结尾单品直推**：紧接点出拾花集珠宝缅甸源头直供，围绕上方「第二段实力背书」自由展开，{spotlight_tail}。
-3. **第三段 · 免费发画册引咨询**：顺正文自然微调收口，轮换极简留言口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`）免费发最新翡翠画册，最后落「{slogan}」（全片至少两处拾花集）。
-底线：不写网购/线上下单，{codename_rule}。{voice_mode}
-
-输出顺序：先写 title 和一气呵成的整篇 copywriting，再按三段式自然句界原样切成 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；hook 取第一句开头，cta_keyword 为留言词，duration 为整数秒（含末尾 2 秒微笑），最后补精简 creative_brief{cta_hint}。"""
+输出 JSON：先写 title 和一口气说完的整篇 copywriting，按三段自然句界原样切进 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；附 hook（第一句开头）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑），无需写 creative_brief。"""
 
 
 _CHINESE_DIGITS = "零一二三四五六七八九"

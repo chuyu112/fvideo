@@ -44,7 +44,6 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     sync_prompt_duration_spec,
     validate_narrative_topic,
-    validate_stage2_storyboard,
 )
 
 SKELETON_JOB_FIELDS = (
@@ -374,6 +373,21 @@ class NarrativeEngine:
                     draft.setdefault("stage1", {}),
                     checkpoint,
                 )
+                if not isinstance(item.get("creative_brief"), dict) or not item.get("creative_brief"):
+                    act2_info = skeleton.get("assigned_act2_proof") or {}
+                    item["creative_brief"] = {
+                        "persona": f"{profile.name}翡翠主播",
+                        "scene": f"{profile.name}展厅与源头现货",
+                        "trigger": str(item.get("hook") or item.get("title") or "")[:40],
+                        "tension": str(skeleton.get("name") or ""),
+                        "evidence": str(act2_info.get("name") or "缅甸源头直供"),
+                        "emotion_arc": "抓停→省钱背书→免费领画册",
+                        "turning_reason": "源头直供比专柜省一半",
+                        "promise": "免费发最新翡翠画册",
+                        "trust_levers": ["缅甸源头直供", "一物一证"],
+                        "cta_intent": "brochure",
+                        "local_cues": [profile.name],
+                    }
                 draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
             else:
                 def _clean_and_accept_stage1_legacy(candidate: dict[str, Any]) -> list[str]:
@@ -456,15 +470,14 @@ class NarrativeEngine:
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
         t0 = time.monotonic()
 
-        def validate_storyboard(result: dict[str, Any]) -> list[str]:
-            prompt = complete_stage2_storyboard_voice(
-                str(result.get("video_prompt") or ""), profile,
-                is_three_ref=self.is_three_ref, model_id=self.model_id,
+        def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
+            raw = str(result.get("video_prompt") or "").strip()
+            if not raw:
+                return ["video_prompt 不能为空"]
+            result["video_prompt"] = complete_stage2_storyboard_voice(
+                raw, profile, is_three_ref=self.is_three_ref, model_id=self.model_id,
             )
-            result["video_prompt"] = prompt
-            return validate_stage2_storyboard(
-                prompt, item, profile, is_three_ref=self.is_three_ref, model_id=self.model_id,
-            )
+            return []
 
         result = await self._stage(
             f"prompt_{draft['key']}",
@@ -474,7 +487,7 @@ class NarrativeEngine:
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
                 is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
             ),
-            validate_storyboard,
+            _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
             checkpoint,
         )

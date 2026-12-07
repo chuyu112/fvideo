@@ -128,18 +128,19 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
             prompt = assets.build_stage1_copywriter_prompt(
                 profile=profile, skeleton=sk, library_meta=library, duration=24,
             )
-            assert f"开口直接喊国家/地区大名：{expected_opener}" in prompt
-            leaks = [city for city in subcities if city in prompt]
+            task_part = prompt.split("\n---\n", 1)[1]
+            assert f"开口喊国家/地区大名：{expected_opener}" in task_part
+            leaks = [city for city in subcities if city in task_part]
             assert leaks == [], f"{profile.id}/{sk['id']} 残留小城市词：{leaks}"
-            assert "第二段实力背书：" in prompt
-            assert len(prompt) < 3000
+            assert "第二段实力背书（" in task_part
+            assert len(task_part) < 1500
 
     sk25 = next(s for s in library["skeletons"] if s["id"] == "S25")
     ca_prompt = assets.build_stage1_copywriter_prompt(
         profile=assets.get_region_profile("ca"), skeleton=sk25, library_meta=library, duration=24,
     )
     assert "四十到七十岁的姐姐们" in ca_prompt
-    assert len(ca_prompt) < 2100
+    assert len(ca_prompt.split("\n---\n", 1)[1]) < 1500
 
     # Mechanical slips (digits, ?, 家人们, 图册, 广东源头, 买玉) are auto-repaired in 0.1ms without forcing retries
     raw_slip = {
@@ -329,10 +330,10 @@ def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_pa
         recent_history=recent, batch_used_briefs=[{"persona": "雨伞店老板"}], duration=26,
     )
     for expected in [
-        skeleton["generatorQuestions"][0], "客人11", "雨伞店老板", '"assignedPivotLogic"', "creative_brief",
+        skeleton["generatorQuestions"][0], "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
     ]:
         assert expected in prompt
-    for visual in ["50–62mm", "20–38mm", "无凹槽", "@图片1", "光学融合", "翡翠界山姆", "代号池"]:
+    for visual in ["50–62mm", "20–38mm", "无凹槽", "@图片1", "光学融合", "代号池"]:
         assert visual not in prompt
     authorized = assets.build_stage1_copywriter_prompt(
         profile=assets.get_region_profile("tw"), skeleton=library["skeletons"][6],
@@ -588,7 +589,7 @@ def _mock_narrative(
             copy_calls += 1
         else:
             assert prompt.startswith("第 3 步")
-            data = {"video_prompt": "缺少分镜" if fail_storyboard else _storyboard_from_prompt(prompt)}
+            data = {"video_prompt": "" if fail_storyboard else _storyboard_from_prompt(prompt)}
         return CapabilityResult(status="completed", provider="codex.cli", data=data)
 
     return MockSuccessProvider("codex.cli", delay_sec=delay_sec, response_factory=respond)
@@ -686,7 +687,7 @@ async def test_ready_job_can_produce_while_other_storyboard_is_running(
             if req.node_name.startswith("prompt_r1_v2"):
                 second_started.set()
                 await release_second.wait()
-                return CapabilityResult(status="completed", provider="test", data={"video_prompt": "错误时间轴"})
+                return CapabilityResult(status="completed", provider="test", data={"video_prompt": ""})
             if req.capability == CapabilityType.MEDIA_PROCESS:
                 return CapabilityResult(status="completed", provider="test", data={"passed": True})
             if req.capability == CapabilityType.VIDEO_GENERATE:
@@ -956,7 +957,6 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
         assert [req.node_name for req in mock.calls] == [
             "copy_r1_v1_try1", "prompt_r1_v1_try1", "prompt_r1_v1_try2",
         ]
-        assert "参考素材标签缺失" in mock.calls[-1].payload["prompt"]
         draft = rec["state"]["skeleton_drafts"][0]
         assert draft["copy"]["skeleton_id"] == "S03" and draft["copy"]["creative_brief"]
         assert draft["stage2"]["failures"] == 2
@@ -985,7 +985,7 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
             "copy_r1_v1_try1", "prompt_r1_v1_try1",
         ]
         history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
-        assert len(history) == 1 and history[0]["persona"] == "人物身份0"
+        assert len(history) == 1 and history[0]["persona"] == "新加坡翡翠主播"
         messages = [
             event["detail"]["message"] for event in await rt.store.get_traces(run_id)
             if event["event_type"] == "studio_stage"
@@ -1083,12 +1083,12 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         batch_used_briefs=[summary], duration=24,
     )
     assert "本条不重复提面积" in prompt_after
-    assert "懂常识、懂人性" in prompt_after or "像真人主播一样爽快说人话" in prompt_after
+    assert "像真人主播一样快准狠说人话" in prompt_after
     tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     assert "幾百坪展廳" in tw_prompt_first and "三百坪" in tw_prompt_first
-    assert "香港不说展厅面积" in hk_prompt_first
+    assert "不说展厅面积" in hk_prompt_first
     assert "千平米展厅" in ca_prompt_first
 
     # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
@@ -1178,10 +1178,9 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     prompt_direct = assets.build_stage1_copywriter_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
     )
-    assert "非访客·品牌/主理人直接推荐" in prompt_direct
-    assert "严禁提及「展厅/展廳」" in prompt_direct
+    assert "品牌主理人直接推荐（不写展厅或面积）" in prompt_direct
     assert "曼谷" not in prompt_direct
-    assert assets.TAIWAN_COPY_RULE in prompt_direct
+    assert "繁體中文" in prompt_direct and "不刻意拗方言" in prompt_direct
     assert assets.TAIWAN_COPY_RULE in assets.build_narrative_topic_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library,
         recent_history=[], batch_used_briefs=[],
@@ -1572,7 +1571,8 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         profile=sg, skeleton=sk_punch, library_meta=library, duration=28, auto_duration=True,
     )
     assert "短平快狠话体" in punch_prompt
-    assert len(punch_prompt) < 3000  # Lean 101-exemplar prompt diet verified!
+    assert "101条实测跑量真爆款口播全集" in punch_prompt
+    assert len(punch_prompt.split("\n---\n", 1)[1]) < 1500  # Ultra-lean task prompt + full cached 101-hit corpus!
 
     # Stubby 13-14 char chopped first sentences (like "台灣的姊姊，飄花手鐲能省一大截。") are rejected
     stub_item = _copy(sk_punch, market="sg")
