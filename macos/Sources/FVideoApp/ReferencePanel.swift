@@ -200,6 +200,13 @@ private struct WardrobePanelCard: View {
                                     outfit: outfit,
                                     isNextSequential: isNext,
                                     onTap: { vm.openWardrobeManagerList() },
+                                    onDownload: {
+                                        downloadSingleImage(
+                                            path: outfit.path,
+                                            suggestedName: String(format: "%02d_%@", idx + 1, outfit.name),
+                                            onNotice: { vm.showNotice($0, isError: $1) }
+                                        )
+                                    },
                                     onDelete: { vm.removeWardrobeOutfit(id: outfit.id) }
                                 )
                             }
@@ -298,11 +305,109 @@ private func handleMultiImageDrop(
     return true
 }
 
+private func sanitizeExportFilename(_ raw: String, fallback: String) -> String {
+    let cleaned = raw
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: "/", with: "_")
+        .replacingOccurrences(of: ":", with: "_")
+        .replacingOccurrences(of: "\n", with: " ")
+    return cleaned.isEmpty ? fallback : cleaned
+}
+
+private func downloadSingleImage(
+    path: String,
+    suggestedName: String,
+    onNotice: ((String, Bool) -> Void)? = nil
+) {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: path) else {
+        onNotice?("图片文件不存在，无法下载", true)
+        return
+    }
+    let srcURL = URL(fileURLWithPath: path)
+    let ext = srcURL.pathExtension.isEmpty ? "png" : srcURL.pathExtension
+    let base = sanitizeExportFilename(suggestedName, fallback: srcURL.deletingPathExtension().lastPathComponent)
+
+    let panel = NSSavePanel()
+    panel.title = "下载花花角色图"
+    panel.prompt = "下载"
+    panel.canCreateDirectories = true
+    panel.nameFieldStringValue = "\(base).\(ext)"
+    if let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+        panel.directoryURL = downloads
+    }
+    guard panel.runModal() == .OK, let destURL = panel.url else { return }
+    do {
+        if fm.fileExists(atPath: destURL.path) {
+            try fm.removeItem(at: destURL)
+        }
+        try fm.copyItem(at: srcURL, to: destURL)
+        onNotice?("已下载角色图：\(destURL.lastPathComponent)", false)
+    } catch {
+        onNotice?("下载角色图失败：\(error.localizedDescription)", true)
+    }
+}
+
+private func downloadAllWardrobeOutfits(
+    _ outfits: [WardrobeOutfit],
+    onNotice: ((String, Bool) -> Void)? = nil
+) {
+    let fm = FileManager.default
+    let existing = outfits.enumerated().filter { fm.fileExists(atPath: $0.element.path) }
+    guard !existing.isEmpty else {
+        onNotice?("衣柜里没有可下载的角色图", true)
+        return
+    }
+    let panel = NSOpenPanel()
+    panel.title = "选择花花角色图批量下载目录"
+    panel.prompt = "导出到此文件夹"
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.canCreateDirectories = true
+    panel.allowsMultipleSelection = false
+    if let downloads = fm.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+        panel.directoryURL = downloads
+    }
+    guard panel.runModal() == .OK, let folderURL = panel.url else { return }
+
+    var saved = 0
+    var usedNames = Set<String>()
+    for (idx, outfit) in existing {
+        let srcURL = URL(fileURLWithPath: outfit.path)
+        let ext = srcURL.pathExtension.isEmpty ? "png" : srcURL.pathExtension
+        let rawBase = String(format: "%02d_%@", idx + 1, sanitizeExportFilename(outfit.name, fallback: "huahua"))
+        var candidate = "\(rawBase).\(ext)"
+        var suffix = 2
+        while usedNames.contains(candidate.lowercased()) {
+            candidate = "\(rawBase)_\(suffix).\(ext)"
+            suffix += 1
+        }
+        usedNames.insert(candidate.lowercased())
+        let destURL = folderURL.appendingPathComponent(candidate)
+        do {
+            if fm.fileExists(atPath: destURL.path) {
+                try fm.removeItem(at: destURL)
+            }
+            try fm.copyItem(at: srcURL, to: destURL)
+            saved += 1
+        } catch {
+            continue
+        }
+    }
+    if saved > 0 {
+        NSWorkspace.shared.open(folderURL)
+        onNotice?("已批量下载 \(saved) 套花花角色图到「\(folderURL.lastPathComponent)」", false)
+    } else {
+        onNotice?("批量下载角色图失败，请检查目录权限", true)
+    }
+}
+
 private struct WardrobeThumbTile: View {
     let index: Int
     let outfit: WardrobeOutfit
     let isNextSequential: Bool
     let onTap: () -> Void
+    let onDownload: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -364,6 +469,14 @@ private struct WardrobeThumbTile: View {
             )
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
+            .contextMenu {
+                Button("下载角色图", action: onDownload)
+                Button("在访达中显示") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: outfit.path)])
+                }
+                Divider()
+                Button("删除此穿搭", role: .destructive, action: onDelete)
+            }
 
             Text(outfit.name)
                 .font(.system(size: 9.5))
@@ -407,6 +520,13 @@ private struct FullImagePreviewOverlay: View {
                             .clipShape(Capsule())
                     }
                     Spacer()
+                    Button {
+                        downloadSingleImage(path: item.path, suggestedName: item.title)
+                    } label: {
+                        Label("下载", systemImage: "arrow.down.circle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
                     Button("在访达中显示") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
                     }
@@ -547,6 +667,19 @@ private struct WardrobeListTabView: View {
                             .font(.caption)
                     }
                     .controlSize(.small)
+
+                    if !vm.wardrobeOutfits.isEmpty {
+                        Button {
+                            downloadAllWardrobeOutfits(vm.wardrobeOutfits) { msg, isErr in
+                                vm.showNotice(msg, isError: isErr)
+                            }
+                        } label: {
+                            Label("批量下载", systemImage: "square.and.arrow.down.on.square")
+                                .font(.caption)
+                        }
+                        .controlSize(.small)
+                        .help("将衣柜里全部花花角色图一键导出到本地文件夹")
+                    }
                 }
 
                 Text(
@@ -741,6 +874,18 @@ private struct WardrobeListTabView: View {
                                 }
 
                                 HStack(spacing: 4) {
+                                    Button {
+                                        downloadSingleImage(
+                                            path: outfit.path,
+                                            suggestedName: String(format: "%02d_%@", idx + 1, outfit.name),
+                                            onNotice: { vm.showNotice($0, isError: $1) }
+                                        )
+                                    } label: {
+                                        Image(systemName: "arrow.down.circle").font(.caption)
+                                    }
+                                    .controlSize(.small)
+                                    .help("下载这套花花角色图到本地")
+
                                     Button(action: { vm.moveWardrobeOutfit(id: outfit.id, offset: -1) }) {
                                         Image(systemName: "arrow.up").font(.caption)
                                     }
