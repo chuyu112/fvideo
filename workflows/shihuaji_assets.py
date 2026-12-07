@@ -3292,9 +3292,9 @@ def build_stage1_copywriter_prompt(
     fb_block = f"\n【修正上轮问题】：{revision_feedback}" if revision_feedback.strip() else ""
 
     spotlight_tail = (
-        f"并在第二段结尾顺势举例主打单品（{compact_skeleton['focus_category']}）直推种草（上手显白、源头价省一半），把画面具象拉满"
+        f"并在第二段结尾顺势举例主打单品（{compact_skeleton['focus_category']}）直推（上手显白、价格比专柜省一半），把画面具象拉满"
         if compact_skeleton["focus_category"] != "自选"
-        else "并在第二段结尾顺势举例一件代表单品（如飘花手镯/平安扣/蛋面戒指/佛公）直推种草，让观众有具体心动画面"
+        else "并在第二段结尾顺势举例一件代表单品（如飘花手镯/平安扣/蛋面戒指/佛公）直推（上手显白、价格比专柜省一半），让观众有具体心动画面"
     )
     return f"""{stage_hdr}｜你是顶级出海信息流投流爆款编剧（懂常识、懂人性，专门写前 3 秒把滑屏手拍停的狠货广告）。仅输出 JSON，不执行命令或读写文件。
 
