@@ -56,6 +56,66 @@ def test_v2_authoritative_data(library: dict) -> None:
     assert library["nextCustomSkeletonNumber"] == 51
 
 
+def test_all_50_skeletons_meet_act1_hook_target_and_have_no_redline_traps(library: dict) -> None:
+    raw = json.dumps(library, ensure_ascii=False)
+    forbidden_terms = (
+        "姊姊", "手电卡尺", "线上自然光", "线上直挑", "线上买翡翠",
+        "在家就能挑", "在家也能按源头价挑", "在家源头直挑",
+    )
+    for forbidden in forbidden_terms:
+        assert forbidden not in raw, f"skeletons.json 残留风险词：{forbidden}"
+
+    diary_or_backstory_q0 = (
+        "是从哪里", "和她是什么关系", "社交场合", "替谁去看", "通过什么细节",
+        "观察到了什么", "遇到过什么具体麻烦", "原本的预算和计划", "传言在哪个圈子",
+    )
+    missing_punch: list[str] = []
+    for sk in library["skeletons"]:
+        hook_logic = str(sk["mechanism"])[:90]
+        if not assets._AD_HOOK_PUNCH_RE.search(hook_logic):
+            missing_punch.append(f"{sk['id']} {sk['name']}")
+        q0 = sk["generatorQuestions"][0]
+        for bad in diary_or_backstory_q0:
+            assert bad not in q0, f"{sk['id']} 第一问残留旧故事体铺垫：{q0}"
+    assert missing_punch == [], f"以下骨架前 90 字 hook_logic 缺少第一段强抓停信号：{missing_punch}"
+
+
+@pytest.mark.parametrize(
+    "strong_first_sentence",
+    [
+        "台灣的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！",
+        "我敢說，拾花集珠寶是少數敢把台灣翡翠源頭底價攤開講的二十年老牌！",
+        "在新加坡買翡翠別信專櫃美顏射燈，敢拿自然光原相機拍的才是真好貨！",
+        "九成台灣人買翡翠踩的第一個坑，根本不是挑錯顏色，而是選錯了專櫃渠道！",
+        "在新加坡買天然翡翠最怕踩坑花冤枉錢，行家只認這兩條硬標準！",
+        "台灣想挑手鐲的姐姐千萬注意了，最怕花冤枉錢買了圈口不合手底子又發灰！",
+        "從今年起，台灣懂行的人買翡翠早就換了新玩法，根本不去專櫃交鋪租！",
+        "為什麼越懂翡翠的台灣姐姐反而花得比新手少一大半，因為她們直接找源頭！",
+        "在新加坡買翡翠前先算明白這筆賬，同樣冰種手鐲有人直接省下一大半！",
+        "新加坡沒空到處跑商場比價的姐姐千萬別花冤枉錢，源頭自然光實拍省快一半！",
+    ],
+)
+def test_act1_hook_gate_accepts_all_strong_skeleton_openers(strong_first_sentence: str) -> None:
+    assert assets._AD_HOOK_PUNCH_RE.search(strong_first_sentence)
+    assert not assets._WEAK_MOMENTS_OPENER_RE.search(strong_first_sentence)
+    assert not assets._ONLINE_SELL_RE.search(strong_first_sentence)
+
+
+@pytest.mark.parametrize(
+    "weak_first_sentence",
+    [
+        "台灣朋友看過來，翡翠手鐲剛到一批，快轉給愛翡翠的朋友看看！",
+        "台灣姐姐挑翡翠，這種素色上衣搭飄花手鐲真的很有精神又耐看！",
+        "台灣姐姐想挑手鐲，先比一下種水差不多，這樣挑能省一筆！",
+        "香港姐妹大家好，今天跟大家分享一件越戴越潤不過時的翡翠！",
+    ],
+)
+def test_act1_hook_gate_rejects_weak_moments_openers(weak_first_sentence: str) -> None:
+    fails_punch = not assets._AD_HOOK_PUNCH_RE.search(weak_first_sentence)
+    hits_weak = bool(assets._WEAK_MOMENTS_OPENER_RE.search(weak_first_sentence))
+    assert fails_punch or hits_weak
+
+
 def test_workspace_load_save_and_validation(library: dict, isolated_library: Path) -> None:
     local = isolated_library
     local.mkdir()
