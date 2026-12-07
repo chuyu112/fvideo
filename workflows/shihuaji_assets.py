@@ -3337,10 +3337,23 @@ def build_stage1_copywriter_prompt(
     fb_block = f"\n【修正意见】：{revision_feedback}" if revision_feedback.strip() else ""
 
     spotlight_tail = (
-        f"结尾顺势举例主打单品（{compact_skeleton['focus_category']}）直推（上手显白、比专柜省一半）"
+        f"顺势带出本条聚焦品类「{compact_skeleton['focus_category']}」的质感与价差，不套陈词"
         if compact_skeleton["focus_category"] != "自选"
-        else "结尾顺势举例一件代表单品（飘花手镯/平安扣/蛋面戒指/佛公等）直推（上手显白、比专柜省一半）"
+        else "像 101 原片一样直接打透源头实力与价差，不必每条硬塞单品举例；若自然顺口提货品，可在吊坠、蛋面戒指、珠串项链、耳坠、套装、无事牌、手镯、平安扣里自由选或直接说「满盘源头翡翠」，避免千篇一律"
     )
+    cta_pool = (
+        ("加一", "六六六", "八八八", "翡翠", "新款", "畫冊", "圖冊")
+        if profile.script_type == "繁體中文"
+        else ("加一", "六六六", "八八八", "翡翠", "新款", "画册", "图册")
+    )
+    used_ctas = {
+        str(b.get("cta_keyword") or "").strip()
+        for b in (batch_used_briefs or [])
+        if str(b.get("cta_keyword") or "").strip()
+    }
+    fresh_ctas = [c for c in cta_pool if c not in used_ctas] or list(cta_pool)
+    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
+    suggested_cta = fresh_ctas[sk_seed % len(fresh_ctas)]
     return f"""{stage_hdr}
 
 {hit_corpus_block}
@@ -3353,11 +3366,11 @@ def build_stage1_copywriter_prompt(
 骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
 
 【三段式结构（同一人一口气说完，大胆说人话、有冲击力）】
-1. 第一段·抓停点题：前 16 字喊地区大名，先全品类（飘花手镯、观音佛公、吊坠平安扣等）大盘面抓停并点题拾花集珠宝（如宽龄段姐姐点名「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」、专柜价差反差或全城热传）。
-2. 第二段·实力背书+单品直推：紧接拾花集珠宝缅甸源头直供实力，结合上方实力背书自由发挥，{spotlight_tail}。
-3. 第三段·免费发画册引咨询：自然轮换简短留言口令（加一/六六六/八八八/翡翠/手镯/平安扣/画册）免费发最新翡翠画册或图册，落「{slogan}」（全片至少两处拾花集，不写网购/线上下单）。
+1. 第一段·抓停点题：前 16 字喊地区大名，直切痛点/反差或宽龄段点名（如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」）并点题拾花集珠宝；学 101 原片直接讲翡翠和反差，不必每次报一串品类菜名。
+2. 第二段·实力背书：紧接拾花集珠宝缅甸源头直供实力，结合上方实力背书自由发挥，{spotlight_tail}。
+3. 第三段·发画册引咨询：自然收口发最新翡翠画册或图册（本条建议留言口令：「{suggested_cta}」，句式随正文变化不死背），落「{slogan}」（全片至少两处拾花集，不写网购/线上下单）。
 
-输出 JSON：先写 title 和一口气说完的整篇 copywriting，按三段自然句界原样切进 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；附 hook（第一句开头）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑），无需写 creative_brief。"""
+输出 JSON：先写 title 和一口气说完的整篇 copywriting，按三段自然句界原样切进 guest_copy（第一段）/ pivot_line（第二段）/ spokesperson_copy（第三段），三段顺拼=copywriting；附 hook（第一句开头）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑）。"""
 
 
 _CHINESE_DIGITS = "零一二三四五六七八九"
@@ -3473,6 +3486,7 @@ def skeleton_brief_summary(item: dict[str, Any]) -> dict[str, Any]:
         **{key: brief.get(key, "") for key in ("persona", "scene", "trigger", "evidence")},
         "opening_first16": _spoken_only(str(item.get("guest_copy") or ""))[:16],
         "mentioned_showroom_area": bool(_SHOWROOM_AREA_MENTION_RE.search(combined)),
+        "cta_keyword": str(item.get("cta_keyword") or "").strip(),
     }
 
 
