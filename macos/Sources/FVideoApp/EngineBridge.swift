@@ -1,13 +1,17 @@
 import AVFoundation
 import AppKit
+import CryptoKit
 import Foundation
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 @MainActor
 final class AppViewModel: ObservableObject {
     // 4 locked references (3-ref & 4-ref prompts both auto-compatible)
     @Published var lockedRefs: [ReferenceSlot: LockedReference] = [:]
+    @Published private(set) var referenceBackups: [ReferenceSlot: [ReferenceBackup]] = [:]
+    @Published var referenceBackupSlot: ReferenceSlot?
 
     // Protagonist Wardrobe (花花衣柜：多套衣服，每条视频顺序轮换或随机切换一套 + Seedream AI 换装生图)
     @Published var wardrobeOutfits: [WardrobeOutfit] = []
@@ -219,6 +223,7 @@ final class AppViewModel: ObservableObject {
 
     // Audio preview
     @Published var isPlayingRefAudio: Bool = false
+    @Published private(set) var playingReferenceBackupPath: String?
     private var audioPlayer: AVAudioPlayer?
 
     // Microkernel Control Plane HTTP/SSE connection
@@ -282,6 +287,7 @@ final class AppViewModel: ObservableObject {
             self.wardrobeExtraPrompt = savedExtra
         }
         loadLockedReferences()
+        reloadReferenceBackups()
         loadWardrobe()
         persistSeparatedModelSelections()
 
@@ -648,7 +654,126 @@ final class AppViewModel: ObservableObject {
 
     // MARK: - Reference Locking
 
+    private func referenceBackupDirectory(for slot: ReferenceSlot) -> URL {
+        assetsLibraryDir.appendingPathComponent("reference_backups", isDirectory: true)
+            .appendingPathComponent(slot.rawValue, isDirectory: true)
+    }
+
+    private func referenceBackupFiles(for slot: ReferenceSlot) -> [ReferenceBackup] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: referenceBackupDirectory(for: slot), includingPropertiesForKeys: keys, options: .skipsHiddenFiles
+        )) ?? []
+        return files.filter { url in
+            guard let type = UTType(filenameExtension: url.pathExtension),
+                  type.conforms(to: slot.isAudio ? .audio : .image),
+                  let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+            return values.isRegularFile == true && values.isSymbolicLink != true
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .map { ReferenceBackup(url: $0) }
+    }
+
+    func reloadReferenceBackups() {
+        referenceBackups = Dictionary(uniqueKeysWithValues: ReferenceSlot.allCases.filter(\.supportsBackups).map {
+            ($0, referenceBackupFiles(for: $0))
+        })
+    }
+
+    func openReferenceBackups(for slot: ReferenceSlot) {
+        reloadReferenceBackups()
+        referenceBackupSlot = slot
+    }
+
+    private func storeReferenceBackup(slot: ReferenceSlot, source: URL, filename: String? = nil) throws -> ReferenceBackup {
+        if slot.isAudio {
+            guard try AVAudioPlayer(contentsOf: source).duration > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        } else {
+            guard let image = CGImageSourceCreateWithURL(source as CFURL, nil), CGImageSourceGetCount(image) > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
+        guard let type = UTType(filenameExtension: source.pathExtension),
+              type.conforms(to: slot.isAudio ? .audio : .image) else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        let contents = try Data(contentsOf: source, options: .mappedIfSafe)
+        let digest = SHA256.hash(data: contents)
+        for backup in referenceBackupFiles(for: slot) {
+            let size = try? backup.url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+            guard size == contents.count, let bytes = try? Data(contentsOf: backup.url, options: .mappedIfSafe) else { continue }
+            if SHA256.hash(data: bytes) == digest { return backup }
+        }
+
+        let directory = referenceBackupDirectory(for: slot)
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let basename = filename.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+            ?? source.deletingPathExtension().lastPathComponent
+        let ext = source.pathExtension.lowercased()
+        var destination = directory.appendingPathComponent(basename).appendingPathExtension(ext)
+        if fm.fileExists(atPath: destination.path) {
+            destination = directory.appendingPathComponent("\(basename)-\(UUID().uuidString.prefix(8))").appendingPathExtension(ext)
+        }
+        try contents.write(to: destination, options: .atomic)
+        return ReferenceBackup(url: destination)
+    }
+
+    func importReferenceBackups(slot: ReferenceSlot, urls: [URL]) {
+        guard slot.supportsBackups, !urls.isEmpty else { return }
+        let before = referenceBackupFiles(for: slot).count
+        var failures = 0
+        for url in urls {
+            do {
+                _ = try storeReferenceBackup(slot: slot, source: url)
+            } catch {
+                failures += 1
+            }
+        }
+        reloadReferenceBackups()
+        let added = (referenceBackups[slot]?.count ?? 0) - before
+        let failureText = failures == 0 ? "" : "，\(failures) 个文件无法导入"
+        showNotice("「\(slot.title)」新增 \(added) 个备份\(failureText)", isError: failures > 0)
+    }
+
+    func useReferenceBackup(_ backup: ReferenceBackup, slot: ReferenceSlot) {
+        guard slot.supportsBackups, referenceBackupFiles(for: slot).contains(backup) else {
+            showNotice("备份文件已不存在", isError: true)
+            reloadReferenceBackups()
+            return
+        }
+        loadLockedReferences()
+        if let previous = lockedRefs[slot], previous.path != backup.id {
+            do {
+                _ = try storeReferenceBackup(slot: slot, source: URL(fileURLWithPath: previous.path), filename: previous.filename)
+            } catch {
+                showNotice("无法备份当前「\(slot.title)」：\(error.localizedDescription)", isError: true)
+                return
+            }
+        }
+        if lockedRefs[slot]?.path != backup.id {
+            lockedRefs[slot] = LockedReference(path: backup.id, filename: backup.filename, durationSec: nil, warning: nil)
+            saveLockedReferences()
+            if slot.isAudio {
+                stopAudioPreview()
+                Task { await probeReferenceAudio(path: backup.id) }
+            }
+        }
+        reloadReferenceBackups()
+        showNotice("已使用「\(slot.title)」备份：\(backup.filename)", isError: false)
+    }
+
     func setReference(slot: ReferenceSlot, sourceURL: URL) {
+        if slot.supportsBackups {
+            do {
+                let backup = try storeReferenceBackup(slot: slot, source: sourceURL)
+                useReferenceBackup(backup, slot: slot)
+            } catch {
+                showNotice("锁定「\(slot.title)」失败：\(error.localizedDescription)", isError: true)
+            }
+            return
+        }
         let refsDir = repoRefsDir
         let ext = sourceURL.pathExtension.isEmpty ? (slot.isAudio ? "mp3" : "png") : sourceURL.pathExtension
         let dest = refsDir.appendingPathComponent("\(slot.rawValue).\(ext)")
@@ -686,16 +811,30 @@ final class AppViewModel: ObservableObject {
             return
         }
         guard let path = lockedRefs[.referenceAudio]?.path else { return }
+        playReferenceAudio(path: path, isBackup: false)
+    }
+
+    func toggleReferenceBackupPreview(_ backup: ReferenceBackup) {
+        if playingReferenceBackupPath == backup.id {
+            stopAudioPreview()
+            return
+        }
+        playReferenceAudio(path: backup.id, isBackup: true)
+    }
+
+    private func playReferenceAudio(path: String, isBackup: Bool) {
+        stopAudioPreview()
         do {
             let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
             player.play()
             audioPlayer = player
-            isPlayingRefAudio = true
+            isPlayingRefAudio = !isBackup
+            playingReferenceBackupPath = isBackup ? path : nil
             let dur = player.duration
             Task {
                 try? await Task.sleep(nanoseconds: UInt64((dur + 0.2) * 1_000_000_000))
                 if self.audioPlayer === player && !player.isPlaying {
-                    self.isPlayingRefAudio = false
+                    self.stopAudioPreview()
                 }
             }
         } catch {
@@ -707,6 +846,7 @@ final class AppViewModel: ObservableObject {
         audioPlayer?.stop()
         audioPlayer = nil
         isPlayingRefAudio = false
+        playingReferenceBackupPath = nil
     }
 
     private func loadLockedReferences() {
@@ -2089,7 +2229,7 @@ final class AppViewModel: ObservableObject {
             let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/probe-audio", body: ["path": path])
             if let meta = obj["meta"] as? [String: Any],
                let dur = meta["duration_sec"] as? Double,
-               var ref = lockedRefs[.referenceAudio] {
+               var ref = lockedRefs[.referenceAudio], ref.path == path {
                 ref.durationSec = dur
                 ref.warning = obj["warning"] as? String
                 lockedRefs[.referenceAudio] = ref

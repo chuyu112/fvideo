@@ -38,6 +38,7 @@ workspace/copy_brain/*
 assets_library/product_showcase_approved_170/
 assets_library/product_showcase_review_50/
 assets_library/product_showcase_cleaned_4x3_170/
+assets_library/reference_backups/
 
 # Temp & OS files
 output.txt

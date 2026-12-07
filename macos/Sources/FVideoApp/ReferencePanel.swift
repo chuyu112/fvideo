@@ -47,6 +47,9 @@ struct ReferencePanel: View {
         .sheet(isPresented: $vm.showWardrobeManager) {
             WardrobeManagerSheet(vm: vm)
         }
+        .sheet(item: $vm.referenceBackupSlot) { slot in
+            ReferenceBackupSheet(slot: slot, vm: vm)
+        }
     }
 }
 
@@ -1477,6 +1480,7 @@ private struct ReferenceSlotCard: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 Spacer()
+                ReferenceBackupButton(slot: slot, vm: vm)
                 if locked != nil {
                     Button("更换") { openFilePicker() }
                         .font(.system(size: 10))
@@ -1532,6 +1536,7 @@ private struct AudioReferenceCard: View {
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                 Spacer()
+                ReferenceBackupButton(slot: slot, vm: vm)
                 if locked != nil {
                     Image(systemName: "lock.fill")
                         .font(.caption2)
@@ -1641,5 +1646,109 @@ private struct AudioReferenceCard: View {
             }
         }
         return true
+    }
+}
+
+private struct ReferenceBackupButton: View {
+    let slot: ReferenceSlot
+    @ObservedObject var vm: AppViewModel
+
+    private var count: Int { vm.referenceBackups[slot]?.count ?? 0 }
+
+    var body: some View {
+        Button("备份 \(count)") { vm.openReferenceBackups(for: slot) }
+            .font(.system(size: 10))
+            .buttonStyle(.link)
+            .accessibilityLabel("\(slot.title)备份 \(count) 项")
+            .help("查看或更换\(slot.title)备份参考")
+    }
+}
+
+private struct ReferenceBackupSheet: View {
+    let slot: ReferenceSlot
+    @ObservedObject var vm: AppViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    private var backups: [ReferenceBackup] { vm.referenceBackups[slot] ?? [] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("\(slot.title)备份参考（\(backups.count)）").font(.headline)
+                Spacer()
+                Button("导入备份", action: openBackupPicker)
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            if let current = vm.lockedRefs[slot] {
+                Text("当前使用 · \(current.filename)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+            if backups.isEmpty {
+                Text(slot.isAudio ? "可导入 MP3、WAV 或 M4A 参考音频。" : "可导入图片作为备份参考。")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(backups) { backup in
+                            backupRow(backup)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 640, height: 490)
+        .onDisappear {
+            if vm.playingReferenceBackupPath != nil { vm.stopAudioPreview() }
+        }
+    }
+
+    private func backupRow(_ backup: ReferenceBackup) -> some View {
+        HStack(spacing: 12) {
+            if slot.isAudio {
+                let isPlaying = vm.playingReferenceBackupPath == backup.id
+                Button { vm.toggleReferenceBackupPreview(backup) } label: {
+                    Image(systemName: isPlaying ? "stop.circle.fill" : "play.circle.fill")
+                        .font(.title2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isPlaying ? "停止试听" : "试听 \(backup.filename)")
+            } else if let image = AppViewModel.cachedThumbnail(path: backup.id, maxPixel: 250) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 134, height: 76)
+                    .background(Color(NSColor.windowBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+            }
+            Text(backup.filename)
+                .lineLimit(2)
+            Spacer()
+            if vm.lockedRefs[slot]?.path == backup.id {
+                Label("使用中", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            } else {
+                Button("设为当前") { vm.useReferenceBackup(backup, slot: slot) }
+                    .accessibilityLabel("设为当前 \(backup.filename)")
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 2)
+    }
+
+    private func openBackupPicker() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.title = "导入\(slot.title)备份参考"
+        panel.allowedContentTypes = slot.isAudio ? [.mp3, .wav, .mpeg4Audio, .audio] : [.png, .jpeg, .webP, .image]
+        if panel.runModal() == .OK {
+            vm.importReferenceBackups(slot: slot, urls: panel.urls)
+        }
     }
 }

@@ -27,6 +27,7 @@ enum ReferenceSlot: String, CaseIterable, Identifiable, Codable {
     }
 
     var isAudio: Bool { self == .referenceAudio }
+    var supportsBackups: Bool { self != .protagonist }
 
     var sfSymbol: String {
         switch self {
@@ -43,6 +44,12 @@ struct LockedReference: Codable, Equatable {
     var filename: String
     var durationSec: Double?
     var warning: String?
+}
+
+struct ReferenceBackup: Identifiable, Equatable {
+    let url: URL
+    var id: String { url.path }
+    var filename: String { url.lastPathComponent }
 }
 
 enum WardrobeMode: String, CaseIterable, Codable, Identifiable {
