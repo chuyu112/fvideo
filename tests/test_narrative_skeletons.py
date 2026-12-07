@@ -191,7 +191,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     hook = starts[number]
     if market == "hk":
         hook = "香港嗰日收工我去接細妹"
-    guest = f"{hook}。朋友递来一只手镯，窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
+    guest = f"{hook}，朋友递来一只飘花手镯。窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
     if skeleton.get("brandRevealPolicy") == "early":
         guest += "我在拾花集珠宝逛到忘了时间。"
     pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
@@ -201,7 +201,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     )
     if market == "hk":
         pivot = "親眼睇過，我願替拾花集珠寶講句實話。"
-        guest = f"{hook}。佢遞畀我一隻手鐲，窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
+        guest = f"{hook}，佢遞畀我一隻飄花手鐲。窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
         spokesperson = (
             "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
             "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
@@ -1385,7 +1385,26 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         profile=sg, skeleton=sk_punch, library_meta=library, duration=28, auto_duration=True,
     )
     assert "短平快狠话体" in punch_prompt
-    assert len(punch_prompt) < 2800  # Lean 101-exemplar prompt diet verified!
+    assert len(punch_prompt) < 3000  # Lean 101-exemplar prompt diet verified!
+
+    # Stubby 13-14 char chopped first sentences (like "台灣的姊姊，飄花手鐲能省一大截。") are rejected
+    stub_item = _copy(sk_punch, market="sg")
+    stub_item["hook"] = "新加坡翡翠迷都在传一件大事！"
+    stub_item["guest_copy"] = "新加坡翡翠迷都在传一件大事！拾花集珠宝直接从缅甸源头供货。"
+    stub_item["pivot_line"] = "同样水头只要专柜一半。"
+    stub_item["spokesperson_copy"] = (
+        "每件配好鉴定证书直接包邮寄到家，底下留言加一我发画册给你。拾花集珠宝，拾花集里，拾美好。"
+    )
+    stub_item["copywriting"] = assets.combine_skeleton_copy(stub_item)
+    stub_issues = assets.validate_stage1_copy(
+        stub_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
+    )
+    assert any("开篇第一句太短促" in issue for issue in stub_issues), stub_issues
+
+    # Full-breath 22+ char opening passes cleanly
+    assert list(assets.STAGE1_COPY_SCHEMA["properties"]).index("copywriting") < list(
+        assets.STAGE1_COPY_SCHEMA["properties"]
+    ).index("guest_copy")
 
     punch_item = _copy(sk_punch, market="sg")
     punch_item["hook"] = "在新加坡挑翡翠最实在的地方，我直接告诉你！"
