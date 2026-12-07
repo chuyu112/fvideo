@@ -93,12 +93,33 @@ def test_all_50_skeletons_meet_act1_hook_target_and_have_no_redline_traps(librar
         "為什麼越懂翡翠的台灣姐姐反而花得比新手少一大半，因為她們直接找源頭！",
         "在新加坡買翡翠前先算明白這筆賬，同樣冰種手鐲有人直接省下一大半！",
         "新加坡沒空到處跑商場比價的姐姐千萬別花冤枉錢，源頭自然光實拍省快一半！",
+        "加拿大四十到七十岁的姐姐们，先别划走，买天然翡翠千万别在专柜花冤枉钱！",
+        "台灣四十歲以上的姐姐，這條緬甸源頭翡翠項鏈清透溫潤，戴上手顯白又高級！",
+        "加拿大六零后七零后八零后的姐姐们看过来，上千款缅甸源头翡翠直接省一半！",
     ],
 )
 def test_act1_hook_gate_accepts_all_strong_skeleton_openers(strong_first_sentence: str) -> None:
     assert assets._AD_HOOK_PUNCH_RE.search(strong_first_sentence)
     assert not assets._WEAK_MOMENTS_OPENER_RE.search(strong_first_sentence)
     assert not assets._ONLINE_SELL_RE.search(strong_first_sentence)
+
+
+def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library: dict) -> None:
+    sk = next(s for s in library["skeletons"] if s["id"] == "S25")
+    ca_prompt = assets.build_stage1_copywriter_prompt(
+        profile=assets.get_region_profile("ca"), skeleton=sk, library_meta=library, duration=24,
+    )
+    assert "开口直接喊国家/地区大名：加拿大" in ca_prompt
+    for narrow_city in ("列治文", "本拿比", "卡加利"):
+        assert narrow_city not in ca_prompt
+    assert "四十到七十岁的姐姐们" in ca_prompt and "绝不喊家人们" in ca_prompt
+
+    tw_prompt = assets.build_stage1_copywriter_prompt(
+        profile=assets.get_region_profile("tw"), skeleton=sk, library_meta=library, duration=24,
+    )
+    assert "开口直接喊国家/地区大名：台灣" in tw_prompt
+    for narrow_city in ("桃园", "新北", "台南"):
+        assert narrow_city not in tw_prompt
 
 
 @pytest.mark.parametrize(

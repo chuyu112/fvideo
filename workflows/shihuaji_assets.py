@@ -293,16 +293,16 @@ PRESET_REGIONS: list[RegionProfile] = [
         name="加拿大",
         flag="🇨🇦",
         script_type="简体中文",
-        currency="加币（口播用「几百加币起 / 不到商场三分之一价」，严禁阿拉伯数字）",
-        tone_guide="北美华人轻松真诚分享口吻，温暖坦率，像跟温哥华/多伦多闺蜜分享省心直邮源头。",
-        local_cues="温哥华/列治文/本拿比/多伦多/万锦/卡加利/蒙特利尔，本地好翡翠极少且翻倍贵、怕被税难退换。",
+        currency="加币（口播用「几百加币起 / 比专柜省一半」，严禁阿拉伯数字）",
+        tone_guide="正常通用大白话（温暖坦率有带货冲击力，自然贴合加拿大华人语境）。",
+        local_cues="加拿大华人圈，本地好翡翠极少且翻倍贵、怕买假被税难退换。",
         default_selected=False,
         landmarks="温哥华雪山海景、多伦多 CN Tower 天际线、北美秋日枫叶林荫街景",
         area_unit="平方英尺",
         cities="加拿大、温哥华、列治文、本拿比、多伦多、万锦、卡加利、蒙特利尔",
         pain_points_and_angle=(
             "加拿大本地好翡翠极少且贵、最怕买假被税；主打「缅甸源头供货、加拿大直发专线，"
-            "自然光视频现挑、件件权威证书、全加拿大包邮包清关送到家门口」。"
+            "自然光实拍看货、件件权威证书、全加拿大包邮包清关送到家门口」。"
         ),
         cta_style="底下留言「加一 / 六六六」或留城市名，发最新款式画册与报价目录",
         region_markers=(
@@ -1403,7 +1403,8 @@ _AD_HOOK_PUNCH_RE = re.compile(
     r"九成|十[个個].{0,4}九[个個]|藏不住|[凭憑]什么|[凭憑]什麼|[难難]怪|[谁誰][说說]|赢很大|贏很大|"
     r"敢[说說]|敢公[开開]|敢把|源[头頭]底[价價]|大[实實][话話]|绝对不会告诉|絕對不會告訴|偷偷|"
     r"新玩法|[换換]了新|反而|算清|算明白|[这這][笔筆][账賬]|只[认認][这這][两兩][条條]|[记記]住[这這]三[条條]|"
-    r"[抢搶]不到|[抢搶]挑|在[抢搶]|最省[钱錢]|不用花大[钱錢]|"
+    r"[抢搶]不到|[抢搶]挑|在[抢搶]|最省[钱錢]|不用花大[钱錢]|[捡撿]到大便宜|"
+    r"[四五六七八]十[岁歲]以上|[三四五六]十.{0,3}[五六七]十[岁歲]|[六七八]零[后後]|"
     r"居然|竟然|都在[涨漲]|[疯瘋][涨漲]|[样樣][样樣][贵貴涨漲]|差(?:出)?一(?:大截|半)|"
     r"省(?:下|了|快|掉)?(?:快)?一(?:半|大半)|便宜(?:差不多|快)?(?:一半|一大截)|"
     r"只要(?:专柜|專櫃)?一半|一半(?:预算|預算|[价價][钱錢格]?)|平(?:過|过)?(?:.*?一半|.*?一大截)|"
@@ -2992,6 +2993,24 @@ def _short_voice_style(profile: RegionProfile) -> str:
     return f"正常通用大白话（{profile.script_type}，不要刻意说方言），像爆款投流带货主播一样爽快有冲击力"
 
 
+_PRIMARY_REGION_OPENERS: dict[str, str] = {
+    "tw": "台灣",
+    "hk": "香港",
+    "sg": "新加坡、狮城",
+    "my": "马来西亚、大马",
+    "th": "泰国",
+    "vn": "越南",
+    "ca": "加拿大",
+    "us": "美国",
+    "au": "澳大利亚、澳洲",
+    "uk": "英国",
+}
+
+
+def _primary_opening_region(profile: RegionProfile) -> str:
+    return _PRIMARY_REGION_OPENERS.get(profile.id, profile.name)
+
+
 def build_stage1_copywriter_prompt(
     *,
     profile: RegionProfile,
@@ -3044,7 +3063,7 @@ def build_stage1_copywriter_prompt(
         lo_chars, hi_chars = _target_char_range(duration)
         duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
 
-    opening_markers = "、".join((profile.region_markers or (profile.name,))[:6])
+    opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     already_mentioned_area = any(
         bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
@@ -3092,7 +3111,7 @@ def build_stage1_copywriter_prompt(
 
     return f"""{stage_hdr}｜你是顶级出海信息流投流爆款编剧（懂常识、懂人性，专门写前 3 秒把滑屏手拍停的狠货广告）。仅输出 JSON，不执行命令或读写文件。
 
-市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口地域词：{opening_markers}）
+市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口直接喊国家/地区大名：{opening_markers}，不缩窄成小城市砍流量）
 口吻：{_short_voice_style(profile)}｜体裁：{spec['name']}（{duration_rule}）
 {location_rule}{tw_rule_line}
 骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{topic_block}{avoid_block}{extra_block}{fb_block}
@@ -3102,7 +3121,7 @@ def build_stage1_copywriter_prompt(
 2) {ex2}
 
 【爆款三段式结构（1 抓人 → 2 展示实力背书 → 3 埋钩子导引咨询，说人话、有冲击力、绝不流水账）】
-1. **第一段 · 抓人（吸引注意力）**：第一句 20–36 字一整口气直给到位（最多 1–2 个逗号），必须自带强劝阻 / 专柜暴利反差 / 全城传疯 / 眼红福利之一（地区词落在前 16 字内）。✅ 如「台灣的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！」；❌ 禁温吞微商闲聊、倒装绕弯、多年回忆小作文、把「省一半」缩水成「省一笔」。
+1. **第一段 · 抓人（吸引注意力）**：自由发挥抓停钩子（国家/地区大名落在前 16 字内，不缩窄小城市），可用强劝阻 / 专柜暴利反差 / 全城传疯 / 眼红福利 / 宽龄段姐姐点名（如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」「{opening_markers.split('、')[0]}四十岁以上的姐姐」「六零后七零后八零后的姐姐们」，只喊姐姐/姐妹，绝不喊家人们）。✅ 如「台灣的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！」；❌ 禁温吞微商闲聊、多年回忆小作文、把「省一半」缩水成「省一笔」。
 2. **第二段 · 展示实力与背书（增加信任感）**：紧接亮出「拾花集珠宝缅甸源头直供」（不说广东/四会源头），**必须补足让人放心又心痒的实力背书与挑货爽感**——如「上千款飘花手镯、平安扣、蛋面随便挑」「专柜买一件的钱这里能带走两三件 / 同等种水省一半」「一件也是源头价」，再自然带 1–2 个信任背书（广东四会做了二十年翡翠 / 展厅现场试戴 / 自然光看实物 / 件件配权威鉴定证书 / 包邮寄到家），绝不干瘪一句带过，也严禁提网购/线上买。
 3. **第三段 · 埋钩子（导引客户咨询）**：顺着正文自然微调收口句式并轮换极简评论口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`，与 cta_keyword 一致，别条条复制同一句），用「免费发你最新画册」这个零防备心钩子导引留言咨询，最后落「{slogan}」（全片至少两处拾花集）。
 4. **干净底线与视角**：只用肯定句，禁问号、阿拉伯数字、把翡翠说成「玉」及 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们`；{codename_rule}。{voice_mode}
