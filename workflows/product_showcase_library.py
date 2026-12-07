@@ -56,8 +56,36 @@ _BROAD_COMPATIBLE_FALLBACK: dict[str, tuple[str, ...]] = {
 }
 
 
-def recommended_showcase_count(duration_sec: int | float | None) -> int:
-    """Choose how many product showcase shots fit a video's duration without clutter."""
+# Act-2 proof family -> visual showcase cadence mapping (links P01-P50 proof cards to 170 approved shots)
+ACT2_FAMILY_SHOWCASE_CADENCE: dict[str, tuple[str, ...]] = {
+    "A": ("full_tray_array", "unboxing_verify_crowd", "macro_single", "hand_body_wearing"),
+    "B": ("full_tray_array", "full_tray_array", "hand_body_wearing", "macro_single"),
+    "C": ("full_tray_array", "macro_single", "hand_body_wearing", "unboxing_verify_crowd"),
+    "D": ("macro_single", "hand_body_wearing", "unboxing_verify_crowd", "full_tray_array"),
+    "E": ("unboxing_verify_crowd", "hand_body_wearing", "full_tray_array", "macro_single"),
+}
+
+
+def preferred_showcase_cadence_for_proof(act2_proof: dict[str, Any] | None) -> tuple[str, ...]:
+    """Choose visual showcase shot cadence tailored to the assigned Act-2 strength/proof card."""
+    if not isinstance(act2_proof, dict):
+        return DEFAULT_CADENCE_CATEGORIES
+    fam = str(act2_proof.get("family") or "").strip().upper()
+    return ACT2_FAMILY_SHOWCASE_CADENCE.get(fam, DEFAULT_CADENCE_CATEGORIES)
+
+
+def recommended_showcase_count(
+    duration_sec: int | float | None,
+    *,
+    act2_duration_sec: float | None = None,
+) -> int:
+    """Choose how many product showcase shots fit Act 2 (or overall duration) cleanly without clutter."""
+    if act2_duration_sec is not None and act2_duration_sec > 0:
+        if act2_duration_sec <= 4.5:
+            return 2
+        if act2_duration_sec <= 7.5:
+            return 3
+        return 4
     if duration_sec is None:
         return 4
     dur = float(duration_sec)

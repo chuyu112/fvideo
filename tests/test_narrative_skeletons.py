@@ -410,7 +410,7 @@ def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
     # 访客视角后段严禁突然自称「我是花花 / 我係花花」
     identity_collision = dict(item, spokesperson_copy="我是花花，" + item["spokesperson_copy"])
     assert any("访客视角" in issue and "花花" in issue for issue in _issues(library, skeleton, identity_collision))
-    assert any("8–26" in issue for issue in _issues(library, skeleton, dict(item, pivot_line="转身")))
+    assert any("至少须在 8 字以上" in issue for issue in _issues(library, skeleton, dict(item, pivot_line="转身")))
     assert any("结尾" in issue for issue in _issues(library, skeleton, dict(item, spokesperson_copy="到此为止")))
 
 
@@ -426,7 +426,8 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
     assert assets.validate_stage1_copy(item, profile, skeleton, library) == []
     timeline = assets.calculate_stage2_timeline(item)
     assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 24
-    assert 1 <= timeline["pivot_end_sec"] - timeline["guest_end_sec"] <= 1.5
+    # Pure proportional 3-act split (no artificial 1.5s turn-around clamp)
+    assert timeline["pivot_end_sec"] - timeline["guest_end_sec"] >= 2.0
     for is_three_ref, model_id, audio in [(True, "", "@音频3"), (True, "wan_3_0", "@音频1"), (False, "", "@音频1")]:
         prompt = assets.build_stage2_storyboard_prompt(
             profile=profile, item=item, skeleton=skeleton, model_name="测试模型", ratio="9:16",
@@ -475,7 +476,9 @@ def _storyboard_from_prompt(prompt: str) -> str:
     return "\n".join(
         line for line in lines
         if line.startswith((
-            "参考绑定：", "客人段（", "转身镜头（", "代言段（",
+            "参考绑定：",
+            "第一段·抓人开场（", "第二段·实力背书与货品快切（", "第三段·埋钩子收口（",
+            "客人段（", "转身镜头（", "代言段（",
             "开场直推段（", "自然衔接段（", "保障与收口段（", "定格（", "画外音：",
         ))
     )
@@ -854,7 +857,8 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
         assert job["copywriting"] == assets.combine_skeleton_copy(job)
-        assert "转身镜头" in job["video_prompt"]
+        assert "第二段·实力背书与货品快切" in job["video_prompt"]
+        assert "转身镜头" not in job["video_prompt"]
         assert job["storyboard_timeline"]["speak_end_sec"] == 24
         assert assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)[0]["region"] == "sg"
 
@@ -1178,8 +1182,9 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
         profile=tw, item=direct_item, skeleton=sk_direct, model_name="Seedance 2.5",
         ratio="9:16", is_three_ref=True,
     )
-    assert "线上主理人直推（非访客）" in s2_prompt
-    assert "开场直推段" in s2_prompt
+    assert "主理人直推三段式（无展厅、无转身）" in s2_prompt
+    assert "第一段·抓人开场" in s2_prompt and "第二段·实力背书与货品快切" in s2_prompt
+    assert "转身镜头" not in s2_prompt
 
 
 def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected_effort(
@@ -1585,11 +1590,51 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         punch_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
     ) == []
 
-    # Non-guest_story Stage 2 storyboard uses natural direct flow (NO fake 转身镜头!)
+    # Unified 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
     s2_punch = assets.build_stage2_storyboard_prompt(
         profile=sg, item=punch_item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
-    assert "开场直推段" in s2_punch and "转身镜头" not in s2_punch
+    assert "第一段·抓人开场" in s2_punch and "第二段·实力背书与货品快切" in s2_punch and "转身镜头" not in s2_punch
+
+    # True 3-act proportional timeline: meaty Act-2 gets 6–10s and pulls 3–4 tailored showcase shots
+    proof_lib = assets.load_act2_proof_library()
+    proof_b = next(p for p in proof_lib["proofs"] if p["id"] == "P11")  # Family B: full-tray volume
+    proof_d = next(p for p in proof_lib["proofs"] if p["id"] == "P31")  # Family D: macro natural light
+    assert assets.preferred_showcase_cadence_for_proof(proof_b)[0] == "full_tray_array"
+    assert assets.preferred_showcase_cadence_for_proof(proof_d)[0] == "macro_single"
+    assert assets.recommended_showcase_count(22, act2_duration_sec=3.8) == 2
+    assert assets.recommended_showcase_count(22, act2_duration_sec=6.2) == 3
+    assert assets.recommended_showcase_count(22, act2_duration_sec=8.8) == 4
+
+    three_act_item = dict(
+        _copy(sk_punch, market="sg"),
+        hook="加拿大四十到七十岁的姐姐们，买翡翠千万别再去当地商场花冤枉钱！",
+        guest_copy="加拿大四十到七十岁的姐姐们，买翡翠千万别再去当地商场花冤枉钱！",
+        pivot_line=(
+            "拾花集珠宝缅甸源头一手直供，上千款冰润飘花手镯和平安扣随便挑，"
+            "专柜买一件的钱这里能带走两三件，广东四会二十年老牌件件配权威证书包邮到家！"
+        ),
+        spokesperson_copy="想看这批新款底下留言手镯，免费发你最新翡翠画册。拾花集珠宝，拾花集里，拾美好。",
+        duration=22,
+        cta_keyword="手镯",
+    )
+    three_act_item["copywriting"] = assets.combine_skeleton_copy(three_act_item)
+    ca = assets.get_region_profile("ca")
+    sk_ca = dict(sk_punch, assigned_narrative_mode="direct_online", assigned_act2_proof=proof_b)
+    assert assets.validate_stage1_copy(
+        three_act_item, ca, sk_ca, library, duration=28, auto_duration=True, min_duration=4,
+    ) == []
+    tl = assets.calculate_stage2_timeline(three_act_item)
+    act2_len = round(tl["pivot_end_sec"] - tl["guest_end_sec"], 1)
+    assert 7.5 <= act2_len <= 11.5, tl
+    s2_ca = assets.build_stage2_storyboard_prompt(
+        profile=ca, item=three_act_item, skeleton=sk_ca, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
+    )
+    assert "P11 上千款满盘现货随便挑" in s2_ca
+    assert "集中融入上方 4 个货品展示快切镜头" in s2_ca
+    assert assets.validate_stage2_storyboard(
+        _storyboard_from_prompt(s2_ca), three_act_item, ca, is_three_ref=True,
+    ) == []
 
     # Breaking-announce format for TW naturally allows brand/host voice from second 1 without visitor error
     sk_news = next(sk for sk in library["skeletons"] if sk.get("adFormat") == "breaking_announce")

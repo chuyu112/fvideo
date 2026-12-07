@@ -22,6 +22,8 @@ from typing import Any
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
+    preferred_showcase_cadence_for_proof,
+    recommended_showcase_count,
     select_showcase_shots,
 )
 
@@ -2984,9 +2986,13 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "name": "亲历种草体",
         "target_min": 19,
         "target_max": 25,
-        "beats": ("客人段", "转身镜头", "代言段"),
-        "stage2_mode": "亲历分享/逛展",
-        "stage2_visual": None,
+        "beats": ("抓人开场段", "实力背书货品段", "免费画册收口段"),
+        "stage2_mode": "亲历分享三段式（无生硬转身）",
+        "stage2_visual": (
+            "微单手持纪实感开场：当地街景或看货瞬间快切花花迎镜亲历分享，自然真实抓人。",
+            "集中快切满盘冰透高货、单品自然光微距、净腕单镯上手实拍与验货信任细节，把实力和质感摊开看。",
+            "稳定中近景正面收口，翻实体高清画册或深绿礼盒，指向下方留言区自然收尾。",
+        ),
     },
     "light_qa": {
         "name": "轻问答探店体",
@@ -3261,9 +3267,9 @@ def build_stage1_copywriter_prompt(
     cta_hint = f"（cta_intent 选 {'/'.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
 
     if is_visitor_story:
-        voice_mode = "前客后代：前段是普通买家「我」亲历分享（不自称花花、不说留言/画册/我们），中段自然引出「这就是拾花集珠宝」，后段承接介绍与留言收口（不自称花花）。"
+        voice_mode = "亲历分享视角：第一段用普通买家「我」的亲历抓停（不自称花花、不说留言/画册/我们），第二段自然展开拾花集珠宝缅甸源头实力与背书（不生硬转身、不自称花花），第三段免费发画册留口令收口。"
     else:
-        voice_mode = "单人直说：同一人像朋友聊天一样一口气说完，绝不装顾客转身。"
+        voice_mode = "单人直说：同一人自然流畅一口气打完三段，绝不装顾客生硬转身。"
 
     stage_hdr = (
         f"第 1 步 选题与口播（{profile.name} · {spec['name']}）"
@@ -3297,7 +3303,7 @@ def build_stage1_copywriter_prompt(
 3. **第三段 · 埋钩子（导引客户咨询）**：顺着正文自然微调收口句式并轮换极简评论口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`，与 cta_keyword 一致，别条条复制同一句），用「免费发你最新画册」这个零防备心钩子导引留言咨询，最后落「{slogan}」（全片至少两处拾花集）。
 4. **干净底线与视角**：只用肯定句，禁问号、阿拉伯数字、把翡翠说成「玉」及 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们`；{codename_rule}。{voice_mode}
 
-输出顺序：先写抓人标题 title 和一气呵成的整篇爆款口播 copywriting，再按自然句界把 copywriting 原样切成 guest_copy / pivot_line / spokesperson_copy（三段顺拼=copywriting），hook 取第一句开头，cta_keyword 为评论区留言词，duration 为整数秒（含末尾 2 秒微笑），最后补精简 creative_brief{cta_hint}。"""
+输出顺序：先写抓人标题 title 和一气呵成的整篇爆款口播 copywriting，再按三段式自然句界原样切成 guest_copy（第一段·抓人开场）/ pivot_line（第二段·展示实力与背书）/ spokesperson_copy（第三段·埋钩子领画册与品牌收尾），三段顺拼=copywriting；hook 取第一句开头，cta_keyword 为评论区留言词，duration 为整数秒（含末尾 2 秒微笑），最后补精简 creative_brief{cta_hint}。"""
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -3408,10 +3414,10 @@ def validate_stage1_copy(
     guest_ratio = _count_spoken_chars(guest) / max(1, spoken_chars)
     pivot_chars = _count_spoken_chars(pivot)
     if is_visitor_story:
-        if not 0.35 <= guest_ratio <= 0.65:
-            issues.append("客人段发声字数占比须在 35%–65% 内（目标 45%–55%）")
-        if not 8 <= pivot_chars <= 26:
-            issues.append("转身句发声字数须在 8–26 字内")
+        if not 0.15 <= guest_ratio <= 0.65:
+            issues.append("第一段（客人抓人段）发声字数占比须在 15%–65% 内")
+        if pivot_chars < 8:
+            issues.append("第二段（实力背书段）发声字数至少须在 8 字以上")
         guest_signals = (
             *library_meta.get("guestSegmentForbiddenSignals", []), "評論", "畫冊", "發你", "帶你挑",
             "帶妳挑", "帶你揀", "帶妳揀", "幫你揀", "發畀你", "我們", "咱們", "我哋", "我屋企間舖",
@@ -3429,14 +3435,14 @@ def validate_stage1_copy(
 
         policy = skeleton.get("brandRevealPolicy")
         if policy == "pivot" and not re.search(r"拾花集珠[宝寶]", pivot + spokesperson):
-            issues.append("转身句或代言段须点名拾花集珠宝")
-        if policy == "early" and not re.search(r"拾花集珠[宝寶]", guest):
-            issues.append("early 骨架须在客人段自然提及拾花集珠宝")
+            issues.append("第二段或第三段须点名拾花集珠宝")
+        if policy == "early" and not re.search(r"拾花集珠[宝寶]", guest + pivot):
+            issues.append("early 骨架须在前两段自然提及拾花集珠宝")
     else:
-        if not 0.22 <= guest_ratio <= 0.72:
-            issues.append("开场段发声字数占比须在 22%–72% 内，避免头重脚轻")
-        if not 6 <= pivot_chars <= 36:
-            issues.append("中段衔接/转折句发声字数须在 6–36 字内")
+        if not 0.15 <= guest_ratio <= 0.65:
+            issues.append("第一段（抓人开场段）发声字数占比须在 15%–65% 内，避免头重脚轻")
+        if pivot_chars < 6:
+            issues.append("第二段（实力背书段）发声字数至少须在 6 字以上")
         if is_direct_online and ("展厅" in copy or "展廳" in copy):
             issues.append(
                 "主理人直接推荐模式严禁提及展厅，请直接写缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年或自然光实拍"
@@ -3607,16 +3613,17 @@ def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
     if not all(counts):
         raise ValueError("三段口播均须有发声字")
     duration = float(item["duration"])
-    speak_end = duration - 2.0
+    speak_end = round(duration - 2.0, 1)
     if speak_end < 2.0:
         raise ValueError("成片至少四秒，须预留两秒定格时间")
     total = sum(counts)
-    pivot_length = min(1.5, max(1.0, round(speak_end * counts[1] / total, 1)))
-    guest_end = round((speak_end - pivot_length) * counts[0] / (counts[0] + counts[2]), 1)
-    guest_end = max(0.1, min(round(speak_end - pivot_length - 0.1, 1), guest_end))
+    act1_end = round(speak_end * counts[0] / total, 1)
+    act1_end = max(0.5, min(round(speak_end - 1.0, 1), act1_end))
+    act2_end = round(speak_end * (counts[0] + counts[1]) / total, 1)
+    act2_end = max(round(act1_end + 0.5, 1), min(round(speak_end - 0.5, 1), act2_end))
     return {
-        "guest_end_sec": guest_end,
-        "pivot_end_sec": round(guest_end + pivot_length, 1),
+        "guest_end_sec": act1_end,
+        "pivot_end_sec": act2_end,
         "speak_end_sec": speak_end,
     }
 
@@ -3675,50 +3682,49 @@ def build_stage2_storyboard_prompt(
         if is_cantonese_profile(profile)
         else f"100% 复刻花花本人音色、清亮声线及亲切尾音，以{profile.name}口语自然演绎。"
     )
-    visual = skeleton.get("visualSplit") or {}
     copy_text = str(item.get("copywriting") or "")
     title_text = str(item.get("title") or "")
     focus_cat = str(skeleton.get("focus_category") or "")
     matched_cats = extract_copy_categories(copy_text, title_text, focus_cat)
+    act2_sec = round(max(0.5, pivot - guest), 1)
+    act2_proof = skeleton.get("assigned_act2_proof") if isinstance(skeleton.get("assigned_act2_proof"), dict) else None
+    shot_count = recommended_showcase_count(duration, act2_duration_sec=act2_sec)
+    selected_shots = select_showcase_shots(
+        count=shot_count,
+        duration_sec=duration,
+        copywriting=copy_text,
+        title=title_text,
+        focus_category=focus_cat,
+        preferred_categories=preferred_showcase_cadence_for_proof(act2_proof),
+    )
     showcase_block = format_showcase_shots_for_prompt(
-        select_showcase_shots(
-            duration_sec=duration,
-            copywriting=copy_text,
-            title=title_text,
-            focus_category=focus_cat,
-        ),
+        selected_shots,
         matched_categories=matched_cats,
     )
     showcase_section = f"\n{showcase_block}" if showcase_block else ""
     ad_format = get_skeleton_ad_format(skeleton)
     spec = AD_FORMAT_SPECS[ad_format]
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    is_visitor_story = (ad_format == "guest_story") and (not is_direct_online)
-    if not is_visitor_story:
-        vis1, vis2, vis3 = spec["stage2_visual"] or (
-            "当地城市街景快切主理人花花自然直面对话 + 满盘自然光实拍货品展示（不假装顾客逛展）。",
-            "微距特写起光水头或净腕单镯上手实拍。",
-            "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。",
-        )
-        seg_block = (
-            f"开场直推段（0.0–{guest:.1f}秒）：{vis1}\n"
-            f"画外音：{item['guest_copy']}\n"
-            f"自然衔接段（{guest:.1f}–{pivot:.1f}秒）：{vis2}\n"
-            f"画外音：{item['pivot_line']}\n"
-            f"保障与收口段（{pivot:.1f}–{end:.1f}秒）：{vis3}\n"
-            f"画外音：{item['spokesperson_copy']}"
-        )
-        mode_desc = "线上主理人直推（非访客）" if is_direct_online else spec["stage2_mode"]
-    else:
-        seg_block = (
-            f"客人段（0.0–{guest:.1f}秒）：{visual.get('guest', '手持跟拍、过肩看柜、同框顾客、上手端详。')}\n"
-            f"画外音：{item['guest_copy']}\n"
-            f"转身镜头（{guest:.1f}–{pivot:.1f}秒）：{visual.get('pivot', '花花停步转身或抬头，正面看镜头。')}\n"
-            f"画外音：{item['pivot_line']}\n"
-            f"代言段（{pivot:.1f}–{end:.1f}秒）：{visual.get('spokesperson', '稳定中近景正面讲述，手持实体画册或深绿礼盒，指向留言区。')}\n"
-            f"画外音：{item['spokesperson_copy']}"
-        )
-        mode_desc = spec["stage2_mode"]
+    vis1, vis2, vis3 = spec["stage2_visual"] or (
+        "当地城市街景快切主理人花花自然直面对话，直接抓停注意力。",
+        "集中快切满盘高货、自然光微距水头、净腕单镯上手与验货信任细节。",
+        "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。",
+    )
+    proof_note = (
+        f"（本条第二段实力背书：{act2_proof['id']} {act2_proof['name']}）"
+        if act2_proof and act2_proof.get("id")
+        else ""
+    )
+    shot_hint = f"｜共 {act2_sec:.1f} 秒，集中融入上方 {len(selected_shots)} 个货品展示快切镜头" if selected_shots else ""
+    seg_block = (
+        f"第一段·抓人开场（0.0–{guest:.1f}秒）：{vis1}\n"
+        f"画外音：{item['guest_copy']}\n"
+        f"第二段·实力背书与货品快切（{guest:.1f}–{pivot:.1f}秒{shot_hint}）：{vis2}{proof_note}\n"
+        f"画外音：{item['pivot_line']}\n"
+        f"第三段·埋钩子收口（{pivot:.1f}–{end:.1f}秒）：{vis3}\n"
+        f"画外音：{item['spokesperson_copy']}"
+    )
+    mode_desc = "主理人直推三段式（无展厅、无转身）" if is_direct_online else spec["stage2_mode"]
     return f"""第 3 步 视频提示词。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 骨架：{skeleton.get("name", "")}｜体裁：{spec['name']}｜叙事模式：{mode_desc}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
 【地区决定提示词与成片内容 · 六维本土化契约（同框客人/路人/氛围群像的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 主讲人花花时严格遵循参考图原貌）】
@@ -3735,6 +3741,9 @@ def build_stage2_storyboard_prompt(
 
 
 _STORYBOARD_SEGMENT = (
+    r"(?:第一段[·•\-\s]*)?抓人[开開][场場]段?|"
+    r"(?:第二段[·•\-\s]*)?[实實]力背[书書](?:[与與][货貨]品快切)?段?|"
+    r"(?:第三段[·•\-\s]*)?埋[钩鉤]子收口段?|"
     r"客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|"
     r"[开開][场場]直推段?|自然[衔銜]接段?|保障[与與]收口段?|(?:尾[镜鏡])?定格"
 )
@@ -3851,7 +3860,7 @@ def validate_stage2_storyboard(
     expected = [0.0, *points.values(), float(item["duration"])]
     if not _timeline_covers_checkpoints(_storyboard_time_windows(video_prompt), expected):
         checkpoints = " → ".join(f"{point:.1f}" for point in expected)
-        issues.append(f"镜头时间须连续、无明显重叠，并依次经过客人、转身、代言和定格切点（{checkpoints} 秒）")
+        issues.append(f"镜头时间须连续、无明显重叠，并依次经过第一段、第二段、第三段和定格切点（{checkpoints} 秒）")
     hits = [term for term in PROMPT_FORBIDDEN_TERMS if term in video_prompt]
     hits.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(video_prompt, term))
     if hits:
