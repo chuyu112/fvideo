@@ -3279,7 +3279,16 @@ def _primary_opening_region(profile: RegionProfile) -> str:
     return _PRIMARY_REGION_OPENERS.get(profile.id, profile.name)
 
 
-_CONVERSATIONAL_ANGLES: tuple[str, ...] = (
+_SHOWROOM_VISITOR_ANGLES: tuple[str, ...] = (
+    "访客逛拾花集展厅试戴分享（跟着懂行姐妹来拾花集展厅逛一圈，满盘缅甸源头翡翠现场上手试戴、挑到舍不得走，不提专柜）",
+    "实地探访拾花集翡翠展厅（走进拾花集展厅才发现千款现货一盘盘摆开任你挑，迎着自然光看水头清透得很，不提专柜）",
+    "访客进展厅挑日常百搭款（亲自到展厅上手试圈口、看底子细不细、配素色衣服显不显气色，不提专柜）",
+    "打卡二十年老牌源头展厅（听说在广东四会做了二十年的拾花集在本地开展厅，亲自来转了一圈，货真价实还附权威鉴定证书，不提专柜）",
+    "访客到展厅挑送礼或犒劳自己的翡翠（亲自在展厅挑件体面耐看的缅甸翡翠，配精美礼盒，自己戴或送长辈闺蜜都放心，不提专柜）",
+    "访客逛展厅看清源头直营价差（亲眼在拾花集展厅上手比过水头和报价，少了中间商环节、同预算挑得更透更润，可自然带一句专柜对比，不硬骂）",
+)
+
+_DIRECT_HOST_ANGLES: tuple[str, ...] = (
     "日常佩戴与挑货质感（怎么挑不显老、衬肤色、配素色衣服，不提专柜）",
     "二十年实体老店口碑与千款现货慢慢挑（在广东四会做了二十年，老客回头、千款翡翠任你挑，不提专柜）",
     "自然光实拍看清种水与底子（不修图、发灰发闷的先刷掉、附权威鉴定证书，不提专柜）",
@@ -3334,15 +3343,19 @@ def build_stage1_copywriter_prompt(
         bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
     )
     if is_direct_online:
+        role_note = "你是拾花集珠宝的主播花花，面对镜头直接跟姐姐聊天"
         location_rule = "场景：品牌主理人直接推荐（不写展厅或面积）。"
     elif profile.id == "hk":
-        location_rule = "场景：可写香港当地展厅/巡展试戴，或缅甸源头直营包邮到家（不说展厅面积）。"
+        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享上手看货体验（访客不要中途自称老板）"
+        location_rule = "场景：亲自逛香港当地拾花集展厅/巡展上手试戴（不说展厅面积）。"
     elif profile.id == "tw":
+        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享上手看货体验（访客不要中途自称老板）"
         area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：可写台灣当地展厅/巡展试戴（{area_tip}），或缅甸源头直营寄到家。"
+        location_rule = f"场景：亲自逛台灣拾花集展厅/巡展上手试戴（{area_tip}）。"
     else:
+        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享上手看货体验（访客不要中途自称老板）"
         area_tip = "如需提规模自然说「千平米展厅 / 上千平米」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：可写{profile.name}当地展厅/巡展试戴（{area_tip}），或缅甸源头直营包邮到家。"
+        location_rule = f"场景：亲自逛{profile.name}当地拾花集展厅/巡展上手试戴（{area_tip}）。"
 
     hit_corpus_block = format_hit_originals_101_block()
     if not hit_corpus_block:
@@ -3353,9 +3366,9 @@ def build_stage1_copywriter_prompt(
         hit_corpus_block = f"{hit_corpus_block}\n\n{playbook_notes}"
 
     stage_hdr = (
-        "第 1 步 选题与口播｜你是拾花集珠宝的主播花花，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
+        f"第 1 步 选题与口播｜{role_note}，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
         if topic is None
-        else "第 2 步 口播文案｜你是拾花集珠宝的主播花花，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
+        else f"第 2 步 口播文案｜{role_note}，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
     )
     topic_block = f"\n锁定选题：{json.dumps(topic, ensure_ascii=False)}" if topic is not None else ""
     avoid_parts = []
@@ -3368,11 +3381,16 @@ def build_stage1_copywriter_prompt(
     fb_block = f"\n【修正意见】：{revision_feedback}" if revision_feedback.strip() else ""
 
     sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
-    angle_hint = _CONVERSATIONAL_ANGLES[(len(batch_used_briefs or []) + sk_seed) % len(_CONVERSATIONAL_ANGLES)]
+    angle_pool = _DIRECT_HOST_ANGLES if is_direct_online else _SHOWROOM_VISITOR_ANGLES
+    angle_hint = angle_pool[(len(batch_used_briefs or []) + sk_seed) % len(angle_pool)]
     if focus_category and focus_category != "自选":
         angle_hint = f"{angle_hint}｜本条可顺带聊「{focus_category}」"
     elif skeleton.get("id") == "S25":
-        angle_hint = "四十到七十岁的姐姐们日常挑翡翠（亲切点名、自然聊挑款质感，不提专柜）"
+        angle_hint = (
+            "四十到七十岁的姐姐们日常挑翡翠（亲切点名、自然聊挑款质感，不提专柜）"
+            if is_direct_online
+            else "访客带四十到七十岁的姐姐们逛拾花集展厅挑翡翠（亲切点名、现场上手试戴体验，不提专柜）"
+        )
 
     cta_pool = (
         ("加一", "六六六", "八八八", "翡翠", "新款", "畫冊", "圖冊")
