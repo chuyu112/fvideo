@@ -137,7 +137,7 @@ struct VideoTasksView: View {
                 }
             }
         } message: {
-            Text("口播文案已修改，确定后将保存文案并自动更新视频提示词（备注：提示词也跟随更新）。")
+            Text("口播文案已修改，确定后将保存并同步更新视频提示词。")
         }
         .sheet(
             isPresented: Binding(
@@ -894,12 +894,6 @@ private struct JobCardView: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(!hasUnsavedChanges || isSaving)
-
-                        if hasCopyChanges {
-                            Text("备注：提示词也跟随更新")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                        }
 
                         if hasUnsavedChanges {
                             Button("还原", action: onDiscardEdits)
