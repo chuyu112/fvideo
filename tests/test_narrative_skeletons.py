@@ -105,21 +105,75 @@ def test_act1_hook_gate_accepts_all_strong_skeleton_openers(strong_first_sentenc
 
 
 def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library: dict) -> None:
-    sk = next(s for s in library["skeletons"] if s["id"] == "S25")
-    ca_prompt = assets.build_stage1_copywriter_prompt(
-        profile=assets.get_region_profile("ca"), skeleton=sk, library_meta=library, duration=24,
+    subcities = (
+        "台北", "臺北", "新北", "桃园", "桃園", "台中", "臺中", "台南", "臺南", "高雄", "基隆",
+        "乌节路", "烏節路", "滨海湾", "武吉知马", "实龙岗", "裕廊", "淡滨尼", "榜鹅",
+        "港岛", "九龙", "新界", "中环", "中環", "尖沙咀", "铜锣湾", "沙田",
+        "吉隆坡", "槟城", "新山", "怡保", "马六甲", "沙巴",
+        "胡志明", "西贡", "河内", "海防", "岘港", "平阳",
+        "曼谷", "清迈", "芭提雅", "普吉", "合艾",
+        "温哥华", "列治文", "本拿比", "多伦多", "万锦", "卡加利", "蒙特利尔",
+        "悉尼", "墨尔本", "布里斯班", "珀斯", "阿德莱德", "堪培拉",
+        "纽约", "洛杉矶", "旧金山", "西雅图", "休斯顿", "芝加哥",
+        "伦敦", "曼彻斯特", "伯明翰", "爱丁堡",
     )
-    assert "开口直接喊国家/地区大名：加拿大" in ca_prompt
-    for narrow_city in ("列治文", "本拿比", "卡加利"):
-        assert narrow_city not in ca_prompt
+    fmt_skeletons = {}
+    for sk in library["skeletons"]:
+        fmt_skeletons.setdefault(sk["adFormat"], sk)
+    fmt_skeletons["S18"] = next(s for s in library["skeletons"] if s["id"] == "S18")
+
+    for profile in assets.PRESET_REGIONS:
+        expected_opener = assets._primary_opening_region(profile)
+        for sk in fmt_skeletons.values():
+            prompt = assets.build_stage1_copywriter_prompt(
+                profile=profile, skeleton=sk, library_meta=library, duration=24,
+            )
+            assert f"开口直接喊国家/地区大名：{expected_opener}" in prompt
+            leaks = [city for city in subcities if city in prompt]
+            assert leaks == [], f"{profile.id}/{sk['id']} 残留小城市词：{leaks}"
+            assert "第二段实力背书：" in prompt
+            assert len(prompt) < 3000
+
+    sk25 = next(s for s in library["skeletons"] if s["id"] == "S25")
+    ca_prompt = assets.build_stage1_copywriter_prompt(
+        profile=assets.get_region_profile("ca"), skeleton=sk25, library_meta=library, duration=24,
+    )
     assert "四十到七十岁的姐姐们" in ca_prompt and "绝不喊家人们" in ca_prompt
 
-    tw_prompt = assets.build_stage1_copywriter_prompt(
-        profile=assets.get_region_profile("tw"), skeleton=sk, library_meta=library, duration=24,
+
+def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -> None:
+    proof_lib = assets.load_act2_proof_library(Path("/nonexistent-fvideo-workspace"))
+    proofs = proof_lib["proofs"]
+    assert [p["id"] for p in proofs] == [f"P{i:02d}" for i in range(1, 51)]
+    assert Counter(p["family"] for p in proofs) == dict.fromkeys("ABCDE", 10)
+
+    raw = json.dumps(proof_lib, ensure_ascii=False)
+    for bad in ("线上", "网上", "在家挑", "直卖", "家人们", "家人們", "姊姊", "广东源头", "四会源头", "?", "？"):
+        assert bad not in raw, f"act2_proofs.json 残留风险词：{bad}"
+    assert not any(ch.isdigit() for p in proofs for ch in (p["name"] + p["proofAngle"] + p["talkingHint"] + "".join(p["keyClaims"])))
+
+    # Canada (no showroom): 44 universal cards rotate with zero repeats and zero showroom-only cards
+    ca_picked = assets.select_act2_proofs_for_batch(
+        proofs, ["ca"] * 44, ["direct_online"] * 44, mode="random", rng=random.Random(7),
     )
-    assert "开口直接喊国家/地区大名：台灣" in tw_prompt
-    for narrow_city in ("桃园", "新北", "台南"):
-        assert narrow_city not in tw_prompt
+    assert len({p["id"] for p in ca_picked}) == 44
+    assert all(not p["requiresShowroom"] for p in ca_picked)
+    assert all(a["family"] != b["family"] for a, b in pairwise(ca_picked))
+
+    # Taiwan (has showroom, visitor mode): all 50 cards rotate cleanly with zero repeats & alternating families
+    tw_picked = assets.select_act2_proofs_for_batch(
+        proofs, ["tw"] * 50, ["guest_then_spokesperson"] * 50, mode="random", rng=random.Random(9),
+    )
+    assert len({p["id"] for p in tw_picked}) == 50
+    assert any(p["requiresShowroom"] for p in tw_picked)
+    assert all(a["family"] != b["family"] for a, b in pairwise(tw_picked))
+
+    # Integrated batch selection attaches distinct Act-2 proof cards alongside Act-1 skeletons
+    batch, _ = assets.select_skeletons_for_batch(
+        library["skeletons"], 20, mode="random", region_id="ca", rng=random.Random(21),
+    )
+    assert len({s["assigned_act2_proof"]["id"] for s in batch}) == 20
+    assert all(not s["assigned_act2_proof"]["requiresShowroom"] for s in batch)
 
 
 @pytest.mark.parametrize(

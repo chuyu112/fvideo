@@ -48,6 +48,7 @@ from workflows.shihuaji_assets import (
 
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
+    "act2_proof_id", "act2_proof_name", "act2_proof_family",
     "pivot_device", "focus_category", "narrative_mode", "creative_brief", "guest_copy", "pivot_line",
     "spokesperson_copy", "cta_keyword", "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
@@ -173,6 +174,9 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
             "copy_elapsed_sec": timings.get("total_sec"), "stage_timings": dict(timings) if timings else None,
             "skeleton_id": skeleton["id"], "skeleton_name": skeleton["name"],
             "skeleton_short_tag": skeleton.get("shortTag"), "skeleton_family": skeleton.get("family"),
+            "act2_proof_id": (skeleton.get("assigned_act2_proof") or {}).get("id"),
+            "act2_proof_name": (skeleton.get("assigned_act2_proof") or {}).get("name"),
+            "act2_proof_family": (skeleton.get("assigned_act2_proof") or {}).get("family"),
         })
     return jobs
 
@@ -395,10 +399,13 @@ class NarrativeEngine:
                 if self.auto_duration else self.duration
             )
             ad_format = get_skeleton_ad_format(skeleton)
+            act2_proof = skeleton.get("assigned_act2_proof") or {}
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
                 ad_format=ad_format, ad_format_name=get_ad_format_spec(skeleton)["name"],
+                act2_proof_id=act2_proof.get("id"), act2_proof_name=act2_proof.get("name"),
+                act2_proof_family=act2_proof.get("family"),
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
                 narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),

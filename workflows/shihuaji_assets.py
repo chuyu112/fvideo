@@ -2255,11 +2255,132 @@ def build_wardrobe_tryon_prompt(
 
 # Narrative library and freshness memory (Studio workspace)
 SKELETON_LIBRARY_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "skeletons.json"
+ACT2_PROOF_LIBRARY_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "act2_proofs.json"
 SKELETON_COPY_FIELDS = ("guest_copy", "pivot_line", "spokesperson_copy")
 _SKELETON_HISTORY_FIELDS = (
     "skeleton_id", "family", "pivot_device", "region", "persona", "scene",
     "trigger", "evidence", "opening_first16", "created_at",
 )
+
+
+def _validate_act2_proof_library(payload: dict[str, Any]) -> dict[str, Any]:
+    def require(condition: bool, field: str) -> None:
+        if not condition:
+            raise ValueError(f"第二段实力背书库字段无效：{field}")
+
+    def is_text(value: Any) -> bool:
+        return isinstance(value, str) and bool(value.strip())
+
+    require(isinstance(payload, dict) and payload.get("version") == "1.0", "version")
+    families_raw = payload.get("families")
+    require(isinstance(families_raw, list) and bool(families_raw), "families")
+    family_ids = {f.get("id") for f in families_raw if isinstance(f, dict) and is_text(f.get("id"))}
+    require(bool(family_ids), "families.id")
+    proofs_raw = payload.get("proofs")
+    require(isinstance(proofs_raw, list) and bool(proofs_raw), "proofs")
+    seen: set[str] = set()
+    for item in proofs_raw:
+        require(isinstance(item, dict), "proofs 项")
+        pid = item.get("id")
+        require(is_text(pid) and bool(re.fullmatch(r"P(?:0[1-9]|[1-9][0-9]+)", pid)), "id")
+        require(pid not in seen, f"{pid}.id 重复")
+        seen.add(pid)
+        for key in ("name", "shortTag", "family", "proofAngle", "talkingHint"):
+            require(is_text(item.get(key)), f"{pid}.{key}")
+        require(item["family"] in family_ids, f"{pid}.family")
+        for key in ("enabled", "requiresShowroom"):
+            require(type(item.get(key)) is bool, f"{pid}.{key}")
+        claims = item.get("keyClaims")
+        require(isinstance(claims, list) and bool(claims) and all(is_text(c) for c in claims), f"{pid}.keyClaims")
+    return payload
+
+
+def load_act2_proof_library(workspace_dir: Path | None = None) -> dict[str, Any]:
+    local = skeleton_workspace(workspace_dir) / "act2_proofs.json"
+    builtin: dict[str, Any] | None = None
+    if ACT2_PROOF_LIBRARY_PATH.is_file():
+        try:
+            builtin = _validate_act2_proof_library(json.loads(ACT2_PROOF_LIBRARY_PATH.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            builtin = None
+    if local.is_file():
+        try:
+            local_lib = _validate_act2_proof_library(json.loads(local.read_text(encoding="utf-8")))
+            if builtin is None or local.stat().st_mtime > ACT2_PROOF_LIBRARY_PATH.stat().st_mtime:
+                return local_lib
+        except (OSError, ValueError):
+            pass
+    if builtin is not None:
+        return builtin
+    return _validate_act2_proof_library(json.loads(ACT2_PROOF_LIBRARY_PATH.read_text(encoding="utf-8")))
+
+
+def _proof_eligible_for_slot(proof: dict[str, Any], *, has_showroom: bool, is_direct_online: bool) -> bool:
+    if not proof.get("enabled", True):
+        return False
+    if proof.get("requiresShowroom") and (not has_showroom or is_direct_online):
+        return False
+    return True
+
+
+def select_act2_proofs_for_batch(
+    proofs: list[dict[str, Any]],
+    region_ids: list[str],
+    narrative_modes: list[str] | None = None,
+    mode: str = "random",
+    *,
+    start_index: int = 0,
+    last_used_family: str = "",
+    rng: random.Random | None = None,
+) -> list[dict[str, Any]]:
+    enabled = [dict(p) for p in proofs if isinstance(p, dict) and p.get("enabled", True)]
+    if not enabled or not region_ids:
+        return []
+    rng = rng if rng is not None else random.Random()
+    modes = narrative_modes or ["guest_then_spokesperson"] * len(region_ids)
+    chosen: list[dict[str, Any]] = []
+    uses: Counter[str] = Counter()
+    prev_family = last_used_family
+
+    for slot_idx, reg_id in enumerate(region_ids):
+        reg_profile = get_region_profile(reg_id) if reg_id else None
+        has_showroom = bool(reg_profile and reg_profile.showroom_location)
+        is_direct = (modes[slot_idx] if slot_idx < len(modes) else "") == "direct_online"
+        eligible = [p for p in enabled if _proof_eligible_for_slot(p, has_showroom=has_showroom, is_direct_online=is_direct)] or enabled
+
+        if normalize_skeleton_mode(mode) == "sequential":
+            pick = eligible[(start_index + slot_idx) % len(eligible)]
+        else:
+            min_uses = min(uses[p["id"]] for p in eligible)
+            fam_remaining = Counter(p["family"] for p in eligible if uses[p["id"]] == min_uses)
+            shuffled = rng.sample(eligible, len(eligible))
+            shuffled.sort(
+                key=lambda p: (uses[p["id"]], 1 if p["family"] == prev_family else 0, -fam_remaining[p["family"]]),
+            )
+            pick = shuffled[0]
+        uses[pick["id"]] += 1
+        prev_family = pick["family"]
+        chosen.append(dict(pick))
+    return chosen
+
+
+def _pick_single_act2_proof(
+    profile: RegionProfile,
+    *,
+    is_direct_online: bool,
+    skeleton_id: str = "",
+    batch_used_briefs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    try:
+        proofs = load_act2_proof_library()["proofs"]
+    except (OSError, ValueError):
+        return None
+    has_showroom = bool(profile.showroom_location)
+    eligible = [p for p in proofs if _proof_eligible_for_slot(p, has_showroom=has_showroom, is_direct_online=is_direct_online)] or proofs
+    used_ids = {str(b.get("act2_proof_id") or "") for b in (batch_used_briefs or []) if b.get("act2_proof_id")}
+    fresh = [p for p in eligible if p["id"] not in used_ids] or eligible
+    seed = sum(ord(ch) for ch in f"{profile.id}:{skeleton_id}:{len(used_ids)}")
+    return dict(fresh[seed % len(fresh)])
 
 
 def skeleton_workspace(workspace_dir: Path | None = None) -> Path:
@@ -2652,6 +2773,22 @@ def _select_skeletons_for_regions(
             result["assigned_narrative_mode"] = n_mode
             prev_modes.append(n_mode)
         picked.append(result)
+    try:
+        act2_proofs = load_act2_proof_library()["proofs"]
+    except (OSError, ValueError):
+        act2_proofs = []
+    if act2_proofs and picked:
+        assigned_proofs = select_act2_proofs_for_batch(
+            act2_proofs,
+            region_ids,
+            [str(item.get("assigned_narrative_mode") or "guest_then_spokesperson") for item in picked],
+            mode=mode,
+            start_index=start_index,
+            rng=rng,
+        )
+        for item, proof in zip(picked, assigned_proofs, strict=False):
+            if not item.get("assigned_act2_proof"):
+                item["assigned_act2_proof"] = proof
     return picked, index
 
 
@@ -2868,21 +3005,21 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
 AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
     "breaking_announce": {
         "simp": (
-            "新加坡昨晚刚传开一件大事，爱翡翠的圈子已经开始人传人了！懂行的姐妹早就不去乌节路专柜当冤大头，全都在抢拾花集珠宝的缅甸源头一手货！专柜买一件的钱这里直接带走两三件，几百新币就能挑到水头透亮的好货，件件配权威证书直接寄到家！想要新款画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
-            "从今天起大家全都要眼红新加坡了，因为以前去商场咬牙才买得起的天然翡翠现在直接源头价拿！拾花集珠宝从缅甸源头直接供货，上千款飘花手镯和挂件挑到手软，硬生生比乌节路专柜省下一半，件件带证书包邮寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡昨晚刚传开一件大事，爱翡翠的圈子已经开始人传人了！懂行的姐妹早就不去商场专柜当冤大头，全都在抢拾花集珠宝的缅甸源头一手货！专柜买一件的钱这里直接带走两三件，几百新币就能挑到水头透亮的好货，件件配权威证书直接寄到家！想要新款画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
+            "从今天起大家全都要眼红新加坡了，因为以前去商场咬牙才买得起的天然翡翠现在直接源头价拿！拾花集珠宝从缅甸源头直接供货，上千款飘花手镯和挂件挑到手软，硬生生比商场专柜省下一半，件件带证书包邮寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
             "這幾天整個台灣翡翠圈都傳瘋了，懂行的姐妹買翡翠早就不去百貨專櫃花冤枉錢！說的就是拾花集珠寶，貨全從緬甸源頭直接過來，台灣展廳上千款手鐲跟平安扣隨便試戴，專櫃買一件的預算這裡直接帶走兩三件，件件附鑑定證書！想看這批新款底下留言翡翠，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
             "從今天起全都要羨慕台灣姐姐了，在台灣買緬甸源頭天然翡翠竟然能比專櫃便宜一半！拾花集珠寶直接砍掉層層轉手加價，單買一件也是源頭價，滿盤飄花手鐲和平安扣個個水頭清亮，每一件都配鑑定證書！想挑新款底下留言加一，免費發你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "呢下香港中環啲姊妹真係要眼紅喇，喺香港買天然翡翠從此唔使再畀金行專櫃搵笨！講緊嘅就係拾花集珠寶，緬甸源頭一手供貨，過千款飄花手鐲同平安扣任你揀，價錢硬係比香港商場平一半，證書跟足全港包郵送到屋企！想睇最新畫冊下面留言加一，我即刻發畀你。拾花集珠寶，拾花集裡，拾美好。",
+            "呢下香港啲姊妹真係要眼紅喇，喺香港買天然翡翠從此唔使再畀金行專櫃搵笨！講緊嘅就係拾花集珠寶，緬甸源頭一手供貨，過千款飄花手鐲同平安扣任你揀，價錢硬係比香港商場平一半，證書跟足全港包郵送到屋企！想睇最新畫冊下面留言加一，我即刻發畀你。拾花集珠寶，拾花集裡，拾美好。",
             "呢幾日香港翡翠圈已經傳開晒，識貨嘅姊妹買完一隻即刻介紹成班老友去搶！就係拾花集珠寶，緬甸源頭直接供貨，滿盤手鐲水頭通透到發光，商場買一件嘅錢呢度直接帶走兩三件，一物一證寄到屋企門口！想睇新款下面留言翡翠，我發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "warning_compare": {
         "simp": (
-            "在新加坡买翡翠最亏的一件事，就是还没看源头货就直接冲去乌节路专柜刷卡！专柜贵就贵在天价铺租和层层加价，拾花集珠宝从缅甸源头直接供货，同样种水的飘花手镯硬生生便宜差不多一半，几百新币起就能挑到透亮好货，配齐证书包邮寄到家！想看画册底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "在新加坡买翡翠最亏的一件事，就是还没看源头货就直接冲去商场专柜刷卡！专柜贵就贵在天价铺租和层层加价，拾花集珠宝从缅甸源头直接供货，同样种水的飘花手镯硬生生便宜差不多一半，几百新币起就能挑到透亮好货，配齐证书包邮寄到家！想看画册底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
             "新加坡现在吃的用的全都在疯涨，买天然好翡翠却根本不用花大钱！说白了绕开商场中间差价，直接找拾花集珠宝拿缅甸源头一手货，专柜买一件的预算这里直接挑两三件，自然光实拍所见即所得，件件带证书寄到家！想挑心仪款式底下留言加一，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
@@ -2896,11 +3033,11 @@ AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "product_spotlight": {
         "simp": (
-            "新加坡四十岁以上的姐姐听我一句劝，买飘花手镯千万别再去商场多花冤枉钱！看看拾花集珠宝这批缅甸源头一手货，水头清透戴上手立刻显白提气场，价钱比乌节路专柜硬生生省一半，几百新币起就能带走，配齐证书包邮寄到家！想看这批手镯底下留言手镯，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡四十到七十岁的姐姐们听我一句劝，买飘花手镯千万别再去商场多花冤枉钱！看看拾花集珠宝这批缅甸源头一手货，水头清透戴上手立刻显白提气场，价钱比商场专柜硬生生省一半，几百新币起就能带走，配齐证书包邮寄到家！想看这批手镯底下留言手镯，拾花集珠宝，拾花集里，拾美好。",
             "新加坡爱戴平安扣的姐姐先别划走，同样预算你在商场只能看普通款，在拾花集珠宝直接拿下冰透源头货！缅甸源头直接供货，温润清亮怎么搭衣服都显高级，专柜一件的钱这里直接挑两三件，件件带证书寄到家！想要款式画册底下留言平安扣，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
-            "台灣四五十歲的姐姐，別去百貨專櫃買貴了！看看拾花集珠寶這批緬甸源頭翡翠佛公，水頭清亮笑臉飽滿，上千款隨便挑，專櫃買一件的錢這裡能拿兩三件，台灣展廳還能現場試戴到滿意。想看新款底下留言佛公，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
+            "台灣四十到七十歲的姐姐們，別去百貨專櫃買貴了！看看拾花集珠寶這批緬甸源頭翡翠佛公，水頭清亮笑臉飽滿，上千款隨便挑，專櫃買一件的錢這裡能拿兩三件，台灣展廳還能現場試戴到滿意。想看新款底下留言佛公，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
             "台灣愛戴飄花手鐲的姐姐，不要去專櫃多花冤枉錢了！看看拾花集珠寶剛到的緬甸源頭飄花手鐲，戴上手超顯白，滿盤隨便挑、同款直接省快一半，每件都附鑑定證書。想看手鐲款式底下留言手鐲，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
@@ -2911,7 +3048,7 @@ AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
     "short_punch": {
         "simp": (
             "在新加坡买翡翠不想当冤大头被专柜多赚一半，认准拾花集珠宝这一家源头就够了！全都是缅甸源头一手好货，上千款手镯挂件任你挑，专柜一件的钱这里直接带走两三件，配证书包邮寄到家！想要画册底下留言加一，拾花集珠宝，拾花集里，拾美好。",
-            "新加坡懂翡翠的姐妹早就集体绕开乌节路，全都在抢拾花集珠宝的缅甸源头一手货！同样水头便宜差不多一半，几百新币起就能挑到透亮好货，每件带证书直接寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡懂翡翠的姐妹早就集体绕开商场专柜，全都在抢拾花集珠宝的缅甸源头一手货！同样水头便宜差不多一半，几百新币起就能挑到透亮好货，每件带证书直接寄到家！想看这批新货底下留言翡翠，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
             "這下全都要羨慕台灣姐姐了，在台灣買緬甸源頭翡翠竟然直接省下專櫃一半價！拾花集珠寶上千款手鐲跟掛件隨便挑，專櫃一件預算這裡帶走兩三件，件件配鑑定證書！想看最新款式底下留言加一，免費發你新款畫冊。拾花集珠寶，拾花集裡，拾美好。",
@@ -2924,22 +3061,22 @@ AD_FORMAT_EXEMPLARS: dict[str, dict[str, tuple[str, str]]] = {
     },
     "guest_story": {
         "simp": (
-            "到了新加坡才发现，真正懂翡翠的姐妹早就不逛乌节路专柜，全都偷偷直奔这家源头好货！我上手一试整盘飘花手镯水头清透起光，算下来竟然比专柜便宜一半，差点就多花大几千冤枉钱！亲眼验过才敢喊你来看，这就是拾花集珠宝！缅甸源头一手供货配鉴定证书，底下留言加一领画册，拾花集珠宝，拾花集里，拾美好。",
-            "差点在乌节路专柜多花一半冤枉钱，还好懂行的闺蜜一把拦住我，带我直奔这家缅甸源头好货！整盘手镯和挂件在自然光下透亮到惊艳，专柜一件的钱这里居然直接挑两三件，试完根本不想空手走！亲身比过才敢推，这就是拾花集珠宝！每件带证书包邮到家，底下留言画册看新款，拾花集珠宝，拾花集里，拾美好。",
+            "到了新加坡才发现，真正懂翡翠的姐妹早就不逛商场专柜，全都偷偷直奔这家源头好货！我上手一试整盘飘花手镯水头清透起光，算下来竟然比专柜便宜一半，差点就多花大几千冤枉钱！亲眼验过才敢喊你来看，这就是拾花集珠宝！缅甸源头一手供货配鉴定证书，底下留言加一领画册，拾花集珠宝，拾花集里，拾美好。",
+            "差点在新加坡商场专柜多花一半冤枉钱，还好懂行的闺蜜一把拦住我，带我直奔这家缅甸源头好货！整盘手镯和挂件在自然光下透亮到惊艳，专柜一件的钱这里居然直接挑两三件，试完根本不想空手走！亲身比过才敢推，这就是拾花集珠宝！每件带证书包邮到家，底下留言画册看新款，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
             "台灣的姐姐，千萬別去專櫃買了，我剛在拾花集珠寶台灣展廳挑了這支飄花手鐲，水頭清透到驚豔，同款竟然直接省快一半！滿盤手鐲跟平安扣現場隨便試戴，難怪懂行的都往這跑。親眼驗過才敢推薦，這就是拾花集珠寶！緬甸源頭直供件件附證書，底下留言畫冊我傳給妳。拾花集珠寶，拾花集裡，拾美好。",
-            "差點在台北百貨多花一半冤枉錢，還好老鄰居一把攔住我，帶我直奔拾花集珠寶台灣展廳！走進去整排飄花手鐲和蛋面超透亮，專櫃一件的錢這裡直接拿兩三件，逛完真不想空手走。親身挑過才敢說，這就是拾花集珠寶！緬甸源頭翡翠配權威證書，底下留言畫冊領最新款式。拾花集珠寶，拾花集裡，拾美好。",
+            "差點在百貨專櫃多花一半冤枉錢，還好懂行朋友一把攔住我，帶我直奔拾花集珠寶台灣展廳！走進去整排飄花手鐲和蛋面超透亮，專櫃一件的錢這裡直接拿兩三件，逛完真不想空手走。親身挑過才敢說，這就是拾花集珠寶！緬甸源頭翡翠配權威證書，底下留言畫冊領最新款式。拾花集珠寶，拾花集裡，拾美好。",
         ),
         "hk": (
-            "差啲喺尖沙咀金行多使一半冤枉錢，好彩識貨老友一把拉住我，帶我直衝呢間緬甸源頭好貨！上手一睇滿盤飄花手鐲同平安扣通透到發光，價錢平過金行一大截，睇完真係忍唔住挑多隻！親眼驗過先敢推介，呢度就係拾花集珠寶！件件跟權威證書全港包郵，下面留言畫冊發新款畀你，拾花集珠寶，拾花集裡，拾美好。",
+            "差啲喺商場金行多使一半冤枉錢，好彩識貨老友一把拉住我，帶我直衝呢間緬甸源頭好貨！上手一睇滿盤飄花手鐲同平安扣通透到發光，價錢平過金行一大截，睇完真係忍唔住挑多隻！親眼驗過先敢推介，呢度就係拾花集珠寶！件件跟權威證書全港包郵，下面留言畫冊發新款畀你，拾花集珠寶，拾花集裡，拾美好。",
             "嚟到香港先知，真正識貨嘅姊妹早就唔去金行專櫃做水魚，全搵呢間緬甸源頭直營！我親手試戴咗幾隻飄花手鐲，水頭又清又顯白，同樣預算喺呢度直接揀兩三件，難怪人人買完都回頭！親身睇過先敢講，呢度就係拾花集珠寶！證書跟足送到屋企，下面留言加一發畫冊畀你，拾花集珠寶，拾花集裡，拾美好。",
         ),
     },
     "light_qa": {
         "simp": (
             "新加坡好多姐妹最怕买翡翠花冤枉钱，其实只要记住一条：绕开商场铺租，直接找源头！拾花集珠宝缅甸源头一手供货，专柜买一件的钱这里直接拿两三件，几百新币起就能挑到透亮好货，每件配权威证书直接寄到家！想先看款式底下留言翡翠，我发画册给你。拾花集珠宝，拾花集里，拾美好。",
-            "新加坡不少姐妹问我，同样预算凭什么别人戴的翡翠就是更透更亮？秘密就一句话：人家早就不去专柜交智商税了！拾花集珠宝缅甸源头直供，比乌节路专柜便宜差不多一半，自然光实拍配齐证书包邮寄到家！想看今年新款底下留言加一，拾花集珠宝，拾花集里，拾美好。",
+            "新加坡不少姐妹问我，同样预算凭什么别人戴的翡翠就是更透更亮？秘密就一句话：人家早就不去专柜交智商税了！拾花集珠宝缅甸源头直供，比商场专柜便宜差不多一半，自然光实拍配齐证书包邮寄到家！想看今年新款底下留言加一，拾花集珠宝，拾花集里，拾美好。",
         ),
         "trad": (
             "台灣好多姐姐買翡翠最怕買貴又怕看走眼，其實記住一條就夠了：直接跳過百貨專櫃找源頭！拾花集珠寶緬甸源頭一手供貨，上千款手鐲掛件隨便挑、同樣種水硬是比專櫃省一半，每件配權威證書，台灣展廳還能現場試戴到滿意！想先逛逛新款底下留言加一，免費發你最新畫冊。拾花集珠寶，拾花集裡，拾美好。",
@@ -2970,13 +3107,24 @@ def _pick_format_exemplars(
         ex1, ex2 = bank["hk"]
     elif profile.script_type == "繁體中文":
         ex1, ex2 = bank["trad"]
-        if profile.id == "hk":
-            for old, new in (("台北百貨", "香港商場"), ("台灣展廳", "香港展廳"), ("台灣", "香港")):
+        if profile.id != "tw":
+            target_name = _primary_opening_region(profile).split("、")[0]
+            for old, new in (("台灣展廳", f"{target_name}展廳"), ("台灣", target_name)):
                 ex1 = ex1.replace(old, new)
                 ex2 = ex2.replace(old, new)
     else:
         ex1, ex2 = bank["simp"]
-    if is_direct_online:
+        if profile.id != "sg":
+            target_name = _primary_opening_region(profile).split("、")[0]
+            for old, new in (
+                ("新加坡", target_name),
+                ("几百新币就能挑到水头透亮的好货", "同样预算直接挑到高出两档的好货"),
+                ("几百新币起就能挑到透亮好货", "同样预算直接挑到高出两档的好货"),
+                ("几百新币起就能带走", "花专柜一半预算就能带走"),
+            ):
+                ex1 = ex1.replace(old, new)
+                ex2 = ex2.replace(old, new)
+    if is_direct_online or not profile.showroom_location:
         for old, new in (("台灣展廳", "源頭直營"), ("香港展廳", "源頭直營"), ("本地展厅", "源头直营"), ("展廳", "直營"), ("展厅", "直营")):
             ex1 = ex1.replace(old, new)
             ex2 = ex2.replace(old, new)
@@ -2989,7 +3137,7 @@ def _short_voice_style(profile: RegionProfile) -> str:
     if profile.script_type == "繁體中文":
         return "正常通用大白話（繁體中文，寫「姐姐」不寫「姊姊」，不要刻意說方言），像爆款投流帶貨主播一樣爽快有衝擊力"
     if profile.id == "sg":
-        return "正常通用大白话（不要刻意说方言，可自然带新币、乌节路、狮城、逛Mall等当地说法），像爆款投流带货主播一样爽快有冲击力"
+        return "正常通用大白话（不要刻意说方言，可自然带新币、狮城、逛Mall等大家都懂的说法），像爆款投流带货主播一样爽快有冲击力"
     return f"正常通用大白话（{profile.script_type}，不要刻意说方言），像爆款投流带货主播一样爽快有冲击力"
 
 
@@ -3079,12 +3227,35 @@ def build_stage1_copywriter_prompt(
         location_rule = "定位：非访客·品牌/主理人直接推荐（可自称花花，严禁提及「展厅/展廳」或面积）。"
     elif profile.showroom_location:
         if allow_area_here:
-            location_rule = f"地点：有{profile.showroom_location}展厅可现场试戴（如需提规模拆短句提一次，不放门店前缀）。"
+            location_rule = f"地点：有{profile.name}展厅可现场试戴（如需提规模拆短句提一次，不放门店前缀）。"
         else:
-            location_rule = f"地点：有{profile.showroom_location}展厅可现场试戴（本条严禁硬报超大面积数字）。"
+            location_rule = f"地点：有{profile.name}展厅可现场试戴（本条严禁硬报超大面积数字）。"
     else:
         location_rule = f"地点：{profile.name}无本地门店，自然讲源头直供寄到家，不写展厅和面积。"
     tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
+
+    raw_proof = skeleton.get("assigned_act2_proof")
+    if isinstance(raw_proof, dict) and _proof_eligible_for_slot(
+        raw_proof, has_showroom=bool(profile.showroom_location), is_direct_online=is_direct_online,
+    ):
+        act2_proof = raw_proof
+    else:
+        act2_proof = _pick_single_act2_proof(
+            profile,
+            is_direct_online=is_direct_online,
+            skeleton_id=str(skeleton.get("id") or ""),
+            batch_used_briefs=batch_used_briefs,
+        )
+    act2_block = ""
+    if act2_proof:
+        compact_act2 = {
+            "id": act2_proof["id"],
+            "name": act2_proof["name"],
+            "angle": act2_proof["proofAngle"],
+            "claims": act2_proof["keyClaims"],
+            "hint": act2_proof["talkingHint"],
+        }
+        act2_block = f"\n第二段实力背书：{json.dumps(compact_act2, ensure_ascii=False)}"
 
     ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_direct_online)
     cta_hint = f"（cta_intent 选 {'/'.join(allowed_cta_intents)}）" if allowed_cta_intents else ""
@@ -3114,7 +3285,7 @@ def build_stage1_copywriter_prompt(
 市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口直接喊国家/地区大名：{opening_markers}，不缩窄成小城市砍流量）
 口吻：{_short_voice_style(profile)}｜体裁：{spec['name']}（{duration_rule}）
 {location_rule}{tw_rule_line}
-骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{topic_block}{avoid_block}{extra_block}{fb_block}
+骨架：{json.dumps(compact_skeleton, ensure_ascii=False)}{act2_block}{topic_block}{avoid_block}{extra_block}{fb_block}
 
 【101 条爆款高转化广告标杆（学前 3 秒抓注意力的狠劲与大白话直给，绝不照抄）】
 1) {ex1}
@@ -3122,7 +3293,7 @@ def build_stage1_copywriter_prompt(
 
 【爆款三段式结构（1 抓人 → 2 展示实力背书 → 3 埋钩子导引咨询，说人话、有冲击力、绝不流水账）】
 1. **第一段 · 抓人（吸引注意力）**：自由发挥抓停钩子（国家/地区大名落在前 16 字内，不缩窄小城市），可用强劝阻 / 专柜暴利反差 / 全城传疯 / 眼红福利 / 宽龄段姐姐点名（如「{opening_markers.split('、')[0]}四十到七十岁的姐姐们」「{opening_markers.split('、')[0]}四十岁以上的姐姐」「六零后七零后八零后的姐姐们」，只喊姐姐/姐妹，绝不喊家人们）。✅ 如「台灣的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！」；❌ 禁温吞微商闲聊、多年回忆小作文、把「省一半」缩水成「省一笔」。
-2. **第二段 · 展示实力与背书（增加信任感）**：紧接亮出「拾花集珠宝缅甸源头直供」（不说广东/四会源头），**必须补足让人放心又心痒的实力背书与挑货爽感**——如「上千款飘花手镯、平安扣、蛋面随便挑」「专柜买一件的钱这里能带走两三件 / 同等种水省一半」「一件也是源头价」，再自然带 1–2 个信任背书（广东四会做了二十年翡翠 / 展厅现场试戴 / 自然光看实物 / 件件配权威鉴定证书 / 包邮寄到家），绝不干瘪一句带过，也严禁提网购/线上买。
+2. **第二段 · 展示实力与背书（增加信任感）**：紧接亮出「拾花集珠宝缅甸源头直供」（不说广东/四会源头），本条重点围绕上方指定的「第二段实力背书」卡片自由展开（按人话讲透该角度的硬实力与信任感，可顺带融合一两处最顺口的源头价差/上千款/权威证书事实，绝不条条复读同一套老话，也严禁提网购/线上买）。
 3. **第三段 · 埋钩子（导引客户咨询）**：顺着正文自然微调收口句式并轮换极简评论口令（`加一 / 六六六 / 八八八 / 翡翠 / 手镯 / 平安扣 / 画册`，与 cta_keyword 一致，别条条复制同一句），用「免费发你最新画册」这个零防备心钩子导引留言咨询，最后落「{slogan}」（全片至少两处拾花集）。
 4. **干净底线与视角**：只用肯定句，禁问号、阿拉伯数字、把翡翠说成「玉」及 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们`；{codename_rule}。{voice_mode}
 
