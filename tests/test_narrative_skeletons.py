@@ -997,7 +997,7 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     assert "超誇張" not in tw.tone_guide
     assert "不要刻意" in sg.tone_guide and "不刻意" in tw.tone_guide and not assets.is_cantonese_profile(hk)
     assert not hk.showroom_area and not sg.showroom_area and not ca.showroom_area and not au.showroom_area
-    assert tw.showroom_area == "超過九百坪"
+    assert tw.showroom_area == "三百坪"
 
     # 2. Clunky pre-modifier area clauses are blocked; HK also rejects unrealistic 32,000 sq ft (寸土寸金)
     sk_s04 = library["skeletons"][3]  # S04 内行指路
@@ -1062,8 +1062,14 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         profile=tw, skeleton=library["skeletons"][0], library_meta=library,
         batch_used_briefs=[summary], duration=24,
     )
-    assert "本条严禁硬报超大面积数字" in prompt_after
+    assert "本条不重复提面积" in prompt_after
     assert "懂常识、懂人性" in prompt_after
+    tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
+    hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
+    ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
+    assert "三百坪" in tw_prompt_first
+    assert "香港不写展厅面积" in hk_prompt_first
+    assert "千平米" in ca_prompt_first
 
     # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
     from dataclasses import replace
@@ -1112,7 +1118,11 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         overseas_big["copywriting"] = assets.combine_skeleton_copy(overseas_big)
         overseas_issues = assets.validate_stage1_copy(overseas_big, region_prof, sk_s05, library)
         assert any("违背常识" in issue for issue in overseas_issues)
-        assert any("未确认本地实体展厅" in issue for issue in overseas_issues)
+        overseas_ok = _copy(sk_s05, market="sg")
+        overseas_ok["hook"] = opener
+        overseas_ok["guest_copy"] = f"{opener}，听说这里展厅有千平米，满盘手镯透亮水润。"
+        overseas_ok["copywriting"] = assets.combine_skeleton_copy(overseas_ok)
+        assert assets.validate_stage1_copy(overseas_ok, region_prof, sk_s05, library) == []
 
     sg_online = _copy(sk_s05, market="sg")
     sg_online["spokesperson_copy"] = (
@@ -1299,7 +1309,7 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
 
 def test_first_3s_strong_hook_gate_blocks_flat_diary_and_allows_warning_hook(library: dict) -> None:
     tw = assets.get_region_profile("tw")
-    assert tw.showroom_location == "台灣" and tw.showroom_area == "超過九百坪"
+    assert tw.showroom_location == "台灣" and tw.showroom_area == "三百坪"
     sk_s04 = library["skeletons"][3]  # S04 内行指路
 
     # Flat diary opening like "週末在台北百貨看中..." must be rejected

@@ -484,10 +484,10 @@ def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
         revision_feedback="",
     )
     assert "展廳在台灣" in instruction
-    assert "超過九百坪" in instruction and "曼谷" not in instruction
+    assert "三百坪" in instruction and "曼谷" not in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
-    assert "台灣展廳超過九百坪" in item["copywriting"]
+    assert "台灣展廳三百坪" in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
 
     wrong_region = {**item, "video_prompt": "拾花集珠寶在曼谷開了展廳。"}

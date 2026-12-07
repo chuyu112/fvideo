@@ -34,11 +34,12 @@ _TAIWAN_ONLINE_PURCHASE_RE = re.compile(
 )
 # Use rounded-down local thresholds for natural speech (3,000 m² is 907.5 坪 or about 32,292 ft²).
 SHOWROOM_AREA_BY_UNIT = {
-    "坪": "超過九百坪",
-    "平方呎": "超過三萬二千呎",
-    "平方尺": "超过三万两千平方尺",
-    "方尺": "超过三万两千方尺",
-    "平方英尺": "超过三万两千平方英尺",
+    "坪": "三百坪",
+    "平方呎": "",
+    "平方尺": "千平米",
+    "方尺": "千平米",
+    "平方英尺": "千平米",
+    "平方米": "千平米",
 }
 SHIHUAJI_BRAND_ORIGIN = (
     "货源说「缅甸源头翡翠」或直接说「源头翡翠」、产地直营。"
@@ -143,8 +144,8 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         is_overseas_direct_ship=False,
         showroom_location="台灣",
-        showroom_area_text="超過九百坪",
-        showroom_scale_note="展廳在台灣，需提面積時說超過九百坪；主理人直接推薦時聚焦貨品與源頭直營，不寫展廳不報面積，也絕不喊「線上直賣/線上選好/網上買」。",
+        showroom_area_text="三百坪",
+        showroom_scale_note="展廳在台灣，需提面積時自然說三百坪（或三百多坪）；主理人直接推薦時聚焦貨品與源頭直營，不寫展廳不報面積，也絕不喊「線上直賣/線上選好/網上買」。",
         dialogue_language="正常通用普通話自然口播（不刻意裝台灣腔或方言，100% 保留花花本人清晰普通話原聲），配繁體中文字幕（可選繁英雙語）",
         hairstyle_guide="溫婉柔和自然微捲長髮、低馬尾或氣質中長直髮，偏日台系柔和空氣感瀏海與自然黑棕髮色，清爽日常不誇張",
         wardrobe_guide="台系亞熱帶簡約知性穿搭：淺米/奶白/霧灰亞麻襯衫、輕薄針織開衫、低飽和棉麻連衣裙或輕新中式（男士為休閒 POLO 衫或素色襯衫），杜絕厚重冬裝",
@@ -1370,6 +1371,7 @@ _METRIC_SHOWROOM_AREA = re.compile(r"(?:三千|3[ ,，]?000)\s*(?:多\s*)?(?:平
 _SHOWROOM_AREA_MENTION_RE = re.compile(
     r"(?:九百多?\s*坪|三[万萬](?:[两兩二]千多?|多)\s*(?:平方)?[尺呎]|三[万萬](?:[两兩二]千多?|多)\s*(?:方尺|平方英尺)"
     r"|(?:三千|3[ ,，]?000)\s*(?:多\s*)?(?:平方米|平方公尺|平米|㎡)"
+    r"|(?:上?千多?|一?千多?)\s*(?:平方米|平方公尺|平米|㎡|平大?展[厅廳])"
     r"|[一两兩二三四五六七八九几幾]{1,3}千多?\s*(?:平方)?[尺呎]"
     r"|(?:几百|幾百|[三四五六七八]百多?)\s*(?:平方米|平方公尺|平米|㎡|坪|平方(?!尺|呎)))"
 )
@@ -3231,19 +3233,16 @@ def build_stage1_copywriter_prompt(
     already_mentioned_area = any(
         bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
     )
-    allow_area_here = (
-        not is_direct_online
-        and bool(profile.showroom_location)
-        and bool(profile.showroom_area)
-        and not already_mentioned_area
-        and skeleton.get("id") in {"S01", "S02", "S07"}
-    )
     if is_direct_online:
         location_rule = "定位：非访客·品牌/主理人直接推荐（可自称花花，严禁提及「展厅/展廳」或面积）。"
-    elif allow_area_here:
-        location_rule = f"地点：有{profile.name}展厅可现场试戴（如需提规模拆短句提一次，不放门店前缀）。"
+    elif profile.id == "hk":
+        location_rule = "地点：可自然写香港当地展厅/精品巡展现场试戴，也可写源头直供包邮到家（香港不写展厅面积）。"
+    elif profile.id == "tw":
+        area_tip = "如需提规模自然说「三百坪 / 三百多坪」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
+        location_rule = f"地点：可自然写台灣当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供寄到家。"
     else:
-        location_rule = f"地点：可自然写{profile.name}当地展厅/精品巡展现场试戴，也可写源头直供包邮寄到家（本条严禁硬报超大面积数字）。"
+        area_tip = "如需提规模自然说「千平米 / 上千平米」（拆短句不放门店前缀）" if not already_mentioned_area else "本条不重复提面积"
+        location_rule = f"地点：可自然写{profile.name}当地展厅/精品巡展现场试戴（{area_tip}），也可写源头直供包邮到家。"
     tw_rule_line = f"\n{TAIWAN_COPY_RULE}" if profile.id == "tw" else ""
 
     raw_proof = skeleton.get("assigned_act2_proof")
@@ -3536,10 +3535,6 @@ def validate_stage1_copy(
     if _SHOWROOM_AREA_MENTION_RE.search(copy):
         if is_direct_online:
             issues.append("非访客品牌直推模式严禁出现展厅面积数字（不写坪数/平方尺/平米），直接讲自然光实拍包邮送到家")
-        elif not profile.showroom_location:
-            issues.append(
-                "本市场未确认本地实体展厅，请勿在口播中硬报展厅面积数字，改讲自然光实拍、缅甸源头直营与包邮送到家"
-            )
         elif any(bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])):
             issues.append(
                 "同批已有文案提及展厅面积，本条请勿复读面积数字（不写坪数/平方尺/平米），聚焦货品细节或源头直发"
