@@ -94,21 +94,21 @@ def recommended_showcase_count(
     *,
     act2_duration_sec: float | None = None,
 ) -> int:
-    """Enforce high-density Act-2 proof visuals: minimum 5 product showcase cuts (5–7 shots)."""
+    """Target 4–6 jade showcase cuts in Act 2 (floor 4, typical/average 5, cap 6)."""
     if act2_duration_sec is not None and act2_duration_sec > 0:
-        if act2_duration_sec <= 6.5:
-            return 5
+        if act2_duration_sec <= 6.0:
+            return 4
         if act2_duration_sec <= 9.5:
-            return 6
-        return 7
+            return 5
+        return 6
     if duration_sec is None:
-        return 6
-    dur = float(duration_sec)
-    if dur <= 18.0:
         return 5
+    dur = float(duration_sec)
+    if dur <= 17.0:
+        return 4
     if dur <= 24.0:
-        return 6
-    return 7
+        return 5
+    return 6
 
 
 def extract_copy_categories(*texts: str) -> list[str]:

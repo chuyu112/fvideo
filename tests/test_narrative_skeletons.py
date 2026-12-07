@@ -1602,11 +1602,12 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     proof_d = next(p for p in proof_lib["proofs"] if p["id"] == "P31")  # Family D: macro natural light
     assert assets.preferred_showcase_cadence_for_proof(proof_b)[0] == "full_tray_array"
     assert assets.preferred_showcase_cadence_for_proof(proof_d)[0] == "macro_single"
-    assert assets.recommended_showcase_count(22, act2_duration_sec=3.8) == 5
-    assert assets.recommended_showcase_count(22, act2_duration_sec=6.2) == 5
-    assert assets.recommended_showcase_count(22, act2_duration_sec=8.8) == 6
-    assert assets.recommended_showcase_count(24, act2_duration_sec=10.2) == 7
-    assert assets.recommended_showcase_count(15) == 5
+    assert assets.recommended_showcase_count(22, act2_duration_sec=5.5) == 4
+    assert assets.recommended_showcase_count(22, act2_duration_sec=8.2) == 5
+    assert assets.recommended_showcase_count(24, act2_duration_sec=10.2) == 6
+    assert assets.recommended_showcase_count(15) == 4
+    assert assets.recommended_showcase_count(22) == 5
+    assert assets.recommended_showcase_count(28) == 6
 
     three_act_item = dict(
         _copy(sk_punch, market="sg"),
@@ -1633,7 +1634,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         profile=ca, item=three_act_item, skeleton=sk_ca, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
     assert "P11 上千款满盘现货随便挑" in s2_ca
-    assert "必须高密度快切融入上方全部 6 个货品展示镜头" in s2_ca or "必须高密度快切融入上方全部 7 个货品展示镜头" in s2_ca
+    assert "必须高密度快切融入上方全部 5 个货品展示镜头" in s2_ca or "必须高密度快切融入上方全部 6 个货品展示镜头" in s2_ca
     assert assets.validate_stage2_storyboard(
         _storyboard_from_prompt(s2_ca), three_act_item, ca, is_three_ref=True,
     ) == []
