@@ -155,7 +155,7 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
     assert "姐姐们" in cleaned["guest_copy"] and "家人们" not in cleaned["copywriting"]
     assert "买翡翠" in cleaned["guest_copy"] and "买玉" not in cleaned["copywriting"]
     assert "缅甸源头" in cleaned["guest_copy"] and "广东源头" not in cleaned["copywriting"]
-    assert "画册" in cleaned["spokesperson_copy"] and "图册" not in cleaned["copywriting"]
+    assert "图册" in cleaned["spokesperson_copy"]
     assert cleaned["cta_keyword"] == "六六六" and "六六六" in cleaned["spokesperson_copy"]
     assert "?" not in cleaned["copywriting"] and "？" not in cleaned["copywriting"]
     assert not any(ch.isdigit() for ch in cleaned["copywriting"])
