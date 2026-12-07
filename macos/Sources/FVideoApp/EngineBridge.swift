@@ -393,6 +393,46 @@ final class AppViewModel: ObservableObject {
         models.first(where: { $0.id == selectedModelId }) ?? VideoModelSpec.defaults[0]
     }
 
+    var availableVideoPlatforms: [(id: String, label: String)] {
+        var seen: Set<String> = []
+        var result: [(id: String, label: String)] = []
+        for m in models {
+            if !seen.contains(m.platform) {
+                seen.insert(m.platform)
+                result.append((m.platform, m.platformLabel))
+            }
+        }
+        return result.isEmpty
+            ? [("libtv", "LibTV"), ("dreamina", "即梦 (Dreamina)"), ("flova", "Flova")]
+            : result
+    }
+
+    var activeVideoPlatform: String {
+        currentModelSpec.platform
+    }
+
+    var videoModelsForActivePlatform: [VideoModelSpec] {
+        let filtered = models.filter { $0.platform == activeVideoPlatform }
+        return filtered.isEmpty ? models : filtered
+    }
+
+    func selectVideoPlatform(_ platform: String) {
+        let candidates = models.filter { $0.platform == platform }
+        guard !candidates.isEmpty else { return }
+        if candidates.contains(where: { $0.id == selectedModelId }) {
+            return
+        }
+        let currentName = currentModelSpec.name.lowercased()
+        if let matched = candidates.first(where: { $0.name.lowercased() == currentName }) {
+            selectedModelId = matched.id
+        } else if let hw = candidates.first(where: { $0.id.contains("happywan") }) {
+            selectedModelId = hw.id
+        } else {
+            selectedModelId = candidates[0].id
+        }
+        syncVideoParamsForSelectedModel()
+    }
+
     var currentLLMModelSpec: LLMModelSpec {
         llmModels.first(where: { $0.id == selectedLLMModel }) ?? LLMModelSpec.defaults[0]
     }

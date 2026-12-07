@@ -1340,6 +1340,18 @@ def detect_prompt_ref_slots(video_prompt: str) -> list[str]:
     return ["protagonist", "lobby", "reference_audio"]
 
 
+_WAN_AUDIO_ONE_MODELS = {
+    "wan_3_0",
+    "happywan",
+    "happywan_prime",
+    "dreamina_happywan",
+    "dreamina_wan_3_0",
+    "dreamina_wan_3_0_prime",
+    "flova_happywan",
+    "flova_wan_3_0",
+}
+
+
 def normalize_prompt_audio_mentions(video_prompt: str, model_id: str) -> str:
     """
     Normalize audio mention syntax before submitting to a video model so voice-timbre binding
@@ -1349,8 +1361,8 @@ def normalize_prompt_audio_mentions(video_prompt: str, model_id: str) -> str:
     if not text:
         return text
     # Clean slash ambiguity universally first
-    if model_id == "wan_3_0":
-        # LibTV Wan 3.0 `mixed2video` always indexes the single reference audio as `@音频1`
+    if model_id in _WAN_AUDIO_ONE_MODELS:
+        # Wan / HappyWan `mixed2video` always indexes the single reference audio as `@音频1`
         text = re.sub(r"@?[音][频頻][134]\s*/\s*@?[音][频頻][134]", "@音频1", text)
         text = re.sub(r"@?[音][频頻][34]", "@音频1", text)
         text = text.replace("@音頻1", "@音频1")
@@ -3844,7 +3856,7 @@ def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
 
 
 def _storyboard_ref_tags(is_three_ref: bool, model_id: str = "") -> tuple[str, ...]:
-    audio = "@音频3" if is_three_ref and model_id != "wan_3_0" else "@音频1"
+    audio = "@音频3" if is_three_ref and model_id not in _WAN_AUDIO_ONE_MODELS else "@音频1"
     return ("@图片1", "@图片2", audio) if is_three_ref else ("@图片1", "@图片2", "@图片3", audio)
 
 

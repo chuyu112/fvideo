@@ -704,7 +704,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         chunks = plan_libtv_count_chunks(count, LIBTV_MODELS[model_id].get("counts"))
         enable_portrait_check = bool(ctx.state.get("enable_portrait_check", True))
         normalize_loudness = bool(ctx.state.get("normalize_loudness", False))
-        video_provider = str(ctx.state.get("video_provider") or "libtv.cli")
+        model_spec = LIBTV_MODELS[model_id]
+        video_platform = str(model_spec.get("platform") or "libtv")
+        platform_label = str(model_spec.get("platform_label") or "LibTV")
+        video_provider = str(ctx.state.get("video_provider") or model_spec.get("provider") or "libtv.cli")
 
         # Ensure reference audio obeys the active model's duration cap (e.g., Wan 3.0 <= 14s, Seedance <= 29s)
         max_ref_audio_sec = float(LIBTV_MODELS[model_id].get("max_ref_audio_sec", 29.0))
@@ -824,11 +827,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
         refs_to_upload = list(upload_refs_by_slot.values())
 
-        # Upload locked references (plus any extra protagonist wardrobe outfits) once into shared LibTV project
+        # Upload locked references (plus any extra protagonist wardrobe outfits) once into active platform project
         for j in jobs:
             if j.get("status") == "pending":
-                j["detail"] = "正在同步参考素材到 LibTV（即将开始生视频）…"
+                j["detail"] = f"正在同步参考素材到 {platform_label}（即将开始生视频）…"
         await checkpoint()
+        proj_key = "libtv_project_id" if video_platform == "libtv" else f"{video_platform}_project_id"
+        refs_key = "uploaded_refs" if video_platform == "libtv" else f"{video_platform}_uploaded_refs"
+        hashes_key = "uploaded_ref_hashes" if video_platform == "libtv" else f"{video_platform}_uploaded_ref_hashes"
         upload_res = await ctx.executor.execute(
             CapabilityRequest(
                 capability=CapabilityType.VIDEO_GENERATE,
@@ -837,9 +843,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 payload={
                     "action": "upload_refs",
                     "batch_name": str(ctx.state.get("batch_name") or ctx.run_id),
-                    "project_id": ctx.state.get("libtv_project_id") or "",
-                    "existing_uploaded_refs": ctx.state.get("uploaded_refs") or {},
-                    "existing_uploaded_ref_hashes": ctx.state.get("uploaded_ref_hashes") or {},
+                    "project_id": ctx.state.get(proj_key) or "",
+                    "existing_uploaded_refs": ctx.state.get(refs_key) or {},
+                    "existing_uploaded_ref_hashes": ctx.state.get(hashes_key) or {},
                     "refs": refs_to_upload,
                     "work_dir": str(work_dir),
                 },
@@ -853,9 +859,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         project_id = str(upload_res.data.get("project_id") or "")
         uploaded_refs: dict[str, str] = dict(upload_res.data.get("uploaded_refs") or {})
         uploaded_ref_hashes: dict[str, str] = dict(upload_res.data.get("uploaded_ref_hashes") or {})
-        ctx.state["libtv_project_id"] = project_id
-        ctx.state["uploaded_refs"] = uploaded_refs
-        ctx.state["uploaded_ref_hashes"] = uploaded_ref_hashes
+        ctx.state[proj_key] = project_id
+        ctx.state[refs_key] = uploaded_refs
+        ctx.state[hashes_key] = uploaded_ref_hashes
 
         async def _run_one_job(job: dict[str, Any]) -> None:
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
@@ -915,10 +921,18 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             )
 
             async with sem:
+                if "protagonist" in needed_slots:
+                    active_path = j_prot_path if j_prot_slot in uploaded_refs else primary_protagonist_path
+                    if not allowed_protagonist(active_path, load_ratings()):
+                        job.update(
+                            status="failed", error="花花角色图评分低于 60 分，请换装或重新生成", detail="角色图评分拦截",
+                        )
+                        await checkpoint()
+                        return
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
-                    f"已提交 {LIBTV_MODELS[model_id]['name']} 生成中"
+                    f"已提交 {platform_label} · {LIBTV_MODELS[model_id]['name']} 生成中"
                     f"（{job_duration}s · {outfit_badge}{len(ref_keys)}要素参考{chunk_hint}）…"
                 )
                 await checkpoint()

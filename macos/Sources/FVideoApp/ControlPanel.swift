@@ -197,11 +197,27 @@ struct ControlPanel: View {
                 Label("视频模型 & 成片设置", systemImage: "slider.horizontal.3")
                     .font(.headline)
 
-                // Video Model Selector (includes Seedance 2.5 / Flash / Draft / MAGI-2 / Wan 3.0)
+                // Video Platform Selector (LibTV / 即梦 Dreamina / Flova)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("视频平台").font(.caption).foregroundColor(.secondary)
+                    Picker("", selection: Binding(
+                        get: { vm.activeVideoPlatform },
+                        set: { vm.selectVideoPlatform($0) }
+                    )) {
+                        ForEach(vm.availableVideoPlatforms, id: \.id) { plat in
+                            Text(plat.label).tag(plat.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .font(.system(size: 12))
+                }
+
+                // Video Model Selector (filtered by selected platform)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("视频模型").font(.caption).foregroundColor(.secondary)
                     Picker("", selection: $vm.selectedModelId) {
-                        ForEach(vm.models) { model in
+                        ForEach(vm.videoModelsForActivePlatform) { model in
                             Text(model.label).tag(model.id)
                         }
                     }

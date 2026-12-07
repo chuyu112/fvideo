@@ -1019,5 +1019,213 @@ class JimengAudioProvider(BaseProvider):
         return None
 
 
+class DreaminaVideoProvider(JimengAudioProvider):
+    """Official `dreamina-canvas` video generation adapter (HappyWan / Seedance 2.5 / Wan 3.0)."""
+
+    name = "dreamina.video"
+
+    def __init__(
+        self,
+        *,
+        binary: str = "dreamina-canvas",
+        profile: str = "default",
+        region: str = "cn",
+        timeout_sec: float = 900.0,
+        runner: CommandRunner | None = None,
+    ) -> None:
+        super().__init__(
+            binary=binary,
+            profile=profile,
+            region=region,
+            timeout_sec=timeout_sec,
+            runner=runner,
+        )
+        self.capabilities = {CapabilityType.VIDEO_GENERATE}
+
+    @staticmethod
+    def _rewrite_prompt_mentions(prompt: str, ref_node_keys: list[str], input_files: list[str]) -> str:
+        """Map @图片1/@图片2/@图片3 and @音频1/@音频3 mentions to Dreamina inline {{res:<id>}} tags."""
+        import re
+
+        img_rids: list[str] = []
+        aud_rids: list[str] = []
+        audio_exts = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+        for idx, raw_key in enumerate(ref_node_keys):
+            rid = str(raw_key).removeprefix("res:").strip()
+            if not rid:
+                continue
+            fpath = input_files[idx] if idx < len(input_files) else ""
+            if Path(str(fpath)).suffix.lower() in audio_exts:
+                aud_rids.append(rid)
+            else:
+                img_rids.append(rid)
+        out = prompt
+        for i, rid in enumerate(img_rids, start=1):
+            out = re.sub(rf"@?[图圖]片{i}(?!\d)", f"{{{{res:{rid}}}}}", out)
+        if aud_rids:
+            first_aud = f"{{{{res:{aud_rids[0]}}}}}"
+            out = re.sub(r"@?[音][频頻][134]", first_aud, out)
+        return out
+
+    async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
+        from plugins.custom.libtv_cli import LIBTV_MODELS, normalize_ratio, normalize_resolution
+
+        payload = dict(req.payload or {})
+        action = str(payload.get("action") or "").strip().lower()
+
+        if action == "upload_refs":
+            batch_name = str(payload.get("batch_name") or req.run_id)
+            project_id, _ = await self.ensure_project_id(
+                project_id=str(payload.get("project_id") or ""),
+                canvas_name=f"FVideo-{batch_name[:28]}",
+            )
+            uploaded: dict[str, str] = dict(payload.get("existing_uploaded_refs") or {})
+            hashes: dict[str, str] = dict(payload.get("existing_uploaded_ref_hashes") or {})
+            for ref in payload.get("refs") or []:
+                slot = str(ref.get("slot") or "").strip()
+                fpath = str(ref.get("path") or "").strip()
+                if not slot or not fpath or not Path(fpath).is_file():
+                    continue
+                sha = str(ref.get("sha256") or await asyncio.to_thread(_sha256_file_sync, fpath))
+                if uploaded.get(slot) and hashes.get(slot) == sha:
+                    continue
+                kind = str(ref.get("kind") or "image").lower()
+                media_type = "audio" if kind == "audio" else ("video" if kind == "video" else "image")
+                rid = await self.upload_local_resource(
+                    project_id=project_id,
+                    file_path=fpath,
+                    media_type=media_type,
+                )
+                uploaded[slot] = f"res:{rid}"
+                hashes[slot] = sha
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "project_id": project_id,
+                    "uploaded_refs": uploaded,
+                    "uploaded_ref_hashes": hashes,
+                },
+            )
+
+        model_id = str(payload.get("model_id") or "dreamina_happywan")
+        spec = LIBTV_MODELS.get(model_id) or LIBTV_MODELS["dreamina_happywan"]
+        canonical_model = str(spec["key"])
+        resolution = normalize_resolution(spec["id"], str(payload.get("resolution") or spec["default_resolution"]))
+        ratio = normalize_ratio(spec["id"], str(payload.get("ratio") or "9:16"))
+        duration = max(int(spec["min_duration"]), min(int(spec["max_duration"]), int(payload.get("duration") or 24)))
+        count = max(1, min(4, int(payload.get("count") or 1)))
+        project_id, canvas_url = await self.ensure_project_id(
+            project_id=str(payload.get("project_id") or ""),
+            canvas_name=f"FVideo-{req.run_id[:16]}",
+        )
+        ref_node_keys = [str(k).strip() for k in (payload.get("ref_node_keys") or []) if str(k).strip()]
+        raw_prompt = str(payload.get("prompt") or "").strip()
+        if not raw_prompt:
+            raise NonRetryableTransportError("即梦生视频缺少 prompt")
+        prompt = self._rewrite_prompt_mentions(raw_prompt, ref_node_keys, list(req.input_files or []))
+        mode = "m2v" if ref_node_keys else "t2v"
+
+        submit_id = str(payload.get("submit_id") or uuid.uuid4())
+        cmd = [
+            *self._base_cmd(),
+            "node",
+            "create",
+            "video",
+            "--project-id",
+            project_id,
+            "--mode",
+            mode,
+            "--model",
+            canonical_model,
+            "--ratio",
+            ratio,
+            "--resolution",
+            resolution,
+            "--duration",
+            str(duration),
+            "--count",
+            str(count),
+            "--prompt",
+            prompt,
+            "--title",
+            str(payload.get("node_name") or f"FVideo-{req.run_id[:8]}"),
+            "--submit-id",
+            submit_id,
+            "--run",
+            "--yes",
+        ]
+        for ref_key in ref_node_keys:
+            typed = ref_key if ":" in ref_key else f"res:{ref_key}"
+            cmd.extend(["--ref", typed])
+
+        res = await self._run_parsed(cmd, timeout_sec=120.0)
+        data_obj = res.get("data") if isinstance(res.get("data"), dict) else res
+        submission = data_obj.get("submission") if isinstance(data_obj.get("submission"), dict) else {}
+        eff_submit_id = str(submission.get("submitId") or data_obj.get("submitId") or submit_id).strip()
+        node_id = str((data_obj.get("node") or {}).get("nodeId") or data_obj.get("nodeId") or "").strip()
+
+        wait_timeout = float(payload.get("timeout_sec") or req.timeout_sec or 900.0)
+        wait_data = await self.wait_for_operation(
+            submit_id=eff_submit_id,
+            project_id=project_id,
+            timeout_sec=wait_timeout,
+            interval_sec=5,
+        )
+        res_ids: list[str] = []
+        for item in wait_data.get("resources") or []:
+            if isinstance(item, dict):
+                r_state = str(item.get("state") or item.get("status") or "succeeded").lower()
+                if r_state in {"failed", "error", "rejected", "cancelled"}:
+                    raise NonRetryableTransportError(f"即梦 {spec['name']} 生成失败：{item.get('message') or r_state}")
+                rid = str(item.get("resourceId") or "").strip()
+                if rid:
+                    res_ids.append(rid)
+        if not res_ids:
+            rid = self._extract_terminal_resource_id(wait_data)
+            if rid:
+                res_ids.append(rid)
+        if not res_ids:
+            raise RetryableTransportError(
+                f"即梦 {spec['name']} 任务完成但未返回 resourceId（submitId={eff_submit_id}）"
+            )
+
+        out_base = Path(str(payload.get("output_path") or f"workspace/fvideo_app/outputs/dreamina_{req.run_id}.mp4"))
+        out_base.parent.mkdir(parents=True, exist_ok=True)
+        saved_paths: list[str] = []
+        for idx, rid in enumerate(res_ids, start=1):
+            dst = out_base if idx == 1 else out_base.with_name(f"{out_base.stem}_v{idx}{out_base.suffix}")
+            dl_cmd = [
+                *self._base_cmd(),
+                "resource",
+                "download",
+                rid,
+                "--project-id",
+                project_id,
+                "--output",
+                str(dst),
+            ]
+            await self._run_parsed(dl_cmd, timeout_sec=180.0)
+            if not dst.is_file() or dst.stat().st_size == 0:
+                raise RetryableTransportError(f"即梦视频下载为空：{dst}")
+            saved_paths.append(str(dst))
+
+        return CapabilityResult(
+            status="completed",
+            provider=self.name,
+            data={
+                "project_id": project_id,
+                "canvas_url": canvas_url,
+                "task_id": eff_submit_id,
+                "node_id": node_id,
+                "resource_ids": res_ids,
+                "output_path": saved_paths[0],
+                "output_paths": saved_paths,
+                "model_name": f"即梦 {spec['name']}",
+            },
+            artifact_uri=saved_paths[0],
+        )
+
+
 def build_providers() -> list[BaseProvider]:
-    return [JimengAudioProvider()]
+    return [JimengAudioProvider(), DreaminaVideoProvider()]

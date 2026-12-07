@@ -113,6 +113,10 @@ providers:
     type: custom
     enabled: true
 
+  dreamina.video:
+    type: custom
+    enabled: true
+
   libtv.seedream:
     type: custom
     enabled: true
@@ -162,6 +166,7 @@ routes:
   video.generate:
     - libtv.seedance25
     - libtv.magi2
+    - dreamina.video
     - flova.cli
   audio.generate:
     - jimeng.seed_audio_15
@@ -186,6 +191,7 @@ concurrency_limits:
   glm.4: 20
   grok.3: 15
   jimeng.seed_audio_15: 8
+  dreamina.video: 4
   libtv.seedream: 10
   libtv.seedance25: 5
   libtv.magi2: 3

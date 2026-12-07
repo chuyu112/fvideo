@@ -532,6 +532,41 @@ class FlovaCLIProvider(BaseProvider):
             data = await self.list_skills(view=str(payload.get("view") or "all"))
             return CapabilityResult(status="completed", provider=self.name, data=data)
 
+        if action == "upload_refs":
+            work_dir = Path(str(payload.get("work_dir") or "workspace/fvideo_app/flova_work"))
+            work_dir.mkdir(parents=True, exist_ok=True)
+            project_id = str(payload.get("project_id") or "").strip()
+            if not project_id:
+                proj = await self.create_project(
+                    name=str(payload.get("batch_name") or f"FVideo-{req.run_id}"),
+                    description="FVideo multi-ref video batch",
+                )
+                project_id = str(proj.get("project_id") or proj.get("id") or "")
+                if not project_id:
+                    raise RetryableTransportError("Flova project create 未返回 project_id")
+            uploaded: dict[str, str] = dict(payload.get("existing_uploaded_refs") or {})
+            hashes: dict[str, str] = dict(payload.get("existing_uploaded_ref_hashes") or {})
+            for ref in payload.get("refs") or []:
+                slot = str(ref.get("slot") or "").strip()
+                fpath = str(ref.get("path") or "").strip()
+                if not slot or not fpath or not Path(fpath).is_file():
+                    continue
+                sha = str(ref.get("sha256") or await asyncio.to_thread(_sha256_file_sync, Path(fpath)))
+                if uploaded.get(slot) and hashes.get(slot) == sha and Path(uploaded[slot]).is_file():
+                    continue
+                ep, _ = await self.upload_file(fpath, work_dir=work_dir, timeout_sec=min(timeout_sec, 600.0))
+                uploaded[slot] = str(ep)
+                hashes[slot] = sha
+            return CapabilityResult(
+                status="completed",
+                provider=self.name,
+                data={
+                    "project_id": project_id,
+                    "uploaded_refs": uploaded,
+                    "uploaded_ref_hashes": hashes,
+                },
+            )
+
         if action == "upload":
             fp = str(payload.get("file_path") or (req.input_files[0] if req.input_files else ""))
             work_dir = str(payload.get("work_dir") or "workspace/fvideo_app/flova_work")
@@ -570,23 +605,41 @@ class FlovaCLIProvider(BaseProvider):
             if not project_id:
                 raise RetryableTransportError("Flova project create 未返回 project_id")
 
-        raw_files: list[str] = []
-        for candidate_list in (payload.get("ref_image_paths"), payload.get("files"), req.input_files):
-            if isinstance(candidate_list, list):
-                for fp in candidate_list:
-                    s = str(fp or "").strip()
-                    if s and s not in raw_files and Path(s).is_file():
-                        raw_files.append(s)
-
         envelope_paths: list[Path] = []
-        for fp in raw_files:
-            ep, _ = await self.upload_file(fp, work_dir=work_dir, timeout_sec=min(timeout_sec, 600.0))
-            envelope_paths.append(ep)
+        pre_uploaded = payload.get("ref_node_keys") or []
+        if isinstance(pre_uploaded, list) and pre_uploaded and all(Path(str(p)).is_file() for p in pre_uploaded):
+            envelope_paths = [Path(str(p)) for p in pre_uploaded]
+        else:
+            raw_files: list[str] = []
+            for candidate_list in (payload.get("ref_image_paths"), payload.get("files"), req.input_files):
+                if isinstance(candidate_list, list):
+                    for fp in candidate_list:
+                        s = str(fp or "").strip()
+                        if s and s not in raw_files and Path(s).is_file():
+                            raw_files.append(s)
+            for fp in raw_files:
+                ep, _ = await self.upload_file(fp, work_dir=work_dir, timeout_sec=min(timeout_sec, 600.0))
+                envelope_paths.append(ep)
 
         content = str(payload.get("content") or payload.get("prompt") or "").strip()
         if not content:
             raise NonRetryableTransportError("Flova run 缺少 prompt/content")
-        if req.capability == CapabilityType.IMAGE_GENERATE and "do not generate video" not in content.lower():
+        if req.capability == CapabilityType.VIDEO_GENERATE and payload.get("model_id"):
+            from plugins.custom.libtv_cli import LIBTV_MODELS
+
+            m_spec = LIBTV_MODELS.get(str(payload.get("model_id"))) or {}
+            m_name = str(m_spec.get("name") or payload.get("model_id"))
+            m_res = str(payload.get("resolution") or m_spec.get("default_resolution") or "480P")
+            m_ratio = str(payload.get("ratio") or "9:16")
+            m_dur = int(payload.get("duration") or 24)
+            m_sound = "开启原生音频" if payload.get("enable_sound", True) else "静音无音频"
+            content = (
+                f"请直接使用 {m_name} 视频模型生成单段成片视频"
+                f"（清晰度 {m_res}、比例 {m_ratio}、时长 {m_dur} 秒、{m_sound}），"
+                "严格参考已上传的人物/场景/音频附件，一步生成并交付最终视频产物：\n\n"
+                f"{content}"
+            )
+        elif req.capability == CapabilityType.IMAGE_GENERATE and "do not generate video" not in content.lower():
             content = (
                 f"{content}\n"
                 "（仅生成静态图片参考产物，不要生成视频、音频或时间线。）"

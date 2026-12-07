@@ -397,6 +397,8 @@ struct RegionOption: Identifiable, Codable, Hashable {
 
 struct VideoModelSpec: Identifiable, Codable, Hashable {
     let id: String
+    let platform: String
+    let platformLabel: String
     let key: String
     let name: String
     let label: String
@@ -410,7 +412,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
     let supportsPortraitCheck: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, key, name, label, resolutions, ratios, counts
+        case id, platform, key, name, label, resolutions, ratios, counts
+        case platformLabel = "platform_label"
         case defaultResolution = "default_resolution"
         case minDuration = "min_duration"
         case maxDuration = "max_duration"
@@ -420,6 +423,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
 
     init(
         id: String,
+        platform: String = "libtv",
+        platformLabel: String = "LibTV",
         key: String,
         name: String,
         label: String,
@@ -433,6 +438,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         supportsPortraitCheck: Bool
     ) {
         self.id = id
+        self.platform = platform
+        self.platformLabel = platformLabel
         self.key = key
         self.name = name
         self.label = label
@@ -449,6 +456,17 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        let inferredPlatform: String
+        if id.hasPrefix("dreamina_") {
+            inferredPlatform = "dreamina"
+        } else if id.hasPrefix("flova_") {
+            inferredPlatform = "flova"
+        } else {
+            inferredPlatform = "libtv"
+        }
+        platform = (try? c.decode(String.self, forKey: .platform)) ?? inferredPlatform
+        let fallbackPlatformLabel = platform == "dreamina" ? "即梦 (Dreamina)" : (platform == "flova" ? "Flova" : "LibTV")
+        platformLabel = (try? c.decode(String.self, forKey: .platformLabel)) ?? fallbackPlatformLabel
         key = try c.decode(String.self, forKey: .key)
         name = try c.decode(String.self, forKey: .name)
         label = try c.decode(String.self, forKey: .label)
@@ -463,8 +481,11 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
     }
 
     static let defaults: [VideoModelSpec] = [
+        // LibTV
         VideoModelSpec(
             id: "wan_3_0",
+            platform: "libtv",
+            platformLabel: "LibTV",
             key: "wanx3.0",
             name: "Wan 3.0",
             label: "Wan 3.0（480P 默认 · 2–30s）",
@@ -478,7 +499,41 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             supportsPortraitCheck: false
         ),
         VideoModelSpec(
+            id: "happywan",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            key: "happywan",
+            name: "HappyWan",
+            label: "HappyWan（480P/720P/1080P · 2–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 45,
+            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "happywan_prime",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            key: "happywan-prime",
+            name: "HappyWan-Prime",
+            label: "HappyWan-Prime（更快 · 480P/720P/1080P · 2–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 45,
+            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
             id: "seedance_2_5",
+            platform: "libtv",
+            platformLabel: "LibTV",
             key: "star-video2.5",
             name: "Seedance 2.5",
             label: "Seedance 2.5（全能参考）",
@@ -493,6 +548,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         ),
         VideoModelSpec(
             id: "seedance_2_5_flash",
+            platform: "libtv",
+            platformLabel: "LibTV",
             key: "star-video2.5-flash",
             name: "Seedance 2.5 Flash",
             label: "Seedance 2.5 Flash（高性价比）",
@@ -507,6 +564,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         ),
         VideoModelSpec(
             id: "seedance_2_5_draft",
+            platform: "libtv",
+            platformLabel: "LibTV",
             key: "star-video2.5-draft",
             name: "Seedance 2.5（样片模式）",
             label: "Seedance 2.5 样片（480P）",
@@ -521,6 +580,8 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         ),
         VideoModelSpec(
             id: "magi_2",
+            platform: "libtv",
+            platformLabel: "LibTV",
             key: "magi-2",
             name: "MAGI-2",
             label: "MAGI-2（1080P）",
@@ -531,6 +592,168 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
             counts: [1, 2, 4],
             supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        // 即梦 (Dreamina)
+        VideoModelSpec(
+            id: "dreamina_happywan",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "dreamina_happywan",
+            name: "HappyWan",
+            label: "HappyWan（480P/720P/1080P · 4–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 4,
+            maxDuration: 45,
+            ratios: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "dreamina_seedance_2_5",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "seedance_2.5",
+            name: "Seedance 2.5",
+            label: "Seedance 2.5（全能参考 · 4–30s）",
+            resolutions: ["480p", "720p", "1080p", "4k"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "dreamina_seedance_2_5_flash",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "seedance_2.5_flash",
+            name: "Seedance 2.5 Flash",
+            label: "Seedance 2.5 Flash（高性价比 · 4–30s）",
+            resolutions: ["480p", "720p"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "dreamina_seedance_2_5_draft",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "seedance_2.5_draft",
+            name: "Seedance 2.5（样片模式）",
+            label: "Seedance 2.5 样片（480P）",
+            resolutions: ["480p"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "dreamina_wan_3_0",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "wan_3.0",
+            name: "Wan 3.0",
+            label: "Wan 3.0（720P/1080P · 4–15s）",
+            resolutions: ["720P", "1080P"],
+            defaultResolution: "720P",
+            minDuration: 4,
+            maxDuration: 15,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "dreamina_wan_3_0_prime",
+            platform: "dreamina",
+            platformLabel: "即梦 (Dreamina)",
+            key: "wan_3.0_prime",
+            name: "Wan 3.0 Prime",
+            label: "Wan 3.0 Prime（720P/1080P · 4–15s）",
+            resolutions: ["720P", "1080P"],
+            defaultResolution: "720P",
+            minDuration: 4,
+            maxDuration: 15,
+            ratios: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: false,
+            supportsPortraitCheck: false
+        ),
+        // Flova
+        VideoModelSpec(
+            id: "flova_happywan",
+            platform: "flova",
+            platformLabel: "Flova",
+            key: "happywan",
+            name: "HappyWan",
+            label: "HappyWan（480P/720P/1080P · 4–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 4,
+            maxDuration: 45,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "flova_wan_3_0",
+            platform: "flova",
+            platformLabel: "Flova",
+            key: "wan_3_0",
+            name: "Wan 3.0",
+            label: "Wan 3.0（480P/720P/1080P · 4–30s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "flova_seedance_2_5",
+            platform: "flova",
+            platformLabel: "Flova",
+            key: "seedance_2_5",
+            name: "Seedance 2.5",
+            label: "Seedance 2.5（480P/720P/1080P · 4–30s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false
+        ),
+        VideoModelSpec(
+            id: "flova_seedance_2_5_flash",
+            platform: "flova",
+            platformLabel: "Flova",
+            key: "seedance_2_5_flash",
+            name: "Seedance 2.5 Flash",
+            label: "Seedance 2.5 Flash（480P/720P · 4–30s）",
+            resolutions: ["480P", "720P"],
+            defaultResolution: "480P",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1],
+            supportsSoundToggle: true,
             supportsPortraitCheck: false
         )
     ]
