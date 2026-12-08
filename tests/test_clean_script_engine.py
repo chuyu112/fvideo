@@ -192,3 +192,33 @@ def test_hit_originals_hot_reloads_on_mtime_and_director_forwards_host_share(tmp
         {"host_share_tenths": 5},
     )
     assert merged["request"]["host_share_tenths"] == 7
+
+
+def test_region_agent_profiles_and_corpus_isolation(tmp_path: Path) -> None:
+    from workflows.clean_script_engine import format_region_hit_corpus, load_region_agent_profile
+    from workflows.shihuaji_assets import load_hit_originals_101
+
+    tw_rules = load_region_agent_profile("tw")
+    hk_rules = load_region_agent_profile("hk")
+    sg_rules = load_region_agent_profile("sg")
+    ca_rules = load_region_agent_profile("ca")
+    assert "台湾地区专属 Agent 规则" in tw_rules and "扣888" in tw_rules
+    assert "香港地区专属 Agent 规则" in hk_rules and "地道香港粤语" in hk_rules
+    assert "新加坡地区专属 Agent 规则" in sg_rules and "严禁大衣" in sg_rules
+    assert "默认兜底" in ca_rules
+
+    entries = load_hit_originals_101()
+    tw_corpus = format_region_hit_corpus("tw", entries)
+    sg_corpus = format_region_hit_corpus("sg", entries)
+    hk_corpus = format_region_hit_corpus("hk", entries)
+    assert "台湾专属池" in tw_corpus and "|香港]" not in tw_corpus and "|新加坡]" not in tw_corpus
+    assert "新加坡专属池" in sg_corpus and "|香港]" not in sg_corpus and "|台湾]" not in sg_corpus
+    assert "香港专属池" in hk_corpus and "|香港]" in hk_corpus
+
+    # Hot reload when a region profile markdown file changes on disk
+    custom_dir = tmp_path / "regions"
+    custom_dir.mkdir()
+    (custom_dir / "tw.md").write_text("# 台湾规则 v1\n", encoding="utf-8")
+    assert "v1" in load_region_agent_profile("tw", regions_dir=custom_dir)
+    (custom_dir / "tw.md").write_text("# 台湾规则 v2\n", encoding="utf-8")
+    assert "v2" in load_region_agent_profile("tw", regions_dir=custom_dir)

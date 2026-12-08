@@ -18,6 +18,112 @@ from typing import Any
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
 _REF200_CACHE: tuple[float, list[dict[str, str]]] | None = None
+_REGIONS_SKILL_DIR = Path(__file__).resolve().parent.parent / "skills" / "regions"
+_REGION_PROFILE_CACHE: dict[str, tuple[int, str]] = {}
+
+_REGION_CORPUS_NAMES: dict[str, str] = {
+    "tw": "台湾",
+    "hk": "香港",
+    "sg": "新加坡",
+    "jp": "日本",
+}
+
+
+def load_region_agent_profile(
+    profile_id: str,
+    regions_dir: Path | None = None,
+    *,
+    section: str = "all",
+) -> str:
+    """Load `skills/regions/<id>.md` (mtime-cached hot reload), optionally slicing `copy` vs `visual` section."""
+    base = regions_dir or _REGIONS_SKILL_DIR
+    safe_id = "".join(ch for ch in str(profile_id or "").lower() if ch.isalnum() or ch in ("_", "-"))
+    target = base / f"{safe_id}.md" if safe_id else base / "_default.md"
+    if not target.is_file():
+        target = base / "_default.md"
+    if not target.is_file():
+        return ""
+    key = str(target.resolve())
+    try:
+        mtime_ns = target.stat().st_mtime_ns
+    except OSError:
+        return ""
+    cached = _REGION_PROFILE_CACHE.get(key)
+    if cached is not None and cached[0] == mtime_ns:
+        text = cached[1]
+    else:
+        text = target.read_text(encoding="utf-8").strip()
+        _REGION_PROFILE_CACHE[key] = (mtime_ns, text)
+    if section == "all":
+        return text
+    lines = text.splitlines()
+    title = lines[0] if lines and lines[0].startswith("# ") else ""
+    parts: list[str] = [title] if title else []
+    cur_heading = ""
+    cur_buf: list[str] = []
+
+    def _flush() -> None:
+        if not cur_heading or not cur_buf:
+            return
+        is_visual = "画面" in cur_heading or "地标" in cur_heading
+        if (section == "copy" and not is_visual) or (section == "visual" and is_visual):
+            parts.append(cur_heading)
+            parts.extend(cur_buf)
+
+    for ln in lines[1:] if title else lines:
+        if ln.startswith("## "):
+            _flush()
+            cur_heading = ln
+            cur_buf = []
+        elif cur_heading:
+            cur_buf.append(ln)
+    _flush()
+    return "\n".join(parts).strip() if len(parts) > 1 else text
+
+
+def format_region_hit_corpus(
+    profile_id: str,
+    entries: list[dict[str, Any]],
+) -> str:
+    """Build a region-isolated hit-copy corpus block so TW/HK/SG never cross-contaminate dialects."""
+    if not entries:
+        return ""
+    target_region = _REGION_CORPUS_NAMES.get(str(profile_id or "").lower(), "")
+    local_entries = [e for e in entries if target_region and e.get("region") == target_region]
+    mandarin_pool = [e for e in entries if e.get("region") in {"台湾", "新加坡"}]
+
+    # TW (28) & SG (25): pure 100% regional hit originals, zero cross-dialect contamination
+    if len(local_entries) >= 15:
+        lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in local_entries]
+        return (
+            f"【101条实测跑量真爆款口播全集 · {target_region}专属池（{len(local_entries)} 条本地区成品翡翠原话，"
+            "学这种真人说话节奏与自然口语，自由原创绝不照抄）】\n"
+            + "\n".join(lines)
+        )
+
+    # HK (7 Cantonese originals): prioritize all HK Cantonese hits + concise rhythm refs
+    if local_entries:
+        local_lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in local_entries]
+        rhythm_refs = mandarin_pool[:12]
+        rhythm_lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in rhythm_refs]
+        parts = [
+            f"【101条实测跑量真爆款口播全集 · {target_region}专属池（{len(local_entries)} 条本地区原话，重点学本地区口语与语感）】",
+            "\n".join(local_lines),
+        ]
+        if rhythm_lines:
+            parts.append(
+                f"\n【节奏结构补充参考（{len(rhythm_lines)} 条，仅学开场与转折节奏，输出必须 100% 用{target_region}本地区语言）】"
+            )
+            parts.append("\n".join(rhythm_lines))
+        return "\n".join(parts)
+
+    # Other overseas markets (MY/TH/US/CA/AU/UK/etc.): clean Mandarin finished-jade pool (no HK Cantonese mix)
+    pool = mandarin_pool or entries
+    lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in pool]
+    return (
+        f"【101条实测跑量真爆款口播全集（{len(pool)} 条成品翡翠真爆款原话，学真人说话节奏，自由原创绝不照抄）】\n"
+        + "\n".join(lines)
+    )
 
 OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
@@ -200,6 +306,7 @@ def build_clean_stage1_prompt(
     duration_rule: str,
     suggested_cta: str,
     slogan: str,
+    region_agent_rules: str = "",
     recent_history: list[dict[str, Any]] | None = None,
     batch_used_briefs: list[dict[str, Any]] | None = None,
     brand_brief: str = "",
@@ -214,7 +321,9 @@ def build_clean_stage1_prompt(
         else "视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲自挑翡翠、欣赏翡翠、听讲解等体验（也可以介绍展厅，品茶赏翠偶尔出现即可，不要每条都写喝茶，也不要中途突然自称老板）。"
     )
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
-    prefix = f"{hit_corpus_block}\n\n{playbook_notes}" if playbook_notes else hit_corpus_block
+    region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
+    prefix_parts = [p for p in (hit_corpus_block, region_rules, playbook_notes) if p]
+    prefix = "\n\n".join(prefix_parts)
 
     extra_parts: list[str] = []
     if topic is not None:
@@ -323,9 +432,11 @@ def build_clean_stage2_prompt(
         else f"货品与展厅（{lobby_tag}）可以同时出现，全片保持统一的真实自然滤镜与纪实美术风格。"
     )
 
+    region_rules = load_region_agent_profile(profile.id, section="visual").strip()
+    region_block = f"\n【{profile.name}地区专属规则】\n{region_rules}\n" if region_rules else ""
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
     return f"""第 3 步 视频提示词。为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
-
+{region_block}
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}

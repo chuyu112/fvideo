@@ -3354,7 +3354,11 @@ def build_stage1_copywriter_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
 ) -> str:
-    from workflows.clean_script_engine import build_clean_stage1_prompt
+    from workflows.clean_script_engine import (
+        build_clean_stage1_prompt,
+        format_region_hit_corpus,
+        load_region_agent_profile,
+    )
 
     is_host = (
         skeleton.get("role_mode") == "host"
@@ -3378,12 +3382,13 @@ def build_stage1_copywriter_prompt(
 
     opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
-    hit_corpus_block = format_hit_originals_101_block()
+    hit_corpus_block = format_region_hit_corpus(profile.id, load_hit_originals_101())
     if not hit_corpus_block:
         ad_format = get_skeleton_ad_format(skeleton)
         ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_host)
         hit_corpus_block = f"【真爆款口语标杆】\n1) {ex1}\n2) {ex2}"
     playbook_notes = load_copy_brain_playbook_notes()
+    region_agent_rules = load_region_agent_profile(profile.id, section="copy")
 
     cta_pool = (
         ("加一", "六六六", "八八八", "翡翠", "新款", "畫冊", "圖冊")
@@ -3404,6 +3409,7 @@ def build_stage1_copywriter_prompt(
         role_mode=role_mode,
         hit_corpus_block=hit_corpus_block,
         playbook_notes=playbook_notes,
+        region_agent_rules=region_agent_rules,
         opening_markers=opening_markers,
         duration_rule=duration_rule,
         suggested_cta=suggested_cta,
