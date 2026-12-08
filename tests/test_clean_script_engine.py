@@ -148,7 +148,7 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "销售和服务员全程闭嘴或不出镜" in prompt
     assert "不自转、不发光" in prompt
     assert "末尾留 1 秒微笑定格" in prompt
-    assert "花花开心赏翠品茶" in prompt
+    assert "品茶赏翠偶尔穿插" in prompt
 
     synced = sync_prompt_duration_spec(prompt, 24)
     assert "23.0秒前自然说完，最后1.0秒闭唇微笑定格" in synced
