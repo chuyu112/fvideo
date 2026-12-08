@@ -446,7 +446,11 @@ class PostEditJobReq(BaseModel):
     crop_bottom_ratio: float = 0.0
     keep_silent_track: bool = True
     subtitle_text: str | None = None
+    zh_script: str = "original"  # original | zh_hans | zh_hant
+    bilingual: bool = False
+    english_subtitle_text: str | None = None
     font_size: int = 38
+    en_font_size: int | None = None
     mask_bottom_ratio: float = 0.0
     bottom_ratio: float = 0.16
     blur_strength: int = 12
@@ -2783,10 +2787,69 @@ def build_studio_router() -> APIRouter:
             dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
             label = f"FFmpeg 剪裁完成（{dur_after:.1f}s）"
         elif op == "add_subtitles":
+            from transports.media_pool import MediaProcessPool
+
             sub_txt = (req.subtitle_text or job.get("copywriting") or "").strip()
             if not sub_txt:
                 raise HTTPException(status_code=400, detail="请填写字幕文案")
-            out_mp4 = out_dir / f"{base_stem}_sub_{stamp}.mp4"
+            zh_script = str(req.zh_script or "original").strip().lower()
+            if zh_script not in {"original", "zh_hans", "zh_hant"}:
+                zh_script = "original"
+            converted_zh = MediaProcessPool.convert_chinese_script(sub_txt, zh_script)
+            zh_segments = MediaProcessPool.segment_subtitle_text(converted_zh)
+
+            secondary_text = str(req.english_subtitle_text or "").strip()
+            secondary_lines: list[str] | None = None
+            if req.bilingual and not secondary_text:
+                llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
+                llm_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
+                tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
+                tr_schema = {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["lines"],
+                    "properties": {
+                        "lines": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "minItems": len(zh_segments),
+                            "maxItems": len(zh_segments),
+                        }
+                    },
+                }
+                numbered = "\n".join(f"{i}. {seg}" for i, seg in enumerate(zh_segments, start=1))
+                tr_prompt = (
+                    "Translate each numbered Chinese jade jewelry video subtitle line into concise, natural English "
+                    "subtitles (one short English subtitle per line, preserving brand name 'Shihuaji Jewelry'). "
+                    f"Output strictly JSON with `lines` array of EXACT length {len(zh_segments)}. "
+                    "Do not execute any commands or access files.\n\n"
+                    f"{numbered}"
+                )
+                tr_payload: dict[str, Any] = {"prompt": tr_prompt}
+                if tr_model:
+                    tr_payload["model"] = tr_model
+                if tr_effort:
+                    tr_payload["reasoning_effort"] = tr_effort
+                tr_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.LLM_STRUCTURED,
+                        run_id=run_id,
+                        node_name=f"post.sub_en.{job_id}",
+                        payload=tr_payload,
+                        output_schema=tr_schema,
+                        preferred_provider=tr_provider,
+                        allow_fallback=True,
+                        idempotent=True,
+                        timeout_sec=120,
+                    ),
+                    budget_state={},
+                )
+                raw_lines = tr_res.data.get("lines") if isinstance(tr_res.data, dict) else None
+                if isinstance(raw_lines, list) and any(str(x).strip() for x in raw_lines):
+                    secondary_lines = [str(x).strip() for x in raw_lines]
+                    secondary_text = "\n".join(secondary_lines)
+
+            out_mp4 = out_dir / f"{base_stem}_{'bisub' if req.bilingual else 'sub'}_{stamp}.mp4"
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS,
@@ -2796,8 +2859,12 @@ def build_studio_router() -> APIRouter:
                         "operation": "burn_styled_subtitles",
                         "file_path": src_video,
                         "output_path": str(out_mp4),
-                        "text": sub_txt,
+                        "text": converted_zh,
+                        "zh_script": zh_script,
+                        "secondary_text": secondary_text if req.bilingual else "",
+                        "secondary_lines": secondary_lines if req.bilingual else None,
                         "font_size": req.font_size,
+                        "en_font_size": req.en_font_size,
                         "mask_bottom_ratio": req.mask_bottom_ratio,
                     },
                     input_files=[src_video],
@@ -2805,7 +2872,12 @@ def build_studio_router() -> APIRouter:
                 ),
                 budget_state={},
             )
-            label = "FFmpeg 一键压制样式字幕"
+            script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
+            label = (
+                f"FFmpeg 压制中英双字幕（{script_tag}+EN）"
+                if req.bilingual
+                else f"FFmpeg 压制字幕（{script_tag}）"
+            )
         elif op == "remove_subtitles_ffmpeg":
             out_mp4 = out_dir / f"{base_stem}_blursub_{stamp}.mp4"
             res = await rt.executor.execute(

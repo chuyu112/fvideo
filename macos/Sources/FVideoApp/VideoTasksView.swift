@@ -1244,40 +1244,93 @@ private struct VideoPostEditSheet: View {
                 .padding(8)
             }
 
-            GroupBox(label: Label("配字幕（FFmpeg libass 自动分句压制 · 零成本）", systemImage: "captions.bubble.fill")) {
+            GroupBox(label: Label("配字幕（FFmpeg libass 自动分句 · 支持简繁与中英双字幕）", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("自动按标点与发声字数比例切分时间轴，使用粗体白字黑描边样式硬压制到视频底部。")
+                    Text("自动按标点与字数比例同步时间轴，支持一键简繁转换及中英双语硬字幕（中文在上、英文在下）。")
                         .font(.caption)
                         .foregroundColor(.secondary)
+
+                    HStack(spacing: 12) {
+                        Text("中文格式")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                        Picker("", selection: $vm.postSubtitleZhScript) {
+                            Text("原样").tag("original")
+                            Text("简体中文").tag("zh_hans")
+                            Text("繁体中文").tag("zh_hant")
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 210)
+                        .controlSize(.small)
+
+                        Toggle("中英双字幕（中文 + English）", isOn: $vm.postSubtitleBilingual)
+                            .font(.caption.bold())
+                            .toggleStyle(.checkbox)
+
+                        Spacer()
+                    }
+
                     TextEditor(text: $vm.postSubtitleText)
                         .font(.callout)
                         .frame(height: 82)
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
-                    HStack {
-                        Stepper("字号：\(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 24...56, step: 2)
+
+                    if vm.postSubtitleBilingual {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("英文字幕（留空将自动按中文分句 1 对 1 翻译；也可手动粘贴，每行对应一句）")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            TextEditor(text: $vm.postSubtitleEnglishText)
+                                .font(.callout)
+                                .frame(height: 64)
+                                .padding(4)
+                                .background(Color(NSColor.textBackgroundColor))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Stepper("中文字号：\(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 24...56, step: 2)
                             .font(.caption)
                             .controlSize(.small)
-                        Toggle("先加底部暗色遮罩", isOn: $vm.postSubtitleMaskBottom)
+                        if vm.postSubtitleBilingual {
+                            Stepper("英文字号：\(vm.postSubtitleEnFontSize)", value: $vm.postSubtitleEnFontSize, in: 16...40, step: 2)
+                                .font(.caption)
+                                .controlSize(.small)
+                        }
+                        Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
                             .font(.caption)
                             .toggleStyle(.checkbox)
                         Spacer()
                         Button(action: {
                             Task {
+                                var params: [String: Any] = [
+                                    "subtitle_text": vm.postSubtitleText,
+                                    "zh_script": vm.postSubtitleZhScript,
+                                    "bilingual": vm.postSubtitleBilingual,
+                                    "font_size": vm.postSubtitleFontSize,
+                                    "en_font_size": vm.postSubtitleEnFontSize,
+                                    "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
+                                ]
+                                let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if vm.postSubtitleBilingual && !enTrim.isEmpty {
+                                    params["english_subtitle_text"] = enTrim
+                                }
                                 await vm.postEditJob(
                                     jobId: jobId,
                                     operation: "add_subtitles",
-                                    extraParams: [
-                                        "subtitle_text": vm.postSubtitleText,
-                                        "font_size": vm.postSubtitleFontSize,
-                                        "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
-                                    ]
+                                    extraParams: params
                                 )
                             }
                         }) {
-                            Label("FFmpeg 一键压制字幕", systemImage: "captions.bubble.fill")
-                                .font(.caption.bold())
+                            Label(
+                                vm.postSubtitleBilingual ? "FFmpeg 压制中英双字幕" : "FFmpeg 一键压制字幕",
+                                systemImage: "captions.bubble.fill"
+                            )
+                            .font(.caption.bold())
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(

@@ -198,7 +198,11 @@ final class AppViewModel: ObservableObject {
     @Published var postBlurBottomPct: Double = 16.0
     @Published var postCleanSubResolution: String = "480p"
     @Published var postSubtitleText: String = ""
+    @Published var postSubtitleZhScript: String = "original"
+    @Published var postSubtitleBilingual: Bool = false
+    @Published var postSubtitleEnglishText: String = ""
     @Published var postSubtitleFontSize: Int = 38
+    @Published var postSubtitleEnFontSize: Int = 24
     @Published var postSubtitleMaskBottom: Bool = false
     @Published var postAudioProvider: String = "jimeng.seed_audio_15"
     @Published var postAudioMode: String = "dual_pass"
@@ -220,6 +224,16 @@ final class AppViewModel: ObservableObject {
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
             postSubtitleText = j.copywriting
+            postSubtitleEnglishText = ""
+            let regLower = j.region.lowercased()
+            if j.region.contains("台湾") || j.region.contains("台灣") || j.region.contains("香港")
+                || regLower.contains("taiwan") || regLower.contains("hong kong") {
+                postSubtitleZhScript = "zh_hant"
+            } else if !j.region.isEmpty {
+                postSubtitleZhScript = "zh_hans"
+            } else {
+                postSubtitleZhScript = "original"
+            }
             postAudioMode = hasVid ? "dual_pass" : "dialogue"
             postAudioPrompt = hasVid ? "" : j.copywriting
             postSfxPrompt = ""

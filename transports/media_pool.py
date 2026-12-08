@@ -2056,16 +2056,24 @@ class MediaProcessPool:
         return {"output_path": str(dst), "probe": meta, "bottom_ratio": ratio}
 
     @staticmethod
-    def _build_ass_from_copywriting(
-        text: str,
-        duration_sec: float,
-        *,
-        play_res_x: int = 720,
-        play_res_y: int = 1280,
-        font_size: int = 38,
-        margin_v: int = 110,
-    ) -> str:
-        """Auto-segment Chinese/Cantonese copywriting proportionally into crisp styled ASS subtitles."""
+    def convert_chinese_script(text: str, zh_script: str = "original") -> str:
+        """Convert Chinese subtitle text to Simplified (`zh_hans`) or Traditional (`zh_hant`)."""
+        mode = str(zh_script or "original").strip().lower()
+        if not text or mode in {"", "original", "auto", "keep"}:
+            return text
+        try:
+            import zhconv
+        except ImportError:
+            return text
+        if mode in {"zh_hans", "zh-cn", "sc", "simplified", "简体"}:
+            return str(zhconv.convert(text, "zh-cn"))
+        if mode in {"zh_hant", "zh-tw", "zh-hk", "tc", "traditional", "繁体", "繁體"}:
+            return str(zhconv.convert(text, "zh-hant"))
+        return text
+
+    @staticmethod
+    def segment_subtitle_text(text: str) -> list[str]:
+        """Split Chinese/Cantonese copywriting cleanly into balanced <=16-char caption lines."""
         cleaned = re.sub(r"\s+", " ", (text or "").strip())
         if not cleaned:
             raise NonRetryableTransportError("字幕文案不能为空")
@@ -2079,14 +2087,99 @@ class MediaProcessPool:
             if len(seg) <= 16:
                 chunks.append(seg)
             else:
-                # Split long clauses cleanly into balanced <=14-char lines
                 step = 13
                 for i in range(0, len(seg), step):
                     part = seg[i : i + step].strip()
                     if part:
                         chunks.append(part)
-        if not chunks:
-            chunks = [cleaned[:16]]
+        return chunks or [cleaned[:16]]
+
+    @staticmethod
+    def _align_secondary_lines(
+        target_count: int,
+        *,
+        secondary_lines: list[str] | None = None,
+        secondary_text: str = "",
+    ) -> list[str]:
+        """Align English (or any secondary language) subtitle lines 1-to-1 with primary chunks."""
+        if target_count <= 0:
+            return []
+        if secondary_lines:
+            cleaned = [re.sub(r"\s+", " ", str(s or "").strip()) for s in secondary_lines]
+            if any(cleaned):
+                if len(cleaned) >= target_count:
+                    return cleaned[:target_count]
+                return cleaned + [""] * (target_count - len(cleaned))
+        raw = (secondary_text or "").strip()
+        if not raw:
+            return []
+        explicit_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in raw.splitlines() if ln.strip()]
+        if len(explicit_lines) == target_count:
+            return explicit_lines
+        if len(explicit_lines) > 1:
+            clauses = explicit_lines
+        else:
+            clauses = [c.strip() for c in re.split(r"(?<=[.!?;,])\s+", raw) if c.strip()]
+        if len(clauses) == target_count:
+            return clauses
+        # Proportionally distribute words across target_count slots so timing stays smooth
+        words = raw.split()
+        if not words:
+            return [""] * target_count
+        if len(clauses) > target_count:
+            out: list[str] = []
+            for idx in range(target_count):
+                s_i = round(idx * len(clauses) / target_count)
+                e_i = round((idx + 1) * len(clauses) / target_count)
+                out.append(" ".join(clauses[s_i:e_i]).strip())
+            return out
+        # len(clauses) < target_count: preserve existing line/clause boundaries by
+        # iteratively splitting the longest multi-word clause at punctuation or midpoint.
+        slots = list(clauses)
+        while len(slots) < target_count:
+            longest_idx = max(range(len(slots)), key=lambda i: len(slots[i].split()))
+            candidate = slots[longest_idx]
+            sub_clauses = [c.strip() for c in re.split(r"(?<=[.!?;,])\s+", candidate) if c.strip()]
+            if len(sub_clauses) >= 2:
+                mid = len(sub_clauses) // 2
+                left = " ".join(sub_clauses[:mid]).strip()
+                right = " ".join(sub_clauses[mid:]).strip()
+                slots[longest_idx : longest_idx + 1] = [left, right]
+                continue
+            c_words = candidate.split()
+            if len(c_words) >= 2:
+                mid = len(c_words) // 2
+                slots[longest_idx : longest_idx + 1] = [
+                    " ".join(c_words[:mid]),
+                    " ".join(c_words[mid:]),
+                ]
+            else:
+                slots.append("")
+        return slots[:target_count]
+
+    @staticmethod
+    def _build_ass_from_copywriting(
+        text: str,
+        duration_sec: float,
+        *,
+        play_res_x: int = 720,
+        play_res_y: int = 1280,
+        font_size: int = 38,
+        margin_v: int = 110,
+        zh_script: str = "original",
+        secondary_text: str = "",
+        secondary_lines: list[str] | None = None,
+        en_font_size: int | None = None,
+    ) -> str:
+        """Auto-segment copywriting into crisp single- or bilingual (ZH SC/TC + EN) ASS subtitles."""
+        converted = MediaProcessPool.convert_chinese_script(text, zh_script)
+        chunks = MediaProcessPool.segment_subtitle_text(converted)
+        en_lines = MediaProcessPool._align_secondary_lines(
+            len(chunks),
+            secondary_lines=secondary_lines,
+            secondary_text=secondary_text,
+        )
+        has_secondary = bool(en_lines and any(en_lines))
 
         speak_span = max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2))
         weights = [max(2, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
@@ -2102,6 +2195,20 @@ class MediaProcessPool:
             h = total_m // 60
             return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
+        primary_font = "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
+        eff_en_fs = max(16, int(en_font_size) if en_font_size else round(font_size * 0.62))
+        primary_margin_v = margin_v + round(eff_en_fs * 1.9) + 12 if has_secondary else margin_v
+
+        styles = [
+            f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,"
+            f"-1,0,0,0,100,100,1,0,1,3,1,2,36,36,{primary_margin_v},1"
+        ]
+        if has_secondary:
+            styles.append(
+                f"Style: Secondary,Helvetica Neue,{eff_en_fs},&H00E8F6FF,&H0000FFFF,&H00000000,&H90000000,"
+                f"0,0,0,0,100,100,0.4,0,1,2,1,2,36,36,{margin_v},1"
+            )
+
         header = (
             "[Script Info]\n"
             "ScriptType: v4.00+\n"
@@ -2113,20 +2220,23 @@ class MediaProcessPool:
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
             "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
             "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-            f"Style: Default,PingFang SC,{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,"
-            f"-1,0,0,0,100,100,1,0,1,3,1,2,36,36,{margin_v},1\n\n"
+            + "\n".join(styles)
+            + "\n\n"
             "[Events]\n"
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         )
         lines = [header]
         cursor = 0.0
-        for seg, w in zip(chunks, weights, strict=True):
+        for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
             seg_dur = speak_span * (w / total_w)
             t0 = cursor
             t1 = min(duration_sec, cursor + max(0.35, seg_dur))
             cursor = t1
             safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
             lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
+            if has_secondary and idx < len(en_lines) and en_lines[idx]:
+                safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
         return "".join(lines)
 
     async def burn_styled_subtitles(
@@ -2138,8 +2248,12 @@ class MediaProcessPool:
         font_size: int = 38,
         margin_v: int = 110,
         mask_bottom_ratio: float = 0.0,
+        zh_script: str = "original",
+        secondary_text: str = "",
+        secondary_lines: list[str] | None = None,
+        en_font_size: int | None = None,
     ) -> dict[str, Any]:
-        """Auto-time copywriting into ASS captions and burn onto video via FFmpeg libass."""
+        """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass."""
         src = Path(video_path)
         dst = Path(out_mp4)
         if not src.is_file():
@@ -2150,6 +2264,11 @@ class MediaProcessPool:
         w = int(meta.get("width") or 720)
         h = int(meta.get("height") or 1280)
         scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
+        scale_en_fs = (
+            max(16, round(int(en_font_size) * (min(w, h) / 720.0)))
+            if en_font_size
+            else max(16, round(scale_fs * 0.62))
+        )
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 
         ass_path = dst.with_suffix(".ass")
@@ -2160,6 +2279,10 @@ class MediaProcessPool:
             play_res_y=h,
             font_size=scale_fs,
             margin_v=scale_mv,
+            zh_script=zh_script,
+            secondary_text=secondary_text,
+            secondary_lines=secondary_lines,
+            en_font_size=scale_en_fs,
         )
         ass_path.write_text(ass_content, encoding="utf-8")
 
@@ -2197,11 +2320,14 @@ class MediaProcessPool:
         if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
             raise NonRetryableTransportError(f"ffmpeg burn_styled_subtitles failed: {stderr[-300:]}")
         out_meta = await self.probe(dst)
+        is_bilingual = bool((secondary_text or "").strip() or (secondary_lines and any(secondary_lines)))
         return {
             "output_path": str(dst),
             "ass_path": str(ass_path),
             "probe": out_meta,
-            "subtitle_mode": "burned_ass",
+            "subtitle_mode": "burned_bilingual_ass" if is_bilingual else "burned_ass",
+            "zh_script": zh_script,
+            "bilingual": is_bilingual,
         }
 
 
@@ -2378,6 +2504,7 @@ class MediaPoolProvider(BaseProvider):
                 blur_strength=int(req.payload.get("blur_strength", 12)),
             )
         elif op == "burn_styled_subtitles":
+            raw_sec_lines = req.payload.get("secondary_lines")
             data = await self.pool.burn_styled_subtitles(
                 file_path,
                 req.payload["output_path"],
@@ -2385,6 +2512,10 @@ class MediaPoolProvider(BaseProvider):
                 font_size=int(req.payload.get("font_size", 38)),
                 margin_v=int(req.payload.get("margin_v", 110)),
                 mask_bottom_ratio=float(req.payload.get("mask_bottom_ratio", 0.0)),
+                zh_script=str(req.payload.get("zh_script") or "original"),
+                secondary_text=str(req.payload.get("secondary_text") or ""),
+                secondary_lines=[str(x) for x in raw_sec_lines] if isinstance(raw_sec_lines, list) else None,
+                en_font_size=int(req.payload["en_font_size"]) if req.payload.get("en_font_size") else None,
             )
         elif op == "split_image_grid":
             data = await self.pool.split_image_grid(

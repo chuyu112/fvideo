@@ -799,16 +799,24 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             and not (str(j.get("outfit_path") or "").strip() and Path(str(j.get("outfit_path") or "")).is_file())
         ]
         if active_jobs_needing_outfit and wardrobe_refs:
-            auto_assigned = select_wardrobe_outfits(
-                wardrobe_refs,
-                len(active_jobs_needing_outfit),
-                mode=wardrobe_mode,
-                start_index=wardrobe_start_index,
-            )
-            for j, outfit in zip(active_jobs_needing_outfit, auto_assigned):
-                j["outfit_id"] = outfit["id"]
-                j["outfit_name"] = outfit["name"]
-                j["outfit_path"] = outfit["path"]
+            by_reg: dict[str, list[dict[str, Any]]] = {}
+            for j in active_jobs_needing_outfit:
+                rid = get_region_agent(str(j.get("region") or "")).region_id
+                by_reg.setdefault(rid, []).append(j)
+            reg_offset = 0
+            for rid, reg_jobs in by_reg.items():
+                reg_pool = get_region_agent(rid).filter_wardrobe_outfits(wardrobe_refs)
+                auto_assigned = select_wardrobe_outfits(
+                    reg_pool,
+                    len(reg_jobs),
+                    mode=wardrobe_mode,
+                    start_index=wardrobe_start_index + reg_offset,
+                )
+                for j, outfit in zip(reg_jobs, auto_assigned):
+                    j["outfit_id"] = outfit["id"]
+                    j["outfit_name"] = outfit["name"]
+                    j["outfit_path"] = outfit["path"]
+                reg_offset += len(reg_jobs)
 
         # Map every distinct protagonist outfit image actually used by targeted jobs to an upload slot
         upload_refs_by_slot: dict[str, dict[str, str]] = {r["slot"]: dict(r) for r in locked_refs}
