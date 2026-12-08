@@ -83,3 +83,27 @@ def test_concurrent_imports_preserve_all_entries_and_dedupe(tmp_path: Path) -> N
     assert len(catalog.load_catalog(tmp_path)["items"]) == 2
     assert (tmp_path / first["path"]).read_bytes() == b"a"
     assert (tmp_path / second["path"]).read_bytes() == b"b"
+
+
+def test_digest_cache_skips_redundant_reads_and_invalidates_on_replace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = put(tmp_path, "assets_library/garments/taipei_20/01_dress.png", b"v1-data")
+    first = catalog.load_catalog(tmp_path)["items"][0]["sha256"]
+
+    calls = 0
+    real_file_digest = catalog.hashlib.file_digest
+
+    def counting_digest(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_file_digest(*args, **kwargs)
+
+    monkeypatch.setattr(catalog.hashlib, "file_digest", counting_digest)
+    assert catalog.load_catalog(tmp_path)["items"][0]["sha256"] == first
+    assert calls == 0
+
+    source.write_bytes(b"v2-updated-content")
+    second = catalog.load_catalog(tmp_path)["items"][0]["sha256"]
+    assert second != first
+    assert calls == 1

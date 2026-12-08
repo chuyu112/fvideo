@@ -39,6 +39,7 @@ ALLOWED_OVERRIDE_KEYS = {
     "sample_count",
     "skeleton_mode",
     "skeleton_start_index",
+    "host_share_tenths",
 }
 
 

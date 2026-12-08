@@ -91,9 +91,19 @@ def _managed_file(root: Path, path: Path) -> bool:
     return any(path.is_relative_to(category_directory(root, cat)) for cat in WARDROBE_ITEM_CATEGORIES)
 
 
+_DIGEST_CACHE: dict[Path, tuple[int, int, str]] = {}
+
+
 def _digest(path: Path) -> str:
-    with path.open("rb") as image:
-        return hashlib.file_digest(image, "sha256").hexdigest()
+    resolved = path.resolve()
+    stat = resolved.stat()
+    cached = _DIGEST_CACHE.get(resolved)
+    if cached is not None and cached[0] == stat.st_size and cached[1] == stat.st_mtime_ns:
+        return cached[2]
+    with resolved.open("rb") as image:
+        digest = hashlib.file_digest(image, "sha256").hexdigest()
+    _DIGEST_CACHE[resolved] = (stat.st_size, stat.st_mtime_ns, digest)
+    return digest
 
 
 def _item_key(item: dict[str, Any]) -> tuple[str, str]:

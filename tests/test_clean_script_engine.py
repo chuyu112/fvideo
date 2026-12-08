@@ -171,3 +171,24 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "花花直接迎镜开口·背后是门头" in p_sf
     assert "香港粤语" in p_sf
     assert "@图片3=货品参考图" in p_sf and "@图片4=货品参考图" in p_sf
+
+
+def test_hit_originals_hot_reloads_on_mtime_and_director_forwards_host_share(tmp_path: Path) -> None:
+    from server.director_tasks import merge_dispatch
+    from workflows.shihuaji_assets import load_hit_originals_101
+
+    doc = tmp_path / "hits.md"
+    doc.write_text("### #001｜台湾 · test\n> 台灣的姐姐看過來，這批天然翡翠真透。\n", encoding="utf-8")
+    assert len(load_hit_originals_101(doc)) == 1
+    doc.write_text(
+        "### #001｜台湾 · test\n> 台灣的姐姐看過來，這批天然翡翠真透。\n\n"
+        "### #002｜香港 · test\n> 香港嘅姊妹睇下呢批翡翠手鐲好潤。\n",
+        encoding="utf-8",
+    )
+    assert len(load_hit_originals_101(doc)) == 2
+
+    merged = merge_dispatch(
+        {"market": "台湾", "count": 4, "overrides": {"host_share_tenths": 7}},
+        {"host_share_tenths": 5},
+    )
+    assert merged["request"]["host_share_tenths"] == 7

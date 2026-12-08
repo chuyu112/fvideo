@@ -3227,18 +3227,26 @@ _HIT_ORIGINALS_BRAND_SWAPS: tuple[tuple[str, str], ...] = (
     ("家人們", "姐妹們"),
     ("家人们", "姐妹们"),
 )
-_HIT_ORIGINALS_CACHE: tuple[str, list[dict[str, Any]]] | None = None
+_HIT_ORIGINALS_CACHE: tuple[str, int, list[dict[str, Any]]] | None = None
 
 
 def load_hit_originals_101(doc_path: Path | None = None) -> list[dict[str, Any]]:
-    """Load the real 101 hit ad-copy corpus from docs/101条锦蝉珠宝完整文案合集.md (filtering out raw-stone clips)."""
+    """Load the cleaned finished-jade hit ad-copy corpus (mtime-cached for instant hot reload)."""
     global _HIT_ORIGINALS_CACHE
     path = doc_path or (Path(__file__).resolve().parent.parent / "docs" / "101条锦蝉珠宝完整文案合集.md")
-    cache_key = str(path.resolve())
-    if _HIT_ORIGINALS_CACHE is not None and _HIT_ORIGINALS_CACHE[0] == cache_key:
-        return _HIT_ORIGINALS_CACHE[1]
     if not path.is_file():
         return []
+    cache_key = str(path.resolve())
+    try:
+        mtime_ns = path.stat().st_mtime_ns
+    except OSError:
+        return []
+    if (
+        _HIT_ORIGINALS_CACHE is not None
+        and _HIT_ORIGINALS_CACHE[0] == cache_key
+        and _HIT_ORIGINALS_CACHE[1] == mtime_ns
+    ):
+        return _HIT_ORIGINALS_CACHE[2]
     text = path.read_text(encoding="utf-8")
     sections = re.split(r"(?m)^### #(\d+)｜", text)[1:]
     entries: list[dict[str, Any]] = []
@@ -3254,7 +3262,7 @@ def load_hit_originals_101(doc_path: Path | None = None) -> list[dict[str, Any]]
         for old, new in _HIT_ORIGINALS_BRAND_SWAPS:
             spoken = spoken.replace(old, new)
         entries.append({"id": num, "region": region, "text": spoken})
-    _HIT_ORIGINALS_CACHE = (cache_key, entries)
+    _HIT_ORIGINALS_CACHE = (cache_key, mtime_ns, entries)
     return entries
 
 
