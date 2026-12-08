@@ -25,6 +25,15 @@ final class AppViewModel: ObservableObject {
     @Published var wardrobeBasePortraitPath: String? = nil
     @Published var showWardrobeManager: Bool = false
     @Published var wardrobeSheetTab: Int = 0 // 0 = 衣柜管理, 1 = AI 换装生图
+    @Published var wardrobeAssetCategory: WardrobeAssetCategory = .characters
+    @Published private(set) var wardrobeCatalog: [WardrobeCatalogItem] = []
+    @Published private(set) var isLoadingWardrobeCatalog = false
+    @Published private(set) var wardrobeCatalogError: String?
+    @Published var selectedGarmentIds: [String] = []
+    @Published var selectedHairstyleId: String?
+    @Published var selectedJewelryIds: [String] = []
+    @Published var selectedWatchId: String?
+    @Published var selectedShoeId: String?
     @Published var isWardrobeTargeted: Bool = false
     @Published var isGarmentDropTargeted: Bool = false
     @Published var manuallyPinnedOutfitJobIds: Set<String> = []
@@ -53,7 +62,7 @@ final class AppViewModel: ObservableObject {
     @Published var wardrobeExtraPrompt: String = "" {
         didSet { UserDefaults.standard.set(wardrobeExtraPrompt, forKey: "fvideo.wardrobeExtraPrompt") }
     }
-    @Published var wardrobeTryOnInputMode: Int = 0 // 0 = 服装图（单件/宫格自动识别）, 1 = 服装文字描述
+    @Published var wardrobeTryOnInputMode: Int = 2 // 0 = 上传服装图, 1 = 文字描述, 2 = 衣柜搭配
     @Published var wardrobeGarmentQueue: [GarmentDraftItem] = []
     @Published var wardrobeTextStylesInput: String = ""
     @Published var isSplittingWardrobeGrid: Bool = false
@@ -322,6 +331,7 @@ final class AppViewModel: ObservableObject {
 
         Task {
             await ensureMicrokernelServerRunning()
+            await loadWardrobeCatalog()
             await ensureDirectorRunning()
             await pushDirectorSelectionToPi()
             await refreshEnvironment()
@@ -1266,13 +1276,167 @@ final class AppViewModel: ObservableObject {
     func openWardrobeTryOnStudio() {
         refreshWardrobeFromDisk()
         wardrobeSheetTab = 1
+        wardrobeTryOnInputMode = 2
         showWardrobeManager = true
+        Task { await loadWardrobeCatalog() }
     }
 
     func openWardrobeManagerList() {
         refreshWardrobeFromDisk()
         wardrobeSheetTab = 0
+        wardrobeAssetCategory = .characters
         showWardrobeManager = true
+        Task { await loadWardrobeCatalog() }
+    }
+
+    private static let wardrobeCatalogEndpoint = "/api/v1/studio/wardrobe/catalog"
+
+    private func fetchWardrobeCatalog() async throws {
+        let object = try await apiRequest(method: "GET", path: Self.wardrobeCatalogEndpoint)
+        guard let items = object["items"] as? [[String: Any]] else { throw URLError(.cannotParseResponse) }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        wardrobeCatalog = try decoder.decode([WardrobeCatalogItem].self, from: JSONSerialization.data(withJSONObject: items))
+        let byCategory = Dictionary(grouping: wardrobeCatalog, by: \.category)
+        selectedGarmentIds = selectedGarmentIds.filter { id in byCategory[.garments]?.contains { $0.id == id } == true }
+        selectedJewelryIds = selectedJewelryIds.filter { id in byCategory[.jewelry]?.contains { $0.id == id } == true }
+        if byCategory[.hairstyles]?.contains(where: { $0.id == selectedHairstyleId }) != true { selectedHairstyleId = nil }
+        if byCategory[.watches]?.contains(where: { $0.id == selectedWatchId }) != true { selectedWatchId = nil }
+        if byCategory[.shoes]?.contains(where: { $0.id == selectedShoeId }) != true { selectedShoeId = nil }
+    }
+
+    func loadWardrobeCatalog() async {
+        guard !isLoadingWardrobeCatalog else { return }
+        isLoadingWardrobeCatalog = true
+        wardrobeCatalogError = nil
+        defer { isLoadingWardrobeCatalog = false }
+        do {
+            try await fetchWardrobeCatalog()
+        } catch {
+            wardrobeCatalogError = "加载衣柜单品失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func updateWardrobeCatalog(method: String, suffix: String, body: [String: Any]? = nil,
+                                       query: [URLQueryItem] = []) {
+        guard !isLoadingWardrobeCatalog else { return }
+        isLoadingWardrobeCatalog = true
+        wardrobeCatalogError = nil
+        Task {
+            defer { isLoadingWardrobeCatalog = false }
+            do {
+                let result = try await apiRequest(method: method, path: Self.wardrobeCatalogEndpoint + suffix,
+                                                  body: body, query: query)
+                try await fetchWardrobeCatalog()
+                if let added = result["added"] as? [[String: Any]] {
+                    let duplicates = result["skipped_duplicates"] as? Int ?? 0
+                    showNotice("已入库 \(added.count) 张，跳过 \(duplicates) 张重复图", isError: false)
+                }
+            } catch {
+                wardrobeCatalogError = error.localizedDescription
+                showNotice("更新衣柜单品失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    func importWardrobeCatalogImages(category: WardrobeAssetCategory, paths: [String], group: String) {
+        updateWardrobeCatalog(method: "POST", suffix: "/import", body: [
+            "category": category.rawValue, "paths": paths, "group": group
+        ])
+    }
+
+    func splitGridIntoWardrobeCatalog(category: WardrobeAssetCategory, imagePath: String, gridCount: Int,
+                                      group: String, namePrefix: String) {
+        updateWardrobeCatalog(method: "POST", suffix: "/split-grid", body: [
+            "category": category.rawValue, "image_path": imagePath, "grid_count": gridCount,
+            "group": group, "name_prefix": namePrefix
+        ])
+    }
+
+    func renameWardrobeCatalogItem(id: String, name: String, group: String, tags: [String], note: String,
+                                  category: WardrobeAssetCategory) {
+        updateWardrobeCatalog(method: "PATCH", suffix: "/\(id)", body: [
+            "name": name, "group": group, "tags": tags, "note": note, "category": category.rawValue
+        ])
+    }
+
+    func deleteWardrobeCatalogItem(id: String, deleteFile: Bool = false) {
+        updateWardrobeCatalog(method: "DELETE", suffix: "/\(id)",
+                              query: [URLQueryItem(name: "delete_file", value: String(deleteFile))])
+    }
+
+    var selectedWardrobeCatalogItems: [WardrobeCatalogItem] {
+        let items = Dictionary(uniqueKeysWithValues: wardrobeCatalog.map { ($0.id, $0) })
+        let ids = selectedGarmentIds + selectedWardrobeRecipe.assetIDs
+        return ids.compactMap { items[$0] }
+    }
+
+    private var selectedWardrobeRecipe: WardrobeRecipe {
+        WardrobeRecipe(hairstyleId: selectedHairstyleId, jewelryIds: selectedJewelryIds,
+                       watchId: selectedWatchId, shoeId: selectedShoeId)
+    }
+
+    var wardrobeComboCount: Int {
+        max(selectedGarmentIds.count, selectedWardrobeRecipe.assetIDs.isEmpty ? 0 : 1)
+    }
+
+    func clearWardrobeCombo() {
+        selectedGarmentIds = []
+        selectedHairstyleId = nil
+        selectedJewelryIds = []
+        selectedWatchId = nil
+        selectedShoeId = nil
+    }
+
+    func setWardrobeCatalogItem(_ item: WardrobeCatalogItem, selected: Bool) {
+        switch item.category {
+        case .characters: break
+        case .garments:
+            if selected {
+                if !selectedGarmentIds.contains(item.id) { selectedGarmentIds.append(item.id) }
+            } else { selectedGarmentIds.removeAll { $0 == item.id } }
+        case .hairstyles: selectedHairstyleId = selected ? item.id : nil
+        case .jewelry:
+            if selected {
+                if selectedJewelryIds.count < 3 && !selectedJewelryIds.contains(item.id) { selectedJewelryIds.append(item.id) }
+            } else { selectedJewelryIds.removeAll { $0 == item.id } }
+        case .watches: selectedWatchId = selected ? item.id : nil
+        case .shoes: selectedShoeId = selected ? item.id : nil
+        }
+    }
+
+    private func wardrobeRecipePayload(_ recipe: WardrobeRecipe) -> [String: Any]? {
+        let items = Dictionary(uniqueKeysWithValues: wardrobeCatalog.map { ($0.id, $0) })
+        let selected = recipe.assetIDs.compactMap { items[$0] }
+        guard selected.count == recipe.assetIDs.count,
+              selected.allSatisfy({ FileManager.default.fileExists(atPath: $0.absPath) }),
+              let encoded = try? JSONEncoder().encode(recipe),
+              let serialized = try? JSONSerialization.jsonObject(with: encoded) as? [String: Any] else { return nil }
+        var payload: [String: Any] = [
+            "name": selected.map(\.name).joined(separator: " · "),
+            "recipe": serialized,
+            "jewelry_paths": (recipe.jewelryIds ?? []).compactMap { items[$0]?.absPath }
+        ]
+        for (key, id) in [("garment_path", recipe.garmentId), ("hairstyle_path", recipe.hairstyleId),
+                          ("watch_path", recipe.watchId), ("shoe_path", recipe.shoeId)] {
+            if let id, let item = items[id] { payload[key] = item.absPath }
+        }
+        return payload
+    }
+
+    func generateOutfitsFromWardrobeCombo() {
+        guard !isGeneratingWardrobe, wardrobeComboCount > 0 else { return }
+        let garments: [String?] = selectedGarmentIds.isEmpty ? [nil] : selectedGarmentIds.map { $0 }
+        let items = garments.compactMap { garmentId in
+            var recipe = selectedWardrobeRecipe
+            recipe.garmentId = garmentId
+            return wardrobeRecipePayload(recipe)
+        }
+        guard items.count == garments.count else {
+            wardrobeGenStatus = "搭配中有单品图片已移除，请重新选择。"
+            return
+        }
+        submitWardrobeGeneration(items: items)
     }
 
     private func garmentsDirectory() -> URL {
@@ -1550,12 +1714,6 @@ final class AppViewModel: ObservableObject {
 
     func generateWardrobeOutfits() {
         guard !isGeneratingWardrobe else { return }
-        refreshWardrobeFromDisk()
-        guard let basePath = effectiveBasePortraitPath else {
-            showNotice("请先上传 1 张「花花基准角色图」作为五官与身份参考", isError: true)
-            return
-        }
-
         var queuedItems: [(queueId: String?, payload: [String: Any])] = []
         let inputMode = wardrobeTryOnInputMode // 0 = 服装图（单件/宫格自动识别）, 1 = 服装文字描述
         if inputMode == 1 {
@@ -1594,12 +1752,28 @@ final class AppViewModel: ObservableObject {
             return
         }
 
+        let submittedIDs = Set(queuedItems.compactMap(\.queueId))
+        submitWardrobeGeneration(items: queuedItems.map(\.payload)) {
+            if inputMode == 1 {
+                self.wardrobeTextStylesInput = ""
+            } else {
+                self.wardrobeGarmentQueue.removeAll { submittedIDs.contains($0.id) }
+            }
+        }
+    }
+
+    private func submitWardrobeGeneration(items: [[String: Any]], onAccepted: (() -> Void)? = nil) {
+        refreshWardrobeFromDisk()
+        guard let basePath = effectiveBasePortraitPath else {
+            showNotice("请先上传 1 张「花花基准角色图」作为五官与身份参考", isError: true)
+            return
+        }
         let spec = currentImageModelSpec
         let effectiveRatio = resolvedWardrobeImageRatio
-        let totalCount = queuedItems.count
+        let totalCount = items.count
         let body: [String: Any] = [
             "base_protagonist_path": basePath,
-            "items": queuedItems.map(\.payload),
+            "items": items,
             "model_id": spec.id,
             "ratio": effectiveRatio,
             "quality": wardrobeImageQuality,
@@ -1617,11 +1791,7 @@ final class AppViewModel: ObservableObject {
             do {
                 let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/jobs", body: body)
                 if (obj["ok"] as? Bool) == true {
-                    if inputMode == 1 {
-                        wardrobeTextStylesInput = ""
-                    } else {
-                        wardrobeGarmentQueue.removeAll { $0.enabled }
-                    }
+                    onAccepted?()
                     wardrobeGenStatus = "后台换装任务已启动（0/\(totalCount)），完成后自动逐套写入衣柜…"
                 } else {
                     self.isGeneratingWardrobe = false
@@ -1661,7 +1831,15 @@ final class AppViewModel: ObservableObject {
             return
         }
         var itemObj: [String: Any] = ["name": outfit.name]
-        if let gp = outfit.sourceGarmentPath, !gp.isEmpty, FileManager.default.fileExists(atPath: gp) {
+        if let recipe = outfit.recipe, !recipe.assetIDs.isEmpty {
+            guard let recipePayload = wardrobeRecipePayload(recipe) else {
+                showNotice("原配方有单品不可用，请在组合换装台重新选择。", isError: true)
+                return
+            }
+            itemObj = recipePayload
+            itemObj["name"] = outfit.name
+            itemObj["outfit_desc"] = outfit.sourceDesc
+        } else if let gp = outfit.sourceGarmentPath, !gp.isEmpty, FileManager.default.fileExists(atPath: gp) {
             itemObj["garment_path"] = gp
             if let desc = outfit.sourceDesc { itemObj["outfit_desc"] = desc }
         } else if let desc = outfit.sourceDesc, !desc.isEmpty {
@@ -2204,39 +2382,19 @@ final class AppViewModel: ObservableObject {
             }
 
         case "wardrobe_item":
-            loadWardrobeQualities()
+            let previousPaths = Set(wardrobeOutfits.map(\.path))
+            refreshWardrobeFromDisk()
             let done = (detail["completed"] as? Int) ?? 0
             let total = (detail["total"] as? Int) ?? 0
             let itemName = (detail["item_name"] as? String) ?? ""
-            if let rawOutfits = detail["outfits"] as? [[String: Any]] {
-                var appended = false
-                for item in rawOutfits {
-                    guard let path = item["path"] as? String,
-                          FileManager.default.fileExists(atPath: path),
-                          !wardrobeOutfits.contains(where: { $0.path == path }) else { continue }
-                    let oid = (item["id"] as? String) ?? "outfit_\(UUID().uuidString.prefix(8).lowercased())"
-                    let name = (item["name"] as? String) ?? URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-                    let filename = (item["filename"] as? String) ?? URL(fileURLWithPath: path).lastPathComponent
-                    wardrobeOutfits.append(
-                        WardrobeOutfit(
-                            id: oid,
-                            name: name,
-                            path: path,
-                            filename: filename,
-                            occasion: item["occasion"] as? String,
-                            sourceGarmentPath: item["garment_path"] as? String,
-                            sourceDesc: item["outfit_desc"] as? String,
-                            generatedByModel: item["model_name"] as? String
-                        )
-                    )
-                    appended = true
-                }
-                if appended {
-                    syncPrimaryProtagonistFromWardrobe()
-                    applyWardrobeToCurrentBatch(onlyUnpinned: true)
-                }
+            if wardrobeOutfits.contains(where: { !previousPaths.contains($0.path) }) {
+                applyWardrobeToCurrentBatch(onlyUnpinned: true)
             }
-            wardrobeGenStatus = "后台换装进度：\(done)/\(total)（已完成「\(itemName)」并自动入柜）"
+            if let error = detail["error"] as? String {
+                wardrobeGenStatus = "后台换装进度：\(done)/\(total)（「\(itemName)」失败：\(error)）"
+            } else {
+                wardrobeGenStatus = "后台换装进度：\(done)/\(total)（已完成「\(itemName)」并自动入柜）"
+            }
 
         case "wardrobe_done":
             isGeneratingWardrobe = false

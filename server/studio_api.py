@@ -21,6 +21,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 from weakref import WeakValueDictionary
 
@@ -72,6 +73,7 @@ from server.director_tasks import (
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
+from workflows import wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -535,6 +537,23 @@ class WardrobeGenerateItem(BaseModel):
     name: str = ""
     garment_path: str | None = None
     outfit_desc: str = ""
+    hairstyle_path: str | None = None
+    jewelry_paths: list[str] = Field(default_factory=list, max_length=3)
+    watch_path: str | None = None
+    shoe_path: str | None = None
+    recipe: dict[str, Any] | None = None
+
+    def accessory_paths(self) -> list[tuple[str, str]]:
+        return [
+            (category, path.strip())
+            for category, paths in (
+                ("hairstyles", [self.hairstyle_path]),
+                ("jewelry", self.jewelry_paths),
+                ("watches", [self.watch_path]),
+                ("shoes", [self.shoe_path]),
+            )
+            for path in paths if path and path.strip()
+        ]
 
 
 class WardrobeSplitGridReq(BaseModel):
@@ -544,6 +563,27 @@ class WardrobeSplitGridReq(BaseModel):
     trim_ratio: float = 0.02
     name_prefix: str = ""
     allow_single: bool = False
+
+
+class WardrobeCatalogImportReq(BaseModel):
+    category: str
+    paths: list[str]
+    group: str = ""
+    tags: list[str] = Field(default_factory=list)
+    name_prefix: str = ""
+
+
+class WardrobeCatalogSplitReq(WardrobeSplitGridReq):
+    category: str
+    group: str = ""
+
+
+class WardrobeCatalogPatchReq(BaseModel):
+    name: str | None = None
+    group: str | None = None
+    tags: list[str] | None = None
+    note: str | None = None
+    category: str | None = None
 
 
 class WardrobeGenerateReq(BaseModel):
@@ -1063,8 +1103,107 @@ def build_studio_router() -> APIRouter:
         )
         return {"ok": True, **res.data}
 
+    def catalog_item_response(root: Path, item: dict[str, Any]) -> dict[str, Any]:
+        return {**item, "abs_path": str(root / item["path"])}
+
+    @router.get("/wardrobe/catalog")
+    async def studio_wardrobe_catalog(category: str | None = None, q: str = "") -> dict[str, Any]:
+        root = _project_root()
+        if category:
+            try:
+                wardrobe_catalog.category_directory(root, category)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        data = await asyncio.to_thread(wardrobe_catalog.load_catalog, root)
+        counts = dict.fromkeys(data["categories"], 0)
+        items = []
+        query = q.strip().casefold()
+        for item in data["items"]:
+            counts[item["category"]] += 1
+            searchable = (item["name"], item["group"], *item["tags"])
+            if (not category or category == item["category"]) and any(query in s.casefold() for s in searchable):
+                items.append(catalog_item_response(root, item))
+        return {"ok": True, "categories": data["categories"], "counts": counts, "items": items}
+
+    async def import_catalog(req: WardrobeCatalogImportReq) -> dict[str, Any]:
+        root = _project_root()
+        try:
+            requested, added = await asyncio.to_thread(
+                wardrobe_catalog.import_catalog_batch, root, req.category, req.paths,
+                group=req.group, tags=req.tags, name_prefix=req.name_prefix,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "added": [catalog_item_response(root, item) for item in added],
+            "skipped_duplicates": len(requested) - len(added),
+            "items": [catalog_item_response(root, item) for item in requested],
+        }
+
+    @router.post("/wardrobe/catalog/import")
+    async def studio_import_wardrobe_catalog(req: WardrobeCatalogImportReq) -> dict[str, Any]:
+        return await import_catalog(req)
+
+    @router.post("/wardrobe/catalog/split-grid")
+    async def studio_split_wardrobe_catalog(req: WardrobeCatalogSplitReq, request: Request) -> dict[str, Any]:
+        root = _project_root()
+        try:
+            wardrobe_catalog.category_directory(root, req.category)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        src = root / req.image_path.strip()
+        if not src.is_file():
+            raise HTTPException(status_code=400, detail=f"拼图文件不存在：{req.image_path}")
+        scratch = root / "workspace/fvideo_app"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix="wardrobe_grid_", dir=scratch) as output_dir:
+            result = await _rt(request).executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id="studio_wardrobe_catalog_grid",
+                    node_name="split_image_grid",
+                    payload={
+                        **req.model_dump(include={"grid_count", "layout", "trim_ratio", "name_prefix", "allow_single"}),
+                        "operation": "split_image_grid",
+                        "file_path": str(src),
+                        "output_dir": output_dir,
+                    },
+                    input_files=[str(src)],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            cells = result.data.get("cells") or []
+            if not cells:
+                raise HTTPException(status_code=400, detail="未识别到可入库的宫格图片")
+            imported = await import_catalog(WardrobeCatalogImportReq(
+                category=req.category, paths=[cell["path"] for cell in cells], group=req.group,
+            ))
+        return {**imported, "layout": result.data.get("layout"), "count": len(cells)}
+
+    @router.patch("/wardrobe/catalog/{item_id}")
+    async def studio_update_wardrobe_catalog(item_id: str, req: WardrobeCatalogPatchReq) -> dict[str, Any]:
+        root = _project_root()
+        try:
+            item = await asyncio.to_thread(wardrobe_catalog.update_catalog_item, root, item_id, **req.model_dump())
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="衣柜单品不存在") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "item": catalog_item_response(root, item)}
+
+    @router.delete("/wardrobe/catalog/{item_id}")
+    async def studio_delete_wardrobe_catalog(item_id: str, delete_file: bool = False) -> dict[str, Any]:
+        removed = await asyncio.to_thread(wardrobe_catalog.delete_catalog_item, _project_root(), item_id,
+                                          delete_file=delete_file)
+        if not removed:
+            raise HTTPException(status_code=404, detail="衣柜单品不存在")
+        return {"ok": True}
+
     wardrobe_bg_jobs: dict[str, dict[str, Any]] = {}
     wardrobe_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+    wardrobe_write_lock = asyncio.Lock()
     quality_job: asyncio.Task[Any] | None = None
     quality_progress: dict[str, Any] = {"status": "idle"}
 
@@ -1094,29 +1233,28 @@ def build_studio_router() -> APIRouter:
         repo_wf = root / "assets_library" / "wardrobe.json"
         ws_wf = root / "workspace" / "fvideo_app" / "wardrobe.json"
         source_wf = repo_wf if repo_wf.is_file() else ws_wf
-        try:
-            current = json.loads(source_wf.read_text(encoding="utf-8")) if source_wf.is_file() else {}
-        except Exception:
-            current = {}
+        current = json.loads(source_wf.read_text(encoding="utf-8")) if source_wf.is_file() else {}
         outfits = list(current.get("outfits") or [])
         out_path_obj = Path(str(outfit_rec.get("path") or ""))
         try:
             portable_path = str(out_path_obj.resolve().relative_to(root.resolve()))
         except ValueError:
             portable_path = str(out_path_obj)
-        existing_paths = {str(o.get("path") or "") for o in outfits}
-        if portable_path and portable_path not in existing_paths:
-            outfits.append(
-                {
-                    "id": outfit_rec["id"],
-                    "name": outfit_rec["name"],
-                    "path": portable_path,
-                    "filename": outfit_rec["filename"],
-                    "sourceGarmentPath": outfit_rec.get("garment_path"),
-                    "sourceDesc": outfit_rec.get("outfit_desc"),
-                    "generatedByModel": outfit_rec.get("model_name"),
-                }
-            )
+        existing_paths = {(root / str(o.get("path") or "")).resolve() for o in outfits}
+        if portable_path and out_path_obj.resolve() not in existing_paths:
+            garment = outfit_rec.get("garment_path")
+            outfit = {
+                "id": outfit_rec["id"],
+                "name": outfit_rec["name"],
+                "path": portable_path,
+                "filename": outfit_rec["filename"],
+                "sourceGarmentPath": os.path.relpath(garment, root) if garment else None,
+                "sourceDesc": outfit_rec.get("outfit_desc"),
+                "generatedByModel": outfit_rec.get("model_name"),
+            }
+            if outfit_rec.get("recipe") is not None:
+                outfit["recipe"] = outfit_rec["recipe"]
+            outfits.append(outfit)
             current["outfits"] = outfits
             current.setdefault("mode", "sequential")
             current.setdefault("nextSequentialIndex", 0)
@@ -1134,7 +1272,8 @@ def build_studio_router() -> APIRouter:
         job_id: str | None = None,
         persist_to_wardrobe_json: bool = False,
     ) -> dict[str, Any]:
-        base_path = Path(req.base_protagonist_path.strip())
+        root = _project_root()
+        base_path = root / req.base_protagonist_path.strip()
         if not base_path.is_file():
             raise HTTPException(status_code=400, detail="请先锁定一张「花花基准角色图」作为人物五官锚点")
 
@@ -1172,7 +1311,7 @@ def build_studio_router() -> APIRouter:
         valid_counts = spec.get("counts") or [1, 2, 4]
         eff_count = req.count_per_item if req.count_per_item in valid_counts else 1
 
-        wardrobe_dir = _project_root() / "assets_library" / "wardrobe"
+        wardrobe_dir = root / "assets_library" / "wardrobe"
         wardrobe_dir.mkdir(parents=True, exist_ok=True)
         work_dir = _project_root() / "workspace" / "fvideo_app" / "wardrobe_work"
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -1235,29 +1374,36 @@ def build_studio_router() -> APIRouter:
             }
         }
         for idx, item in enumerate(req_items, start=1):
-            g_str = str(item.garment_path or "").strip()
-            g_sha = ""
-            g_slot = ""
-            if g_str:
-                g_path = Path(g_str)
-                if not g_path.is_file():
-                    raise HTTPException(status_code=400, detail=f"衣服参考图不存在：{g_str}")
-                g_sha = await asyncio.to_thread(_sha256_file_sync, g_path)
-                g_slot = f"garment_{g_sha[:10]}"
-                if g_slot not in refs_by_slot:
-                    refs_by_slot[g_slot] = {
-                        "slot": g_slot,
-                        "label": f"衣服-{item.name[:10] or g_path.stem[:10]}",
-                        "kind": "image",
-                        "path": str(g_path),
-                        "sha256": g_sha,
-                    }
-            elif not item.outfit_desc.strip():
+            garment = (item.garment_path or "").strip()
+            accessories = item.accessory_paths()
+            refs = ([("garments", garment)] if garment else []) + accessories
+            if not refs and not item.outfit_desc.strip():
                 continue
+            slots: list[str] = []
+            hashes: list[str] = []
+            input_files = [str(base_path)]
+            for category, path in refs:
+                source = root / path
+                label = wardrobe_catalog.CATEGORY_LABELS[category]
+                if not source.is_file():
+                    raise HTTPException(status_code=400, detail=f"{label}参考图不存在：{path}")
+                digest = await asyncio.to_thread(_sha256_file_sync, source)
+                slot = f"{'garment' if category == 'garments' else category}_{digest[:10]}"
+                if slot not in refs_by_slot:
+                    refs_by_slot[slot] = {
+                        "slot": slot,
+                        "label": f"{label}-{source.stem[:10]}",
+                        "kind": "image",
+                        "path": str(source),
+                        "sha256": digest,
+                    }
+                slots.append(slot)
+                hashes.append(digest)
+                input_files.append(str(source))
 
             item_name = (
                 item.name.strip()
-                or (Path(g_str).stem if g_str else "")
+                or (Path(refs[0][1]).stem if refs else "")
                 or item.outfit_desc.strip()[:14]
                 or f"AI穿搭{idx}"
             )
@@ -1265,18 +1411,27 @@ def build_studio_router() -> APIRouter:
                 {
                     "index": idx,
                     "name": item_name,
-                    "garment_path": g_str or None,
-                    "garment_sha": g_sha,
-                    "garment_slot": g_slot,
+                    "garment_path": str(root / garment) if garment else None,
+                    "accessory_slots": tuple(category for category, _ in accessories),
+                    "has_bangle_reference": any(
+                        re.search(r"手镯|bracelet|bangle", Path(path).stem, re.IGNORECASE)
+                        for category, path in accessories if category == "jewelry"
+                    ),
+                    "reference_slots": [base_slot, *slots],
+                    "reference_hashes": hashes,
+                    "input_files": input_files,
                     "outfit_desc": item.outfit_desc.strip(),
+                    "recipe": item.recipe,
                 }
             )
 
         if not prepared_items:
-            raise HTTPException(status_code=400, detail="请至少上传 1 张衣服图片或填写 1 条穿搭描述")
+            raise HTTPException(status_code=400, detail="请至少选择 1 件单品或填写 1 条穿搭描述")
 
         run_id = job_id or f"wardrobe_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
-        saved_proj = await rt.store.get_fact("studio.wardrobe", "libtv_project") or {}
+        is_flova = req.image_provider == "flova.cli"
+        project_key = "flova_project" if is_flova else "libtv_project"
+        saved_proj = await rt.store.get_fact("studio.wardrobe", project_key) or {}
         project_id = str(saved_proj.get("project_id") or "")
         existing_uploaded = dict(saved_proj.get("uploaded_refs") or {})
         existing_hashes = dict(saved_proj.get("uploaded_ref_hashes") or {})
@@ -1308,7 +1463,7 @@ def build_studio_router() -> APIRouter:
         if project_id:
             await rt.store.put_fact(
                 "studio.wardrobe",
-                "libtv_project",
+                project_key,
                 {
                     "project_id": project_id,
                     "uploaded_refs": uploaded_refs,
@@ -1317,7 +1472,7 @@ def build_studio_router() -> APIRouter:
                 run_id=run_id,
             )
 
-        sem = asyncio.Semaphore(2)
+        sem = asyncio.Semaphore(1 if is_flova else 2)
         generated: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
         total_items = len(prepared_items)
@@ -1325,25 +1480,26 @@ def build_studio_router() -> APIRouter:
 
         async def _gen_one(entry: dict[str, Any]) -> None:
             nonlocal completed_items
-            has_garment = bool(entry["garment_path"])
             prompt = build_wardrobe_tryon_prompt(
-                has_garment_image=has_garment,
+                has_garment_image=bool(entry["garment_path"]),
                 outfit_desc=entry["outfit_desc"],
                 extra_prompt=req.extra_prompt,
                 ratio=ratio,
                 keep_emerald_pendant=req.keep_emerald_pendant,
+                accessory_slots=entry["accessory_slots"],
+                has_bangle_reference=entry["has_bangle_reference"],
             )
-            ref_keys: list[str] = []
-            if base_slot in uploaded_refs:
-                ref_keys.append(uploaded_refs[base_slot])
-            if has_garment and entry["garment_slot"] in uploaded_refs:
-                ref_keys.append(uploaded_refs[entry["garment_slot"]])
-
-            input_files = [str(base_path)]
-            if has_garment and entry["garment_path"]:
-                input_files.append(str(entry["garment_path"]))
-
-            fp_raw = f"{model_id}|{ratio}|{quality}|{eff_count}|{prompt}|{base_sha}|{entry['garment_sha']}"
+            if is_flova:
+                prompt = f"用 {spec['name']} 生成 {eff_count} 张 {ratio}、{quality} 的静态角色图。\n{prompt}"
+            # Re-upload all paths if any cached provider key is missing, preserving @图片 numbering.
+            ref_keys = [uploaded_refs.get(slot) for slot in entry["reference_slots"]]
+            if not all(ref_keys):
+                ref_keys = []
+            input_files = entry["input_files"]
+            ref_fingerprint = "|".join(entry["reference_hashes"])
+            fp_raw = f"{model_id}|{ratio}|{quality}|{eff_count}|{prompt}|{base_sha}|{ref_fingerprint}"
+            if entry["recipe"] is not None:
+                fp_raw += "|" + json.dumps(entry["recipe"], sort_keys=True, ensure_ascii=False)
             if req.revision:
                 fp_raw += f"|{req.revision}"
             fp = hashlib.sha256(fp_raw.encode("utf-8")).hexdigest()[:12]
@@ -1388,6 +1544,8 @@ def build_studio_router() -> APIRouter:
                     created_for_entry: list[dict[str, Any]] = []
                     for sub_i, p_str in enumerate(out_paths, start=1):
                         p_obj = Path(p_str)
+                        if not p_obj.is_file():
+                            continue
                         display_name = entry["name"] if len(out_paths) == 1 else f"{entry['name']} #{sub_i}"
                         outfit_rec = {
                             "id": f"outfit_{uuid.uuid4().hex[:8]}",
@@ -1401,12 +1559,17 @@ def build_studio_router() -> APIRouter:
                             "prompt": prompt,
                             "cached": bool(res.cached),
                         }
+                        if entry["recipe"] is not None:
+                            outfit_rec["recipe"] = entry["recipe"]
+                        if persist_to_wardrobe_json:
+                            async with wardrobe_write_lock:
+                                await asyncio.to_thread(_append_outfit_to_wardrobe_json, outfit_rec)
                         generated.append(outfit_rec)
                         created_for_entry.append(outfit_rec)
-                        if persist_to_wardrobe_json and p_obj.is_file():
-                            await asyncio.to_thread(_append_outfit_to_wardrobe_json, outfit_rec)
+                    if not created_for_entry:
+                        raise RuntimeError("生图服务未返回可用的本地角色图")
 
-                    if req.assess_quality:
+                    if req.assess_quality or entry["recipe"] is not None or entry["accessory_slots"]:
                         review_items = [
                             ReviewItem(row["id"], Path(row["path"]).resolve(),
                                        Path(row["garment_path"]).resolve() if row["garment_path"] else None,
@@ -1488,7 +1651,7 @@ def build_studio_router() -> APIRouter:
     async def studio_submit_wardrobe_bg_job(req: WardrobeGenerateReq, request: Request) -> dict[str, Any]:
         """Submit wardrobe try-on batch into the detached daemon so FVideo.app stays 0% CPU and can close freely."""
         rt = _rt(request)
-        base_path = Path(req.base_protagonist_path.strip())
+        base_path = _project_root() / req.base_protagonist_path.strip()
         if not base_path.is_file():
             raise HTTPException(status_code=400, detail="请先锁定一张「花花基准角色图」作为人物五官锚点")
         if not req.items and not (req.grid_image_path and req.grid_image_path.strip()):
@@ -1604,7 +1767,8 @@ def build_studio_router() -> APIRouter:
             workspace = skeleton_workspace()
             library = await asyncio.to_thread(load_skeleton_library, workspace)
             try:
-                pool = library["skeletons"] if req.skeleton_pool is None else resolve_skeleton_pool(library, req.skeleton_pool)
+                pool = (library["skeletons"] if req.skeleton_pool is None
+                        else resolve_skeleton_pool(library, req.skeleton_pool))
                 skeletons, _ = await asyncio.to_thread(
                     reserve_skeletons_for_batch, library, pool, [get_region_profile(region).id for region, _ in slots],
                     normalize_skeleton_mode(req.skeleton_mode or library["mode"]), req.skeleton_start_index, workspace,
@@ -1742,7 +1906,8 @@ def build_studio_router() -> APIRouter:
             if not fresh or fresh["updated_at"] != rec["updated_at"]:
                 raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
             job.update(
-                draft["copy"], **storyboard, status="planned", adk_stage="assembled", progress=0, error=None, cached=False,
+                draft["copy"], **storyboard, status="planned", adk_stage="assembled",
+                progress=0, error=None, cached=False,
                 copy_elapsed_sec=regen_elapsed, stage_timings=regen_timings,
             )
             if not req.only_stage2:
@@ -2202,7 +2367,9 @@ def build_studio_router() -> APIRouter:
                     mapped_ok = False
                     if job.get("skeleton_id"):
                         try:
-                            mapped = apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), {"copywriting": new_copy})
+                            mapped = apply_skeleton_copy_edits(
+                                dict(job, copywriting=orig_copy), {"copywriting": new_copy},
+                            )
                             for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
                                 if seg_key in mapped:
                                     job[seg_key] = mapped[seg_key]
@@ -3146,7 +3313,8 @@ def build_studio_router() -> APIRouter:
                 "禁用词：中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们及阿拉伯数字。"
                 "货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「产地直营批发价」），不要说广东源头或四会源头。"
                 "面积单位写全，结尾必带「拾花集珠宝，拾花集里，拾美好」。\n"
-                "- 正常通用大白话：包括香港、台湾、新加坡在内全部用自然通用的普通话口播（不要刻意说方言，港台仅字幕用繁体字）。\n"
+            "- 正常通用大白话：包括香港、台湾、新加坡在内全部用自然通用的普通话口播"
+            "（不要刻意说方言，港台仅字幕用繁体字）。\n"
                 "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"
                 "支持 11 个海外市场与 5 款 LibTV 视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 seedance_2_5 / flash / draft / magi_2）。\n"

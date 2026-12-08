@@ -148,6 +148,71 @@ struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {
     var sourceGarmentPath: String? = nil
     var sourceDesc: String? = nil
     var generatedByModel: String? = nil
+    var recipe: WardrobeRecipe? = nil
+}
+
+enum WardrobeAssetCategory: String, CaseIterable, Codable, Identifiable {
+    case characters, garments, hairstyles, jewelry, watches, shoes
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .characters: "角色图"
+        case .garments: "服装"
+        case .hairstyles: "发型"
+        case .jewelry: "首饰"
+        case .watches: "手表"
+        case .shoes: "鞋子"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .characters: "person.crop.rectangle.stack"
+        case .garments: "tshirt"
+        case .hairstyles: "comb"
+        case .jewelry: "sparkles"
+        case .watches: "applewatch"
+        case .shoes: "shoe"
+        }
+    }
+
+    static var itemCategories: [Self] { allCases.filter { $0 != .characters } }
+}
+
+struct WardrobeCatalogItem: Identifiable, Codable, Equatable, Hashable {
+    let id: String
+    let category: WardrobeAssetCategory
+    let name: String
+    let path: String
+    let absPath: String
+    let filename: String
+    let group: String
+    let tags: [String]
+    let note: String
+    let source: String
+    let createdAt: String
+}
+
+struct WardrobeRecipe: Codable, Equatable, Hashable {
+    var garmentId: String? = nil
+    var hairstyleId: String? = nil
+    var jewelryIds: [String]? = nil
+    var watchId: String? = nil
+    var shoeId: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case garmentId = "garment_id"
+        case hairstyleId = "hairstyle_id"
+        case jewelryIds = "jewelry_ids"
+        case watchId = "watch_id"
+        case shoeId = "shoe_id"
+    }
+
+    var assetIDs: [String] {
+        [garmentId, hairstyleId].compactMap { $0 } + (jewelryIds ?? []) + [watchId, shoeId].compactMap { $0 }
+    }
 }
 
 struct WardrobeQuality: Decodable, Equatable {

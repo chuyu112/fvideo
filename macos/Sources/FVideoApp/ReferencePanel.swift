@@ -99,14 +99,21 @@ private struct WardrobePanelCard: View {
                 }
                 .buttonStyle(.link)
 
-                if hasOutfits {
-                    Button("管理") {
-                        vm.openWardrobeManagerList()
-                    }
-                    .font(.system(size: 10.5))
-                    .buttonStyle(.link)
+                Button("打开衣柜") {
+                    vm.openWardrobeManagerList()
                 }
+                .font(.system(size: 10.5))
+                .buttonStyle(.link)
             }
+
+            let counts = Dictionary(grouping: vm.wardrobeCatalog, by: \.category).mapValues(\.count)
+            let summary = WardrobeAssetCategory.itemCategories.map { "\($0.displayName) \(counts[$0] ?? 0)" }
+            Text(summary.joined(separator: " · "))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
 
             // Mode Switcher Row: 顺序轮换 vs 随机穿搭
             HStack(spacing: 6) {
@@ -580,8 +587,8 @@ private struct WardrobeManagerSheet: View {
                     Spacer()
 
                     Picker("", selection: $vm.wardrobeSheetTab) {
-                        Text("衣柜列表 (\(vm.wardrobeOutfits.count))").tag(0)
-                        Text("✨ AI 换装生图").tag(1)
+                        Text("衣柜资产").tag(0)
+                        Text("组合换装台").tag(1)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -594,7 +601,25 @@ private struct WardrobeManagerSheet: View {
                 }
 
                 if vm.wardrobeSheetTab == 0 {
-                    WardrobeListTabView(vm: vm, previewItem: $previewItem)
+                    Picker("资产分类", selection: $vm.wardrobeAssetCategory) {
+                        ForEach(WardrobeAssetCategory.allCases) { category in
+                            let count = category == .characters ? vm.wardrobeOutfits.count
+                                : vm.wardrobeCatalog.filter { $0.category == category }.count
+                            Label("\(category.displayName) (\(count))", systemImage: category.systemImage)
+                                .tag(category)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    if vm.wardrobeAssetCategory == .characters {
+                        WardrobeListTabView(vm: vm, previewItem: $previewItem)
+                    } else {
+                        WardrobeCatalogView(category: vm.wardrobeAssetCategory, vm: vm, previewItem: $previewItem)
+                            .id(vm.wardrobeAssetCategory)
+                    }
+                    Divider()
+                    WardrobeComboBar(vm: vm, inCatalog: true)
                 } else {
                     WardrobeTryOnTabView(vm: vm, previewItem: $previewItem)
                 }
@@ -607,7 +632,295 @@ private struct WardrobeManagerSheet: View {
                 }
             }
         }
-        .frame(width: 740, height: 640)
+        .frame(width: 850, height: 660)
+    }
+}
+
+private struct WardrobeCatalogView: View {
+    let category: WardrobeAssetCategory
+    @ObservedObject var vm: AppViewModel
+    @Binding var previewItem: PreviewImageItem?
+    @State private var search = ""
+    @State private var group: String?
+    @State private var editingItem: WardrobeCatalogItem?
+    @State private var pendingRemoval: WardrobeCatalogItem?
+
+    private let columns = [GridItem(.adaptive(minimum: 140, maximum: 180), spacing: 12)]
+
+    private var items: [WardrobeCatalogItem] { vm.wardrobeCatalog.filter { $0.category == category } }
+    private var groups: [String] { Set(items.map(\.group).filter { !$0.isEmpty }).sorted() }
+
+    private var visibleItems: [WardrobeCatalogItem] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return items.filter { item in
+            (group == nil || item.group == group) && (query.isEmpty ||
+                ([item.name, item.group] + item.tags).contains { $0.localizedCaseInsensitiveContains(query) })
+        }
+    }
+
+    var body: some View {
+        let selectedIDs = Set(vm.selectedWardrobeCatalogItems.map(\.id))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                TextField("搜索名称、分组或标签", text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 240)
+                Picker("分组", selection: $group) {
+                    Text("全部").tag(String?.none)
+                    ForEach(groups, id: \.self) { Text($0).tag(Optional($0)) }
+                }
+                .fixedSize()
+                Spacer()
+                if vm.isLoadingWardrobeCatalog { ProgressView().controlSize(.small) }
+                Button("导入图片") { openImportPanel() }
+                    .disabled(vm.isLoadingWardrobeCatalog)
+                Menu("宫格拆图入库") {
+                    Button("自动识别") { openImportPanel(gridCount: 0) }
+                    ForEach([2, 3, 4, 5, 6, 8, 9], id: \.self) { count in
+                        Button("\(count) 宫格") { openImportPanel(gridCount: count) }
+                    }
+                }
+                .fixedSize()
+                .disabled(vm.isLoadingWardrobeCatalog)
+            }
+            if let error = vm.wardrobeCatalogError {
+                HStack {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                    Button("刷新") { Task { await vm.loadWardrobeCatalog() } }
+                        .disabled(vm.isLoadingWardrobeCatalog)
+                }
+            }
+            if visibleItems.isEmpty && !vm.isLoadingWardrobeCatalog {
+                Text(items.isEmpty ? "暂无\(category.displayName)，可导入单图或宫格图。" : "当前筛选没有匹配的单品。")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                        ForEach(visibleItems) { item in
+                            catalogCard(item, selected: selectedIDs.contains(item.id))
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 1)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .onChange(of: groups) { available in
+            if let group, !available.contains(group) { self.group = nil }
+        }
+        .sheet(item: $editingItem) { item in
+            WardrobeCatalogEditor(item: item) { name, group, tags, note, category in
+                vm.renameWardrobeCatalogItem(id: item.id, name: name, group: group, tags: tags,
+                                             note: note, category: category)
+            }
+        }
+        .confirmationDialog("从衣柜移除单品？", isPresented: Binding(
+            get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { item in
+            Button("从衣柜移除", role: .destructive) { vm.deleteWardrobeCatalogItem(id: item.id) }
+        } message: { item in
+            Text("「\(item.name)」将从衣柜资产中移除，原图会保留。")
+        }
+    }
+
+    private func catalogCard(_ item: WardrobeCatalogItem, selected: Bool) -> some View {
+        let atJewelryLimit = category == .jewelry && !selected && vm.selectedJewelryIds.count >= 3
+        return VStack(alignment: .leading, spacing: 7) {
+            Button { preview(item) } label: {
+                WardrobeCatalogThumbnail(item: item, height: 115)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("预览\(item.name)")
+            Text(item.name)
+                .font(.caption.bold())
+                .lineLimit(1)
+                .help(item.name)
+            if !item.group.isEmpty {
+                Text(item.group)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Toggle("加入搭配", isOn: Binding(
+                get: { selected }, set: { vm.setWardrobeCatalogItem(item, selected: $0) }
+            ))
+            .toggleStyle(.checkbox)
+            .font(.caption)
+            .disabled(atJewelryLimit)
+            .help(atJewelryLimit ? "搭配最多选 3 件首饰" : item.name)
+        }
+        .padding(9)
+        .background(Color(NSColor.controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.10), lineWidth: selected ? 2 : 1)
+                .allowsHitTesting(false)
+        }
+        .contextMenu {
+            Button("预览大图") { preview(item) }
+            Button("编辑单品") { editingItem = item }.disabled(vm.isLoadingWardrobeCatalog)
+            Button("从衣柜移除", role: .destructive) { pendingRemoval = item }.disabled(vm.isLoadingWardrobeCatalog)
+        }
+    }
+
+    private func preview(_ item: WardrobeCatalogItem) {
+        previewItem = PreviewImageItem(title: item.name, path: item.absPath)
+    }
+
+    private func openImportPanel(gridCount: Int? = nil) {
+        let panel = NSOpenPanel()
+        panel.title = gridCount == nil ? "导入\(category.displayName)图片" : "选择\(category.displayName)宫格图"
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .image]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = gridCount == nil
+        guard panel.runModal() == .OK else { return }
+        if let gridCount, let url = panel.url {
+            vm.splitGridIntoWardrobeCatalog(category: category, imagePath: url.path, gridCount: gridCount,
+                                            group: group ?? "", namePrefix: url.deletingPathExtension().lastPathComponent)
+        } else {
+            vm.importWardrobeCatalogImages(category: category, paths: panel.urls.map(\.path), group: group ?? "")
+        }
+    }
+}
+
+private struct WardrobeCatalogThumbnail: View {
+    let item: WardrobeCatalogItem
+    let height: CGFloat
+
+    var body: some View {
+        Group {
+            if let image = AppViewModel.cachedThumbnail(path: item.absPath, maxPixel: 420) {
+                Image(nsImage: image).resizable().scaledToFit()
+            } else {
+                Image(systemName: item.category.systemImage).foregroundStyle(.secondary)
+            }
+        }
+        .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+private struct WardrobeComboBar: View {
+    @ObservedObject var vm: AppViewModel
+    let inCatalog: Bool
+
+    var body: some View {
+        let items = vm.selectedWardrobeCatalogItems
+        HStack(spacing: 10) {
+            if items.isEmpty {
+                Text("还未选择搭配单品").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(items) { item in
+                            HStack(spacing: 4) {
+                                WardrobeCatalogThumbnail(item: item, height: 28).frame(width: 28)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.category.displayName).font(.caption2).foregroundStyle(.secondary)
+                                    Text(item.name).font(.caption).lineLimit(1)
+                                }
+                                .frame(maxWidth: 96, alignment: .leading)
+                                Button { vm.setWardrobeCatalogItem(item, selected: false) } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("移除\(item.name)")
+                            }
+                            .padding(5)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                        }
+                    }
+                }
+                Button("清空搭配") { vm.clearWardrobeCombo() }
+            }
+            if inCatalog {
+                Button("去生成角色图（\(vm.wardrobeComboCount) 套）") {
+                    vm.wardrobeTryOnInputMode = 2
+                    vm.wardrobeSheetTab = 1
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(items.isEmpty)
+            } else {
+                Button("从衣柜选单品") {
+                    vm.wardrobeAssetCategory = .garments
+                    vm.wardrobeSheetTab = 0
+                }
+            }
+        }
+    }
+}
+
+private struct WardrobeCatalogEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var group: String
+    @State private var tags: String
+    @State private var note: String
+    @State private var category: WardrobeAssetCategory
+    let onSave: (String, String, [String], String, WardrobeAssetCategory) -> Void
+
+    init(item: WardrobeCatalogItem, onSave: @escaping (String, String, [String], String, WardrobeAssetCategory) -> Void) {
+        _name = State(initialValue: item.name)
+        _group = State(initialValue: item.group)
+        _tags = State(initialValue: item.tags.joined(separator: "、"))
+        _note = State(initialValue: item.note)
+        _category = State(initialValue: item.category)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        Form {
+            TextField("名称", text: $name)
+            TextField("分组", text: $group)
+            TextField("标签（用顿号分隔）", text: $tags)
+            TextField("备注", text: $note)
+            Picker("分类", selection: $category) {
+                ForEach(WardrobeAssetCategory.itemCategories) { Text($0.displayName).tag($0) }
+            }
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("保存") {
+                    let values = tags.split { "、，,".contains($0) }
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                    onSave(name.trimmingCharacters(in: .whitespacesAndNewlines), group, values, note, category)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 390)
+    }
+}
+
+private struct WardrobeRecipeButton: View {
+    let recipe: WardrobeRecipe
+    let catalog: [WardrobeCatalogItem]
+    @State private var showingRecipe = false
+
+    var body: some View {
+        Button("查看配方") { showingRecipe.toggle() }
+            .buttonStyle(.link)
+            .font(.caption2)
+            .fixedSize()
+            .popover(isPresented: $showingRecipe) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(recipe.assetIDs.enumerated()), id: \.offset) { _, id in
+                        if let item = catalog.first(where: { $0.id == id }) {
+                            Label("\(item.category.displayName) · \(item.name)", systemImage: item.category.systemImage)
+                        } else {
+                            Text("单品已移除 · \(id)").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .padding(12)
+            }
     }
 }
 
@@ -813,6 +1126,10 @@ private struct WardrobeListTabView: View {
                                                 .clipShape(Capsule())
                                         }
 
+                                        if let recipe = outfit.recipe, !recipe.assetIDs.isEmpty {
+                                            WardrobeRecipeButton(recipe: recipe, catalog: vm.wardrobeCatalog)
+                                        }
+
                                         if isNext && vm.wardrobeOutfits.count > 1 {
                                             Text("下一套")
                                                 .font(.system(size: 10, weight: .bold))
@@ -998,6 +1315,7 @@ private struct WardrobeTryOnTabView: View {
     ]
 
     private var pendingCount: Int {
+        if vm.wardrobeTryOnInputMode == 2 { return vm.wardrobeComboCount }
         if vm.wardrobeTryOnInputMode == 1 {
             return vm.wardrobeTextStylesInput
                 .split(whereSeparator: \.isNewline)
@@ -1140,6 +1458,7 @@ private struct WardrobeTryOnTabView: View {
             // 2. Unified Input Mode Switcher (0 = 单件/宫格自动识别合并入口, 1 = 服装文字描述)
             HStack(spacing: 8) {
                 Picker("", selection: $vm.wardrobeTryOnInputMode) {
+                    Text("衣柜搭配").tag(2)
                     Text("服装图（单件/宫格自动识别）").tag(0)
                     Text("服装文字描述").tag(1)
                 }
@@ -1166,7 +1485,21 @@ private struct WardrobeTryOnTabView: View {
             }
 
             // 3. Input Body
-            if vm.wardrobeTryOnInputMode == 0 {
+            if vm.wardrobeTryOnInputMode == 2 {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("当前搭配").font(.headline)
+                    if vm.selectedWardrobeCatalogItems.isEmpty {
+                        Text("从衣柜选服装、发型或配饰。多选服装时，每件服装生成一套独立搭配。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    WardrobeComboBar(vm: vm, inCatalog: false)
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color(NSColor.controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+            } else if vm.wardrobeTryOnInputMode == 0 {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10)
                         .fill(vm.isGarmentDropTargeted ? Color.purple.opacity(0.12) : Color(NSColor.controlBackgroundColor))
@@ -1393,7 +1726,13 @@ private struct WardrobeTryOnTabView: View {
             // 5. Primary Generate Button
             let totalImages = pendingCount * vm.wardrobeImageCountPerItem
             let genDisabled = vm.isGeneratingWardrobe || vm.effectiveBasePortraitPath == nil || pendingCount == 0
-            Button(action: { vm.generateWardrobeOutfits() }) {
+            Button {
+                if vm.wardrobeTryOnInputMode == 2 {
+                    vm.generateOutfitsFromWardrobeCombo()
+                } else {
+                    vm.generateWardrobeOutfits()
+                }
+            } label: {
                 HStack(spacing: 8) {
                     if vm.isGeneratingWardrobe {
                         ProgressView().controlSize(.small)
@@ -1405,7 +1744,7 @@ private struct WardrobeTryOnTabView: View {
                         Text(
                             pendingCount > 0
                                 ? "用 \(vm.currentImageModelSpec.name) 生成 \(totalImages) 张花花角色图并自动入柜"
-                                : "请先上传衣服图或输入穿搭描述"
+                                : (vm.wardrobeTryOnInputMode == 2 ? "请先选择衣柜单品" : "请先上传衣服图或输入穿搭描述")
                         )
                         .font(.system(size: 14.5, weight: .bold))
                     }

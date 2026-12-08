@@ -2241,11 +2241,35 @@ def build_wardrobe_tryon_prompt(
     extra_prompt: str = "",
     ratio: str = "16:9",
     keep_emerald_pendant: bool = True,
+    accessory_slots: tuple[str, ...] = (),
+    has_bangle_reference: bool = False,
 ) -> str:
     """
     Build a surgical in-place image-editing try-on prompt that locks @图片1's exact face pixels,
     multi-view layout, pose, and clean background while swapping ONLY the garment.
     """
+    if accessory_slots:
+        labels = {
+            "garments": "目标服装", "hairstyles": "目标发型", "jewelry": "目标首饰",
+            "watches": "目标手表", "shoes": "目标鞋子",
+        }
+        slots = (("garments",) if has_garment_image else ()) + accessory_slots
+        bindings = ["@图片1 为主人公花花的身份与五官锚点"]
+        bindings.extend(f"@图片{idx} 为{labels[slot]}" for idx, slot in enumerate(slots, start=2))
+        edits = ["严格锁定 @图片1 的同一张脸、五官与妆容，按各参考图准确替换所选单品。"]
+        if outfit_desc.strip():
+            edits.append(f"穿搭说明：{outfit_desc.strip()}。")
+        if keep_emerald_pendant and "jewelry" not in accessory_slots:
+            edits.append("保留 @图片1 原有的翡翠吊坠、耳饰与戒指。")
+        edits.append("保留未指定的服饰、发型及原有多视图排版、姿势、背景和光线。")
+        if extra_prompt.strip():
+            edits.append(f"补充要求：{extra_prompt.strip()}。")
+        edits.append("单手腕最多一只翡翠手镯，绝不与手表叠戴在同一只手腕。")
+        if "watches" in accessory_slots:
+            prefix = "" if has_bangle_reference else "如画面中有翡翠手镯，"
+            edits.append(f"{prefix}手表戴在右手腕、翡翠手镯单独戴在左手腕，单腕绝不叠戴。")
+        return "；".join(bindings) + "。" + "".join(edits)
+
     pendant_clause = (
         "完整保留 @图片1 人物颈间原有的满绿翡翠吊坠、耳饰与戒指，双腕保持干净不戴腕表（避免后续视频试戴翡翠手镯时手表与手镯同腕磕碰伤玉），"
         if keep_emerald_pendant
