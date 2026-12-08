@@ -27,12 +27,12 @@
       "path" : "assets_library\/wardrobe\/03_gen_seedream_5_5_51bb4236f525.png"
     },
     {
-      "filename" : "04_gen_seedream_5_5_98f246a49734.png",
-      "generatedByModel" : "Seedream 5.5",
+      "filename" : "gen_general_pro_1b869c6fc38b.png",
+      "generatedByModel" : "General image Pro",
       "id" : "outfit_e6cb13b8",
       "name" : "燕麦卡其短袖翻领系带连衣裙",
       "occasion" : "适合日常温柔探店、春季轻奢品鉴、亲和力闺蜜聊翠与高性价比好物推荐",
-      "path" : "assets_library\/wardrobe\/04_gen_seedream_5_5_98f246a49734.png"
+      "path" : "assets_library\/wardrobe\/gen_general_pro_1b869c6fc38b.png"
     },
     {
       "filename" : "05_gen_seedream_5_5_42442fef9ba5.png",
@@ -463,16 +463,6 @@
       "path" : "assets_library\/wardrobe\/50_char_flova_seedream_5_5_8a1842022f.png",
       "sourceDesc" : "【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
       "sourceGarmentPath" : "assets_library\/garments\/taipei_20_2\/11_【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤.png"
-    },
-    {
-      "filename" : "51_char_flova_seedream_5_5_674608c387.png",
-      "generatedByModel" : "Flova · Seedream 5.5",
-      "id" : "outfit_tp2_12_674608",
-      "name" : "【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤",
-      "occasion" : "【台北极简静奢·运动套装】适合城市运动与休闲场景",
-      "path" : "assets_library\/wardrobe\/51_char_flova_seedream_5_5_674608c387.png",
-      "sourceDesc" : "【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
-      "sourceGarmentPath" : "assets_library\/garments\/taipei_20_2\/12_【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤.png"
     },
     {
       "filename" : "52_char_flova_seedream_5_5_2cb4433c22.png",

@@ -6,7 +6,7 @@ struct LLMModelPanel: View {
     private var llmEngineCaption: String {
         switch vm.activeLLMProvider {
         case "agy":
-            return "AG 反重力模型（FMcore 热切换路由）"
+            return "anti-gravity 模型（FMcore 热切换路由）"
         case "grok_build":
             return "Grok Build 模型（FMcore 热切换路由）"
         default:
@@ -41,7 +41,7 @@ struct LLMModelPanel: View {
                     .clipShape(Capsule())
             }
 
-            // Engine quick toggle: Codex / AG 反重力 / Grok Build
+            // Engine quick toggle: Codex / anti-gravity / Grok Build
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("大模型引擎")
@@ -53,7 +53,7 @@ struct LLMModelPanel: View {
                         set: { vm.switchLLMProvider($0) }
                     )) {
                         Text("Codex").tag("codex")
-                        Text("AG 反重力").tag("agy")
+                        Text("anti-gravity").tag("agy")
                         if vm.llmModels.contains(where: { $0.provider == "grok_build" }) {
                             Text("Grok").tag("grok_build")
                         }
@@ -69,7 +69,7 @@ struct LLMModelPanel: View {
                         .foregroundColor(.secondary)
                     Picker("", selection: $vm.selectedLLMModel) {
                         ForEach(vm.llmModelsForActiveProvider) { m in
-                            Text(m.name).tag(m.id)
+                            Text(m.displayName).tag(m.id)
                         }
                     }
                     .labelsHidden()
@@ -102,7 +102,7 @@ struct LLMModelPanel: View {
                     .font(.system(size: 12))
                 }
             } else {
-                Text(vm.activeLLMProvider == "agy" ? "当前所选 AG 反重力 Orchestrator 使用内置推理档位" : "当前模型使用内置推理档位")
+                Text(vm.activeLLMProvider == "agy" ? "当前所选 anti-gravity Orchestrator 使用内置推理档位" : "当前模型使用内置推理档位")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }

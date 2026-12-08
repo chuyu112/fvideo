@@ -528,15 +528,15 @@ final class AppViewModel: ObservableObject {
         }
         let cleanId = spec.id.replacingOccurrences(of: "agy:", with: "")
         if spec.efforts.isEmpty {
-            return "AG 反重力 · \(cleanId)"
+            return "anti-gravity · \(cleanId)"
         }
-        return "AG 反重力 · \(cleanId) (\(directorReasoningEffort))"
+        return "anti-gravity · \(cleanId) (\(directorReasoningEffort))"
     }
 
     func llmProviderTitle(_ provider: String) -> String {
         switch provider {
         case "grok_build": return "Grok"
-        case "agy": return "AG 反重力"
+        case "agy": return "anti-gravity"
         case "codex": return "Codex"
         default: return provider
         }
@@ -550,7 +550,7 @@ final class AppViewModel: ObservableObject {
             "provider": spec.provider,
             "provider_name": llmProviderTitle(spec.provider),
             "model_id": selectedLLMModel,
-            "model_name": spec.name,
+            "model_name": spec.displayName,
             "reasoning_effort": reasoningEffort,
             "badge": activeLLMBadgeText
         ]
@@ -564,7 +564,7 @@ final class AppViewModel: ObservableObject {
             "provider": spec.provider,
             "provider_name": llmProviderTitle(spec.provider),
             "model_id": directorLLMModel,
-            "model_name": spec.name,
+            "model_name": spec.displayName,
             "reasoning_effort": directorReasoningEffort,
             "badge": directorLLMBadgeText
         ]
@@ -2195,7 +2195,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.07.3"
+    private static let requiredBackendBuild = "2026.12.08.1"
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))

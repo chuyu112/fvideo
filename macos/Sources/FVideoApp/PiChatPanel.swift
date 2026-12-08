@@ -16,7 +16,7 @@ struct PiChatPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("导演台", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .font(.headline)
-                    Text("\(vm.directorLLMModelSpec.name) · \(vm.directorReasoningEffort)")
+                    Text("\(vm.directorLLMModelSpec.displayName) · \(vm.directorReasoningEffort)")
                         .font(.caption2)
                         .foregroundColor(.accentColor)
                         .lineLimit(1)
@@ -38,7 +38,7 @@ struct PiChatPanel: View {
                     .foregroundColor(.secondary)
                 Picker("", selection: $vm.directorLLMModel) {
                     ForEach(vm.llmModels) { model in
-                        Text(model.name).tag(model.id)
+                        Text(model.displayName).tag(model.id)
                     }
                 }
                 .labelsHidden()

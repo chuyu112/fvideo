@@ -14,7 +14,9 @@ struct ContentView: View {
 
     var body: some View {
         let modelStatus = selectedModelStatus
-        let modelBadge = vm.currentLLMModelSpec.id == "agy:gemini-4-neon" ? "anti-gravity · gemini-4" : vm.activeLLMBadgeText
+        let isGemini = vm.currentLLMModelSpec.id == "agy:gemini-4-neon"
+        let modelBadge = isGemini ? "anti-gravity · gemini-4 (\(vm.reasoningEffort))" : vm.activeLLMBadgeText
+        let connection = modelStatus.ready ? (isGemini ? " · 已连接" : "") : " · 未就绪"
         VStack(spacing: 0) {
             // Top Studio Status Bar
             HStack(spacing: 10) {
@@ -34,7 +36,7 @@ struct ContentView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                 StatusPill(
-                    title: modelStatus.ready ? modelBadge : "\(modelBadge) · 未就绪",
+                    title: modelBadge + connection,
                     ok: modelStatus.ready
                 )
                 .help(modelStatus.detail.isEmpty ? "当前左侧文案模型" : "当前左侧文案模型 · \(modelStatus.detail)")
@@ -109,7 +111,7 @@ struct ContentView: View {
                 }
 
                 if vm.health.jimengLoggedIn {
-                    StatusPill(title: "即梦 已连接", ok: true)
+                    StatusPill(title: "dreamina 已连接", ok: true)
                 } else {
                     Button(action: { vm.triggerJimengLogin() }) {
                         HStack(spacing: 4) {
@@ -118,7 +120,7 @@ struct ContentView: View {
                             } else {
                                 Image(systemName: "waveform.badge.plus")
                             }
-                            Text(vm.isLoggingInJimeng ? "授权中…" : "登录即梦")
+                            Text(vm.isLoggingInJimeng ? "授权中…" : "登录 dreamina")
                                 .font(.caption.bold())
                         }
                     }
@@ -158,7 +160,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
                 }
-                .help("刷新工具、LibTV、即梦、Flova 与 Grok CLI 登录状态")
+                .help("刷新工具、LibTV、dreamina、Flova 与 Grok CLI 登录状态")
                 .controlSize(.small)
                     }
                 }

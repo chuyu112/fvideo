@@ -83,7 +83,9 @@ private struct WardrobePanelCard: View {
                             .font(.system(size: 9.5, weight: .bold))
                         Text("AI换装")
                             .font(.system(size: 10, weight: .bold))
+                            .lineLimit(1)
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2.5)
                     .background(Color.purple.opacity(0.15))
@@ -229,6 +231,7 @@ private struct WardrobePanelCard: View {
                                     Text("AI换装")
                                         .font(.system(size: 9.5, weight: .semibold))
                                         .foregroundColor(.purple)
+                                        .lineLimit(1)
                                 }
                                 .frame(width: 52, height: 86)
                                 .background(Color.purple.opacity(0.08))
@@ -1059,11 +1062,15 @@ private struct WardrobeListTabView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                let showsNextAction = vm.wardrobeMode == .sequential && vm.wardrobeOutfits.count > 1
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
                             let isNext = vm.wardrobeMode == .sequential && outfit.id == vm.nextWardrobeOutfitID
                             let rating = vm.wardrobeQuality(for: outfit.path)
+                            let canRegenerate = rating?.offersRegeneration == true || outfit.sourceGarmentPath != nil
+                                || !(outfit.sourceDesc ?? "").isEmpty
+                            let canChooseNext = !isNext && rating?.isBlocked != true
                             HStack(spacing: 10) {
                                 Text("#\(idx + 1)")
                                     .font(.caption.bold().monospacedDigit())
@@ -1106,26 +1113,6 @@ private struct WardrobeListTabView: View {
                                         .textFieldStyle(.roundedBorder)
                                         .font(.subheadline.bold())
 
-                                        if let dim = AppViewModel.inspectImageInfo(path: outfit.path) {
-                                            Text(dim.label)
-                                                .font(.system(size: 9.5, weight: .medium).monospacedDigit())
-                                                .padding(.horizontal, 5)
-                                                .padding(.vertical, 2)
-                                                .background(Color.accentColor.opacity(0.12))
-                                                .foregroundColor(.accentColor)
-                                                .clipShape(Capsule())
-                                        }
-
-                                        if let genModel = outfit.generatedByModel {
-                                            Text("✨ \(genModel)")
-                                                .font(.system(size: 10, weight: .semibold))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color.purple.opacity(0.14))
-                                                .foregroundColor(.purple)
-                                                .clipShape(Capsule())
-                                        }
-
                                         if let recipe = outfit.recipe, !recipe.assetIDs.isEmpty {
                                             WardrobeRecipeButton(recipe: recipe, catalog: vm.wardrobeCatalog)
                                         }
@@ -1141,68 +1128,41 @@ private struct WardrobeListTabView: View {
                                         }
                                     }
 
-                                    HStack(spacing: 6) {
-                                        if let gp = outfit.sourceGarmentPath,
-                                           FileManager.default.fileExists(atPath: gp),
-                                           let gImg = AppViewModel.cachedThumbnail(path: gp, maxPixel: 120) {
-                                            Image(nsImage: gImg)
-                                                .resizable()
-                                                .scaledToFit()
-                                                .frame(width: 22, height: 18)
-                                                .background(Color(NSColor.windowBackgroundColor))
-                                                .clipShape(RoundedRectangle(cornerRadius: 3))
-                                                .onTapGesture {
-                                                    previewItem = PreviewImageItem(title: "\(outfit.name)（原衣服图）", path: gp)
-                                                }
-                                                .help("点击查看原服装图")
-                                        } else {
-                                            Image(systemName: "tag")
-                                                .font(.system(size: 10))
-                                                .foregroundColor(.secondary)
-                                        }
-
-                                        TextField(
-                                            "添加服装场合简介（如：适合商务洽谈、展厅接待、高端品鉴）",
-                                            text: Binding(
-                                                get: {
-                                                    vm.wardrobeOutfits.first(where: { $0.id == outfit.id })?.occasion
-                                                        ?? outfit.occasion
-                                                        ?? ""
-                                                },
-                                                set: { newVal in
-                                                    vm.updateWardrobeOutfitOccasion(id: outfit.id, newOccasion: newVal)
-                                                }
-                                            )
-                                        )
-                                        .textFieldStyle(.plain)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                    }
+                                    wardrobeMetadata(for: outfit)
+                                    wardrobeOccasion(for: outfit)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
 
                                 WardrobeQualityView(rating: rating)
+                                    .frame(width: 118, alignment: .leading)
 
                                 Button("重评") { vm.reviewWardrobeQuality(outfitID: outfit.id) }
                                     .font(.caption2)
                                     .controlSize(.small)
+                                    .fixedSize()
                                     .disabled(vm.isReviewingWardrobe)
 
-                                if rating?.offersRegeneration == true || outfit.sourceGarmentPath != nil || !(outfit.sourceDesc ?? "").isEmpty {
-                                    Button("重生成") {
-                                        vm.regenerateOutfitWithCurrentModel(outfit)
-                                    }
-                                    .font(.caption2)
-                                    .controlSize(.small)
-                                    .disabled(vm.isGeneratingWardrobe)
-                                    .help("用当前选中的生图模型（\(vm.currentImageModelSpec.name)）重新生成该套穿搭")
+                                Button("重生成") {
+                                    vm.regenerateOutfitWithCurrentModel(outfit)
                                 }
+                                .font(.caption2)
+                                .controlSize(.small)
+                                .fixedSize()
+                                .opacity(canRegenerate ? 1 : 0)
+                                .disabled(!canRegenerate || vm.isGeneratingWardrobe)
+                                .accessibilityHidden(!canRegenerate)
+                                .help("用当前选中的生图模型（\(vm.currentImageModelSpec.name)）重新生成该套穿搭")
 
-                                if vm.wardrobeMode == .sequential && !isNext && vm.wardrobeOutfits.count > 1 && rating?.isBlocked != true {
+                                if showsNextAction {
                                     Button("下条穿这套") {
                                         vm.setWardrobeStartIndex(idx)
                                     }
                                     .font(.caption2)
                                     .controlSize(.small)
+                                    .fixedSize()
+                                    .opacity(canChooseNext ? 1 : 0)
+                                    .disabled(!canChooseNext)
+                                    .accessibilityHidden(!canChooseNext)
                                     .help("在「顺序轮换」模式下，指定下一条生成的视频从这套衣服开始穿，之后继续按顺序往后轮换")
                                 }
 
@@ -1236,6 +1196,7 @@ private struct WardrobeListTabView: View {
                                     }
                                     .controlSize(.small)
                                 }
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                             .padding(8)
                             .background(Color(NSColor.controlBackgroundColor))
@@ -1248,6 +1209,77 @@ private struct WardrobeListTabView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func wardrobeMetadata(for outfit: WardrobeOutfit) -> some View {
+        HStack(spacing: 6) {
+            if let dim = AppViewModel.inspectImageInfo(path: outfit.path) {
+                Text(dim.label)
+                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .lineLimit(1)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color.accentColor.opacity(0.12))
+                    .foregroundColor(.accentColor)
+                    .clipShape(Capsule())
+                    .frame(width: 112, alignment: .leading)
+                    .help(dim.label)
+            } else {
+                Color.clear.frame(width: 112, height: 0)
+            }
+
+            if let genModel = outfit.generatedByModel {
+                Text("✨ \(genModel)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.purple.opacity(0.14))
+                    .foregroundColor(.purple)
+                    .clipShape(Capsule())
+                    .help(genModel)
+            }
+        }
+    }
+
+    private func wardrobeOccasion(for outfit: WardrobeOutfit) -> some View {
+        HStack(spacing: 6) {
+            if let gp = outfit.sourceGarmentPath,
+               FileManager.default.fileExists(atPath: gp),
+               let gImg = AppViewModel.cachedThumbnail(path: gp, maxPixel: 120) {
+                Image(nsImage: gImg)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 18)
+                    .background(Color(NSColor.windowBackgroundColor))
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .onTapGesture {
+                        previewItem = PreviewImageItem(title: "\(outfit.name)（原衣服图）", path: gp)
+                    }
+                    .help("点击查看原服装图")
+            } else {
+                Image(systemName: "tag")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+            }
+
+            TextField(
+                "添加服装场合简介（如：适合商务洽谈、展厅接待、高端品鉴）",
+                text: Binding(
+                    get: {
+                        vm.wardrobeOutfits.first(where: { $0.id == outfit.id })?.occasion
+                            ?? outfit.occasion
+                            ?? ""
+                    },
+                    set: { newVal in
+                        vm.updateWardrobeOutfitOccasion(id: outfit.id, newOccasion: newVal)
+                    }
+                )
+            )
+            .textFieldStyle(.plain)
+            .font(.caption)
+            .foregroundColor(.secondary)
         }
     }
 

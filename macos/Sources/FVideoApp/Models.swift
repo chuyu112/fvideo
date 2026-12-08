@@ -422,6 +422,10 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     let efforts: [String]
     let defaultEffort: String
 
+    var displayName: String {
+        provider == "agy" ? name.replacingOccurrences(of: "AG 反重力", with: "anti-gravity") : name
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, provider, name, efforts
         case defaultEffort = "default_effort"
