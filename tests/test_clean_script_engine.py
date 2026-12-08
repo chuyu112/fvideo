@@ -8,8 +8,10 @@ from pathlib import Path
 
 from workflows.clean_script_engine import (
     OPENING_SHOT_SKELETONS,
+    SHOWROOM_INTERACTION_BEATS,
     assign_opening_shots,
     assign_role_modes,
+    assign_showroom_beats,
     build_clean_stage1_prompt,
     build_clean_stage2_prompt,
     clamp_host_share_tenths,
@@ -148,7 +150,7 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "销售和服务员全程闭嘴或不出镜" in prompt
     assert "不自转、不发光" in prompt
     assert "末尾留 1 秒微笑定格" in prompt
-    assert "品茶赏翠偶尔穿插" in prompt
+    assert "展厅互动重心" in prompt
 
     synced = sync_prompt_duration_spec(prompt, 24)
     assert "23.0秒前自然说完，最后1.0秒闭唇微笑定格" in synced
@@ -222,3 +224,75 @@ def test_region_agent_profiles_and_corpus_isolation(tmp_path: Path) -> None:
     assert "v1" in load_region_agent_profile("tw", regions_dir=custom_dir)
     (custom_dir / "tw.md").write_text("# 台湾规则 v2\n", encoding="utf-8")
     assert "v2" in load_region_agent_profile("tw", regions_dir=custom_dir)
+
+
+def test_showroom_interaction_beats_randomly_rotate_and_cap_tea() -> None:
+    beats = assign_showroom_beats(8, rng=random.Random(19))
+    assert len(beats) == 8
+    tea_count = sum(1 for b in beats if b["id"] == "tea_lounge_brief")
+    assert tea_count == 2  # Balanced 1-in-4 (~25%) random appearance
+    for a, b in itertools.pairwise(beats):
+        assert a["id"] != b["id"]
+
+    tw = get_region_profile("台湾")
+    item_no_tea = {
+        "title": "台灣翡翠手鐲推薦",
+        "duration": 24,
+        "copywriting": "台灣的姐姐看過來，這批天然緬甸翡翠手鐲剛到展廳。",
+        "guest_copy": "台灣的姐姐看過來。",
+        "pivot_line": "這批天然緬甸翡翠手鐲剛到展廳。",
+        "spokesperson_copy": "喜歡留言加一，拾花集珠寶，拾花集裡，拾美好。",
+    }
+    timeline = calculate_stage2_timeline(item_no_tea)
+    non_tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tray_and_window_light")
+    p_no_tea = build_clean_stage2_prompt(
+        profile=tw,
+        item=item_no_tea,
+        role_mode="visitor",
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="happywan",
+        showcase_refs=[],
+        timeline=timeline,
+        audio_tag="@音频1",
+        duration_header="【24秒】",
+        showroom_beat=non_tea_beat,
+    )
+    assert "不要安排倒茶、端茶或喝茶动作" in p_no_tea
+
+    tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
+    p_tea = build_clean_stage2_prompt(
+        profile=tw,
+        item=item_no_tea,
+        role_mode="visitor",
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="happywan",
+        showcase_refs=[],
+        timeline=timeline,
+        audio_tag="@音频1",
+        duration_header="【24秒】",
+        showroom_beat=tea_beat,
+    )
+    assert "最多 1 个展厅茶席落座赏翠的轻松镜头" in p_tea
+    assert "严禁连续多个镜头反复写倒茶、端茶、喝茶动作" in p_tea
+
+    # If copywriting explicitly mentions 茶, Stage-2 aligns to tea_lounge_brief (capped to 1 brief shot)
+    item_with_tea = {**item_no_tea, "copywriting": "台灣姐姐來展廳喝杯熱茶慢慢挑翡翠。"}
+    p_aligned = build_clean_stage2_prompt(
+        profile=tw,
+        item=item_with_tea,
+        role_mode="visitor",
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="happywan",
+        showcase_refs=[],
+        timeline=timeline,
+        audio_tag="@音频1",
+        duration_header="【24秒】",
+        showroom_beat=non_tea_beat,
+    )
+    assert "最多 1 个展厅茶席落座赏翠的轻松镜头" in p_aligned

@@ -167,6 +167,62 @@ def pick_opening_shot(seed: int | None = None) -> dict[str, str]:
     gen = random.Random(seed) if seed is not None else random.Random()
     return dict(gen.choice(OPENING_SHOT_SKELETONS))
 
+
+SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
+    {
+        "id": "tray_and_window_light",
+        "name": "展柜挑货与窗边看种水",
+        "copy_hint": "画面重点围绕展柜满盘挑翡翠、窗边自然光下细看种水与大厅选货氛围，无需提喝茶。",
+        "guide": "重点穿插展柜满盘挑翡翠、窗边自然光下细看起光水头、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
+    },
+    {
+        "id": "tryon_and_cert",
+        "name": "上手试戴与证书细节",
+        "copy_hint": "画面重点围绕当面上手试戴手镯/吊坠、看显白效果与一物一证安心体验，无需提喝茶。",
+        "guide": "重点穿插花花或当地素人近景上手试戴手镯/吊坠、自然光下看佩戴效果与核对鉴定证书细节；本条不要安排倒茶、端茶或喝茶动作。",
+    },
+    {
+        "id": "advisor_and_catalog",
+        "name": "顾问静音展托盘与翻图册",
+        "copy_hint": "画面重点围绕展厅顾问一对一耐心展示现货、对比水头与翻看高清翡翠图册，无需提喝茶。",
+        "guide": "重点穿插销售/顾问（全程闭嘴不出声）稳托黑绒托盘展示翡翠、花花自然对比选款及翻看实体翡翠图册；本条不要安排倒茶、端茶或喝茶动作。",
+    },
+    {
+        "id": "tea_lounge_brief",
+        "name": "展厅轻松赏翠（轻带茶席）",
+        "copy_hint": "可顺口带一句在展厅坐下喝茶慢慢挑货的松弛氛围（轻带一句即可，重心仍在翡翠货品）。",
+        "guide": "可自然轻带最多 1 个展厅茶席落座赏翠的轻松镜头（整条视频最多 1 处轻带，严禁连续多个镜头反复写倒茶、端茶、喝茶动作），主体画面仍聚焦展柜挑翡翠、自然光看种水与上手试戴。",
+    },
+)
+
+
+def assign_showroom_beats(
+    total_count: int,
+    *,
+    rng: random.Random | None = None,
+) -> list[dict[str, str]]:
+    """Randomly rotate the 4 showroom interaction beats across a batch without clumping.
+
+    Naturally surfaces the brief tea-lounge scene in ~25% of videos while keeping
+    the other ~75% focused on tray browsing, window-light inspection, try-on, and catalog/advisor shots.
+    """
+    n = max(1, int(total_count))
+    gen = rng or random.Random()
+    pool = [dict(item) for item in SHOWROOM_INTERACTION_BEATS]
+    result: list[dict[str, str]] = []
+    while len(result) < n:
+        chunk = [dict(item) for item in pool]
+        gen.shuffle(chunk)
+        if result and len(chunk) > 1 and chunk[0]["id"] == result[-1]["id"]:
+            chunk[0], chunk[-1] = chunk[-1], chunk[0]
+        result.extend(chunk)
+    return result[:n]
+
+
+def pick_showroom_beat(seed: int | None = None) -> dict[str, str]:
+    gen = random.Random(seed) if seed is not None else random.Random()
+    return dict(gen.choice(SHOWROOM_INTERACTION_BEATS))
+
 _CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("手镯", ("手镯", "手鐲", "镯", "鐲", "圈口")),
     ("平安扣", ("平安扣",)),
@@ -313,13 +369,16 @@ def build_clean_stage1_prompt(
     brand_brief: str = "",
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
+    showroom_beat: dict[str, str] | None = None,
 ) -> str:
     """Build the clean, plain-Chinese Stage-1 copywriter prompt (zero skeleton/proof templates)."""
     is_host = role_mode == "host"
+    chosen_beat = dict(showroom_beat) if isinstance(showroom_beat, dict) and showroom_beat.get("id") else pick_showroom_beat()
+    beat_copy_hint = str(chosen_beat.get("copy_hint") or "").strip()
     role_line = (
-        "视角：花花作为【拾花集珠宝主理人】出镜，介绍拾花集珠宝，也可以大方介绍展厅、展厅人气与挑货服务。"
+        f"视角：花花作为【拾花集珠宝主理人】出镜，介绍拾花集珠宝，也可以大方介绍展厅、展厅人气与挑货服务。{beat_copy_hint}"
         if is_host
-        else "视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲自挑翡翠、欣赏翡翠、听讲解等体验（也可以介绍展厅，品茶赏翠偶尔出现即可，不要每条都写喝茶，也不要中途突然自称老板）。"
+        else f"视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲自挑翡翠、欣赏翡翠、上手试戴与听讲解等体验（也可以介绍展厅，不要中途突然自称老板）。{beat_copy_hint}"
     )
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
     region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
@@ -378,6 +437,7 @@ def build_clean_stage2_prompt(
     audio_tag: str,
     duration_header: str,
     opening_shot: dict[str, str] | None = None,
+    showroom_beat: dict[str, str] | None = None,
     revision_feedback: str = "",
 ) -> str:
     """Build the clean, transparent Stage-2 video storyboard prompt honoring ONLY user-approved rules."""
@@ -423,11 +483,26 @@ def build_clean_stage2_prompt(
     )
 
     is_host = role_mode == "host"
+    copy_text = str(item.get("copywriting") or "")
+    tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
+    if "茶" in copy_text:
+        # Keep visuals consistent if copy explicitly mentions tea, while capping to at most 1 brief shot
+        chosen_beat = dict(tea_beat)
+    elif isinstance(showroom_beat, dict) and showroom_beat.get("id"):
+        chosen_beat = dict(showroom_beat)
+    else:
+        chosen_beat = pick_showroom_beat(
+            seed=sum(ord(c) for c in f"beat:{item.get('title') or '1'}")
+        )
+    beat_name = str(chosen_beat.get("name") or "展柜挑货与窗边看种水")
+    beat_guide = str(chosen_beat.get("guide") or "")
+
     scene_guide = (
-        f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅很多本地素人挑选翡翠、服务员给素人讲解翡翠（服务员闭嘴/不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
+        f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（服务员闭嘴/不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
         if is_host
-        else f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面（品茶赏翠偶尔穿插即可，不必每条都拍喝茶）。"
+        else f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面。"
     )
+    interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
     showcase_guide = (
         f"货品参考图同框：已抽选 {len(showcase_tags)} 张货品参考图（{'、'.join(showcase_tags)}），可直接与展厅（{lobby_tag}）同框展示；其余货品镜头用文生视频描写，全片保持统一的真实自然滤镜与纪实美术风格。"
         if showcase_tags
@@ -448,6 +523,7 @@ def build_clean_stage2_prompt(
 【画面与场景编排】
 - {opening_line}
 - {scene_guide}
+- {interaction_line}
 - {showcase_guide}
 - 人物与环境贴合{profile.name}当地日常审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}（@图片1 花花本人严格保持参考图原貌穿搭不变）。
 

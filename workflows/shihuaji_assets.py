@@ -3353,6 +3353,7 @@ def build_stage1_copywriter_prompt(
     brand_brief: str = "",
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
+    showroom_beat: dict[str, str] | None = None,
 ) -> str:
     from workflows.clean_script_engine import build_clean_stage1_prompt
     from workflows.region_agents import get_region_agent
@@ -3418,6 +3419,7 @@ def build_stage1_copywriter_prompt(
         brand_brief=brand_brief,
         revision_feedback=revision_feedback,
         topic=topic,
+        showroom_beat=showroom_beat,
     )
 
 
@@ -3883,6 +3885,7 @@ def build_stage2_storyboard_prompt(
     model_id: str = "",
     showcase_refs: list[dict[str, str]] | None = None,
     opening_shot: dict[str, str] | None = None,
+    showroom_beat: dict[str, str] | None = None,
 ) -> str:
     from workflows.clean_script_engine import build_clean_stage2_prompt, select_showcase_ref_images_200
 
@@ -3922,6 +3925,7 @@ def build_stage2_storyboard_prompt(
         audio_tag=audio_tag,
         duration_header=duration_header,
         opening_shot=opening_shot,
+        showroom_beat=showroom_beat,
         revision_feedback=revision_feedback,
     )
 

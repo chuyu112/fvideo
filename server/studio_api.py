@@ -79,6 +79,7 @@ from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
     assign_opening_shots,
     assign_role_modes,
+    assign_showroom_beats,
     clamp_host_share_tenths,
 )
 from workflows.shihuaji import (
@@ -748,6 +749,7 @@ async def submit_studio_batch(
     task_skeleton: dict[str, Any] | None = None,
     task_role_mode: str | None = None,
     task_opening_shot: dict[str, str] | None = None,
+    task_showroom_beat: dict[str, str] | None = None,
     task_created_at: str | None = None,
 ) -> dict[str, Any]:
     if "shihuaji" not in rt.scheduler.graphs:
@@ -841,6 +843,7 @@ async def submit_studio_batch(
         initial_state.update(
             task_index=task_slot[0], task_variant=task_slot[1], task_skeleton=task_skeleton,
             task_role_mode=task_role_mode, task_opening_shot=task_opening_shot,
+            task_showroom_beat=task_showroom_beat,
             outputs_dir=str(_outputs_dir() / run_id),
         )
     graph = rt.scheduler.graphs["shihuaji"]
@@ -1957,10 +1960,11 @@ def build_studio_router() -> APIRouter:
 
         role_modes = assign_role_modes(len(slots), req.host_share_tenths)
         opening_shots = assign_opening_shots(len(slots))
+        showroom_beats = assign_showroom_beats(len(slots))
         tasks = []
         created_at = _utc_now()
-        for index, ((region, variant), skeleton, role_mode, opening_shot) in enumerate(
-            zip(slots, skeletons, role_modes, opening_shots, strict=True), start=1
+        for index, ((region, variant), skeleton, role_mode, opening_shot, showroom_beat) in enumerate(
+            zip(slots, skeletons, role_modes, opening_shots, showroom_beats, strict=True), start=1
         ):
             task_req = req.model_copy(update={
                 "regions": [region], "variants_per_region": 1, "concurrency": 1,
@@ -1969,7 +1973,8 @@ def build_studio_router() -> APIRouter:
             })
             created = await submit_studio_batch(
                 rt, task_req, task_slot=(index, variant), task_skeleton=skeleton,
-                task_role_mode=role_mode, task_opening_shot=opening_shot, task_created_at=created_at,
+                task_role_mode=role_mode, task_opening_shot=opening_shot,
+                task_showroom_beat=showroom_beat, task_created_at=created_at,
             )
             tasks.append(created["batch"])
         return {"ok": True, "tasks": tasks}

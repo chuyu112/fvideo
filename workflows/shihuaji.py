@@ -17,8 +17,10 @@ from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, norma
 from workflows.clean_script_engine import (
     assign_opening_shots,
     assign_role_modes,
+    assign_showroom_beats,
     clamp_host_share_tenths,
     pick_opening_shot,
+    pick_showroom_beat,
     select_showcase_ref_images_200,
 )
 from workflows.shihuaji_assets import (
@@ -383,6 +385,7 @@ class NarrativeEngine:
                         batch_used_briefs=batch_used_briefs, duration=self.duration,
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
+                        showroom_beat=draft.get("showroom_beat"),
                     ),
                     _clean_and_accept_stage1,
                     draft.setdefault("stage1", {}),
@@ -421,6 +424,7 @@ class NarrativeEngine:
                         batch_used_briefs=batch_used_briefs, duration=self.duration,
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
+                        showroom_beat=draft.get("showroom_beat"),
                     ),
                     _clean_and_accept_stage1_legacy,
                     draft.setdefault("stage1", {}),
@@ -509,8 +513,14 @@ class NarrativeEngine:
                 else pick_opening_shot(seed)
             )
         )
+        showroom_beat = (
+            dict(draft["showroom_beat"])
+            if isinstance(draft.get("showroom_beat"), dict)
+            else pick_showroom_beat(seed)
+        )
         draft["showcase_refs"] = showcase_refs
         draft["opening_shot"] = opening_shot
+        draft["showroom_beat"] = showroom_beat
         t0 = time.monotonic()
 
         def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
@@ -532,7 +542,7 @@ class NarrativeEngine:
             lambda feedback: build_stage2_storyboard_prompt(
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
                 is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
-                showcase_refs=showcase_refs, opening_shot=opening_shot,
+                showcase_refs=showcase_refs, opening_shot=opening_shot, showroom_beat=showroom_beat,
             ),
             _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
@@ -607,9 +617,14 @@ async def plan_narrative_batch(
             opening_shots = [dict(pinned_opening)]
         else:
             opening_shots = assign_opening_shots(len(slots))
+        pinned_beat = state.get("task_showroom_beat")
+        if isinstance(pinned_beat, dict) and pinned_beat.get("id") and len(slots) == 1:
+            showroom_beats = [dict(pinned_beat)]
+        else:
+            showroom_beats = assign_showroom_beats(len(slots))
         draft_records: list[dict[str, Any]] = []
-        for (region_idx, profile, variant), skeleton, role_mode, opening_shot in zip(
-            slots, picked, role_modes, opening_shots, strict=True
+        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat in zip(
+            slots, picked, role_modes, opening_shots, showroom_beats, strict=True
         ):
             sk_copy = dict(skeleton)
             sk_copy["role_mode"] = role_mode
@@ -623,6 +638,7 @@ async def plan_narrative_batch(
                     "region_index": region_idx,
                     "role_mode": role_mode,
                     "opening_shot": opening_shot,
+                    "showroom_beat": showroom_beat,
                 }
             )
         state["skeleton_drafts"] = draft_records
