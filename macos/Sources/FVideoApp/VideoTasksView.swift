@@ -200,6 +200,15 @@ struct VideoTasksView: View {
                             Button("停止") { vm.stopVideoTask(row.run.id) }
                         } else if let path = row.job.outputPath {
                             Button("播放") { activate(row); vm.playPreviewVideo(path: path) }
+                            if let scored = row.job.scoredVideoPath,
+                               !scored.isEmpty,
+                               FileManager.default.fileExists(atPath: scored) {
+                                Button("播放配乐版") {
+                                    activate(row)
+                                    vm.playPreviewVideo(path: scored)
+                                }
+                                .foregroundColor(.pink)
+                            }
                         }
                         Button("编辑") {
                             selectedTask = selectedTask == row.id ? nil : row.id
@@ -221,7 +230,7 @@ struct VideoTasksView: View {
                         }
                     }
                     .buttonStyle(.borderless)
-                }.width(min: 148, ideal: 185)
+                }.width(min: 196, ideal: 240)
             }
             if let row = rows.first(where: { $0.id == selectedTask }) {
                 ScrollView { taskCard(row) }
@@ -668,22 +677,24 @@ private struct JobCardView: View {
             }
 
             if job.isScored,
-               let scoredPath = (job.scoredVideoPath ?? job.outputPath),
+               let scoredPath = job.scoredVideoPath,
+               !scoredPath.isEmpty,
                FileManager.default.fileExists(atPath: scoredPath) {
                 HStack(spacing: 6) {
                     Image(systemName: "music.note.tv.fill")
                         .font(.system(size: 11))
                         .foregroundColor(.pink)
-                    Text("配乐成片：\(URL(fileURLWithPath: scoredPath).lastPathComponent)")
+                    Text("配乐版：\(URL(fileURLWithPath: scoredPath).lastPathComponent)")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundColor(.pink)
                         .lineLimit(1)
                     Spacer()
-                    Button("打开播放") {
-                        NSWorkspace.shared.open(URL(fileURLWithPath: scoredPath))
+                    Button("播放配乐版") {
+                        onPlay(scoredPath)
                     }
                     .controlSize(.mini)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.pink)
                     Button("Finder 定位") {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: scoredPath)])
                     }

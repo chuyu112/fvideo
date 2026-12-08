@@ -3881,12 +3881,10 @@ def build_studio_router() -> APIRouter:
                             break
                 if hit_idx is not None:
                     target_job = jobs_list[hit_idx]
-                    if not target_job.get("original_output_path") and target_job.get("output_path"):
-                        target_job["original_output_path"] = target_job["output_path"]
-                    target_job["output_path"] = out_video
+                    # Keep original `output_path` untouched so the main "播放" button always plays
+                    # the original video, while `scored_video_path` powers the separate "播放配乐版" button.
                     target_job["scored_video_path"] = out_video
                     target_job["seed_scored"] = True
-                    target_job["detail"] = f"🎵 已配乐 · {tag_label}"
                     ph = list(target_job.get("post_history") or [])
                     ph.append(tag_label)
                     target_job["post_history"] = ph[-10:]

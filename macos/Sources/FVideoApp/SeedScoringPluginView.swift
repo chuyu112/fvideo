@@ -146,35 +146,26 @@ struct SeedScoringPluginView: View {
                 // Step 0: Pick Video
                 GroupBox(label: Label("选择待配乐视频（本地任意视频 / 当前批次成片）", systemImage: "film")) {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             Button(action: { vm.pickLocalVideoForSeedScoring() }) {
                                 Label("选择本地视频…", systemImage: "folder.badge.plus")
-                                    .font(.caption.bold())
+                                    .font(.callout.bold())
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
                             }
                             .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
+                            .controlSize(.large)
 
                             let allValidJobs: [(run: BatchRecord, job: BatchJob, videoPath: String)] = vm.batches
                                 .sorted { $0.createdAt > $1.createdAt }
                                 .flatMap { run in
                                     run.jobs.compactMap { j -> (BatchRecord, BatchJob, String)? in
-                                        // Prefer original pre-scored video if re-scoring an already-scored task
-                                        let candidate: String? = {
-                                            if j.isScored,
-                                               let orig = j.originalOutputPath,
-                                               !orig.isEmpty,
-                                               FileManager.default.fileExists(atPath: orig) {
-                                                return orig
-                                            }
-                                            if let out = j.outputPath,
-                                               !out.isEmpty,
-                                               FileManager.default.fileExists(atPath: out) {
-                                                return out
-                                            }
+                                        guard let out = j.outputPath,
+                                              !out.isEmpty,
+                                              FileManager.default.fileExists(atPath: out) else {
                                             return nil
-                                        }()
-                                        guard let p = candidate else { return nil }
-                                        return (run, j, p)
+                                        }
+                                        return (run, j, out)
                                     }
                                 }
                             if !allValidJobs.isEmpty {
@@ -183,7 +174,7 @@ struct SeedScoringPluginView: View {
                                         let j = item.job
                                         let fileName = URL(fileURLWithPath: item.videoPath).lastPathComponent
                                         let shortTitle = j.title.isEmpty ? fileName : String(j.title.prefix(16))
-                                        let scoredTag = j.isScored ? " [🎵已配乐·选原片重配]" : ""
+                                        let scoredTag = j.isScored ? " [🎵已配乐]" : ""
                                         Button("\(j.region) · \(shortTitle)\(scoredTag) — \(fileName)") {
                                             vm.seedScoringVideoPath = item.videoPath
                                             vm.seedScoringRunId = item.run.id
@@ -193,9 +184,9 @@ struct SeedScoringPluginView: View {
                                     }
                                 } label: {
                                     Label("从任务列表选择（\(allValidJobs.count)）", systemImage: "list.bullet.rectangle")
-                                        .font(.caption)
+                                        .font(.callout)
                                 }
-                                .controlSize(.small)
+                                .controlSize(.large)
                             }
                             Spacer()
                             if !vm.seedScoringVideoPath.isEmpty {
@@ -206,25 +197,29 @@ struct SeedScoringPluginView: View {
                             }
                         }
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             TextField("补充风格偏好（可选，例：东方新中式轻奢古筝钢琴，人声处克制柔和）", text: $vm.seedScoringStyleHint)
                                 .textFieldStyle(.roundedBorder)
-                                .font(.caption)
+                                .font(.callout)
+                                .controlSize(.large)
                             Button(action: {
                                 Task { await vm.analyzeVideoForSeedScoring() }
                             }) {
-                                HStack(spacing: 6) {
+                                HStack(spacing: 8) {
                                     if vm.isAnalyzingSeedScoring {
-                                        ProgressView().controlSize(.mini).tint(.white)
+                                        ProgressView().controlSize(.small).tint(.white)
                                     } else {
                                         Image(systemName: "eye.fill")
                                     }
                                     Text(vm.isAnalyzingSeedScoring ? "拆解中…" : "① 大模型拆解时间戳提示词")
-                                        .font(.caption.bold())
+                                        .font(.callout.bold())
                                 }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 4)
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.purple)
+                            .controlSize(.large)
                             .disabled(vm.seedScoringVideoPath.isEmpty || vm.isAnalyzingSeedScoring || vm.isRenderingSeedScoring)
                         }
                     }
@@ -283,31 +278,31 @@ struct SeedScoringPluginView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
 
-                        HStack {
+                        VStack(alignment: .leading, spacing: 8) {
                             if !vm.seedScoringStatusMessage.isEmpty {
                                 Text(vm.seedScoringStatusMessage)
                                     .font(.caption)
                                     .foregroundColor(vm.seedScoringStatusIsError ? .red : .secondary)
                                     .lineLimit(2)
                             }
-                            Spacer()
                             Button(action: {
                                 Task { await vm.renderSeedScoringVideo() }
                             }) {
-                                HStack(spacing: 6) {
+                                HStack(spacing: 8) {
                                     if vm.isRenderingSeedScoring {
                                         ProgressView().controlSize(.small).tint(.white)
                                     } else {
                                         Image(systemName: "wand.and.stars")
                                     }
                                     Text(vm.isRenderingSeedScoring ? "声画分离 + Seed Audio 1.5 生成合轨中…" : "②③④ 声画分离 → Seed Audio 1.5 配乐 → 合回原语音")
-                                        .font(.caption.bold())
+                                        .font(.callout.bold())
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.pink)
+                            .controlSize(.large)
                             .disabled(
                                 vm.seedScoringVideoPath.isEmpty
                                     || vm.isAnalyzingSeedScoring

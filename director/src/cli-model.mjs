@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { accessSync, constants as fsConstants } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -8,6 +9,8 @@ import { buildCliInvocation } from "./cli-args.mjs"
 function enrichedPath() {
   const home = os.homedir()
   return [
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin",
     path.join(home, ".grok", "bin"),
     path.join(home, ".local", "bin"),
     path.join(home, ".libtv"),
@@ -15,6 +18,39 @@ function enrichedPath() {
     "/usr/local/bin",
     process.env.PATH || "",
   ].join(":")
+}
+
+function isExecutableFile(filePath) {
+  if (!filePath) return false
+  try {
+    accessSync(filePath, fsConstants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resolveCliBinary(bin) {
+  if (!bin || bin.includes(path.sep)) return bin
+  const home = os.homedir()
+  const candidates = []
+  if (bin === "codex") {
+    if (process.env.FVIDEO_CODEX_BIN) candidates.push(process.env.FVIDEO_CODEX_BIN)
+    candidates.push(
+      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+    )
+  } else if (bin === "grok") {
+    if (process.env.FVIDEO_GROK_BIN) candidates.push(process.env.FVIDEO_GROK_BIN)
+    candidates.push(path.join(home, ".grok", "bin", "grok"))
+  }
+  for (const dir of enrichedPath().split(":")) {
+    if (dir) candidates.push(path.join(dir, bin))
+  }
+  for (const candidate of candidates) {
+    if (isExecutableFile(candidate)) return candidate
+  }
+  return bin
 }
 
 export function renderModelPrompt({ systemPrompt, transcript, tools }) {
@@ -119,7 +155,8 @@ export function parseModelJson(raw) {
 
 function spawnCli(bin, args, { cwd, stdin, timeoutMs }) {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, {
+    const resolvedBin = resolveCliBinary(bin)
+    const child = spawn(resolvedBin, args, {
       cwd,
       env: { ...process.env, PATH: enrichedPath() },
       stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
