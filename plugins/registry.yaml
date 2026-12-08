@@ -113,6 +113,10 @@ providers:
     type: custom
     enabled: true
 
+  doubao.tts_2_0:
+    type: custom
+    enabled: true
+
   dreamina.video:
     type: custom
     enabled: true
@@ -170,6 +174,7 @@ routes:
     - flova.cli
   audio.generate:
     - jimeng.seed_audio_15
+    - doubao.tts_2_0
     - libtv.cli
   audio.dub:
     - jimeng.seed_audio_15

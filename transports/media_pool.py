@@ -1999,6 +1999,332 @@ class MediaProcessPool:
         meta = await self.probe(dst)
         return {"output_path": str(dst), "probe": meta, "start_sec": s, "end_sec": e}
 
+    @staticmethod
+    def parse_cut_ranges(
+        cut_ranges: list[tuple[float, float]] | list[list[float]] | None = None,
+        cut_ranges_text: str = "",
+    ) -> list[tuple[float, float]]:
+        """Parse cut ranges from either [[start, end], ...] or text like '4.2-5.8, 10-11.5'."""
+        parsed: list[tuple[float, float]] = []
+        if cut_ranges:
+            for item in cut_ranges:
+                if isinstance(item, (list, tuple)) and len(item) >= 2:
+                    a, b = float(item[0]), float(item[1])
+                    if b > a:
+                        parsed.append((max(0.0, a), b))
+        if cut_ranges_text and cut_ranges_text.strip():
+            for token in re.split(r"[,;\n，；]+", cut_ranges_text.strip()):
+                tok = token.strip()
+                if not tok:
+                    continue
+                m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*[-~至到]\s*(\d+(?:\.\d+)?)\s*$", tok)
+                if m:
+                    a, b = float(m.group(1)), float(m.group(2))
+                    if b > a:
+                        parsed.append((max(0.0, a), b))
+        return parsed
+
+    async def cut_out_ranges(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        cut_ranges: list[tuple[float, float]] | list[list[float]] | None = None,
+        cut_ranges_text: str = "",
+    ) -> dict[str, Any]:
+        """Remove one or more unwanted time ranges (e.g. AI glitch frames) and seamlessly stitch the rest."""
+        src = Path(video_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        src_meta = await self.probe(src)
+        dur = float(src_meta.get("duration_sec") or 0.0)
+        if dur <= 0.1:
+            raise NonRetryableTransportError("Source video duration is too short to cut")
+
+        raw_cuts = self.parse_cut_ranges(cut_ranges=cut_ranges, cut_ranges_text=cut_ranges_text)
+        if not raw_cuts:
+            raise NonRetryableTransportError("请指定至少一个有效的剪除时间段（例如 4.2-5.8）")
+
+        # Clamp and merge overlapping cut ranges
+        clamped = sorted((max(0.0, min(dur, a)), max(0.0, min(dur, b))) for a, b in raw_cuts)
+        merged_cuts: list[tuple[float, float]] = []
+        for a, b in clamped:
+            if b - a < 0.04:
+                continue
+            if merged_cuts and a <= merged_cuts[-1][1] + 0.04:
+                merged_cuts[-1] = (merged_cuts[-1][0], max(merged_cuts[-1][1], b))
+            else:
+                merged_cuts.append((a, b))
+        if not merged_cuts:
+            raise NonRetryableTransportError("剪除区间超出视频时长或过短")
+
+        # Build complementary keep ranges
+        keep_ranges: list[tuple[float, float]] = []
+        cursor = 0.0
+        for a, b in merged_cuts:
+            if a - cursor >= 0.06:
+                keep_ranges.append((cursor, a))
+            cursor = max(cursor, b)
+        if dur - cursor >= 0.06:
+            keep_ranges.append((cursor, dur))
+        if not keep_ranges:
+            raise NonRetryableTransportError("剪除区间覆盖了整个视频，没有可保留的画面片段")
+
+        has_audio = bool(src_meta.get("has_audio"))
+        filter_parts: list[str] = []
+        concat_inputs: list[str] = []
+        for idx, (k0, k1) in enumerate(keep_ranges):
+            filter_parts.append(f"[0:v]trim=start={k0:.3f}:end={k1:.3f},setpts=PTS-STARTPTS[v{idx}]")
+            if has_audio:
+                filter_parts.append(f"[0:a]atrim=start={k0:.3f}:end={k1:.3f},asetpts=PTS-STARTPTS[a{idx}]")
+                concat_inputs.append(f"[v{idx}][a{idx}]")
+            else:
+                concat_inputs.append(f"[v{idx}]")
+
+        n_seg = len(keep_ranges)
+        if has_audio:
+            filter_parts.append(f"{''.join(concat_inputs)}concat=n={n_seg}:v=1:a=1[outv][outa]")
+        else:
+            filter_parts.append(f"{''.join(concat_inputs)}concat=n={n_seg}:v=1:a=0[outv]")
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-filter_complex",
+            ";".join(filter_parts),
+            "-map",
+            "[outv]",
+            *(["-map", "[outa]"] if has_audio else ["-an"]),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            *(["-c:a", "aac", "-b:a", "192k"] if has_audio else []),
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg cut_out_ranges failed: {stderr[-300:]}")
+        out_meta = await self.probe(dst)
+        removed_sec = round(sum(b - a for a, b in merged_cuts), 3)
+        return {
+            "output_path": str(dst),
+            "probe": out_meta,
+            "cut_ranges": [[round(a, 3), round(b, 3)] for a, b in merged_cuts],
+            "keep_ranges": [[round(a, 3), round(b, 3)] for a, b in keep_ranges],
+            "removed_sec": removed_sec,
+        }
+
+    async def merge_videos(
+        self,
+        video_paths: list[str | Path],
+        out_mp4: str | Path,
+    ) -> dict[str, Any]:
+        """Merge multiple videos into one MP4, auto-normalizing resolution, aspect ratio, fps, and audio."""
+        if len(video_paths) < 2:
+            raise NonRetryableTransportError("merge_videos 需要至少 2 段视频才能合并")
+        resolved = [Path(p).resolve() for p in video_paths]
+        for p in resolved:
+            if not p.is_file():
+                raise NonRetryableTransportError(f"待合并视频不存在: {p}")
+
+        dst = Path(out_mp4)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        metas = [await self.probe(p) for p in resolved]
+        first = metas[0]
+        target_w = max(2, int(first.get("width") or 720) // 2 * 2)
+        target_h = max(2, int(first.get("height") or 1280) // 2 * 2)
+        raw_fps = float(first.get("fps") or 24.0)
+        target_fps = max(24, min(30, round(raw_fps))) if raw_fps > 0 else 24
+        any_audio = any(bool(m.get("has_audio")) for m in metas)
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd: list[str] = [ffmpeg, "-y", "-hide_banner"]
+        for p in resolved:
+            cmd.extend(["-i", str(p)])
+
+        filter_parts: list[str] = []
+        concat_inputs: list[str] = []
+        for idx, m in enumerate(metas):
+            clip_dur = max(0.1, float(m.get("duration_sec") or 1.0))
+            filter_parts.append(
+                f"[{idx}:v]scale={target_w}:{target_h}:force_original_aspect_ratio=decrease,"
+                f"pad={target_w}:{target_h}:(ow-iw)/2:(oh-ih)/2:black,"
+                f"setsar=1,fps={target_fps},format=yuv420p[v{idx}]"
+            )
+            if any_audio:
+                if m.get("has_audio"):
+                    filter_parts.append(
+                        f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+                        f"aresample=async=1:first_pts=0[a{idx}]"
+                    )
+                else:
+                    filter_parts.append(
+                        f"anullsrc=r=48000:cl=stereo,atrim=0:{clip_dur:.3f},asetpts=PTS-STARTPTS[a{idx}]"
+                    )
+                concat_inputs.append(f"[v{idx}][a{idx}]")
+            else:
+                concat_inputs.append(f"[v{idx}]")
+
+        n_clips = len(resolved)
+        if any_audio:
+            filter_parts.append(f"{''.join(concat_inputs)}concat=n={n_clips}:v=1:a=1[outv][outa]")
+        else:
+            filter_parts.append(f"{''.join(concat_inputs)}concat=n={n_clips}:v=1:a=0[outv]")
+
+        cmd.extend([
+            "-filter_complex",
+            ";".join(filter_parts),
+            "-map",
+            "[outv]",
+            *(["-map", "[outa]"] if any_audio else ["-an"]),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "20",
+            "-pix_fmt",
+            "yuv420p",
+            *(["-c:a", "aac", "-b:a", "192k"] if any_audio else []),
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ])
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=360.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg merge_videos failed: {stderr[-300:]}")
+        out_meta = await self.probe(dst)
+        return {
+            "output_path": str(dst),
+            "probe": out_meta,
+            "clip_count": n_clips,
+            "clips": [str(p) for p in resolved],
+        }
+
+    async def patch_video_audio_segment(
+        self,
+        video_path: str | Path,
+        patch_audio_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        start_sec: float = 0.0,
+        end_sec: float | None = None,
+        replace_mode: str = "patch_range",
+        patch_volume_db: float = 0.0,
+    ) -> dict[str, Any]:
+        """Patch a time range of a video's audio (e.g. re-recording a few lines via Doubao TTS 2.0),
+        replace the full audio track, or mix voiceover over original audio."""
+        src = Path(video_path)
+        aud = Path(patch_audio_path)
+        dst = Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        if not aud.is_file():
+            raise NonRetryableTransportError(f"Patch audio not found: {aud}")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        vid_meta = await self.probe(src)
+        aud_meta = await self.probe(aud)
+        vid_dur = max(0.5, float(vid_meta.get("duration_sec") or 10.0))
+        patch_dur = max(0.1, float(aud_meta.get("duration_sec") or 1.0))
+        has_audio = bool(vid_meta.get("has_audio"))
+        mode = (replace_mode or "patch_range").strip().lower()
+        t0 = max(0.0, min(vid_dur - 0.05, float(start_sec or 0.0)))
+        fade_out_st = max(0.0, patch_dur - 0.025)
+        vol_filter = f",volume={patch_volume_db:.1f}dB" if abs(patch_volume_db) > 0.05 else ""
+        delay_ms = max(0, round(t0 * 1000))
+
+        ffmpeg = resolve_media_binary("ffmpeg")
+        if mode == "replace_full" or (mode == "patch_range" and not has_audio and t0 <= 0.01):
+            fc = (
+                f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{vol_filter},"
+                f"apad=whole_dur={vid_dur:.3f},atrim=0:{vid_dur:.3f},asetpts=PTS-STARTPTS[outa]"
+            )
+            effective_end = min(vid_dur, patch_dur)
+        elif mode == "mix_full" and has_audio:
+            fc = (
+                f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=-10dB[orig];"
+                f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{vol_filter},"
+                f"adelay={delay_ms}|{delay_ms}[patch];"
+                f"[orig][patch]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                f"atrim=0:{vid_dur:.3f},asetpts=PTS-STARTPTS[outa]"
+            )
+            effective_end = min(vid_dur, t0 + patch_dur)
+        else:
+            # patch_range: mute original audio strictly within [t0, t1] and insert re-recorded clip at t0
+            t1 = float(end_sec) if (end_sec is not None and float(end_sec) > t0) else min(vid_dur, t0 + patch_dur)
+            t1 = min(vid_dur, max(t0 + 0.05, t1))
+            effective_end = t1
+            if has_audio:
+                fc = (
+                    f"[0:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+                    f"volume=0:enable='between(t,{t0:.3f},{t1:.3f})'[orig];"
+                    f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{vol_filter},"
+                    f"afade=t=in:st=0:d=0.02,afade=t=out:st={fade_out_st:.3f}:d=0.02,"
+                    f"adelay={delay_ms}|{delay_ms}[patch];"
+                    f"[orig][patch]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                    f"apad=whole_dur={vid_dur:.3f},atrim=0:{vid_dur:.3f},asetpts=PTS-STARTPTS[outa]"
+                )
+            else:
+                fc = (
+                    f"anullsrc=r=48000:cl=stereo,atrim=0:{vid_dur:.3f}[bed];"
+                    f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{vol_filter},"
+                    f"adelay={delay_ms}|{delay_ms}[patch];"
+                    f"[bed][patch]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                    f"atrim=0:{vid_dur:.3f},asetpts=PTS-STARTPTS[outa]"
+                )
+
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(src),
+            "-i",
+            str(aud),
+            "-filter_complex",
+            fc,
+            "-map",
+            "0:v:0",
+            "-map",
+            "[outa]",
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(dst),
+        ]
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg patch_video_audio_segment failed: {stderr[-300:]}")
+        out_meta = await self.probe(dst)
+        return {
+            "output_path": str(dst),
+            "probe": out_meta,
+            "replace_mode": mode,
+            "start_sec": round(t0, 3),
+            "end_sec": round(effective_end, 3),
+            "patch_duration_sec": round(patch_dur, 3),
+        }
+
     async def blur_subtitle_region(
         self,
         video_path: str | Path,
@@ -2170,10 +2496,14 @@ class MediaProcessPool:
         secondary_text: str = "",
         secondary_lines: list[str] | None = None,
         en_font_size: int | None = None,
+        timed_segments: list[tuple[float, float, str]] | None = None,
     ) -> str:
         """Auto-segment copywriting into crisp single- or bilingual (ZH SC/TC + EN) ASS subtitles."""
-        converted = MediaProcessPool.convert_chinese_script(text, zh_script)
-        chunks = MediaProcessPool.segment_subtitle_text(converted)
+        if timed_segments:
+            chunks = [seg for _, _, seg in timed_segments]
+        else:
+            converted = MediaProcessPool.convert_chinese_script(text, zh_script)
+            chunks = MediaProcessPool.segment_subtitle_text(converted)
         en_lines = MediaProcessPool._align_secondary_lines(
             len(chunks),
             secondary_lines=secondary_lines,
@@ -2226,17 +2556,25 @@ class MediaProcessPool:
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         )
         lines = [header]
-        cursor = 0.0
-        for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
-            seg_dur = speak_span * (w / total_w)
-            t0 = cursor
-            t1 = min(duration_sec, cursor + max(0.35, seg_dur))
-            cursor = t1
-            safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
-            lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
-            if has_secondary and idx < len(en_lines) and en_lines[idx]:
-                safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
-                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
+        if timed_segments:
+            for idx, (t0, t1, seg) in enumerate(timed_segments):
+                safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
+                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
+                if has_secondary and idx < len(en_lines) and en_lines[idx]:
+                    safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+                    lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
+        else:
+            cursor = 0.0
+            for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
+                seg_dur = speak_span * (w / total_w)
+                t0 = cursor
+                t1 = min(duration_sec, cursor + max(0.35, seg_dur))
+                cursor = t1
+                safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
+                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
+                if has_secondary and idx < len(en_lines) and en_lines[idx]:
+                    safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+                    lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
         return "".join(lines)
 
     async def burn_styled_subtitles(
@@ -2252,8 +2590,14 @@ class MediaProcessPool:
         secondary_text: str = "",
         secondary_lines: list[str] | None = None,
         en_font_size: int | None = None,
+        align_with_asr: bool = False,
+        asr_language: str | None = "zh",
     ) -> dict[str, Any]:
-        """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass."""
+        """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass.
+
+        When `align_with_asr=True`, runs local mlx-whisper to snap the exact user copywriting
+        (or direct ASR segments if `text` is empty) to actual voice timestamps.
+        """
         src = Path(video_path)
         dst = Path(out_mp4)
         if not src.is_file():
@@ -2271,6 +2615,35 @@ class MediaProcessPool:
         )
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 
+        timed_segments: list[tuple[float, float, str]] | None = None
+        timing_source = "proportional"
+        if align_with_asr:
+            from transports.asr_engine import align_chunks_to_asr, transcribe_media
+
+            converted = self.convert_chinese_script(text, zh_script) if (text or "").strip() else ""
+            asr_res = await transcribe_media(
+                src,
+                language=asr_language,
+                initial_prompt=converted[:220] if converted else None,
+            )
+            if converted:
+                chunks = self.segment_subtitle_text(converted)
+                aligned = align_chunks_to_asr(chunks, asr_res, dur)
+                if aligned:
+                    timed_segments = aligned
+                    timing_source = "asr_aligned"
+                else:
+                    timing_source = "proportional_fallback"
+            else:
+                direct: list[tuple[float, float, str]] = []
+                for seg in asr_res.get("segments") or []:
+                    st = self.convert_chinese_script(str(seg.get("text") or "").strip(), zh_script)
+                    if st:
+                        direct.append((float(seg.get("start") or 0.0), float(seg.get("end") or 0.0), st))
+                if direct:
+                    timed_segments = direct
+                    timing_source = "asr_direct"
+
         ass_path = dst.with_suffix(".ass")
         ass_content = self._build_ass_from_copywriting(
             text,
@@ -2283,6 +2656,7 @@ class MediaProcessPool:
             secondary_text=secondary_text,
             secondary_lines=secondary_lines,
             en_font_size=scale_en_fs,
+            timed_segments=timed_segments,
         )
         ass_path.write_text(ass_content, encoding="utf-8")
 
@@ -2328,6 +2702,7 @@ class MediaProcessPool:
             "subtitle_mode": "burned_bilingual_ass" if is_bilingual else "burned_ass",
             "zh_script": zh_script,
             "bilingual": is_bilingual,
+            "timing_source": timing_source,
         }
 
 
@@ -2496,6 +2871,28 @@ class MediaPoolProvider(BaseProvider):
                 crop_top_ratio=float(req.payload.get("crop_top_ratio", 0.0)),
                 crop_bottom_ratio=float(req.payload.get("crop_bottom_ratio", 0.0)),
             )
+        elif op == "cut_out_ranges":
+            data = await self.pool.cut_out_ranges(
+                file_path,
+                req.payload["output_path"],
+                cut_ranges=req.payload.get("cut_ranges"),
+                cut_ranges_text=str(req.payload.get("cut_ranges_text") or ""),
+            )
+        elif op == "merge_videos":
+            data = await self.pool.merge_videos(
+                list(req.payload.get("video_paths") or []),
+                req.payload["output_path"],
+            )
+        elif op == "patch_video_audio_segment":
+            data = await self.pool.patch_video_audio_segment(
+                file_path,
+                req.payload["patch_audio_path"],
+                req.payload["output_path"],
+                start_sec=float(req.payload.get("start_sec", 0.0)),
+                end_sec=req.payload.get("end_sec"),
+                replace_mode=str(req.payload.get("replace_mode") or "patch_range"),
+                patch_volume_db=float(req.payload.get("patch_volume_db", 0.0)),
+            )
         elif op == "blur_subtitle_region":
             data = await self.pool.blur_subtitle_region(
                 file_path,
@@ -2516,6 +2913,16 @@ class MediaPoolProvider(BaseProvider):
                 secondary_text=str(req.payload.get("secondary_text") or ""),
                 secondary_lines=[str(x) for x in raw_sec_lines] if isinstance(raw_sec_lines, list) else None,
                 en_font_size=int(req.payload["en_font_size"]) if req.payload.get("en_font_size") else None,
+                align_with_asr=bool(req.payload.get("align_with_asr", False)),
+                asr_language=str(req.payload.get("asr_language") or "zh"),
+            )
+        elif op == "transcribe_media":
+            from transports.asr_engine import transcribe_media
+
+            data = await transcribe_media(
+                file_path,
+                language=str(req.payload.get("language") or "zh") or None,
+                initial_prompt=str(req.payload.get("initial_prompt") or "") or None,
             )
         elif op == "split_image_grid":
             data = await self.pool.split_image_grid(

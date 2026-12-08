@@ -13,6 +13,7 @@ final class AppViewModel: ObservableObject {
     @Published var lockedRefs: [ReferenceSlot: LockedReference] = [:]
     @Published private(set) var referenceBackups: [ReferenceSlot: [ReferenceBackup]] = [:]
     @Published var referenceBackupSlot: ReferenceSlot?
+    @Published private var regionalSceneIndex: RegionSceneIndex?
 
     // Protagonist Wardrobe (花花衣柜：多套衣服，每条视频顺序轮换或随机切换一套 + Seedream AI 换装生图)
     @Published var wardrobeOutfits: [WardrobeOutfit] = []
@@ -73,7 +74,10 @@ final class AppViewModel: ObservableObject {
     @Published var presetRegions: [RegionOption] = RegionOption.fallbackPresets
     @Published var customRegions: [String] = []
     @Published var selectedRegions: Set<String> = [] {
-        didSet { persistSeparatedModelSelections() }
+        didSet {
+            reloadRegionalSceneIndex()
+            persistSeparatedModelSelections()
+        }
     }
     @Published var customRegionInput: String = ""
 
@@ -194,6 +198,10 @@ final class AppViewModel: ObservableObject {
     @Published var postActiveTab: Int = 0
     @Published var postStartSec: Double = 0.0
     @Published var postEndSec: Double = 0.0
+    @Published var postCutRangesText: String = ""
+    @Published var postCutStartSec: Double = 0.0
+    @Published var postCutEndSec: Double = 0.0
+    @Published var postMergeClips: [String] = []
     @Published var postCropBottomPct: Double = 0.0
     @Published var postBlurBottomPct: Double = 16.0
     @Published var postCleanSubResolution: String = "480p"
@@ -201,6 +209,7 @@ final class AppViewModel: ObservableObject {
     @Published var postSubtitleZhScript: String = "original"
     @Published var postSubtitleBilingual: Bool = false
     @Published var postSubtitleEnglishText: String = ""
+    @Published var postSubtitleAlignASR: Bool = false
     @Published var postSubtitleFontSize: Int = 38
     @Published var postSubtitleEnFontSize: Int = 24
     @Published var postSubtitleMaskBottom: Bool = false
@@ -217,6 +226,20 @@ final class AppViewModel: ObservableObject {
     @Published var postUseVideoRef: Bool = false
     @Published var postReplaceVideoAudio: Bool = true
     @Published var postMixWithOriginal: Bool = false
+    // Volcengine Doubao TTS 2.0 (Seed-TTS 2.0) state
+    @Published var postDoubaoConfigured: Bool = false
+    @Published var postDoubaoShowConfig: Bool = false
+    @Published var postDoubaoApiKey: String = ""
+    @Published var postDoubaoAppId: String = ""
+    @Published var postDoubaoAccessKey: String = ""
+    @Published var postDoubaoSpeaker: String = "zh_female_vv_uranus_bigtts"
+    @Published var postDoubaoCustomSpeaker: String = ""
+    @Published var postDoubaoText: String = ""
+    @Published var postDoubaoContext: String = ""
+    @Published var postDoubaoSpeechRate: Double = 0.0
+    @Published var postDoubaoApplyMode: String = "patch_range"
+    @Published var postDoubaoStartSec: Double = 0.0
+    @Published var postDoubaoEndSec: Double = 0.0
     private var postAudioPreviewPlayer: AVAudioPlayer?
 
     func openPostEditSheet(for jobId: String) {
@@ -239,9 +262,39 @@ final class AppViewModel: ObservableObject {
             postSfxPrompt = ""
             postStartSec = 0.0
             postEndSec = 0.0
+            postCutRangesText = ""
+            postCutStartSec = 0.0
+            postCutEndSec = 0.0
+            if let out = j.outputPath, FileManager.default.fileExists(atPath: out) {
+                postMergeClips = [out]
+            } else {
+                postMergeClips = []
+            }
+            postDoubaoText = ""
+            postDoubaoStartSec = 0.0
+            postDoubaoEndSec = 0.0
+            postDoubaoApplyMode = hasVid ? "patch_range" : "preview_only"
             postCropBottomPct = 0.0
             postActiveTab = hasVid ? 0 : 2
             postReplaceVideoAudio = hasVid
+            Task { await refreshDoubaoTTSConfig() }
+        }
+    }
+
+    func pickLocalVideosForMerge() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .movie]
+        panel.message = "选择要合并的本地视频片段（可多选，FFmpeg 将自动统一分辨率和音轨）"
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                let p = url.path
+                if !p.isEmpty {
+                    postMergeClips.append(p)
+                }
+            }
         }
     }
 
@@ -330,6 +383,7 @@ final class AppViewModel: ObservableObject {
         }
         loadLockedReferences()
         reloadReferenceBackups()
+        reloadRegionalSceneIndex()
         loadWardrobe()
         persistSeparatedModelSelections()
 
@@ -755,6 +809,28 @@ final class AppViewModel: ObservableObject {
         referenceBackups = Dictionary(uniqueKeysWithValues: ReferenceSlot.allCases.filter(\.supportsBackups).map {
             ($0, referenceBackupFiles(for: $0))
         })
+    }
+
+    private func reloadRegionalSceneIndex() {
+        let candidates = [assetsLibraryDir, workspaceDir]
+        regionalSceneIndex = candidates.lazy.compactMap { directory in
+            let url = directory.appendingPathComponent("region_packs.json")
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? JSONDecoder().decode(RegionSceneIndex.self, from: data)
+        }.first
+    }
+
+    func regionalScenePreviews(for slot: ReferenceSlot) -> [(region: String, reference: LockedReference)] {
+        let keys = slot == .lobby ? ["showroom", "clubhouse"] : [slot.rawValue]
+        return orderedSelectedRegions.compactMap { name in
+            let id = presetRegions.first(where: { $0.name == name })?.id ?? name
+            guard let scenes = regionalSceneIndex?.regions[id]?.scenes,
+                  let path = keys.flatMap({ scenes[$0] ?? [] }).lazy
+                    .map({ self.resolveAssetPath($0) })
+                    .first(where: { FileManager.default.fileExists(atPath: $0) }) else { return nil }
+            let filename = URL(fileURLWithPath: path).lastPathComponent
+            return (name, LockedReference(path: path, filename: filename, durationSec: nil, warning: nil))
+        }
     }
 
     func openReferenceBackups(for slot: ReferenceSlot) {
@@ -3292,6 +3368,133 @@ final class AppViewModel: ObservableObject {
             return true
         } catch {
             showNotice("后期处理失败：\(error.localizedDescription)", isError: true)
+            return false
+        }
+    }
+
+    @discardableResult
+    func transcribeJobAudio(jobId: String) async -> Bool {
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
+        isPostEditing = true
+        defer { isPostEditing = false }
+
+        showNotice("正在通过本机 mlx-whisper 识别视频语音…", isError: false)
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/transcribe",
+                body: [
+                    "zh_script": postSubtitleZhScript,
+                    "language": "zh"
+                ]
+            )
+            let text = (obj["text"] as? String) ?? ""
+            if !text.isEmpty {
+                postSubtitleText = text
+                showNotice("mlx-whisper 语音识别完成，已填入字幕框", isError: false)
+                return true
+            } else {
+                showNotice("未识别到有效人声，请确认视频包含对话音频", isError: true)
+                return false
+            }
+        } catch {
+            showNotice("语音识别失败：\(error.localizedDescription)", isError: true)
+            return false
+        }
+    }
+
+    func refreshDoubaoTTSConfig() async {
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/doubao-tts/config")
+            postDoubaoConfigured = (obj["configured"] as? Bool) ?? false
+            if let defSp = obj["default_speaker"] as? String, !defSp.isEmpty {
+                if defSp.hasPrefix("S_") {
+                    postDoubaoCustomSpeaker = defSp
+                } else {
+                    postDoubaoSpeaker = defSp
+                }
+            }
+        } catch {
+            // Non-fatal
+        }
+    }
+
+    func saveDoubaoTTSConfig() async {
+        var body: [String: Any] = [
+            "default_speaker": postDoubaoCustomSpeaker.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? postDoubaoSpeaker
+                : postDoubaoCustomSpeaker.trimmingCharacters(in: .whitespacesAndNewlines)
+        ]
+        let keyTrim = postDoubaoApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let appTrim = postDoubaoAppId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let accTrim = postDoubaoAccessKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !keyTrim.isEmpty { body["api_key"] = keyTrim }
+        if !appTrim.isEmpty { body["app_id"] = appTrim }
+        if !accTrim.isEmpty { body["access_key"] = accTrim }
+        do {
+            let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/doubao-tts/config", body: body)
+            postDoubaoConfigured = (obj["configured"] as? Bool) ?? false
+            postDoubaoApiKey = ""
+            postDoubaoAccessKey = ""
+            postDoubaoShowConfig = false
+            showNotice(postDoubaoConfigured ? "豆包语音 2.0 密钥已保存并就绪" : "已保存配置（尚未检测到有效密钥）", isError: !postDoubaoConfigured)
+        } catch {
+            showNotice("保存豆包语音 2.0 配置失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    @discardableResult
+    func runDoubaoTTS(jobId: String) async -> Bool {
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
+        let trimmed = postDoubaoText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            showNotice("请输入要由豆包语音 2.0 录制的台词或旁白", isError: true)
+            return false
+        }
+        isPostEditing = true
+        defer { isPostEditing = false }
+
+        let customSp = postDoubaoCustomSpeaker.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effSpeaker = customSp.isEmpty ? postDoubaoSpeaker : customSp
+        var body: [String: Any] = [
+            "text": trimmed,
+            "speaker": effSpeaker,
+            "context_text": postDoubaoContext.trimmingCharacters(in: .whitespacesAndNewlines),
+            "speech_rate": Int(postDoubaoSpeechRate),
+            "apply_mode": postDoubaoApplyMode,
+            "start_sec": max(0.0, postDoubaoStartSec),
+            "format": "mp3"
+        ]
+        if postDoubaoEndSec > postDoubaoStartSec {
+            body["end_sec"] = postDoubaoEndSec
+        }
+        showNotice("正在调用豆包语音 2.0（Seed-TTS 2.0）合成配音…", isError: false)
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/doubao-tts",
+                body: body
+            )
+            if let rawBatch = obj["batch"],
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
+            }
+            if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
+                previewVideoPath = outPath
+            }
+            if postDoubaoApplyMode == "preview_only",
+               let audPath = obj["audio_path"] as? String, !audPath.isEmpty {
+                playGeneratedAudioPreview(path: audPath)
+            }
+            let detail = ((obj["job"] as? [String: Any])?["detail"] as? String) ?? "豆包语音 2.0 录制完成"
+            showNotice(detail, isError: false)
+            return true
+        } catch {
+            showNotice("豆包语音 2.0 调用失败：\(error.localizedDescription)", isError: true)
             return false
         }
     }

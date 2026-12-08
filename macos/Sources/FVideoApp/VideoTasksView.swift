@@ -1085,9 +1085,9 @@ private struct VideoPostEditSheet: View {
                     }
 
                     Picker("", selection: $vm.postActiveTab) {
-                        Text("剪裁 & 静音").tag(0)
-                        Text("去字幕 & 配字幕").tag(1)
-                        Text("Seed Audio 1.5 配音").tag(2)
+                        Text("剪裁·合并·静音").tag(0)
+                        Text("去字幕 & 双字幕").tag(1)
+                        Text("配音（Seed 1.5 / 2.0）").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -1114,7 +1114,176 @@ private struct VideoPostEditSheet: View {
 
     private var trimAndMutePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("时间剪裁 & 画面底部裁切（本地 FFmpeg · 零成本）", systemImage: "scissors")) {
+            GroupBox(label: Label("剪掉 AI 穿帮 / Bug 片段（中间抠除并无缝缝合 · FFmpeg）", systemImage: "wand.and.rays")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("发现某几秒画面手部/人脸/翡翠穿帮？填入穿帮起止秒数（支持多段，如 4.2-5.8, 10.0-11.2），一键剪掉并无缝拼接前后画面与音轨。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    HStack(spacing: 8) {
+                        Text("开始")
+                            .font(.caption)
+                        TextField("4.2", value: $vm.postCutStartSec, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 64)
+                        Text("到")
+                            .font(.caption)
+                        TextField("5.8", value: $vm.postCutEndSec, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 64)
+                        Text("秒")
+                            .font(.caption)
+                        Button("+ 加入待剪段") {
+                            guard vm.postCutEndSec > vm.postCutStartSec else { return }
+                            let seg = String(format: "%.2f-%.2f", vm.postCutStartSec, vm.postCutEndSec)
+                            if vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                vm.postCutRangesText = seg
+                            } else {
+                                vm.postCutRangesText += ", " + seg
+                            }
+                        }
+                        .controlSize(.small)
+                        .disabled(vm.postCutEndSec <= vm.postCutStartSec)
+                        Spacer()
+                    }
+                    HStack(spacing: 8) {
+                        TextField("待剪除区间，例如：4.2-5.8 或 2.0-3.1, 8.5-9.4", text: $vm.postCutRangesText)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption.monospaced())
+                        Button(action: {
+                            Task {
+                                let trimmed = vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                var params: [String: Any] = [:]
+                                if !trimmed.isEmpty {
+                                    params["cut_ranges_text"] = trimmed
+                                } else if vm.postCutEndSec > vm.postCutStartSec {
+                                    params["cut_ranges"] = [[vm.postCutStartSec, vm.postCutEndSec]]
+                                }
+                                let ok = await vm.postEditJob(jobId: jobId, operation: "cut_ranges", extraParams: params)
+                                if ok {
+                                    vm.postCutRangesText = ""
+                                }
+                            }
+                        }) {
+                            Label("剪掉穿帮段并缝合", systemImage: "scissors.badge.ellipsis")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.red)
+                        .disabled(
+                            !hasVideo
+                                || vm.isPostEditing
+                                || (vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    && vm.postCutEndSec <= vm.postCutStartSec)
+                        )
+                    }
+                }
+                .padding(8)
+            }
+
+            GroupBox(label: Label("合并多段视频（同批次片段 / 本地文件 · FFmpeg 自动对齐分辨率）", systemImage: "film.stack")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("支持将本条视频与同批次其他已生成视频或本地视频按顺序合并为一条，自动统一分辨率、帧率与 48kHz 立体声音轨。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    HStack(spacing: 8) {
+                        Button(action: { vm.pickLocalVideosForMerge() }) {
+                            Label("添加本地视频", systemImage: "plus.rectangle.on.folder")
+                                .font(.caption)
+                        }
+                        .controlSize(.small)
+
+                        if let batchJobs = vm.currentBatch?.jobs {
+                            let validPeers = batchJobs.filter {
+                                ($0.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false)
+                            }
+                            if !validPeers.isEmpty {
+                                Menu {
+                                    ForEach(validPeers) { peer in
+                                        if let p = peer.outputPath {
+                                            Button("#\(peer.index) \(peer.region) · \(URL(fileURLWithPath: p).lastPathComponent)") {
+                                                vm.postMergeClips.append(p)
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    Label("添加本批次视频", systemImage: "plus.circle")
+                                        .font(.caption)
+                                }
+                                .controlSize(.small)
+                            }
+                        }
+
+                        Spacer()
+
+                        Button(action: {
+                            Task {
+                                let ok = await vm.postEditJob(
+                                    jobId: jobId,
+                                    operation: "merge_videos",
+                                    extraParams: ["clip_paths": vm.postMergeClips]
+                                )
+                                if ok, let newPath = vm.currentBatch?.jobs.first(where: { $0.id == jobId })?.outputPath {
+                                    vm.postMergeClips = [newPath]
+                                }
+                            }
+                        }) {
+                            Label("FFmpeg 合并（\(vm.postMergeClips.count) 段）", systemImage: "arrow.triangle.merge")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(vm.postMergeClips.count < 2 || vm.isPostEditing)
+                    }
+
+                    if !vm.postMergeClips.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(vm.postMergeClips.enumerated()), id: \.offset) { idx, path in
+                                HStack(spacing: 6) {
+                                    Text("\(idx + 1).")
+                                        .font(.caption.monospacedDigit().bold())
+                                        .foregroundColor(.secondary)
+                                        .frame(width: 20, alignment: .trailing)
+                                    Text(URL(fileURLWithPath: path).lastPathComponent)
+                                        .font(.caption)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Spacer()
+                                    Button(action: {
+                                        guard idx > 0 else { return }
+                                        vm.postMergeClips.swapAt(idx, idx - 1)
+                                    }) {
+                                        Image(systemName: "arrow.up")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(idx == 0)
+                                    Button(action: {
+                                        guard idx + 1 < vm.postMergeClips.count else { return }
+                                        vm.postMergeClips.swapAt(idx, idx + 1)
+                                    }) {
+                                        Image(systemName: "arrow.down")
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .disabled(idx + 1 >= vm.postMergeClips.count)
+                                    Button(action: {
+                                        vm.postMergeClips.remove(at: idx)
+                                    }) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundColor(.secondary)
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Color.secondary.opacity(0.08))
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                            }
+                        }
+                    }
+                }
+                .padding(8)
+            }
+
+            GroupBox(label: Label("掐头去尾 & 画面底部裁切（本地 FFmpeg · 零成本）", systemImage: "scissors")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 14) {
                         HStack {
@@ -1269,6 +1438,18 @@ private struct VideoPostEditSheet: View {
                             .toggleStyle(.checkbox)
 
                         Spacer()
+
+                        Button(action: {
+                            Task {
+                                await vm.transcribeJobAudio(jobId: jobId)
+                            }
+                        }) {
+                            Label("语音识别提取", systemImage: "waveform.badge.mic")
+                                .font(.caption)
+                        }
+                        .controlSize(.small)
+                        .disabled(!hasVideo || vm.isPostEditing)
+                        .help("针对无原始文案的视频，调用本机 mlx-whisper 听音提取文字")
                     }
 
                     TextEditor(text: $vm.postSubtitleText)
@@ -1304,6 +1485,10 @@ private struct VideoPostEditSheet: View {
                         Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
                             .font(.caption)
                             .toggleStyle(.checkbox)
+                        Toggle("听音卡点对齐", isOn: $vm.postSubtitleAlignASR)
+                            .font(.caption)
+                            .toggleStyle(.checkbox)
+                            .help("关闭时直接按文案快速压制（推荐）；开启后用 mlx-whisper 锁定真实人声停顿时间戳，不改文案一字")
                         Spacer()
                         Button(action: {
                             Task {
@@ -1311,6 +1496,7 @@ private struct VideoPostEditSheet: View {
                                     "subtitle_text": vm.postSubtitleText,
                                     "zh_script": vm.postSubtitleZhScript,
                                     "bilingual": vm.postSubtitleBilingual,
+                                    "align_with_asr": vm.postSubtitleAlignASR,
                                     "font_size": vm.postSubtitleFontSize,
                                     "en_font_size": vm.postSubtitleEnFontSize,
                                     "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
@@ -1556,6 +1742,155 @@ private struct VideoPostEditSheet: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(vm.isPostEditing || (isCommercialAudioMode && !hasVideo))
+                    }
+                }
+                .padding(8)
+            }
+
+            GroupBox(label: Label("豆包语音 2.0（Seed-TTS 2.0 · 对白/旁白重录与局部补录）", systemImage: "mic.badge.plus")) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 8) {
+                        Label(
+                            vm.postDoubaoConfigured ? "火山引擎密钥已就绪" : "尚未配置火山引擎密钥",
+                            systemImage: vm.postDoubaoConfigured ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption.bold())
+                        .foregroundColor(vm.postDoubaoConfigured ? .green : .orange)
+                        Spacer()
+                        Button(vm.postDoubaoShowConfig ? "收起密钥设置" : "密钥设置") {
+                            vm.postDoubaoShowConfig.toggle()
+                        }
+                        .controlSize(.small)
+                    }
+
+                    if vm.postDoubaoShowConfig {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("支持火山引擎新版单 API Key（推荐），或旧版 App ID + Access Token；保存到本地 workspace，不进代码仓库。")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            SecureField("火山引擎 API Key（X-Api-Key，推荐）", text: $vm.postDoubaoApiKey)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.caption)
+                            HStack(spacing: 8) {
+                                TextField("或 App ID（可选）", text: $vm.postDoubaoAppId)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.caption)
+                                SecureField("Access Token（可选）", text: $vm.postDoubaoAccessKey)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.caption)
+                                Button("保存密钥") {
+                                    Task { await vm.saveDoubaoTTSConfig() }
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            }
+                        }
+                        .padding(8)
+                        .background(Color.secondary.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+
+                    HStack(spacing: 10) {
+                        Picker("2.0 音色", selection: $vm.postDoubaoSpeaker) {
+                            Text("Vivi 2.0（自然女声）").tag("zh_female_vv_uranus_bigtts")
+                            Text("小何 2.0（亲切顾问）").tag("zh_female_xiaohe_uranus_bigtts")
+                            Text("知性灿灿 2.0（高级讲解）").tag("zh_female_cancan_uranus_bigtts")
+                            Text("清新女声 2.0").tag("zh_female_qingxinnvsheng_uranus_bigtts")
+                            Text("爽快思思 2.0").tag("zh_female_shuangkuaisisi_uranus_bigtts")
+                            Text("邻家女孩 2.0").tag("zh_female_linjianvhai_uranus_bigtts")
+                            Text("暖阳女声 2.0（旁白）").tag("zh_female_kefunvsheng_uranus_bigtts")
+                            Text("云舟 2.0（沉稳男声）").tag("zh_male_m191_uranus_bigtts")
+                            Text("小天 2.0（青年男声）").tag("zh_male_taocheng_uranus_bigtts")
+                            Text("刘飞 2.0（大气男声）").tag("zh_male_liufei_uranus_bigtts")
+                            Text("Dacey 2.0（英文女声）").tag("en_female_dacey_uranus_bigtts")
+                            Text("Tim 2.0（英文男声）").tag("en_male_tim_uranus_bigtts")
+                        }
+                        .frame(maxWidth: 230)
+                        .controlSize(.small)
+
+                        TextField("或填声音复刻 2.0 ID（S_xxx）", text: $vm.postDoubaoCustomSpeaker)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption)
+                    }
+
+                    Picker("应用方式", selection: $vm.postDoubaoApplyMode) {
+                        Text("局部补录替换几秒").tag("patch_range")
+                        Text("整条重配音轨").tag("replace_full")
+                        Text("叠加旁白到原音").tag("mix_full")
+                        Text("仅试听纯音频").tag("preview_only")
+                    }
+                    .pickerStyle(.segmented)
+                    .controlSize(.small)
+
+                    if vm.postDoubaoApplyMode == "patch_range" || vm.postDoubaoApplyMode == "mix_full" {
+                        HStack(spacing: 12) {
+                            HStack(spacing: 4) {
+                                Text("插入起始秒")
+                                    .font(.caption)
+                                TextField("0", value: $vm.postDoubaoStartSec, format: .number)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 64)
+                            }
+                            if vm.postDoubaoApplyMode == "patch_range" {
+                                HStack(spacing: 4) {
+                                    Text("静音原声到（0=自动按录音时长）")
+                                        .font(.caption)
+                                    TextField("0", value: $vm.postDoubaoEndSec, format: .number)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 64)
+                                }
+                            }
+                            Spacer()
+                        }
+                    }
+
+                    TextEditor(text: $vm.postDoubaoText)
+                        .font(.callout)
+                        .frame(height: 62)
+                        .padding(4)
+                        .background(Color(NSColor.textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    HStack(spacing: 10) {
+                        TextField("语气指令（可选，例：亲切自然、语速柔和）", text: $vm.postDoubaoContext)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.caption)
+                        Text("语速 \(Int(vm.postDoubaoSpeechRate))")
+                            .font(.caption.monospacedDigit())
+                            .frame(width: 58)
+                        Slider(value: $vm.postDoubaoSpeechRate, in: -40...60, step: 5)
+                            .frame(width: 110)
+                    }
+
+                    HStack {
+                        if let aud = job?.audioPath, !aud.isEmpty {
+                            Button(action: { vm.playGeneratedAudioPreview(path: aud) }) {
+                                Label("试听最近录音", systemImage: "play.circle")
+                                    .font(.caption)
+                            }
+                            .controlSize(.small)
+                        }
+                        Spacer()
+                        Button(action: {
+                            Task { await vm.runDoubaoTTS(jobId: jobId) }
+                        }) {
+                            Label(
+                                vm.postDoubaoApplyMode == "preview_only"
+                                    ? "豆包语音 2.0 录制试听"
+                                    : (vm.postDoubaoApplyMode == "patch_range"
+                                        ? "豆包语音 2.0 局部补录替换"
+                                        : "豆包语音 2.0 录制并合成"),
+                                systemImage: "mic.fill"
+                            )
+                            .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.teal)
+                        .disabled(
+                            vm.isPostEditing
+                                || vm.postDoubaoText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || (vm.postDoubaoApplyMode != "preview_only" && !hasVideo)
+                        )
                     }
                 }
                 .padding(8)

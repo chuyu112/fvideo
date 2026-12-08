@@ -438,10 +438,13 @@ class EditJobReq(BaseModel):
 
 
 class PostEditJobReq(BaseModel):
-    # trim_crop | mute | add_subtitles | remove_subtitles_ffmpeg | remove_subtitles_libtv | restore_original
+    # trim_crop | cut_ranges | merge_videos | mute | add_subtitles | remove_subtitles_ffmpeg | remove_subtitles_libtv | restore_original
     operation: str
     start_sec: float = 0.0
     end_sec: float | None = None
+    cut_ranges: list[list[float]] | None = None
+    cut_ranges_text: str | None = None
+    clip_paths: list[str] | None = None
     crop_top_ratio: float = 0.0
     crop_bottom_ratio: float = 0.0
     keep_silent_track: bool = True
@@ -449,6 +452,7 @@ class PostEditJobReq(BaseModel):
     zh_script: str = "original"  # original | zh_hans | zh_hant
     bilingual: bool = False
     english_subtitle_text: str | None = None
+    align_with_asr: bool = False
     font_size: int = 38
     en_font_size: int | None = None
     mask_bottom_ratio: float = 0.0
@@ -459,6 +463,29 @@ class PostEditJobReq(BaseModel):
     model_id: str = "seedance_2_5_flash"
     prompt: str = ""
     video_provider: str = "libtv.cli"
+
+
+class DoubaoTTSConfigReq(BaseModel):
+    api_key: str | None = None
+    app_id: str | None = None
+    access_key: str | None = None
+    default_speaker: str | None = None
+    resource_id: str | None = None
+
+
+class DoubaoTTSRedubReq(BaseModel):
+    text: str
+    speaker: str = "zh_female_vv_uranus_bigtts"
+    context_text: str = ""
+    speech_rate: int = 0
+    loudness_rate: int = 0
+    format: str = "mp3"
+    # preview_only | patch_range | replace_full | mix_full
+    apply_mode: str = "patch_range"
+    start_sec: float = 0.0
+    end_sec: float | None = None
+    patch_volume_db: float = 0.0
+    resource_id: str = ""
 
 
 class SeedAudioRedubReq(BaseModel):
@@ -2740,7 +2767,11 @@ def build_studio_router() -> APIRouter:
         stamp = datetime.now().strftime("%H%M%S")
         src_path = Path(src_video)
         out_dir = _outputs_dir()
-        base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+        base_stem = re.sub(
+            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao)_\d{6}$",
+            "",
+            src_path.stem,
+        )
         post_work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
         post_work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -2786,15 +2817,80 @@ def build_studio_router() -> APIRouter:
             )
             dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
             label = f"FFmpeg 剪裁完成（{dur_after:.1f}s）"
+        elif op == "cut_ranges":
+            out_mp4 = out_dir / f"{base_stem}_cut_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.cut.{job_id}",
+                    payload={
+                        "operation": "cut_out_ranges",
+                        "file_path": src_video,
+                        "output_path": str(out_mp4),
+                        "cut_ranges": req.cut_ranges,
+                        "cut_ranges_text": req.cut_ranges_text or "",
+                    },
+                    input_files=[src_video],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
+            removed = float(res.data.get("removed_sec") or 0.0)
+            label = f"FFmpeg 剪除穿帮段（删 {removed:.1f}s，剩 {dur_after:.1f}s）"
+        elif op == "merge_videos":
+            clips = [str(p).strip() for p in (req.clip_paths or []) if str(p).strip()]
+            if len(clips) < 2:
+                raise HTTPException(status_code=400, detail="请至少选择 2 段视频进行合并")
+            missing = [p for p in clips if not Path(p).is_file()]
+            if missing:
+                raise HTTPException(status_code=400, detail=f"待合并视频不存在：{missing[0]}")
+            out_mp4 = out_dir / f"{base_stem}_merge_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.merge.{job_id}",
+                    payload={
+                        "operation": "merge_videos",
+                        "file_path": clips[0],
+                        "video_paths": clips,
+                        "output_path": str(out_mp4),
+                    },
+                    input_files=clips,
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
+            label = f"FFmpeg 合并 {len(clips)} 段视频（{dur_after:.1f}s）"
         elif op == "add_subtitles":
             from transports.media_pool import MediaProcessPool
 
-            sub_txt = (req.subtitle_text or job.get("copywriting") or "").strip()
-            if not sub_txt:
-                raise HTTPException(status_code=400, detail="请填写字幕文案")
+            sub_txt = (req.subtitle_text if req.subtitle_text is not None else (job.get("copywriting") or "")).strip()
             zh_script = str(req.zh_script or "original").strip().lower()
             if zh_script not in {"original", "zh_hans", "zh_hant"}:
                 zh_script = "original"
+            if not sub_txt and req.align_with_asr:
+                asr_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=run_id,
+                        node_name=f"post.asr.{job_id}",
+                        payload={
+                            "operation": "transcribe_media",
+                            "file_path": src_video,
+                            "language": "zh",
+                        },
+                        input_files=[src_video],
+                        idempotent=True,
+                    ),
+                    budget_state={},
+                )
+                sub_txt = str(asr_res.data.get("text") or "").strip()
+            if not sub_txt:
+                raise HTTPException(status_code=400, detail="请填写字幕文案（或开启语音识别提取）")
             converted_zh = MediaProcessPool.convert_chinese_script(sub_txt, zh_script)
             zh_segments = MediaProcessPool.segment_subtitle_text(converted_zh)
 
@@ -2866,6 +2962,7 @@ def build_studio_router() -> APIRouter:
                         "font_size": req.font_size,
                         "en_font_size": req.en_font_size,
                         "mask_bottom_ratio": req.mask_bottom_ratio,
+                        "align_with_asr": req.align_with_asr,
                     },
                     input_files=[src_video],
                     idempotent=False,
@@ -2873,10 +2970,11 @@ def build_studio_router() -> APIRouter:
                 budget_state={},
             )
             script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
+            asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
             label = (
-                f"FFmpeg 压制中英双字幕（{script_tag}+EN）"
+                f"FFmpeg 压制中英双字幕（{script_tag}+EN{asr_tag}）"
                 if req.bilingual
-                else f"FFmpeg 压制字幕（{script_tag}）"
+                else f"FFmpeg 压制字幕（{script_tag}{asr_tag}）"
             )
         elif op == "remove_subtitles_ffmpeg":
             out_mp4 = out_dir / f"{base_stem}_blursub_{stamp}.mp4"
@@ -2947,6 +3045,238 @@ def build_studio_router() -> APIRouter:
             "ok": True,
             "operation": op,
             "output_path": new_path,
+            "job": job,
+            "batch": _format_batch_record(updated) if updated else None,
+        }
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/transcribe")
+    async def studio_transcribe_job_audio(
+        run_id: str, job_id: str, request: Request
+    ) -> dict[str, Any]:
+        """On-demand local mlx-whisper ASR for videos without copywriting."""
+        from transports.media_pool import MediaProcessPool
+
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        jobs = [dict(j) for j in (rec["state"].get("jobs") or [])]
+        job = next((j for j in jobs if str(j.get("id") or "") == job_id), None)
+        if not job:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        src_video = str(job.get("output_path") or "").strip()
+        if not src_video or not Path(src_video).is_file():
+            raise HTTPException(status_code=400, detail="该条目尚未生成本地视频文件")
+
+        body: dict[str, Any] = {}
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        zh_script = str(body.get("zh_script") or "original").strip().lower()
+        language = str(body.get("language") or "zh").strip() or "zh"
+        hint = str(body.get("initial_prompt") or job.get("copywriting") or "").strip()
+
+        res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.MEDIA_PROCESS,
+                run_id=run_id,
+                node_name=f"post.transcribe.{job_id}",
+                payload={
+                    "operation": "transcribe_media",
+                    "file_path": src_video,
+                    "language": language,
+                    "initial_prompt": hint[:220] if hint else None,
+                },
+                input_files=[src_video],
+                idempotent=True,
+                timeout_sec=240,
+            ),
+            budget_state={},
+        )
+        raw_text = str(res.data.get("text") or "").strip()
+        converted = MediaProcessPool.convert_chinese_script(raw_text, zh_script)
+        segments = [
+            {
+                "start": float(s.get("start") or 0.0),
+                "end": float(s.get("end") or 0.0),
+                "text": MediaProcessPool.convert_chinese_script(str(s.get("text") or "").strip(), zh_script),
+            }
+            for s in (res.data.get("segments") or [])
+        ]
+        return {
+            "ok": True,
+            "engine": res.data.get("engine", "mlx-whisper"),
+            "model": res.data.get("model", ""),
+            "language": res.data.get("language", language),
+            "text": converted,
+            "segments": segments,
+        }
+
+    @router.get("/doubao-tts/config")
+    async def studio_get_doubao_tts_config() -> dict[str, Any]:
+        from plugins.custom.doubao_tts import DOUBAO_TTS_2_SPEAKERS, load_doubao_tts_config
+
+        cfg = load_doubao_tts_config()
+        return {
+            "ok": True,
+            "configured": cfg["configured"],
+            "has_api_key": bool(cfg["api_key"]),
+            "has_app_creds": bool(cfg["app_id"] and cfg["access_key"]),
+            "default_speaker": cfg["default_speaker"],
+            "resource_id": cfg["resource_id"],
+            "speakers": DOUBAO_TTS_2_SPEAKERS,
+        }
+
+    @router.post("/doubao-tts/config")
+    async def studio_save_doubao_tts_config(req: DoubaoTTSConfigReq) -> dict[str, Any]:
+        from plugins.custom.doubao_tts import DOUBAO_TTS_2_SPEAKERS, save_doubao_tts_config
+
+        cfg = save_doubao_tts_config(
+            api_key=req.api_key,
+            app_id=req.app_id,
+            access_key=req.access_key,
+            default_speaker=req.default_speaker,
+            resource_id=req.resource_id,
+        )
+        return {
+            "ok": True,
+            "configured": cfg["configured"],
+            "has_api_key": bool(cfg["api_key"]),
+            "has_app_creds": bool(cfg["app_id"] and cfg["access_key"]),
+            "default_speaker": cfg["default_speaker"],
+            "resource_id": cfg["resource_id"],
+            "speakers": DOUBAO_TTS_2_SPEAKERS,
+        }
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/doubao-tts")
+    async def studio_doubao_tts_redub(
+        run_id: str, job_id: str, req: DoubaoTTSRedubReq, request: Request
+    ) -> dict[str, Any]:
+        """Synthesize dialogue / narration lines via Volcengine Doubao TTS 2.0 (Seed-TTS 2.0)
+        and optionally patch a time range, replace full audio, or mix over original video."""
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec:
+            raise HTTPException(status_code=404, detail="run_id 不存在")
+        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
+            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再配音")
+
+        state = dict(rec["state"])
+        jobs = [dict(j) for j in (state.get("jobs") or [])]
+        target_idx = next((i for i, j in enumerate(jobs) if str(j.get("id") or "") == job_id), None)
+        if target_idx is None:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        job = jobs[target_idx]
+
+        text = (req.text or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="请输入要由豆包语音 2.0 录制的台词或旁白文本")
+
+        apply_mode = (req.apply_mode or "patch_range").strip().lower()
+        if apply_mode not in {"preview_only", "patch_range", "replace_full", "mix_full"}:
+            raise HTTPException(status_code=400, detail=f"不支持的合成应用模式：{apply_mode}")
+
+        src_video = str(job.get("output_path") or "").strip()
+        has_video = bool(src_video and Path(src_video).is_file())
+        if apply_mode != "preview_only" and not has_video:
+            raise HTTPException(status_code=400, detail="该条目尚未生成本地视频，无法替换音轨；请改用「仅试听/导出音频」")
+
+        stamp = datetime.now().strftime("%H%M%S")
+        post_work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
+        post_work_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = _outputs_dir()
+        ext = "ogg" if req.format == "ogg_opus" else (req.format if req.format in {"mp3", "wav"} else "mp3")
+        audio_out = post_work_dir / f"{job_id}_doubao2_{stamp}.{ext}"
+
+        tts_res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.AUDIO_GENERATE,
+                run_id=run_id,
+                node_name=f"post.doubao_tts2.{job_id}",
+                payload={
+                    "text": text,
+                    "speaker": req.speaker,
+                    "context_text": req.context_text,
+                    "speech_rate": req.speech_rate,
+                    "loudness_rate": req.loudness_rate,
+                    "format": req.format,
+                    "resource_id": req.resource_id,
+                    "output_path": str(audio_out),
+                },
+                preferred_provider="doubao.tts_2_0",
+                allow_fallback=False,
+                idempotent=False,
+                timeout_sec=120,
+            ),
+            budget_state={},
+        )
+        gen_audio_path = str(tts_res.data.get("audio_path") or audio_out)
+        job["audio_path"] = gen_audio_path
+        job["last_generated_audio_path"] = gen_audio_path
+
+        new_video_path = src_video
+        if apply_mode != "preview_only" and has_video:
+            if not job.get("original_output_path"):
+                job["original_output_path"] = src_video
+            src_path = Path(src_video)
+            base_stem = re.sub(
+                r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao)_\d{6}$",
+                "",
+                src_path.stem,
+            )
+            out_mp4 = out_dir / f"{base_stem}_doubao_{stamp}.mp4"
+            patch_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id=run_id,
+                    node_name=f"post.doubao_patch.{job_id}",
+                    payload={
+                        "operation": "patch_video_audio_segment",
+                        "file_path": src_video,
+                        "patch_audio_path": gen_audio_path,
+                        "output_path": str(out_mp4),
+                        "start_sec": req.start_sec,
+                        "end_sec": req.end_sec,
+                        "replace_mode": apply_mode,
+                        "patch_volume_db": req.patch_volume_db,
+                    },
+                    input_files=[src_video, gen_audio_path],
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            new_video_path = str(patch_res.data.get("output_path") or out_mp4)
+            job["output_path"] = new_video_path
+            if apply_mode == "patch_range":
+                p_start = float(patch_res.data.get("start_sec") or req.start_sec)
+                p_end = float(patch_res.data.get("end_sec") or p_start)
+                label = f"豆包语音 2.0 局部补录替换（{p_start:.1f}s–{p_end:.1f}s）"
+            elif apply_mode == "mix_full":
+                label = f"豆包语音 2.0 叠加旁白（{req.start_sec:.1f}s 起）"
+            else:
+                label = "豆包语音 2.0 整条重配对白/旁白"
+        else:
+            label = "豆包语音 2.0 单句录制完成（可试听）"
+
+        job["detail"] = label
+        history = list(job.get("post_history") or [])
+        history.append(label)
+        job["post_history"] = history[-10:]
+        jobs[target_idx] = job
+        state["jobs"] = jobs
+        await rt.store.update_run(
+            run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
+        )
+        updated = await rt.store.get_run(run_id)
+        return {
+            "ok": True,
+            "provider": "doubao.tts_2_0",
+            "speaker": tts_res.data.get("speaker", req.speaker),
+            "resource_id": tts_res.data.get("resource_id", ""),
+            "audio_path": gen_audio_path,
+            "output_path": new_video_path,
+            "apply_mode": apply_mode,
             "job": job,
             "batch": _format_batch_record(updated) if updated else None,
         }
@@ -3028,7 +3358,11 @@ def build_studio_router() -> APIRouter:
             if not job.get("original_output_path"):
                 job["original_output_path"] = src_video
             src_path = Path(src_video)
-            base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+            base_stem = re.sub(
+            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao)_\d{6}$",
+            "",
+            src_path.stem,
+        )
             out_mp4 = out_dir / f"{base_stem}_seedaudio_{stamp}.mp4"
             sop_res = await run_commercial_seed_audio_pipeline(
                 executor=rt.executor,
@@ -3284,7 +3618,11 @@ def build_studio_router() -> APIRouter:
             if not job.get("original_output_path"):
                 job["original_output_path"] = src_video
             src_path = Path(src_video)
-            base_stem = re.sub(r"_(?:trim|mute|sub|blursub|cleansub|seedaudio)_\d{6}$", "", src_path.stem)
+            base_stem = re.sub(
+            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao)_\d{6}$",
+            "",
+            src_path.stem,
+        )
             audio_to_mux = final_audio
             if req.mix_with_original and mode in {"sfx", "music"}:
                 orig_probe = await rt.executor.execute(
