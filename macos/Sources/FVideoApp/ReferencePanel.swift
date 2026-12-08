@@ -148,7 +148,7 @@ private struct WardrobePanelCard: View {
                                 vm.openWardrobeManagerList()
                             }
                         }) {
-                            Text("下套#\(vm.wardrobeNextIndex + 1)")
+                            Text(vm.nextWardrobeDisplayIndex.map { "下套#\($0 + 1)" } ?? "暂无可用")
                                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 3.5)
@@ -197,7 +197,7 @@ private struct WardrobePanelCard: View {
                             ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
                                 let isNext = vm.wardrobeMode == .sequential
                                     && vm.wardrobeOutfits.count > 1
-                                    && idx == vm.wardrobeNextIndex
+                                    && outfit.id == vm.nextWardrobeOutfitID
                                 WardrobeThumbTile(
                                     index: idx + 1,
                                     outfit: outfit,
@@ -635,8 +635,9 @@ private struct WardrobeListTabView: View {
                     .labelsHidden()
                     .frame(width: 200)
 
-                    if vm.wardrobeMode == .sequential && vm.wardrobeOutfits.count > 1 {
-                        Text("下套 #\(vm.wardrobeNextIndex + 1)")
+                    if vm.wardrobeMode == .sequential && vm.wardrobeOutfits.count > 1,
+                       let index = vm.nextWardrobeDisplayIndex {
+                        Text("下套 #\(index + 1)")
                             .font(.caption.monospacedDigit())
                             .foregroundColor(.accentColor)
                         if vm.wardrobeNextIndex != 0 {
@@ -656,6 +657,12 @@ private struct WardrobeListTabView: View {
                     }
 
                     Spacer()
+
+                    if !vm.wardrobeOutfits.isEmpty {
+                        Button(vm.isReviewingWardrobe ? "评分中…" : "补评角色图") { vm.reviewWardrobeQuality() }
+                            .controlSize(.small)
+                            .disabled(vm.isReviewingWardrobe)
+                    }
 
                     Button(action: { vm.wardrobeSheetTab = 1 }) {
                         Label("AI 换装生图", systemImage: "sparkles")
@@ -742,7 +749,8 @@ private struct WardrobeListTabView: View {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
-                            let isNext = vm.wardrobeMode == .sequential && idx == vm.wardrobeNextIndex
+                            let isNext = vm.wardrobeMode == .sequential && outfit.id == vm.nextWardrobeOutfitID
+                            let rating = vm.wardrobeQuality(for: outfit.path)
                             HStack(spacing: 10) {
                                 Text("#\(idx + 1)")
                                     .font(.caption.bold().monospacedDigit())
@@ -855,9 +863,14 @@ private struct WardrobeListTabView: View {
                                     }
                                 }
 
-                                Spacer()
+                                WardrobeQualityView(rating: rating)
 
-                                if (outfit.sourceGarmentPath != nil || (outfit.sourceDesc != nil && !(outfit.sourceDesc?.isEmpty ?? true))) {
+                                Button("重评") { vm.reviewWardrobeQuality(outfitID: outfit.id) }
+                                    .font(.caption2)
+                                    .controlSize(.small)
+                                    .disabled(vm.isReviewingWardrobe)
+
+                                if rating?.offersRegeneration == true || outfit.sourceGarmentPath != nil || !(outfit.sourceDesc ?? "").isEmpty {
                                     Button("重生成") {
                                         vm.regenerateOutfitWithCurrentModel(outfit)
                                     }
@@ -867,7 +880,7 @@ private struct WardrobeListTabView: View {
                                     .help("用当前选中的生图模型（\(vm.currentImageModelSpec.name)）重新生成该套穿搭")
                                 }
 
-                                if vm.wardrobeMode == .sequential && !isNext && vm.wardrobeOutfits.count > 1 {
+                                if vm.wardrobeMode == .sequential && !isNext && vm.wardrobeOutfits.count > 1 && rating?.isBlocked != true {
                                     Button("下条穿这套") {
                                         vm.setWardrobeStartIndex(idx)
                                     }
@@ -930,6 +943,44 @@ private struct WardrobeListTabView: View {
         if panel.runModal() == .OK, !panel.urls.isEmpty {
             vm.addWardrobeOutfits(urls: panel.urls)
         }
+    }
+}
+
+private struct WardrobeQualityView: View {
+    let rating: WardrobeQuality?
+
+    var body: some View {
+        let warning = warningColor(for: rating?.minimum)
+        let status = rating?.status ?? "待评分"
+        VStack(alignment: .leading, spacing: 3) {
+            scoreLabel("服装适配度", score: rating?.outfitFit)
+            scoreLabel("脸还原度", score: rating?.faceRestoration)
+            if let warning {
+                Text("低分 · \(status)")
+                    .fontWeight(.semibold)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(warning.opacity(0.22), in: Capsule())
+            } else {
+                Text(status)
+                    .foregroundStyle(rating?.isRecommended == true ? Color.green : Color.secondary)
+            }
+        }
+        .font(.caption2.monospacedDigit())
+        .fixedSize(horizontal: true, vertical: false)
+        .help(rating?.note ?? "点击重评检查服装和脸部")
+    }
+
+    private func scoreLabel(_ label: String, score: Int?) -> some View {
+        let warning = warningColor(for: score)
+        return Text("\(label) \(score.map(String.init) ?? "—")")
+            .fontWeight(warning == nil ? .regular : .semibold)
+            .foregroundStyle(warning ?? Color.primary)
+    }
+
+    private func warningColor(for score: Int?) -> Color? {
+        guard let score, (0..<WardrobeQuality.recommendationThreshold).contains(score) else { return nil }
+        return score < WardrobeQuality.minimumUsableScore ? .red : .orange
     }
 }
 

@@ -11,6 +11,9 @@ from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SHOWCASE_PROMPTS_PATH = _REPO_ROOT / "assets_library" / "product_showcase_prompts.json"
+CURATED_SHOWCASE_PROMPTS_PATH = (
+    DEFAULT_SHOWCASE_PROMPTS_PATH.parent / "product_showcase_reference_200" / "storyboard_prompts.json"
+)
 DEFAULT_RECENT_HISTORY_PATH = _REPO_ROOT / "workspace" / "fvideo_app" / "showcase_recent_usage.json"
 DEFAULT_RECENT_WINDOW = 60  # ~10 recent videos cooldown at 5-7 shots/video before a shot can repeat
 
@@ -172,6 +175,35 @@ def load_showcase_prompt_library(
     return {"version": "0", "total_approved": 0, "prompts": []}
 
 
+def load_active_showcase_prompt_library(
+    path: str | Path = DEFAULT_SHOWCASE_PROMPTS_PATH,
+) -> dict[str, Any]:
+    """Use the local 200-image storyboard library when its reference set is present."""
+    if Path(path).resolve() == DEFAULT_SHOWCASE_PROMPTS_PATH.resolve():
+        curated = load_showcase_prompt_library(CURATED_SHOWCASE_PROMPTS_PATH)
+        prompts = curated["prompts"]
+        if curated.get("total_templates") == len(prompts) == 200:
+            ids: set[str] = set()
+            for row in prompts:
+                if not isinstance(row, dict):
+                    break
+                sid, name = row.get("id"), row.get("reference_file")
+                if (
+                    not isinstance(sid, str)
+                    or not sid
+                    or sid in ids
+                    or not row.get("t2v_prompt_zh")
+                    or not isinstance(name, str)
+                    or Path(name).name != name
+                    or not (CURATED_SHOWCASE_PROMPTS_PATH.parent / name).is_file()
+                ):
+                    break
+                ids.add(sid)
+            else:
+                return curated
+    return load_showcase_prompt_library(path)
+
+
 def _item_matches_category(item: dict[str, Any], canonical_cat: str) -> bool:
     aliases = dict(JADEITE_CATEGORY_ALIASES).get(canonical_cat, (canonical_cat,))
     blob = " ".join(
@@ -259,7 +291,7 @@ def select_showcase_shots(
     4. Persists newly chosen shot IDs under a POSIX file lock so parallel videos never collide.
     """
     target_count = count if count is not None else recommended_showcase_count(duration_sec)
-    lib = load_showcase_prompt_library(library_path)
+    lib = load_active_showcase_prompt_library(library_path)
     all_prompts: list[dict[str, Any]] = [
         p for p in (lib.get("prompts") or []) if isinstance(p, dict) and p.get("t2v_prompt_zh")
     ]
@@ -305,6 +337,8 @@ def select_showcase_shots(
                 if iid in chosen_ids:
                     continue
                 if visual_cat and str(item.get("category") or "") != visual_cat:
+                    continue
+                if item.get("reference_group") == "ai_guanyin_design" and jade_cat != "观音":
                     continue
                 if jade_cat and not _item_matches_category(item, jade_cat):
                     continue
@@ -387,7 +421,7 @@ def format_showcase_shots_for_prompt(
     matched_categories: list[str] | None = None,
     act2_duration_sec: float | None = None,
 ) -> str:
-    """Render selected approved product showcase T2V prompts as a concise reference block for Stage 2 / templates."""
+    """Render selected product showcase T2V prompts for Stage 2 and templates."""
     if not shots:
         return ""
     cat_note = f"｜已按文案自动匹配品类：{'、'.join(matched_categories)}" if matched_categories else ""
@@ -397,8 +431,9 @@ def format_showcase_shots_for_prompt(
         else None
     )
     pace_note = f"｜每镜约 {per_shot_sec:.1f}s 高密度快切" if per_shot_sec is not None else ""
+    approval = "" if any(s.get("reference_group") for s in shots) else "已审核通过的"
     header = (
-        f"【已审核通过的第二段高密度翡翠展示镜头库（共 {len(shots)} 镜{pace_note}{cat_note}；"
+        f"【{approval}第二段高密度翡翠展示镜头库（共 {len(shots)} 镜{pace_note}{cat_note}；"
         "全部为特写翡翠/满盘展示/佩戴生活/销售讲解翡翠镜头，不含大厅或街景空镜，请全部融入第二段快切，严禁出现字幕/水印/竞品名）】"
     )
     lines = [header]
@@ -407,5 +442,6 @@ def format_showcase_shots_for_prompt(
         title = s.get("title_zh", "")
         dur = per_shot_sec if per_shot_sec is not None else float(s.get("recommended_duration_sec") or 1.5)
         prompt_zh = s.get("t2v_prompt_zh", "")
-        lines.append(f"- 镜头模板 {i} [{sid}｜{title}｜约{dur:.1f}s]：{prompt_zh}")
+        source_note = "｜AI造型参考，只用于雕件外观与构图" if s.get("reference_group") == "ai_guanyin_design" else ""
+        lines.append(f"- 镜头模板 {i} [{sid}｜{title}｜约{dur:.1f}s{source_note}]：{prompt_zh}")
     return "\n".join(lines)

@@ -118,6 +118,14 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     sync_prompt_duration_spec,
 )
+from workflows.wardrobe_quality import (
+    REVIEW_BATCH_SIZE,
+    ReviewItem,
+    allowed_protagonist,
+    load_ratings,
+    rate_current_wardrobe,
+    review_wardrobe_items,
+)
 
 if TYPE_CHECKING:
     from server.app import ControlPlaneRuntime
@@ -553,6 +561,12 @@ class WardrobeGenerateReq(BaseModel):
     keep_emerald_pendant: bool = True
     count_per_item: int = 1
     image_provider: str = "libtv.cli"
+    assess_quality: bool = False
+    revision: str = Field(default="", max_length=80)
+
+
+class WardrobeReviewReq(BaseModel):
+    outfit_id: str | None = None
 
 
 def _sha256_file_sync(path: str | Path) -> str:
@@ -621,6 +635,9 @@ async def submit_studio_batch(
         fallback_protagonist_path=str(merged_create_refs.get("protagonist") or ""),
         require_existing=True,
     )
+    protagonist = str(merged_create_refs.get("protagonist") or "")
+    if protagonist and not allowed_protagonist(protagonist, load_ratings()):
+        merged_create_refs.pop("protagonist")
     if norm_wardrobe and (
         not str(merged_create_refs.get("protagonist") or "").strip()
         or not Path(str(merged_create_refs.get("protagonist") or "")).is_file()
@@ -1048,6 +1065,29 @@ def build_studio_router() -> APIRouter:
 
     wardrobe_bg_jobs: dict[str, dict[str, Any]] = {}
     wardrobe_bg_tasks: dict[str, asyncio.Task[Any]] = {}
+    quality_job: asyncio.Task[Any] | None = None
+    quality_progress: dict[str, Any] = {"status": "idle"}
+
+    @router.get("/wardrobe/quality")
+    async def studio_wardrobe_quality() -> dict[str, Any]:
+        return {"ok": True, **quality_progress}
+
+    @router.post("/wardrobe/quality")
+    async def studio_review_wardrobe(req: WardrobeReviewReq) -> dict[str, Any]:
+        nonlocal quality_job
+        if quality_job and not quality_job.done():
+            return {"ok": True, **quality_progress}
+        quality_progress.update(status="running", reviewed=0, failed=0)
+
+        async def run_review() -> None:
+            try:
+                reviewed, failed = await rate_current_wardrobe(_project_root(), outfit_id=req.outfit_id)
+                quality_progress.update(status="done", reviewed=reviewed, failed=failed)
+            except Exception:
+                quality_progress.update(status="failed", error="衣柜评分任务未完成，请检查基准图或重试")
+
+        quality_job = asyncio.create_task(run_review(), name="wardrobe_quality_review")
+        return {"ok": True, **quality_progress}
 
     def _append_outfit_to_wardrobe_json(outfit_rec: dict[str, Any]) -> None:
         root = _project_root()
@@ -1304,6 +1344,8 @@ def build_studio_router() -> APIRouter:
                 input_files.append(str(entry["garment_path"]))
 
             fp_raw = f"{model_id}|{ratio}|{quality}|{eff_count}|{prompt}|{base_sha}|{entry['garment_sha']}"
+            if req.revision:
+                fp_raw += f"|{req.revision}"
             fp = hashlib.sha256(fp_raw.encode("utf-8")).hexdigest()[:12]
             out_img = wardrobe_dir / f"gen_{model_id}_{fp}.png"
 
@@ -1363,6 +1405,21 @@ def build_studio_router() -> APIRouter:
                         created_for_entry.append(outfit_rec)
                         if persist_to_wardrobe_json and p_obj.is_file():
                             await asyncio.to_thread(_append_outfit_to_wardrobe_json, outfit_rec)
+
+                    if req.assess_quality:
+                        review_items = [
+                            ReviewItem(row["id"], Path(row["path"]).resolve(),
+                                       Path(row["garment_path"]).resolve() if row["garment_path"] else None,
+                                       row["outfit_desc"] or row["name"])
+                            for row in created_for_entry if Path(row["path"]).is_file()
+                        ]
+                        for offset in range(0, len(review_items), REVIEW_BATCH_SIZE):
+                            try:
+                                await review_wardrobe_items(_project_root(), base_path.resolve(),
+                                                           review_items[offset:offset + REVIEW_BATCH_SIZE])
+                            except Exception:
+                                # Keep the image available for re-scoring when the reviewer is unavailable.
+                                pass
 
                     completed_items += 1
                     if job_id and job_id in wardrobe_bg_jobs:
@@ -1803,6 +1860,7 @@ def build_studio_router() -> APIRouter:
             selected_ids = {req.only_job_id.strip()}
 
         jobs = list(state.get("jobs") or [])
+        wardrobe_ratings = load_ratings()
         if selected_ids is not None:
             existing_ids = {str(j.get("id") or "") for j in jobs}
             if not (selected_ids & existing_ids):
@@ -1843,6 +1901,9 @@ def build_studio_router() -> APIRouter:
                     )
                 if "outfit_path" in patch:
                     o_path = str(patch.get("outfit_path") or "").strip()
+                    targeted = selected_ids is None or job["id"] in selected_ids
+                    if o_path and targeted and not allowed_protagonist(o_path, wardrobe_ratings):
+                        raise HTTPException(status_code=409, detail="所选花花角色图评分低于 60 分，请先换装或重新生成")
                     if o_path and Path(o_path).is_file():
                         job["outfit_path"] = o_path
                         job["outfit_id"] = str(patch.get("outfit_id") or job.get("outfit_id") or "")
@@ -1901,6 +1962,9 @@ def build_studio_router() -> APIRouter:
         if req.references or req.protagonist_wardrobe is not None:
             merged_prod_refs = dict(state.get("references") or {})
             merged_prod_refs.update({k: v for k, v in (req.references or {}).items() if v is not None})
+            protagonist = str(merged_prod_refs.get("protagonist") or "")
+            if protagonist and not allowed_protagonist(protagonist, wardrobe_ratings):
+                merged_prod_refs.pop("protagonist")
             prod_wardrobe = list(state.get("protagonist_wardrobe") or [])
             if prod_wardrobe and (
                 not str(merged_prod_refs.get("protagonist") or "").strip()

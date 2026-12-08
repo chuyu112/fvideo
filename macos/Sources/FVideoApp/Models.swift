@@ -150,6 +150,31 @@ struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {
     var generatedByModel: String? = nil
 }
 
+struct WardrobeQuality: Decodable, Equatable {
+    static let minimumUsableScore = 60
+    static let recommendationThreshold = 80
+
+    let faceRestoration: Int?
+    let outfitFit: Int?
+    let note: String?
+    let imageSignature: String
+
+    var minimum: Int? {
+        [faceRestoration, outfitFit].compactMap { $0 }.filter { (0...100).contains($0) }.min()
+    }
+
+    var isBlocked: Bool { minimum.map { $0 < Self.minimumUsableScore } ?? false }
+    var isComplete: Bool { faceRestoration != nil && outfitFit != nil }
+    var isRecommended: Bool { isComplete && (minimum ?? 0) >= Self.recommendationThreshold }
+    var offersRegeneration: Bool { minimum.map { $0 <= Self.recommendationThreshold } ?? false }
+
+    var status: String {
+        if isBlocked { return "禁用 · 需重新生成" }
+        if !isComplete { return "待评分" }
+        return isRecommended ? "正常推荐" : "减少推荐"
+    }
+}
+
 struct GarmentDraftItem: Identifiable, Equatable {
     let id: String
     var name: String

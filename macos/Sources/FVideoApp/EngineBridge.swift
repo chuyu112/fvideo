@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import CryptoKit
+import Darwin
 import Foundation
 import ImageIO
 import SwiftUI
@@ -15,6 +16,8 @@ final class AppViewModel: ObservableObject {
 
     // Protagonist Wardrobe (花花衣柜：多套衣服，每条视频顺序轮换或随机切换一套 + Seedream AI 换装生图)
     @Published var wardrobeOutfits: [WardrobeOutfit] = []
+    @Published private(set) var wardrobeQualities: [String: WardrobeQuality] = [:]
+    @Published private(set) var isReviewingWardrobe = false
     @Published var wardrobeMode: WardrobeMode = .sequential {
         didSet { persistSeparatedModelSelections() }
     }
@@ -25,6 +28,7 @@ final class AppViewModel: ObservableObject {
     @Published var isWardrobeTargeted: Bool = false
     @Published var isGarmentDropTargeted: Bool = false
     @Published var manuallyPinnedOutfitJobIds: Set<String> = []
+    private var wardrobeFileSnapshot: Data?
 
     @Published var narrativeSkeletons: [NarrativeSkeleton] = []
     @Published var skeletonMode: SkeletonMode = .random
@@ -361,13 +365,7 @@ final class AppViewModel: ObservableObject {
     // MARK: - Computed Properties & Sync Helpers
 
     var protagonistLocked: Bool {
-        if wardrobeOutfits.contains(where: { FileManager.default.fileExists(atPath: $0.path) }) {
-            return true
-        }
-        if let ref = lockedRefs[.protagonist] {
-            return FileManager.default.fileExists(atPath: ref.path)
-        }
-        return false
+        FileManager.default.fileExists(atPath: activeWardrobeProtagonistPath)
     }
 
     var lockedSlotCount: Int {
@@ -574,7 +572,7 @@ final class AppViewModel: ObservableObject {
             writeWorkspaceJSON(record, name: "last_run_config.json")
         }
         let refsMap: [String: String] = [
-            "protagonist": wardrobeOutfits.first?.path ?? lockedRefs[.protagonist]?.path ?? "",
+            "protagonist": activeWardrobeProtagonistPath,
             "storefront": lockedRefs[.storefront]?.path ?? "",
             "lobby": lockedRefs[.lobby]?.path ?? "",
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
@@ -941,9 +939,86 @@ final class AppViewModel: ObservableObject {
     // MARK: - Protagonist Wardrobe (花花衣柜)
 
     var wardrobePayload: [[String: String]] {
-        wardrobeOutfits
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
+        usableWardrobeOutfits
             .map { ["id": $0.id, "name": $0.name, "path": $0.path] }
+    }
+
+    private var usableWardrobeOutfits: [WardrobeOutfit] {
+        wardrobeOutfits.filter { FileManager.default.fileExists(atPath: $0.path) && !wardrobeOutfitIsBlocked($0.path) }
+    }
+
+    private var wardrobeRotation: [WardrobeOutfit] {
+        let usable = usableWardrobeOutfits
+        let recommended = usable.filter { wardrobeQuality(for: $0.path)?.isRecommended == true }
+        return recommended.isEmpty || recommended.count == usable.count ? usable : usable + recommended + recommended
+    }
+
+    var nextWardrobeOutfitID: String? {
+        let cycle = wardrobeRotation
+        guard !cycle.isEmpty else { return nil }
+        return cycle[wardrobeNextIndex % cycle.count].id
+    }
+
+    var nextWardrobeDisplayIndex: Int? {
+        wardrobeOutfits.firstIndex { $0.id == nextWardrobeOutfitID }
+    }
+
+    private var activeWardrobeProtagonistPath: String {
+        let usable = usableWardrobeOutfits
+        if let chosen = usable.first(where: { wardrobeQuality(for: $0.path)?.isRecommended == true }) ?? usable.first {
+            return chosen.path
+        }
+        if wardrobeOutfits.isEmpty, let existing = lockedRefs[.protagonist]?.path, !wardrobeOutfitIsBlocked(existing) {
+            return existing
+        }
+        return ""
+    }
+
+    func wardrobeQuality(for path: String) -> WardrobeQuality? {
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard let quality = wardrobeQualities[file.path] else { return nil }
+        var info = stat()
+        guard file.path.withCString({ Darwin.lstat($0, &info) }) == 0 else { return nil }
+        let time = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
+        let signature = "\(info.st_dev):\(info.st_ino):\(info.st_size):\(time)"
+        return signature == quality.imageSignature ? quality : nil
+    }
+
+    func wardrobeOutfitIsBlocked(_ path: String) -> Bool {
+        wardrobeQuality(for: path)?.isBlocked == true
+    }
+
+    private func loadWardrobeQualities() {
+        let file = workspaceDir.appendingPathComponent("wardrobe_quality.json")
+        let data = try? Data(contentsOf: file)
+        let decoded = data.flatMap { try? JSONDecoder().decode([String: WardrobeQuality].self, from: $0) } ?? [:]
+        if decoded != wardrobeQualities { wardrobeQualities = decoded }
+    }
+
+    func reviewWardrobeQuality(outfitID: String? = nil) {
+        guard !isReviewingWardrobe else { return }
+        isReviewingWardrobe = true
+        let body: [String: Any] = outfitID.map { ["outfit_id": $0] } ?? [:]
+        Task {
+            defer { isReviewingWardrobe = false }
+            do {
+                var progress = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/quality", body: body)
+                while progress["status"] as? String == "running" {
+                    try await Task.sleep(nanoseconds: 4_000_000_000)
+                    loadWardrobeQualities()
+                    progress = try await apiRequest(method: "GET", path: "/api/v1/studio/wardrobe/quality")
+                }
+                loadWardrobeQualities()
+                syncPrimaryProtagonistFromWardrobe()
+                applyWardrobeToCurrentBatch(onlyUnpinned: true)
+                let reviewed = progress["reviewed"] as? Int ?? 0
+                let failed = progress["failed"] as? Int ?? 0
+                let message = progress["error"] as? String ?? "已更新 \(reviewed) 套评分" + (failed > 0 ? "，\(failed) 套未完成" : "")
+                showNotice(message, isError: failed > 0 || progress["status"] as? String == "failed")
+            } catch {
+                showNotice("衣柜评分失败：\(error.localizedDescription)", isError: true)
+            }
+        }
     }
 
     private func wardrobeDirectory() -> URL {
@@ -952,11 +1027,24 @@ final class AppViewModel: ObservableObject {
         return dir
     }
 
+    private func wardrobeDataOnDisk() -> Data? {
+        let source = FileManager.default.fileExists(atPath: repoWardrobeFile.path) ? repoWardrobeFile : wardrobeFile
+        return try? Data(contentsOf: source)
+    }
+
+    func refreshWardrobeFromDisk() {
+        loadWardrobeQualities()
+        guard wardrobeDataOnDisk() != wardrobeFileSnapshot else { return }
+        loadWardrobe()
+    }
+
     private func loadWardrobe() {
+        loadWardrobeQualities()
         let fm = FileManager.default
-        let sourceFile = fm.fileExists(atPath: repoWardrobeFile.path) ? repoWardrobeFile : wardrobeFile
-        if let data = try? Data(contentsOf: sourceFile),
+        let dataOnDisk = wardrobeDataOnDisk()
+        if let data = dataOnDisk,
            let stored = try? JSONDecoder().decode(WardrobeStorage.self, from: data) {
+            wardrobeFileSnapshot = data
             let valid: [WardrobeOutfit] = stored.outfits.compactMap { outfit in
                 let resolved = resolveAssetPath(outfit.path)
                 guard fm.fileExists(atPath: resolved) else { return nil }
@@ -967,9 +1055,9 @@ final class AppViewModel: ObservableObject {
                 }
                 return copy
             }
-            wardrobeMode = stored.mode
+            if wardrobeMode != stored.mode { wardrobeMode = stored.mode }
             wardrobeOutfits = valid
-            wardrobeNextIndex = valid.isEmpty ? 0 : (max(0, stored.nextSequentialIndex) % valid.count)
+            wardrobeNextIndex = max(0, stored.nextSequentialIndex) % max(1, wardrobeRotation.count)
             if let bpRaw = stored.basePortraitPath {
                 let resolvedBp = resolveAssetPath(bpRaw)
                 if fm.fileExists(atPath: resolvedBp) {
@@ -985,7 +1073,7 @@ final class AppViewModel: ObservableObject {
             return
         }
         // Migrate legacy single protagonist image into Wardrobe outfit #1 & Base Portrait Anchor
-        if let legacy = lockedRefs[.protagonist], fm.fileExists(atPath: legacy.path) {
+        if dataOnDisk == nil, let legacy = lockedRefs[.protagonist], fm.fileExists(atPath: legacy.path) {
             let baseName = URL(fileURLWithPath: legacy.filename).deletingPathExtension().lastPathComponent
             let outfit = WardrobeOutfit(
                 id: "outfit_\(UUID().uuidString.prefix(8).lowercased())",
@@ -1002,8 +1090,14 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    private func saveWardrobe() {
-        let clampedNext = wardrobeOutfits.isEmpty ? 0 : (max(0, wardrobeNextIndex) % wardrobeOutfits.count)
+    @discardableResult
+    private func saveWardrobe() -> Bool {
+        guard wardrobeDataOnDisk() == wardrobeFileSnapshot else {
+            refreshWardrobeFromDisk()
+            showNotice("衣柜已在其他窗口更新，请重试本次操作。", isError: true)
+            return false
+        }
+        let clampedNext = max(0, wardrobeNextIndex) % max(1, wardrobeRotation.count)
         wardrobeNextIndex = clampedNext
         let portableOutfits = wardrobeOutfits.map { outfit -> WardrobeOutfit in
             var copy = outfit
@@ -1021,9 +1115,16 @@ final class AppViewModel: ObservableObject {
         )
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? enc.encode(payload) {
-            try? data.write(to: repoWardrobeFile, options: .atomic)
-            try? data.write(to: wardrobeFile, options: .atomic)
+        do {
+            let data = try enc.encode(payload)
+            try data.write(to: repoWardrobeFile, options: .atomic)
+            wardrobeFileSnapshot = data
+            try data.write(to: wardrobeFile, options: .atomic)
+            return true
+        } catch {
+            if wardrobeDataOnDisk() != nil { loadWardrobe() }
+            showNotice("保存衣柜失败：\(error.localizedDescription)", isError: true)
+            return false
         }
     }
 
@@ -1163,11 +1264,13 @@ final class AppViewModel: ObservableObject {
     }
 
     func openWardrobeTryOnStudio() {
+        refreshWardrobeFromDisk()
         wardrobeSheetTab = 1
         showWardrobeManager = true
     }
 
     func openWardrobeManagerList() {
+        refreshWardrobeFromDisk()
         wardrobeSheetTab = 0
         showWardrobeManager = true
     }
@@ -1181,6 +1284,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func setWardrobeBasePortrait(url: URL) {
+        refreshWardrobeFromDisk()
         let fm = FileManager.default
         let refsDir = repoRefsDir
         let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension.lowercased()
@@ -1204,7 +1308,7 @@ final class AppViewModel: ObservableObject {
                 )
                 syncPrimaryProtagonistFromWardrobe()
             }
-            saveWardrobe()
+            guard saveWardrobe() else { return }
             refreshWardrobeAutoRatio(preferredPath: dest.path)
             let dimTag = wardrobeBaseImageMeta.isEmpty ? "" : "（自动识别 \(wardrobeBaseImageMeta)）"
             showNotice("已锁定花花基准角色图：\(url.lastPathComponent)\(dimTag)", isError: false)
@@ -1446,6 +1550,7 @@ final class AppViewModel: ObservableObject {
 
     func generateWardrobeOutfits() {
         guard !isGeneratingWardrobe else { return }
+        refreshWardrobeFromDisk()
         guard let basePath = effectiveBasePortraitPath else {
             showNotice("请先上传 1 张「花花基准角色图」作为五官与身份参考", isError: true)
             return
@@ -1500,7 +1605,8 @@ final class AppViewModel: ObservableObject {
             "quality": wardrobeImageQuality,
             "extra_prompt": wardrobeExtraPrompt,
             "keep_emerald_pendant": wardrobeKeepEmeraldPendant,
-            "count_per_item": wardrobeImageCountPerItem
+            "count_per_item": wardrobeImageCountPerItem,
+            "assess_quality": true
         ]
 
         isGeneratingWardrobe = true
@@ -1549,6 +1655,7 @@ final class AppViewModel: ObservableObject {
 
     func regenerateOutfitWithCurrentModel(_ outfit: WardrobeOutfit) {
         guard !isGeneratingWardrobe else { return }
+        refreshWardrobeFromDisk()
         guard let basePath = effectiveBasePortraitPath else {
             showNotice("请先锁定「花花基准角色图」", isError: true)
             return
@@ -1560,8 +1667,8 @@ final class AppViewModel: ObservableObject {
         } else if let desc = outfit.sourceDesc, !desc.isEmpty {
             itemObj["outfit_desc"] = desc
         } else {
-            showNotice("该穿搭是直接导入的角色图，无原衣服参考，请在「AI 换装生图」中上传衣服图生成", isError: true)
-            return
+            itemObj["garment_path"] = outfit.path
+            itemObj["outfit_desc"] = "\(outfit.name)。只参考旧角色图里的服装，不参考旧角色图的人脸、发型或妆容。"
         }
 
         let spec = currentImageModelSpec
@@ -1572,9 +1679,12 @@ final class AppViewModel: ObservableObject {
             "model_id": spec.id,
             "ratio": effectiveRatio,
             "quality": wardrobeImageQuality,
-            "extra_prompt": wardrobeExtraPrompt,
+            "extra_prompt": [wardrobeExtraPrompt, "依据基准图重新还原花花的脸，保持服装剪裁自然。",
+                             wardrobeQuality(for: outfit.path)?.note ?? ""].filter { !$0.isEmpty }.joined(separator: "\n"),
             "keep_emerald_pendant": wardrobeKeepEmeraldPendant,
-            "count_per_item": 1
+            "count_per_item": 1,
+            "assess_quality": true,
+            "revision": UUID().uuidString
         ]
         isGeneratingWardrobe = true
         wardrobeGenStatus = "正在用 \(spec.name) 重新生成「\(outfit.name)」…"
@@ -1584,15 +1694,21 @@ final class AppViewModel: ObservableObject {
             defer { self.isGeneratingWardrobe = false }
             do {
                 let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/wardrobe/generate", body: body)
+                refreshWardrobeFromDisk()
                 if let first = (obj["generated"] as? [[String: Any]])?.first,
                    let path = first["path"] as? String,
                    FileManager.default.fileExists(atPath: path),
                    let idx = wardrobeOutfits.firstIndex(where: { $0.id == outfit.id }) {
+                    guard let rating = wardrobeQuality(for: path), rating.isComplete, !rating.isBlocked else {
+                        wardrobeGenStatus = "新角色图未通过评分，请重新生成。"
+                        showNotice(wardrobeGenStatus, isError: true)
+                        return
+                    }
                     wardrobeOutfits[idx].path = path
                     wardrobeOutfits[idx].filename = (first["filename"] as? String) ?? URL(fileURLWithPath: path).lastPathComponent
                     wardrobeOutfits[idx].generatedByModel = (first["model_name"] as? String) ?? spec.name
+                    guard saveWardrobe() else { return }
                     syncPrimaryProtagonistFromWardrobe()
-                    saveWardrobe()
                     applyWardrobeToCurrentBatch(onlyUnpinned: false)
                     wardrobeGenStatus = "已用 \(spec.name) 更新穿搭「\(outfit.name)」"
                     showNotice(wardrobeGenStatus, isError: false)
@@ -1605,7 +1721,8 @@ final class AppViewModel: ObservableObject {
     }
 
     private func syncPrimaryProtagonistFromWardrobe() {
-        if let first = wardrobeOutfits.first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+        let before = lockedRefs[.protagonist]
+        if let first = wardrobeOutfits.first(where: { $0.path == activeWardrobeProtagonistPath }) {
             lockedRefs[.protagonist] = LockedReference(
                 path: first.path,
                 filename: first.filename,
@@ -1615,10 +1732,11 @@ final class AppViewModel: ObservableObject {
         } else {
             lockedRefs.removeValue(forKey: .protagonist)
         }
-        saveLockedReferences()
+        if before != lockedRefs[.protagonist] { saveLockedReferences() }
     }
 
     func addWardrobeOutfits(urls: [URL]) {
+        refreshWardrobeFromDisk()
         let fm = FileManager.default
         let dir = wardrobeDirectory()
         var added = 0
@@ -1650,24 +1768,27 @@ final class AppViewModel: ObservableObject {
         if wardrobeBasePortraitPath == nil || !(FileManager.default.fileExists(atPath: wardrobeBasePortraitPath ?? "")) {
             wardrobeBasePortraitPath = wardrobeOutfits.first?.path
         }
+        guard saveWardrobe() else { return }
         syncPrimaryProtagonistFromWardrobe()
-        saveWardrobe()
         refreshWardrobeAutoRatio()
         applyWardrobeToCurrentBatch(onlyUnpinned: true)
         showNotice("已添加 \(added) 套衣服到花花衣柜（共 \(wardrobeOutfits.count) 套 · \(wardrobeMode.title)）", isError: false)
+        if added > 0 { reviewWardrobeQuality() }
     }
 
     func removeWardrobeOutfit(id: String) {
+        refreshWardrobeFromDisk()
         guard let idx = wardrobeOutfits.firstIndex(where: { $0.id == id }) else { return }
         let removed = wardrobeOutfits.remove(at: idx)
-        let wardrobeDirPath = wardrobeDirectory().path
-        if removed.path.hasPrefix(wardrobeDirPath) && removed.path != wardrobeBasePortraitPath {
-            try? FileManager.default.removeItem(atPath: removed.path)
-        }
         if wardrobeOutfits.isEmpty {
             wardrobeNextIndex = 0
         } else if wardrobeNextIndex >= wardrobeOutfits.count {
             wardrobeNextIndex = 0
+        }
+        guard saveWardrobe() else { return }
+        let wardrobeDirPath = wardrobeDirectory().path
+        if removed.path.hasPrefix(wardrobeDirPath) && removed.path != wardrobeBasePortraitPath {
+            try? FileManager.default.removeItem(atPath: removed.path)
         }
         if let batch = currentBatch {
             for j in batch.jobs where j.outfitId == id {
@@ -1675,17 +1796,17 @@ final class AppViewModel: ObservableObject {
             }
         }
         syncPrimaryProtagonistFromWardrobe()
-        saveWardrobe()
         refreshWardrobeAutoRatio()
         applyWardrobeToCurrentBatch(onlyUnpinned: true)
         showNotice("已从花花衣柜移除「\(removed.name)」（剩余 \(wardrobeOutfits.count) 套）", isError: false)
     }
 
     func renameWardrobeOutfit(id: String, newName: String) {
+        refreshWardrobeFromDisk()
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let idx = wardrobeOutfits.firstIndex(where: { $0.id == id }) else { return }
         wardrobeOutfits[idx].name = trimmed
-        saveWardrobe()
+        guard saveWardrobe() else { return }
         if var batch = currentBatch {
             var changed = false
             for i in batch.jobs.indices where batch.jobs[i].outfitId == id {
@@ -1700,6 +1821,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func updateWardrobeOutfitOccasion(id: String, newOccasion: String) {
+        refreshWardrobeFromDisk()
         guard let idx = wardrobeOutfits.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = newOccasion.trimmingCharacters(in: .whitespacesAndNewlines)
         wardrobeOutfits[idx].occasion = trimmed.isEmpty ? nil : trimmed
@@ -1707,48 +1829,65 @@ final class AppViewModel: ObservableObject {
     }
 
     func moveWardrobeOutfit(id: String, offset: Int) {
+        refreshWardrobeFromDisk()
         guard let idx = wardrobeOutfits.firstIndex(where: { $0.id == id }) else { return }
         let target = idx + offset
         guard target >= 0 && target < wardrobeOutfits.count else { return }
         wardrobeOutfits.swapAt(idx, target)
+        guard saveWardrobe() else { return }
         syncPrimaryProtagonistFromWardrobe()
-        saveWardrobe()
         if wardrobeMode == .sequential {
             applyWardrobeToCurrentBatch(onlyUnpinned: true)
         }
     }
 
     func setWardrobeMode(_ mode: WardrobeMode) {
+        refreshWardrobeFromDisk()
         guard wardrobeMode != mode else { return }
         wardrobeMode = mode
-        saveWardrobe()
+        guard saveWardrobe() else { return }
         applyWardrobeToCurrentBatch(onlyUnpinned: true)
         showNotice("花花衣柜已切换为「\(mode.title)」模式", isError: false)
     }
 
     func setWardrobeStartIndex(_ index: Int) {
+        refreshWardrobeFromDisk()
         guard !wardrobeOutfits.isEmpty else {
             wardrobeNextIndex = 0
             saveWardrobe()
             return
         }
-        wardrobeNextIndex = ((index % wardrobeOutfits.count) + wardrobeOutfits.count) % wardrobeOutfits.count
-        saveWardrobe()
+        guard wardrobeOutfits.indices.contains(index) else { return }
+        if index == 0 && wardrobeOutfitIsBlocked(wardrobeOutfits[index].path) {
+            wardrobeNextIndex = 0
+        } else if let position = wardrobeRotation.firstIndex(where: { $0.id == wardrobeOutfits[index].id }) {
+            wardrobeNextIndex = position
+        } else {
+            showNotice("此角色图低于 60 分，请重新生成", isError: true)
+            return
+        }
+        guard saveWardrobe() else { return }
         if wardrobeMode == .sequential {
             applyWardrobeToCurrentBatch(onlyUnpinned: true)
         }
     }
 
     func reshuffleWardrobeForCurrentBatch() {
+        refreshWardrobeFromDisk()
         guard wardrobeOutfits.count >= 2 else { return }
         applyWardrobeToCurrentBatch(onlyUnpinned: true, forceMode: .random)
         showNotice("已为当前未生成队列重新随机分配花花穿搭", isError: false)
     }
 
     func assignManualOutfit(jobId: String, outfit: WardrobeOutfit?) {
+        loadWardrobeQualities()
         guard var batch = currentBatch,
               let idx = batch.jobs.firstIndex(where: { $0.id == jobId }) else { return }
         if let outfit {
+            guard !wardrobeOutfitIsBlocked(outfit.path) else {
+                showNotice("此角色图低于 60 分，请重新生成", isError: true)
+                return
+            }
             batch.jobs[idx].outfitId = outfit.id
             batch.jobs[idx].outfitName = outfit.name
             batch.jobs[idx].outfitPath = outfit.path
@@ -1762,13 +1901,17 @@ final class AppViewModel: ObservableObject {
     }
 
     private func pickWardrobeOutfits(count: Int, mode: WardrobeMode, startIndex: Int) -> [WardrobeOutfit] {
-        let valid = wardrobeOutfits.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let valid = mode == .sequential ? wardrobeRotation : usableWardrobeOutfits
         let n = valid.count
         guard n > 0, count > 0 else { return [] }
         if n == 1 { return Array(repeating: valid[0], count: count) }
         if mode == .sequential {
             let base = ((startIndex % n) + n) % n
             return (0..<count).map { valid[(base + $0) % n] }
+        }
+        let weighted = wardrobeRotation
+        if weighted.count != n {
+            return (0..<count).map { _ in weighted[Int.random(in: weighted.indices)] }
         }
         // Balanced shuffled bag with zero consecutive repeats
         var picked: [WardrobeOutfit] = []
@@ -1795,14 +1938,15 @@ final class AppViewModel: ObservableObject {
             let job = batch.jobs[idx]
             if job.status == "done" { return false }
             if onlyUnpinned && manuallyPinnedOutfitJobIds.contains(job.id) {
-                if let p = job.outfitPath, FileManager.default.fileExists(atPath: p) {
+                if let p = job.outfitPath, FileManager.default.fileExists(atPath: p), !wardrobeOutfitIsBlocked(p) {
                     return false
                 }
+                manuallyPinnedOutfitJobIds.remove(job.id)
             }
             return true
         }
         guard !targetIndices.isEmpty else { return }
-        let validOutfits = wardrobeOutfits.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let validOutfits = usableWardrobeOutfits
         if validOutfits.isEmpty {
             for idx in targetIndices {
                 batch.jobs[idx].outfitId = nil
@@ -2060,6 +2204,7 @@ final class AppViewModel: ObservableObject {
             }
 
         case "wardrobe_item":
+            loadWardrobeQualities()
             let done = (detail["completed"] as? Int) ?? 0
             let total = (detail["total"] as? Int) ?? 0
             let itemName = (detail["item_name"] as? String) ?? ""
@@ -2486,6 +2631,7 @@ final class AppViewModel: ObservableObject {
 
     func createVideoTasks() {
         guard !isCreatingVideoTasks, !isSavingSkeletons else { return }
+        refreshWardrobeFromDisk()
         let regions = orderedSelectedRegions
         guard !regions.isEmpty else {
             showNotice("请至少选择 1 个目标地区", isError: true)
@@ -2493,7 +2639,7 @@ final class AppViewModel: ObservableObject {
         }
 
         let refsMap: [String: String] = [
-            "protagonist": wardrobeOutfits.first?.path ?? lockedRefs[.protagonist]?.path ?? "",
+            "protagonist": activeWardrobeProtagonistPath,
             "storefront": lockedRefs[.storefront]?.path ?? "",
             "lobby": lockedRefs[.lobby]?.path ?? "",
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
@@ -2529,9 +2675,10 @@ final class AppViewModel: ObservableObject {
             "plan_only": true
         ]
 
-        if wardrobeMode == .sequential && wardrobeOutfits.count > 1 {
-            wardrobeNextIndex = (currentStartIdx + regions.count * variantsPerRegion) % wardrobeOutfits.count
-            saveWardrobe()
+        let rotationCount = wardrobeRotation.count
+        if wardrobeMode == .sequential && rotationCount > 1 {
+            wardrobeNextIndex = (currentStartIdx + regions.count * variantsPerRegion) % rotationCount
+            guard saveWardrobe() else { return }
         }
         isCreatingVideoTasks = true
 
@@ -2810,8 +2957,11 @@ final class AppViewModel: ObservableObject {
                     currentBatch = decoded
                 }
             }
+            let promptSynced = (obj["prompt_synced"] as? Bool) ?? false
             let changed = (obj["changed"] as? [String]) ?? []
-            let msg = changed.isEmpty ? "内容无变化" : "已保存：\(changed.joined(separator: "、"))"
+            let msg = promptSynced
+                ? "已保存文案，视频提示词已同步更新"
+                : (changed.isEmpty ? "内容无变化" : "已保存：\(changed.joined(separator: "、"))")
             showNotice(msg, isError: false)
             return true
         } catch {
@@ -2884,9 +3034,15 @@ final class AppViewModel: ObservableObject {
                     body: ["job_ids": uniqueIds]
                 )
                 let deletedCount = (obj["deleted_count"] as? Int) ?? uniqueIds.count
-                if let rawBatch = obj["batch"],
-                   let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
-                   let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                let runDeleted = (obj["run_deleted"] as? Bool) ?? false
+                if runDeleted || obj["batch"] == nil || obj["batch"] is NSNull {
+                    batches.removeAll { $0.id == batch.id }
+                    if currentBatch?.id == batch.id {
+                        currentBatch = batches.first
+                    }
+                } else if let rawBatch = obj["batch"],
+                          let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+                          let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
                     upsertBatch(decoded)
                     if currentBatch?.id == decoded.id {
                         currentBatch = decoded
@@ -2901,9 +3057,9 @@ final class AppViewModel: ObservableObject {
                     selectedJobIds.remove(jid)
                     expandedJobIds.remove(jid)
                 }
-                showNotice("已删除 \(deletedCount) 条文案/任务", isError: false)
+                showNotice("已删除 \(deletedCount) 条任务", isError: false)
             } catch {
-                showNotice("删除文案失败：\(error.localizedDescription)", isError: true)
+                showNotice("删除任务失败：\(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -3050,6 +3206,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
+        refreshWardrobeFromDisk()
         guard let batch = currentBatch else { return }
         let joining: Bool
         if let onlyJobId {
@@ -3087,14 +3244,18 @@ final class AppViewModel: ObservableObject {
                 patch["duration"] = jobDur
             }
             if let oPath = job.outfitPath, !oPath.isEmpty {
-                patch["outfit_path"] = oPath
-                if let oId = job.outfitId { patch["outfit_id"] = oId }
-                if let oName = job.outfitName { patch["outfit_name"] = oName }
+                if wardrobeOutfitIsBlocked(oPath) {
+                    patch["outfit_path"] = ""
+                } else {
+                    patch["outfit_path"] = oPath
+                    if let oId = job.outfitId { patch["outfit_id"] = oId }
+                    if let oName = job.outfitName { patch["outfit_name"] = oName }
+                }
             }
             edits[job.id] = patch
         }
         let refsMap: [String: String] = [
-            "protagonist": wardrobeOutfits.first?.path ?? lockedRefs[.protagonist]?.path ?? "",
+            "protagonist": activeWardrobeProtagonistPath,
             "storefront": lockedRefs[.storefront]?.path ?? "",
             "lobby": lockedRefs[.lobby]?.path ?? "",
             "reference_audio": lockedRefs[.referenceAudio]?.path ?? ""
@@ -3365,8 +3526,15 @@ final class AppViewModel: ObservableObject {
                 if let decoded = decodeDirectorMessages(obj) {
                     piMessages = decoded
                 }
+                if let patches = obj["patches"] as? [[String: Any]] {
+                    for patch in patches {
+                        applyDirectorPatch(patch)
+                    }
+                }
                 await loadBatches()
-                watchDirectorActivity()
+                if obj["job_edit"] == nil {
+                    watchDirectorActivity()
+                }
             } catch {
                 await loadPiHistory()
                 showNotice(error.localizedDescription, isError: true)

@@ -65,6 +65,7 @@ from workflows.shihuaji_assets import (
     sync_prompt_duration_spec,
     validate_sop_item,
 )
+from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
 MAX_VARIANTS_PER_LLM_CALL = 2
 
@@ -90,6 +91,9 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             fallback_protagonist_path=str(raw_refs.get("protagonist") or ""),
             require_existing=True,
         )
+        if raw_refs.get("protagonist") and not allowed_protagonist(raw_refs["protagonist"], load_ratings()):
+            raw_refs.pop("protagonist")
+            ctx.state["references"] = raw_refs
         if wardrobe_items and (
             not str(raw_refs.get("protagonist") or "").strip()
             or not Path(str(raw_refs.get("protagonist") or "")).is_file()
@@ -163,15 +167,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         for w_item in wardrobe_items:
             w_sha = await asyncio.to_thread(_sha256_file, w_item["path"])
             w_slot = "protagonist" if w_sha == primary_protagonist_sha else f"protagonist_w_{w_sha[:10]}"
-            wardrobe_refs.append(
-                {
-                    "id": w_item["id"],
-                    "name": w_item["name"],
-                    "path": w_item["path"],
-                    "sha256": w_sha,
-                    "slot": w_slot,
-                }
-            )
+            wardrobe_refs.append({**w_item, "sha256": w_sha, "slot": w_slot})
         ctx.state["wardrobe_refs"] = wardrobe_refs
         ctx.state["wardrobe_mode"] = wardrobe_mode
         if wardrobe_refs:
@@ -679,6 +675,16 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
 
         locked_refs: list[dict[str, str]] = list(ctx.state.get("locked_refs") or [])
         refs_by_slot = {r["slot"]: r for r in locked_refs}
+        ratings = load_ratings()
+        primary = refs_by_slot.get("protagonist")
+        if primary and not allowed_protagonist(primary["path"], ratings):
+            candidates = normalize_wardrobe_items(ctx.state.get("wardrobe_refs") or ctx.state.get("protagonist_wardrobe"))
+            if not candidates:
+                raise RuntimeError("当前花花角色图低于 60 分，请在衣柜重新生成或选择其他穿搭")
+            replacement = max(candidates, key=lambda item: item.get("recommendation_weight", "1"))["path"]
+            updated = {**primary, "path": replacement, "original_path": replacement, "sha256": ""}
+            locked_refs = [updated if ref["slot"] == "protagonist" else ref for ref in locked_refs]
+            refs_by_slot["protagonist"] = updated
         core_slots = (
             ("protagonist", "主人公花花"),
             ("lobby", "大厅"),
@@ -768,17 +774,14 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         for w_item in normalized_wardrobe:
             w_sha = await asyncio.to_thread(_sha256_file, w_item["path"])
             w_slot = "protagonist" if w_sha == primary_protagonist_sha else f"protagonist_w_{w_sha[:10]}"
-            wardrobe_refs.append(
-                {
-                    "id": w_item["id"],
-                    "name": w_item["name"],
-                    "path": w_item["path"],
-                    "sha256": w_sha,
-                    "slot": w_slot,
-                }
-            )
+            wardrobe_refs.append({**w_item, "sha256": w_sha, "slot": w_slot})
         ctx.state["wardrobe_refs"] = wardrobe_refs
         ctx.state["wardrobe_mode"] = wardrobe_mode
+
+        for job in jobs:
+            path = str(job.get("outfit_path") or "")
+            if job.get("status") != "done" and path and not allowed_protagonist(path, ratings):
+                job.update(outfit_id=None, outfit_name=None, outfit_path=None)
 
         active_jobs_needing_outfit = [
             j

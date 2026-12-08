@@ -210,6 +210,9 @@ struct ContentView: View {
             .padding(12)
         }
         .frame(minWidth: 1220, minHeight: 740)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            vm.refreshWardrobeFromDisk()
+        }
     }
 }
 

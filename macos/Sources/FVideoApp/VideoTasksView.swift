@@ -272,6 +272,7 @@ struct VideoTasksView: View {
             minDuration: spec.minDuration,
             maxDuration: spec.maxDuration,
             wardrobeOutfits: vm.wardrobeOutfits,
+            isOutfitBlocked: { vm.wardrobeOutfitIsBlocked($0.path) },
             skeletons: vm.enabledSkeletons,
             isRegenerating: vm.regeneratingCopyJobIds.contains(row.id),
             isSaving: vm.savingJobIds.contains(row.id),
@@ -418,6 +419,7 @@ private struct JobCardView: View {
     let minDuration: Int
     let maxDuration: Int
     let wardrobeOutfits: [WardrobeOutfit]
+    let isOutfitBlocked: (WardrobeOutfit) -> Bool
     let skeletons: [NarrativeSkeleton]
     let isRegenerating: Bool
     let isSaving: Bool
@@ -569,12 +571,15 @@ private struct JobCardView: View {
                         Menu {
                             ForEach(Array(wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
                                 Button(action: { onSelectOutfit(outfit) }) {
-                                    if job.outfitId == outfit.id {
+                                    if isOutfitBlocked(outfit) {
+                                        Text("#\(idx + 1) \(outfit.name) · 需重新生成")
+                                    } else if job.outfitId == outfit.id {
                                         Label("#\(idx + 1) \(outfit.name)", systemImage: "checkmark")
                                     } else {
                                         Text("#\(idx + 1) \(outfit.name)")
                                     }
                                 }
+                                .disabled(isOutfitBlocked(outfit))
                             }
                             if isOutfitPinned {
                                 Divider()
