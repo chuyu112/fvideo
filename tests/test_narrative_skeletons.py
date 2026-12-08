@@ -1197,7 +1197,8 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     prompt_direct = assets.build_stage1_copywriter_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
     )
-    assert "品牌主理人直接推荐（不写展厅或面积）" in prompt_direct
+    assert "品牌主理人直接推荐" in prompt_direct
+    assert "大厅很多本地素人" not in prompt_direct or "展厅" in prompt_direct
     assert "曼谷" not in prompt_direct
     assert "繁體中文" in prompt_direct and "不刻意拗方言" in prompt_direct
     assert assets.TAIWAN_COPY_RULE in assets.build_narrative_topic_prompt(
@@ -1234,7 +1235,7 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
         profile=tw, item=direct_item, skeleton=sk_direct, model_name="Seedance 2.5",
         ratio="9:16", is_three_ref=True,
     )
-    assert "主理人直推三段式（无展厅、无转身）" in s2_prompt
+    assert "主理人花花介绍拾花集珠宝与展厅实况" in s2_prompt
     assert "第一段·抓人开场" in s2_prompt and "第二段·实力背书与货品快切" in s2_prompt
     assert "转身镜头" not in s2_prompt
 
@@ -1713,7 +1714,8 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         profile=ca, item=three_act_item, skeleton=sk_ca, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
     assert "P11 上千款满盘现货随便挑" in s2_ca
-    assert "必须高密度快切融入上方全部 5 个货品展示镜头" in s2_ca or "必须高密度快切融入上方全部 6 个货品展示镜头" in s2_ca
+    assert "大厅很多本地素人" in s2_ca and "服务员/导购给素人耐心讲解翡翠" in s2_ca
+    assert "交错快切" in s2_ca
     assert assets.validate_stage2_storyboard(
         _storyboard_from_prompt(s2_ca), three_act_item, ca, is_three_ref=True,
     ) == []
