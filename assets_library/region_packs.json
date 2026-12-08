@@ -5,34 +5,79 @@
       "region_id": "tw",
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
-      "scenes": {
-        "storefront": [],
-        "showroom": [],
-        "clubhouse": [],
-        "extra_scenes": []
-      }
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
     },
     "hk": {
       "region_id": "hk",
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
-      "scenes": {
-        "storefront": [],
-        "showroom": [],
-        "clubhouse": [],
-        "extra_scenes": []
-      }
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
     },
     "sg": {
       "region_id": "sg",
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": true,
-      "scenes": {
-        "storefront": [],
-        "showroom": [],
-        "clubhouse": [],
-        "extra_scenes": []
-      }
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "my": {
+      "region_id": "my",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": true,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "th": {
+      "region_id": "th",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": true,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "vn": {
+      "region_id": "vn",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": true,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "us": {
+      "region_id": "us",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "ca": {
+      "region_id": "ca",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "au": {
+      "region_id": "au",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "nz": {
+      "region_id": "nz",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "uk": {
+      "region_id": "uk",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "jp": {
+      "region_id": "jp",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
+    },
+    "global": {
+      "region_id": "global",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {"storefront": [], "showroom": [], "clubhouse": [], "extra_scenes": []}
     }
   }
 }

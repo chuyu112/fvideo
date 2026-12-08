@@ -31,13 +31,15 @@ _PACKS_MIRROR_REL = Path("workspace/fvideo_app/region_packs.json")
 _SCENE_SLOTS = ("storefront", "showroom", "clubhouse", "extra_scenes")
 
 _WINTER_KEYWORDS = ("大衣", "风衣", "毛衣", "针织外套", "羊绒大衣", "羽绒", "围巾", "呢子", "长靴", "秋冬", "毛呢")
+_TROPICAL_REGION_IDS = {"sg", "my", "th", "vn"}
+_ALL_PRESET_REGION_IDS = ("tw", "hk", "sg", "my", "th", "vn", "us", "ca", "au", "nz", "uk", "jp", "global")
 
 
 def _default_pack(region_id: str) -> dict[str, Any]:
     return {
         "region_id": region_id,
         "wardrobe_outfit_ids": [],
-        "exclude_winter_outfits": region_id == "sg",
+        "exclude_winter_outfits": region_id in _TROPICAL_REGION_IDS,
         "scenes": {slot: [] for slot in _SCENE_SLOTS},
     }
 
@@ -62,7 +64,7 @@ def load_region_packs(root: Path | None = None) -> dict[str, dict[str, Any]]:
                 pass
     packs_raw = raw.get("regions") if isinstance(raw.get("regions"), dict) else {}
     packs: dict[str, dict[str, Any]] = {}
-    for rid in ("tw", "hk", "sg", *packs_raw.keys()):
+    for rid in (*_ALL_PRESET_REGION_IDS, *packs_raw.keys()):
         if rid in packs:
             continue
         base_pack = _default_pack(rid)
@@ -218,7 +220,7 @@ class RegionExpertAgent:
         base = (root or _REPO_ROOT).resolve()
         pack = self.asset_pack(base)
         scenes = pack.get("scenes") or {}
-        region_cn = {"tw": "台湾", "hk": "香港", "sg": "新加坡"}.get(self.region_id, "")
+        region_cn = {"tw": "台湾", "hk": "香港", "sg": "新加坡", "jp": "日本"}.get(self.region_id, "")
         local_corpus_count = (
             sum(1 for e in entries if e.get("region") == region_cn)
             if (entries is not None and region_cn)
@@ -277,16 +279,146 @@ SINGAPORE_AGENT = RegionExpertAgent(
     local_nouns=("商场", "专柜", "全岛", "底下留言", "图册", "新币"),
 )
 
+MALAYSIA_AGENT = RegionExpertAgent(
+    region_id="my",
+    name="马来西亚",
+    title="马来西亚万事通 Agent",
+    language_label="自然华语/国语（简体中文）",
+    script_type="简体中文",
+    currency_label="马币/令吉",
+    landmarks=("双子塔天际线", "热带绿荫都市大道", "南洋骑楼老街"),
+    local_nouns=("商场", "金铺", "全马", "底下留言", "图册", "马币"),
+)
+
+THAILAND_AGENT = RegionExpertAgent(
+    region_id="th",
+    name="泰国",
+    title="泰国万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="泰铢",
+    landmarks=("曼谷现代摩天楼天际线", "高架轻轨绿荫大道", "湄南河晴空"),
+    local_nouns=("高端商场", "专柜", "全泰", "底下留言", "图册", "泰铢"),
+)
+
+VIETNAM_AGENT = RegionExpertAgent(
+    region_id="vn",
+    name="越南",
+    title="越南万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="源头直营价（不念越南盾大数字）",
+    landmarks=("法式林荫大道", "现代都市天际线", "热带阳光街景"),
+    local_nouns=("商场", "金银珠宝店", "底下留言", "图册", "画册"),
+)
+
+US_AGENT = RegionExpertAgent(
+    region_id="us",
+    name="美国",
+    title="美国万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="美金/美元",
+    landmarks=("北美现代摩天楼天际线", "林荫精品街区", "梧桐大道"),
+    local_nouns=("百货专柜", "珠宝店", "质感高级", "底下留言", "美金"),
+)
+
+CANADA_AGENT = RegionExpertAgent(
+    region_id="ca",
+    name="加拿大",
+    title="加拿大万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="加币",
+    landmarks=("海湾雪山天际线", "北美现代都市大道", "枫叶林荫街景"),
+    local_nouns=("商场专柜", "珠宝店", "温润耐看", "底下留言", "加币"),
+)
+
+AUSTRALIA_AGENT = RegionExpertAgent(
+    region_id="au",
+    name="澳大利亚",
+    title="澳大利亚万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="澳币",
+    landmarks=("港湾歌剧院天际线", "海滨蓝天步道", "绿荫都市街景"),
+    local_nouns=("商场专柜", "全澳", "底下留言", "图册", "澳币"),
+)
+
+NEWZEALAND_AGENT = RegionExpertAgent(
+    region_id="nz",
+    name="新西兰",
+    title="新西兰万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="纽币",
+    landmarks=("港湾帆影", "天空塔天际线", "绿荫滨海街景"),
+    local_nouns=("商场专柜", "温润清透", "底下留言", "图册", "纽币"),
+)
+
+UK_AGENT = RegionExpertAgent(
+    region_id="uk",
+    name="英国",
+    title="英国万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="英镑",
+    landmarks=("泰晤士河岸天际线", "石砌经典街景", "红色双层巴士"),
+    local_nouns=("百货专柜", "珠宝店", "温润高级", "底下留言", "英镑"),
+)
+
+JAPAN_AGENT = RegionExpertAgent(
+    region_id="jp",
+    name="日本",
+    title="日本万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="日元",
+    landmarks=("东京塔天际线", "现代繁华街景", "精致玻璃橱窗"),
+    local_nouns=("百货专柜", "温润精致", "底下留言", "图册", "日元"),
+)
+
+GLOBAL_AGENT = RegionExpertAgent(
+    region_id="global",
+    name="全球华人",
+    title="全球华人万事通 Agent",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
+    currency_label="缅甸源头直营价",
+    landmarks=("国际化现代都市天际线", "林荫精品街区"),
+    local_nouns=("海外姐姐", "百货专柜", "底下留言", "图册"),
+)
+
 CORE_REGION_AGENTS: dict[str, RegionExpertAgent] = {
     "tw": TAIWAN_AGENT,
     "hk": HONGKONG_AGENT,
     "sg": SINGAPORE_AGENT,
+    "my": MALAYSIA_AGENT,
+    "th": THAILAND_AGENT,
+    "vn": VIETNAM_AGENT,
+    "us": US_AGENT,
+    "ca": CANADA_AGENT,
+    "au": AUSTRALIA_AGENT,
+    "nz": NEWZEALAND_AGENT,
+    "uk": UK_AGENT,
+    "jp": JAPAN_AGENT,
+    "global": GLOBAL_AGENT,
 }
 
 _REGION_ALIASES: dict[str, str] = {
     "tw": "tw", "台湾": "tw", "台灣": "tw", "taiwan": "tw",
     "hk": "hk", "香港": "hk", "hongkong": "hk", "hong kong": "hk",
     "sg": "sg", "新加坡": "sg", "singapore": "sg",
+    "my": "my", "马来西亚": "my", "馬來西亞": "my", "大马": "my", "malaysia": "my",
+    "th": "th", "泰国": "th", "泰國": "th", "thailand": "th",
+    "vn": "vn", "越南": "vn", "vietnam": "vn",
+    "us": "us", "美国": "us", "美國": "us", "usa": "us", "united states": "us",
+    "ca": "ca", "加拿大": "ca", "canada": "ca",
+    "au": "au", "澳大利亚": "au", "澳洲": "au", "australia": "au",
+    "nz": "nz", "新西兰": "nz", "紐西蘭": "nz", "new zealand": "nz",
+    "uk": "uk", "英国": "uk", "英國": "uk", "britain": "uk", "united kingdom": "uk",
+    "jp": "jp", "日本": "jp", "japan": "jp",
+    "global": "global", "全球": "global", "全球华人": "global", "海外": "global",
 }
 
 

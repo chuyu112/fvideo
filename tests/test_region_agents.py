@@ -16,21 +16,29 @@ from workflows.shihuaji_assets import (
 )
 
 
-def test_three_core_region_agents_write_isolated_stage1_and_stage2_prompts() -> None:
+def test_all_13_preset_region_agents_write_isolated_stage1_and_stage2_prompts() -> None:
     entries = load_hit_originals_101()
     summaries = ra.list_core_region_agents(entries=entries)
-    assert [s["region_id"] for s in summaries] == ["tw", "hk", "sg"]
-    assert summaries[0]["title"] == "台湾万事通 Agent"
-    assert summaries[1]["title"] == "香港万事通 Agent"
-    assert summaries[2]["title"] == "新加坡万事通 Agent"
-    assert summaries[0]["local_corpus_count"] > 0
-    assert summaries[1]["local_corpus_count"] > 0
-    assert summaries[2]["local_corpus_count"] > 0
+    expected_ids = ["tw", "hk", "sg", "my", "th", "vn", "us", "ca", "au", "nz", "uk", "jp", "global"]
+    assert [s["region_id"] for s in summaries] == expected_ids
+    for s in summaries:
+        assert s["title"].endswith("万事通 Agent")
+        assert s["rules_file"].endswith(f"{s['region_id']}.md")
 
     for rid, expected_title, expected_marker in (
         ("tw", "台湾万事通 Agent", "扣888"),
         ("hk", "香港万事通 Agent", "地道香港粤语"),
         ("sg", "新加坡万事通 Agent", "新加坡"),
+        ("my", "马来西亚万事通 Agent", "马币"),
+        ("th", "泰国万事通 Agent", "泰铢"),
+        ("vn", "越南万事通 Agent", "越南盾"),
+        ("us", "美国万事通 Agent", "美金"),
+        ("ca", "加拿大万事通 Agent", "加币"),
+        ("au", "澳大利亚万事通 Agent", "澳币"),
+        ("nz", "新西兰万事通 Agent", "纽币"),
+        ("uk", "英国万事通 Agent", "英镑"),
+        ("jp", "日本万事通 Agent", "日元"),
+        ("global", "全球华人万事通 Agent", "海外"),
     ):
         prof = get_region_profile(rid)
         p1 = build_stage1_copywriter_prompt(
@@ -90,10 +98,10 @@ def test_region_agent_wardrobe_filter_and_scene_pool_lock(tmp_path: Path) -> Non
     assert picked_scenes["storefront"] == str(sf.resolve())
     assert picked_scenes["lobby"] == str(club.resolve())
 
-    # Singapore automatically filters out winter coats/sweaters even without manual outfit pinning
-    sg_agent = ra.get_region_agent("新加坡")
-    filtered_sg = sg_agent.filter_wardrobe_outfits(all_outfits, root=tmp_path)
-    assert [o["id"] for o in filtered_sg] == ["outfit_tw_1"]
+    # Tropical regions (SG/MY/TH/VN) automatically filter out winter coats/sweaters even without manual outfit pinning
+    for tropical_name in ("新加坡", "马来西亚", "泰国", "越南"):
+        filtered = ra.get_region_agent(tropical_name).filter_wardrobe_outfits(all_outfits, root=tmp_path)
+        assert [o["id"] for o in filtered] == ["outfit_tw_1"]
 
 
 def test_studio_region_agents_api_list_and_patch(tmp_path: Path) -> None:
@@ -111,4 +119,6 @@ def test_studio_region_agents_api_list_and_patch(tmp_path: Path) -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["ok"] is True
-        assert [a["region_id"] for a in data["agents"]] == ["tw", "hk", "sg"]
+        assert [a["region_id"] for a in data["agents"]] == [
+            "tw", "hk", "sg", "my", "th", "vn", "us", "ca", "au", "nz", "uk", "jp", "global",
+        ]

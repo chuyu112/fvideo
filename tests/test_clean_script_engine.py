@@ -201,11 +201,11 @@ def test_region_agent_profiles_and_corpus_isolation(tmp_path: Path) -> None:
     tw_rules = load_region_agent_profile("tw")
     hk_rules = load_region_agent_profile("hk")
     sg_rules = load_region_agent_profile("sg")
-    ca_rules = load_region_agent_profile("ca")
+    fr_rules = load_region_agent_profile("fr")
     assert "台湾万事通 Agent" in tw_rules and "扣888" in tw_rules
     assert "香港万事通 Agent" in hk_rules and "地道香港粤语" in hk_rules
     assert "新加坡万事通 Agent" in sg_rules and "严禁大衣" in sg_rules
-    assert "默认兜底" in ca_rules
+    assert "默认兜底" in fr_rules
 
     entries = load_hit_originals_101()
     tw_corpus = format_region_hit_corpus("tw", entries)
