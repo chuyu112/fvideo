@@ -72,7 +72,7 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     assert grok.command[grok.command.index("-m") + 1] == "grok-4.6"
     assert routes["vision.analyze"] == ["agy.neon4"]
     assert routes["image.generate"] == ["libtv.seedream", "flova.cli"]
-    assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2", "flova.cli"]
+    assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2", "dreamina.video", "flova.cli"]
     assert routes["audio.generate"] == ["jimeng.seed_audio_15", "libtv.cli"]
     assert routes["audio.dub"] == ["jimeng.seed_audio_15", "libtv.cli"]
     assert routes["media.process"] == ["local.ffmpeg_pool"]

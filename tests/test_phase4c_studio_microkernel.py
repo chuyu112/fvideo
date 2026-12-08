@@ -630,11 +630,11 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         est = estimate_copywriting_duration_sec(tpl["copywriting"], min_duration=4, max_duration=30)
         assert abs(est - int(tpl["duration"])) <= 2
 
-    # Prompt duration header sync is explicit & idempotent
+    # Prompt duration header sync is explicit & idempotent (1s closed-lip smile ending)
     p1 = sync_prompt_duration_spec("@图片1 花花 镜头1（0-3.0秒）", 25)
-    assert p1.startswith("【本条视频总时长：25秒｜全部口播台词在23.0秒前自然说完")
+    assert p1.startswith("【本条视频总时长：25秒｜全部口播台词在24.0秒前自然说完")
     p2 = sync_prompt_duration_spec(p1, 21)
-    assert p2.startswith("【本条视频总时长：21秒｜全部口播台词在19.0秒前自然说完")
+    assert p2.startswith("【本条视频总时长：21秒｜全部口播台词在20.0秒前自然说完")
     assert p2.count("【本条视频总时长：") == 1
 
     # 20 distinct viral hook archetypes + 1..20 fallback items all pass 2.1 SOP gates
@@ -648,14 +648,8 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert f"【本条视频总时长：{it['duration']}秒" in it["video_prompt"]
         assert validate_sop_item(it, idx, tw, int(it["duration"]), auto_duration=True, max_duration=30) == []
 
-    # Default Hong Kong uses natural universal Mandarin (Traditional script, no forced dialect);
-    # explicit Cantonese opt-in still triggers Cantonese prompt, SOP gate, and fallback items.
-    from dataclasses import replace
-
-    hk_default = get_region_profile("香港")
-    assert not is_cantonese_profile(hk_default)
-    assert "不要刻意說方言" in hk_default.tone_guide
-    hk = replace(hk_default, tone_guide="地道香港粵語（廣東話）口語")
+    # Hong Kong uses authentic Cantonese (Traditional script) by default, triggering Cantonese prompt & voice lock.
+    hk = get_region_profile("香港")
     assert is_cantonese_profile(hk)
     assert "粵語" in hk.tone_guide and "普通話配音" not in hk.tone_guide
     hk_director_prompt = build_shihuaji_director_prompt(

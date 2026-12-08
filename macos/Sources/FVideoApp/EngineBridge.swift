@@ -126,6 +126,17 @@ final class AppViewModel: ObservableObject {
     @Published var variantsPerRegion: Int = 1 {
         didSet { persistSeparatedModelSelections() }
     }
+    @Published var hostShareTenths: Int = 5 {
+        didSet {
+            let clamped = min(9, max(1, hostShareTenths))
+            if clamped != hostShareTenths {
+                hostShareTenths = clamped
+                return
+            }
+            UserDefaults.standard.set(clamped, forKey: "fvideo.hostShareTenths")
+            persistSeparatedModelSelections()
+        }
+    }
     @Published var concurrency: Int = 2
     @Published var normalizeLoudness: Bool = false
     @Published var brandBrief: String = "" {
@@ -285,6 +296,10 @@ final class AppViewModel: ObservableObject {
         persistSeparatedModelSelections()
         if let savedExtra = UserDefaults.standard.string(forKey: "fvideo.wardrobeExtraPrompt") {
             self.wardrobeExtraPrompt = savedExtra
+        }
+        let savedHostShare = UserDefaults.standard.integer(forKey: "fvideo.hostShareTenths")
+        if (1...9).contains(savedHostShare) {
+            self.hostShareTenths = savedHostShare
         }
         loadLockedReferences()
         reloadReferenceBackups()
@@ -580,6 +595,7 @@ final class AppViewModel: ObservableObject {
                 "enable_sound": enableSound,
                 "count": generateCount,
                 "variants_per_region": variantsPerRegion,
+                "host_share_tenths": hostShareTenths,
                 "wardrobe_mode": wardrobeMode.rawValue,
                 "wardrobe_start_index": wardrobeNextIndex,
                 "skeleton_mode": skeletonMode.rawValue,
@@ -2493,6 +2509,7 @@ final class AppViewModel: ObservableObject {
             "skeleton_mode": skeletonMode.rawValue,
             "regions": regions,
             "variants_per_region": variantsPerRegion,
+            "host_share_tenths": hostShareTenths,
             "template_id": "",
             "direct_load_taiwan_template": false,
             "llm_model": selectedLLMModel,

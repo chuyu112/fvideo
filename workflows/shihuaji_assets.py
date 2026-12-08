@@ -22,8 +22,6 @@ from typing import Any
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
-    preferred_showcase_cadence_for_proof,
-    recommended_showcase_count,
     select_showcase_shots,
 )
 from workflows.wardrobe_quality import load_ratings, rating_for_path, recommendation_weight
@@ -190,7 +188,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         script_type="繁體中文",
         currency="港幣（口播用「幾千港幣起 / 源頭直營價」，嚴禁阿拉伯數字）",
         tone_guide=(
-            "正常通用大白話（繁體中文，不要刻意說方言，說話爽快直接有帶貨衝擊力）。"
+            "地道香港粵語（繁體中文），像香港本地姐妹自然傾偈，口氣真誠爽快（嚴禁混稱玉/玉石）。"
         ),
         local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與緬甸源頭一關之隔。",
         default_selected=False,
@@ -209,7 +207,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         is_overseas_direct_ship=True,
         showroom_location="香港",
         showroom_scale_note="香港寸土寸金，展廳面積絕不可能跟台灣郊區或曼谷的三千平米（三萬二千呎）一樣！來客逛展可寫展廳精緻雅致、私密好挑，或克制提一兩千呎（拆短句，嚴禁面積當前綴）；非訪客直接推薦則講源頭供貨與包郵送到屋企，不寫展廳不報面積，絕不喊「線上買/網上揀」",
-        dialogue_language="正常通用普通話自然口播（不刻意說方言，100% 保留花花本人清晰普通話原聲），配繁體中文字幕（可選繁英雙語）",
+        dialogue_language="地道香港粵語（廣東話）自然口播（跨語種復刻花花本人清亮音色講粵語），配繁體中文字幕",
         hairstyle_guide="幹練精緻港風中長髮、微捲外翻鎖骨髮、俐落低盤髮或清爽都會短髮，講究俐落高階氣場與立體層次",
         wardrobe_guide="都會港風輕奢通勤穿搭：剪裁俐落的小香風/淺色西裝外套、真絲襯衫、高質感修身針織或雅緻盤扣新中式（男士為合身商務襯衫或休閒西裝）",
         street_and_scenes="維多利亞港夜景與中環摩天樓、中環/尖沙咀繁華街頭與紅色香港的士、雙層叮叮車、高密度繁字招牌（自然虛化）、中環寫字樓、高端珠寶金行商圈、粵式茶樓與實體展廳",
@@ -1306,8 +1304,8 @@ _DURATION_HEADER_RE = re.compile(r"^【本条视频总时长：[^\n]*?】\s*")
 
 def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
     """Ensure the exact per-video duration and speaking cutoff are stated explicitly at the top of `video_prompt`."""
-    speak_end = max(2.0, round(float(duration) - 2.0, 1))
-    header = f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.5至2秒闭唇微笑定格】"
+    speak_end = max(2.0, round(float(duration) - 1.0, 1))
+    header = f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.0秒闭唇微笑定格】"
     stripped = (video_prompt or "").strip()
     if not stripped:
         return header
@@ -2934,9 +2932,9 @@ def build_narrative_topic_prompt(
     )}
     is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
     mode_hint = (
-        "本条为【非访客·品牌主理人直接推荐】切口（可自称花花，从自然光实拍、缅甸翡翠源头或同预算能挑到更透的翡翠中选一个讲透），严禁设计逛展厅或报面积，也严禁喊「线上直卖/线上选好/网上买」；收口优先发最新翡翠画册。"
+        "本条为【主理人花花视角】，可以介绍拾花集珠宝，也可以大方介绍展厅、展厅人气与挑货服务；收口发最新翡翠图册/画册。"
         if is_direct_online
-        else f"【零人设与常识铁律】访客不是花花，也完全没必要给访客立人设！严禁编造职业（如钢琴老师、设计师）和家庭戏码（如女儿结婚、替婆婆挑礼、请假跨岛），统一用普通无标签的「我」直入「地区 + 人群 + 强事件」；严禁喊「线上直卖/线上选好/网上买」；收口优先发最新翡翠画册和报价（不用刻意要地址）。{profile.showroom_scale_note or '无本地门店不编造飞去展厅或连线几万平方尺展厅，海外展厅也就几百平，严禁乱套三千平米。'}"
+        else "本条为【访客花花视角】，分享逛拾花集珠宝展厅、挑翡翠、赏翠品茶的体验，也可以介绍展厅；收口发最新翡翠图册/画册。"
     )
     return f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
 市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
@@ -3324,26 +3322,23 @@ def build_stage1_copywriter_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
 ) -> str:
-    ad_format = get_skeleton_ad_format(skeleton)
-    spec = AD_FORMAT_SPECS[ad_format]
-    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    focus_category = str(skeleton.get("focus_category") or "").strip()
+    from workflows.clean_script_engine import build_clean_stage1_prompt
 
-    codename_rule = (
-        "｜可自然带一个代号：" + "、".join(c["name"] for c in get_region_codenames(profile))
-        if skeleton.get("allowSuperCodename")
-        else ""
+    is_host = (
+        skeleton.get("role_mode") == "host"
+        or skeleton.get("assigned_narrative_mode") == "direct_online"
     )
+    role_mode = "host" if is_host else "visitor"
     if auto_duration:
         hard_floor = min(
             duration,
             max(min_duration, MIN_AD_DURATION_SEC if duration >= MIN_AD_DURATION_SEC else min_duration),
         )
-        target_hi = min(duration, max(hard_floor, int(spec["target_max"])))
-        target_lo = min(target_hi, max(hard_floor, int(spec["target_min"])))
+        target_hi = min(duration, max(hard_floor, 28))
+        target_lo = min(target_hi, max(hard_floor, 20))
         duration_rule = (
             f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
-            f"（最高 {duration} 秒，约 {round((target_lo - 2) * 5.0)}–{round((target_hi - 2) * 5.6)} 字）"
+            f"（最高 {duration} 秒，约 {round((target_lo - 1) * 5.0)}–{round((target_hi - 1) * 5.4)} 字）"
         )
     else:
         lo_chars, hi_chars = _target_char_range(duration)
@@ -3351,60 +3346,12 @@ def build_stage1_copywriter_prompt(
 
     opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
-    already_mentioned_area = any(
-        bool(old.get("mentioned_showroom_area")) for old in (batch_used_briefs or [])
-    )
-    if is_direct_online:
-        role_note = "你是拾花集珠宝的主理人花花，面对镜头自然介绍拾花集珠宝（也可以大方介绍展厅、展厅人气与专业导购服务）"
-        location_rule = (
-            f"场景：品牌主理人直接推荐，可自然介绍拾花集珠宝与{profile.name}展厅实况（不强报面积）或缅甸源头直营寄到家。"
-        )
-    elif profile.id == "hk":
-        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享挑翡翠、听讲解、赏翠品茶的真实体验（访客不要中途自称老板）"
-        location_rule = "场景：花花作为访客逛香港拾花集展厅/巡展，亲自挑货、听销售讲解、赏翠试戴（不说展厅面积）。"
-    elif profile.id == "tw":
-        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享挑翡翠、听讲解、赏翠品茶的真实体验（访客不要中途自称老板）"
-        area_tip = "如需提规模自然说「幾百坪展廳 / 三百坪」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：花花作为访客逛台灣拾花集展厅/巡展，亲自挑货、听销售讲解、赏翠品茶（{area_tip}）。"
-    else:
-        role_note = "你以当地爱翡翠访客的视角亲自去逛拾花集珠宝展厅，自然分享挑翡翠、听讲解、赏翠品茶的真实体验（访客不要中途自称老板）"
-        area_tip = "如需提规模自然说「千平米展厅 / 上千平米」" if not already_mentioned_area else "本条不重复提面积"
-        location_rule = f"场景：花花作为访客逛{profile.name}拾花集展厅/巡展，亲自挑货、听销售讲解、赏翠品茶（{area_tip}）。"
-
     hit_corpus_block = format_hit_originals_101_block()
     if not hit_corpus_block:
-        ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_direct_online)
+        ad_format = get_skeleton_ad_format(skeleton)
+        ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_host)
         hit_corpus_block = f"【真爆款口语标杆】\n1) {ex1}\n2) {ex2}"
     playbook_notes = load_copy_brain_playbook_notes()
-    if playbook_notes:
-        hit_corpus_block = f"{hit_corpus_block}\n\n{playbook_notes}"
-
-    stage_hdr = (
-        f"第 1 步 选题与口播｜{role_note}，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
-        if topic is None
-        else f"第 2 步 口播文案｜{role_note}，像真人主播一样快准狠说人话。仅输出 JSON，不执行命令或读写文件。"
-    )
-    topic_block = f"\n锁定选题：{json.dumps(topic, ensure_ascii=False)}" if topic is not None else ""
-    avoid_parts = []
-    if recent_history:
-        avoid_parts.append(f"近期避重：{json.dumps(recent_history[:3], ensure_ascii=False)}")
-    if batch_used_briefs:
-        avoid_parts.append(f"同批避重：{json.dumps(batch_used_briefs[:4], ensure_ascii=False)}")
-    avoid_block = ("\n" + "\n".join(avoid_parts)) if avoid_parts else ""
-    extra_block = f"\n本批重点：{brand_brief}" if brand_brief.strip() else ""
-    fb_block = f"\n【修正意见】：{revision_feedback}" if revision_feedback.strip() else ""
-
-    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
-    angle_pool = _DIRECT_HOST_ANGLES if is_direct_online else _SHOWROOM_VISITOR_ANGLES
-    angle_hint = angle_pool[(len(batch_used_briefs or []) + sk_seed) % len(angle_pool)]
-    if focus_category and focus_category != "自选":
-        angle_hint = f"{angle_hint}｜本条可顺带聊「{focus_category}」"
-    elif skeleton.get("id") == "S25":
-        angle_hint = (
-            "四十到七十岁的姐姐们日常挑翡翠（亲切点名、自然聊挑款质感，不提专柜）"
-            if is_direct_online
-            else "访客带四十到七十岁的姐姐们逛拾花集展厅挑翡翠（亲切点名、现场上手试戴体验，不提专柜）"
-        )
 
     cta_pool = (
         ("加一", "六六六", "八八八", "翡翠", "新款", "畫冊", "圖冊")
@@ -3417,24 +3364,24 @@ def build_stage1_copywriter_prompt(
         if str(b.get("cta_keyword") or "").strip()
     }
     fresh_ctas = [c for c in cta_pool if c not in used_ctas] or list(cta_pool)
+    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
     suggested_cta = fresh_ctas[sk_seed % len(fresh_ctas)]
-    return f"""{stage_hdr}
 
-{hit_corpus_block}
-
----
-【本次任务】
-市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}）｜节奏：{spec['name']}（{duration_rule}）
-口吻：{_short_voice_style(profile)}{codename_rule}
-{location_rule}
-切入方向：{angle_hint}{topic_block}{avoid_block}{extra_block}{fb_block}
-
-【5 条大白话要求（像面对面聊天一样自然说完）】
-1. 好好说人话：句子完整连贯、有自然语气过渡，只聊透 1–2 个真实看点；绝不把卖点切成四字/六字广告标语硬拼，也别老重复「老实说/说句实在话」同一个口头禅。
-2. 开头自然圈人：第一句话自然带出「地区（{opening_markers}）+ 姐姐/姐妹 + 翡翠」（至少占两样），自然成句不写孤立电报体，除非切入方向明确提到，否则别动不动踩专柜。
-3. 品牌与红线：自然提到两处「拾花集珠宝」，结尾落「{slogan}」；原料说缅甸翡翠（严禁广东源头/四会源头），不说「同款」也不复读「省快一半/省一半」，不写阿拉伯数字、不写「免费」、不写网购/线上下单。
-4. 收口发图册：自然请姐姐在底下留言口令「{suggested_cta}」，发你最新翡翠图册/画册（句式随正文走，不死背）。
-5. 输出 JSON：先写 title 和一口气说完的整篇 copywriting，再按自然句界把整篇原样分成 guest_copy（开头）/ pivot_line（中段）/ spokesperson_copy（收口），三段直接拼起来等于 copywriting；附 hook（第一句）、cta_keyword（留言词）、duration（整数秒，含末尾 2 秒微笑）。"""
+    return build_clean_stage1_prompt(
+        profile=profile,
+        role_mode=role_mode,
+        hit_corpus_block=hit_corpus_block,
+        playbook_notes=playbook_notes,
+        opening_markers=opening_markers,
+        duration_rule=duration_rule,
+        suggested_cta=suggested_cta,
+        slogan=slogan,
+        recent_history=recent_history,
+        batch_used_briefs=batch_used_briefs,
+        brand_brief=brand_brief,
+        revision_feedback=revision_feedback,
+        topic=topic,
+    )
 
 
 _CHINESE_DIGITS = "零一二三四五六七八九"
@@ -3682,10 +3629,6 @@ def validate_stage1_copy(
             issues.append("第一段（抓人开场段）发声字数占比须在 15%–65% 内，避免头重脚轻")
         if pivot_chars < 6:
             issues.append("第二段（实力背书段）发声字数至少须在 6 字以上")
-        if is_direct_online and ("展厅" in copy or "展廳" in copy):
-            issues.append(
-                "主理人直接推荐模式严禁提及展厅，请直接写缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年或自然光实拍"
-            )
     spoken_spokesperson = _spoken_only(spokesperson)
     if copy.count("拾花集") < 2 or not re.search(r"拾花集[里裡裏]拾美好$", spoken_spokesperson):
         issues.append("口播至少两处拾花集，结尾须带品牌 Slogan")
@@ -3842,9 +3785,9 @@ def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
     if not all(counts):
         raise ValueError("三段口播均须有发声字")
     duration = float(item["duration"])
-    speak_end = round(duration - 2.0, 1)
+    speak_end = round(duration - 1.0, 1)
     if speak_end < 2.0:
-        raise ValueError("成片至少四秒，须预留两秒定格时间")
+        raise ValueError("成片至少三秒，须预留一秒定格时间")
     total = sum(counts)
     act1_end = round(speak_end * counts[0] / total, 1)
     act1_end = max(0.5, min(round(speak_end - 1.0, 1), act1_end))
@@ -3901,93 +3844,56 @@ def build_stage2_storyboard_prompt(
     is_three_ref: bool,
     revision_feedback: str = "",
     model_id: str = "",
+    showcase_refs: list[dict[str, str]] | None = None,
+    opening_shot: dict[str, str] | None = None,
 ) -> str:
+    from workflows.clean_script_engine import build_clean_stage2_prompt, select_showcase_ref_images_200
+
     duration = int(item["duration"])
     timeline = calculate_stage2_timeline(item)
-    guest, pivot, end = (timeline[key] for key in ("guest_end_sec", "pivot_end_sec", "speak_end_sec"))
-    *images, audio = _storyboard_ref_tags(is_three_ref, model_id)
-    refs = "、".join(f"{tag}={label}" for tag, label in zip(
-        images, ["花花", "拱顶大展厅"] if is_three_ref else ["花花", "门头", "拱顶大展厅"], strict=True,
-    ))
-    voice = (
-        f"{_CANTONESE_VOICE_LOCK}每段畫外音重申粵語音色鎖。"
-        if is_cantonese_profile(profile)
-        else f"100% 复刻花花本人音色、清亮声线及亲切尾音，以{profile.name}口语自然演绎。"
+    is_host = (
+        skeleton.get("role_mode") == "host"
+        or skeleton.get("assigned_narrative_mode") == "direct_online"
     )
-    copy_text = str(item.get("copywriting") or "")
-    title_text = str(item.get("title") or "")
-    focus_cat = str(skeleton.get("focus_category") or "")
-    matched_cats = extract_copy_categories(copy_text, title_text, focus_cat)
-    act2_sec = round(max(0.5, pivot - guest), 1)
-    act2_proof = skeleton.get("assigned_act2_proof") if isinstance(skeleton.get("assigned_act2_proof"), dict) else None
-    shot_count = recommended_showcase_count(duration, act2_duration_sec=act2_sec)
-    selected_shots = select_showcase_shots(
-        count=shot_count,
-        duration_sec=duration,
-        copywriting=copy_text,
-        title=title_text,
-        focus_category=focus_cat,
-        preferred_categories=preferred_showcase_cadence_for_proof(act2_proof),
+    role_mode = "host" if is_host else "visitor"
+    seed = sum(ord(c) for c in str(item.get("title") or skeleton.get("id") or "1"))
+    refs_200 = (
+        list(showcase_refs)
+        if showcase_refs is not None
+        else select_showcase_ref_images_200(
+            count=2 if seed % 2 == 0 else 3,
+            copywriting=str(item.get("copywriting") or ""),
+            title=str(item.get("title") or ""),
+            seed=seed,
+        )
     )
-    showcase_block = format_showcase_shots_for_prompt(
-        selected_shots,
-        matched_categories=matched_cats,
-        act2_duration_sec=act2_sec,
+    # With 2–3 showcase refs attached, total images >= 4, so audio is universally @音频1
+    audio_tag = "@音频1" if refs_200 or not is_three_ref or model_id in _WAN_AUDIO_ONE_MODELS else "@音频3"
+    duration_header = (
+        f"【本条视频总时长：{duration}秒｜全部口播台词在{timeline['speak_end_sec']:.1f}秒前自然说完，最后1.0秒闭唇微笑定格】"
     )
-    showcase_section = f"\n{showcase_block}" if showcase_block else ""
-    ad_format = get_skeleton_ad_format(skeleton)
-    spec = AD_FORMAT_SPECS[ad_format]
-    is_direct_online = skeleton.get("assigned_narrative_mode") == "direct_online"
-    vis1, vis2, vis3 = spec["stage2_visual"] or (
-        "当地城市街景快切主理人花花自然直面对话，直接抓停注意力。",
-        "高密度快切满盘高货、自然光微距水头、净腕单镯上手与验货信任细节，把实力与满盘货品轰炸到位。",
-        "稳定中近景正面讲述，手持实体画册或深绿礼盒，指向下方留言区。",
+    return build_clean_stage2_prompt(
+        profile=profile,
+        item=item,
+        role_mode=role_mode,
+        model_name=model_name,
+        ratio=ratio,
+        is_three_ref=is_three_ref,
+        model_id=model_id,
+        showcase_refs=refs_200,
+        timeline=timeline,
+        audio_tag=audio_tag,
+        duration_header=duration_header,
+        opening_shot=opening_shot,
+        revision_feedback=revision_feedback,
     )
-    proof_note = (
-        f"（本条第二段实力背书：{act2_proof['id']} {act2_proof['name']}）"
-        if act2_proof and act2_proof.get("id")
-        else ""
-    )
-    per_shot = max(1.0, round(act2_sec / max(1, len(selected_shots)), 1)) if selected_shots else 1.6
-    live_showroom_beats = (
-        "【主理人展厅活人镜头必选 2–3 镜】① 大厅很多本地素人围在展柜/货盘前选翡翠的热闹人气镜头；② 服务员/导购给素人耐心讲解翡翠种水与圈口的镜头；③ 花花在展厅货柜旁迎镜自然介绍拾花集珠宝与展厅"
-        if is_direct_online
-        else "【访客花花活人镜头必选 2–4 镜】① 花花在展厅展柜/满盘货架前亲自挑翡翠；② 花花迎着自然光细看、欣赏翡翠水头；③ 专业销售在旁给花花一对一讲解翡翠；④ 花花在展厅茶台边开心赏翠品茶（可自然带出大厅素人选货人气）"
-    )
-    shot_hint = (
-        f"｜共 {act2_sec:.1f} 秒，将「{live_showroom_beats}」与上方精选 2–4 个翡翠特写/满盘货品镜头交错快切（每镜约 {per_shot:.1f}–2.2 秒，人物鲜活互动 + 高清货品实拍交替，绝不只堆冷冰冰的桌面摆拍）"
-        if selected_shots
-        else f"｜共 {act2_sec:.1f} 秒，融入{live_showroom_beats}与翡翠实拍特写交错剪辑"
-    )
-    seg_block = (
-        f"第一段·抓人开场（0.0–{guest:.1f}秒）：{vis1}\n"
-        f"画外音：{item['guest_copy']}\n"
-        f"第二段·实力背书与货品快切（{guest:.1f}–{pivot:.1f}秒{shot_hint}）：{vis2}{proof_note}\n"
-        f"画外音：{item['pivot_line']}\n"
-        f"第三段·埋钩子收口（{pivot:.1f}–{end:.1f}秒）：{vis3}\n"
-        f"画外音：{item['spokesperson_copy']}"
-    )
-    lobby_tag = "@图片2" if is_three_ref else "@图片3"
-    mode_desc = "主理人花花介绍拾花集珠宝与展厅实况（含大厅素人选货、服务员讲解 + 货品特写）" if is_direct_online else spec["stage2_mode"]
-    return f"""第 3 步 视频提示词。只为定稿口播写 {model_name} 的 2.1 分镜，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
-骨架：{skeleton.get("name", "")}｜体裁：{spec['name']}｜叙事模式：{mode_desc}｜本条聚焦品类：{skeleton.get("focus_category") or "按口播的实物证据"}
-【地区决定提示词与成片内容 · 六维本土化契约（同框客人/素人/服务员/路人的发型与服饰穿搭、街景、地标、生活场景及对白语言须严格服从目标地区；绑定 @图片1 花花时严格遵循参考图原貌）】
-{profile.localization_block()}
-展厅参考图（{lobby_tag}）无论主理人模式还是访客模式都可大方展示真实大展厅、人气选货氛围、导购讲解与茶台赏翠场景。{live_showroom_beats}{showcase_section}
-参考绑定：{refs}、{audio}=花花纯净干声。只用上述标签。全程 no music。声音总控与各段画外音只锁定 {audio}。{voice}
-尾镜「拾花集里，拾美好」/「拾花集裡，拾美好」逗号为 0.1–0.2 秒轻气口，一气呵成。
-{sync_prompt_duration_spec("", duration)}
-保持以下四段起止时间，允许在各段内编排快切镜头。每个发声段的画外音完整逐字引用一次，禁止改写、删节或调序：
-{seg_block}
-定格（{end:.1f}–{duration:.1f}秒）：无台词，闭唇微笑定格。
-{_STAGE2_VISUAL_RULES}
-上轮门禁反馈：{revision_feedback or "无"}"""
 
 
 _STORYBOARD_SEGMENT = (
     r"(?:第一段[·•\-\s]*)?抓人[开開][场場]段?|"
     r"(?:第二段[·•\-\s]*)?[实實]力背[书書](?:[与與][货貨]品快切)?段?|"
     r"(?:第三段[·•\-\s]*)?埋[钩鉤]子收口段?|"
+    r"第一段|第二段|第三段|[结結]尾定格|"
     r"客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|"
     r"[开開][场場]直推段?|自然[衔銜]接段?|保障[与與]收口段?|(?:尾[镜鏡])?定格"
 )

@@ -825,6 +825,29 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 job_protagonist_slot_map[j["id"]] = ("protagonist", primary_protagonist_path)
                 distinct_outfit_slots.add("protagonist")
 
+        # Attach each job's 2–3 product showcase PNGs (200-image library) so goods & showroom co-appear
+        for j in jobs:
+            if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
+                continue
+            for sref in j.get("showcase_refs") or []:
+                if not isinstance(sref, dict):
+                    continue
+                s_id = str(sref.get("id") or "").strip()
+                s_path = str(sref.get("path") or "").strip()
+                if not s_id or not s_path or not Path(s_path).is_file():
+                    continue
+                s_slot = f"showcase_{s_id}"
+                if s_slot not in upload_refs_by_slot:
+                    s_sha = str(sref.get("sha256") or "") or await asyncio.to_thread(_sha256_file, s_path)
+                    upload_refs_by_slot[s_slot] = {
+                        "slot": s_slot,
+                        "label": f"货品-{str(sref.get('title') or s_id)[:14]}",
+                        "kind": "image",
+                        "path": s_path,
+                        "original_path": s_path,
+                        "sha256": s_sha,
+                    }
+
         refs_to_upload = list(upload_refs_by_slot.values())
 
         # Upload locked references (plus any extra protagonist wardrobe outfits) once into active platform project
@@ -872,15 +895,39 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 job["detail"] = f"无法生视频：{job['error']}"
                 return
 
-            needed_slots = detect_prompt_ref_slots(str(job.get("video_prompt") or ""))
-            if "storefront" in needed_slots and "storefront" not in uploaded_refs:
-                needed_slots = ["protagonist", "lobby", "reference_audio"]
             j_prot_slot, j_prot_path = job_protagonist_slot_map.get(
                 job["id"], ("protagonist", primary_protagonist_path)
             )
+            showcase_refs = [
+                sref for sref in (job.get("showcase_refs") or [])
+                if (
+                    isinstance(sref, dict)
+                    and str(sref.get("id") or "").strip()
+                    and Path(str(sref.get("path") or "")).is_file()
+                )
+            ]
+            if showcase_refs:
+                use_storefront = (not bool(job.get("is_three_ref"))) and ("storefront" in uploaded_refs)
+                needed_slots = (
+                    ["protagonist", "storefront", "lobby", "reference_audio"]
+                    if use_storefront
+                    else ["protagonist", "lobby", "reference_audio"]
+                )
+            else:
+                needed_slots = detect_prompt_ref_slots(str(job.get("video_prompt") or ""))
+                if "storefront" in needed_slots and "storefront" not in uploaded_refs:
+                    needed_slots = ["protagonist", "lobby", "reference_audio"]
+
             ref_keys: list[str] = []
             ref_files: list[str] = []
             for s in needed_slots:
+                if s == "reference_audio":
+                    # Insert 2–3 product showcase PNGs right after base images so @图片N.. match in order, audio last
+                    for sref in showcase_refs:
+                        s_slot = f"showcase_{str(sref['id']).strip()}"
+                        if s_slot in uploaded_refs:
+                            ref_keys.append(uploaded_refs[s_slot])
+                            ref_files.append(str(sref["path"]))
                 if s == "protagonist":
                     eff_slot = j_prot_slot if j_prot_slot in uploaded_refs else "protagonist"
                     if eff_slot in uploaded_refs:

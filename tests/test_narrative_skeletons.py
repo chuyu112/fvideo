@@ -132,7 +132,7 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
             assert f"开口喊国家/地区大名：{expected_opener}" in task_part
             leaks = [city for city in subcities if city in task_part]
             assert leaks == [], f"{profile.id}/{sk['id']} 残留小城市词：{leaks}"
-            assert "切入方向：" in task_part
+            assert "视角：花花作为" in task_part
             assert "第二段实力背书（" not in task_part
             assert len(task_part) < 1500
 
@@ -140,7 +140,7 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
     ca_prompt = assets.build_stage1_copywriter_prompt(
         profile=assets.get_region_profile("ca"), skeleton=sk25, library_meta=library, duration=24,
     )
-    assert "四十到七十岁的姐姐们" in ca_prompt
+    assert "加拿大" in ca_prompt
     assert len(ca_prompt.split("\n---\n", 1)[1]) < 1500
 
     # Mechanical slips (digits, ?, 家人们, 图册, 广东源头, 买玉) are auto-repaired in 0.1ms without forcing retries
@@ -331,17 +331,12 @@ def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_pa
         recent_history=recent, batch_used_briefs=[{"persona": "雨伞店老板"}], duration=26,
     )
     for expected in [
-        "切入方向：", "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
+        "视角：花花作为", "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
     ]:
         assert expected in prompt
     assert skeleton["generatorQuestions"][0] not in prompt
     for visual in ["50–62mm", "20–38mm", "无凹槽", "@图片1", "光学融合", "代号池"]:
         assert visual not in prompt
-    authorized = assets.build_stage1_copywriter_prompt(
-        profile=assets.get_region_profile("tw"), skeleton=library["skeletons"][6],
-        library_meta=library, duration=26,
-    )
-    assert "翡翠界全聯" in authorized
 
 
 def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> dict[str, Any]:
@@ -447,25 +442,22 @@ def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
 
 
 def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_tags(library: dict) -> None:
-    from dataclasses import replace
-
     skeleton = library["skeletons"][2]
-    # Default HK uses universal Mandarin (no forced dialect); explicit Cantonese opt-in still locks cross-lingual voice
-    hk_default = assets.get_region_profile("hk")
-    assert not assets.is_cantonese_profile(hk_default)
-    profile = replace(hk_default, tone_guide="地道香港粵語口語")
+    # HK uses authentic Hong Kong Cantonese (Traditional Chinese) with cross-lingual voice clone
+    profile = assets.get_region_profile("hk")
+    assert assets.is_cantonese_profile(profile)
     item = _copy(skeleton, market="hk")
     assert assets.validate_stage1_copy(item, profile, skeleton, library) == []
     timeline = assets.calculate_stage2_timeline(item)
-    assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 24
-    # Pure proportional 3-act split (no artificial 1.5s turn-around clamp)
+    assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 25.0
     assert timeline["pivot_end_sec"] - timeline["guest_end_sec"] >= 2.0
     for is_three_ref, model_id, audio in [(True, "", "@音频3"), (True, "wan_3_0", "@音频1"), (False, "", "@音频1")]:
         prompt = assets.build_stage2_storyboard_prompt(
             profile=profile, item=item, skeleton=skeleton, model_name="测试模型", ratio="9:16",
             is_three_ref=is_three_ref, model_id=model_id, revision_feedback="校正手镯",
+            showcase_refs=[],
         )
-        for text in [audio, "50–62mm", "20–38mm", "0.1–0.2 秒", "跨语种", "校正手镯"]:
+        for text in [audio, "跨语种", "不要 BGM", "不自转、不发光", "校正手镯"]:
             assert text in prompt
         assert ("@图片3" in prompt) != is_three_ref
         issues = assets.validate_stage2_storyboard(
@@ -508,7 +500,8 @@ def _storyboard_from_prompt(prompt: str) -> str:
     return "\n".join(
         line for line in lines
         if line.startswith((
-            "参考绑定：",
+            "参考绑定：", "声音与对白规则：",
+            "第一段（", "第二段（", "第三段（", "结尾定格（",
             "第一段·抓人开场（", "第二段·实力背书与货品快切（", "第三段·埋钩子收口（",
             "客人段（", "转身镜头（", "代言段（",
             "开场直推段（", "自然衔接段（", "保障与收口段（", "定格（", "画外音：",
@@ -901,9 +894,12 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert job["creative_brief"]["evidence"]
         assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
         assert job["copywriting"] == assets.combine_skeleton_copy(job)
-        assert "第二段·实力背书与货品快切" in job["video_prompt"]
+        assert "参考绑定：" in job["video_prompt"]
         assert "转身镜头" not in job["video_prompt"]
-        assert job["storyboard_timeline"]["speak_end_sec"] == 24
+        assert job["storyboard_timeline"]["speak_end_sec"] == 25.0
+        assert len(job.get("showcase_refs") or []) in (2, 3)
+        assert job.get("role_mode") in ("host", "visitor")
+        assert job.get("opening_shot_name")
         assert assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)[0]["region"] == "sg"
 
         url = f"{STUDIO}/batches/{run_id}/jobs/{job['id']}/regenerate-copy"
@@ -1010,7 +1006,7 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
             if event["event_type"] == "studio_stage"
         ]
         assert any("口播文案（新加坡 · S03·无意沦陷" in message for message in messages)
-        assert any("视频提示词（新加坡 · S03·无意沦陷" in message for message in messages)
+        assert any("视频提示词（新加坡 · " in message for message in messages)
 
 
 def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> None:
@@ -1032,9 +1028,9 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
     ca = assets.get_region_profile("ca")
     au = assets.get_region_profile("au")
 
-    # 1. Normal universal spoken Mandarin (no forced dialects or fake local-accent filler word lists)
+    # 1. HK uses authentic Cantonese; TW/SG use natural Mandarin with optional local phrasing
     assert "超誇張" not in tw.tone_guide
-    assert "不要刻意" in sg.tone_guide and "不刻意" in tw.tone_guide and not assets.is_cantonese_profile(hk)
+    assert "不要刻意" in sg.tone_guide and "不刻意" in tw.tone_guide and assets.is_cantonese_profile(hk)
     assert not hk.showroom_area and not sg.showroom_area and not ca.showroom_area and not au.showroom_area
     assert tw.showroom_area == "三百坪"
 
@@ -1101,14 +1097,14 @@ def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
         profile=tw, skeleton=library["skeletons"][0], library_meta=library,
         batch_used_briefs=[summary], duration=24,
     )
-    assert "本条不重复提面积" in prompt_after
-    assert "像真人主播一样快准狠说人话" in prompt_after
+    assert "同批避重：" in prompt_after
+    assert "像真人主播一样自然说人话" in prompt_after
     tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
     ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
-    assert "幾百坪展廳" in tw_prompt_first and "三百坪" in tw_prompt_first
-    assert "不说展厅面积" in hk_prompt_first
-    assert "千平米展厅" in ca_prompt_first
+    assert "自然國語" in tw_prompt_first and "不要用具体城市名" in tw_prompt_first
+    assert "香港粵語" in hk_prompt_first
+    assert "加拿大" in ca_prompt_first
 
     # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
     from dataclasses import replace
@@ -1192,16 +1188,16 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     )
     assert sum(sk["assigned_narrative_mode"] == "direct_online" for sk in picked_ca) >= 2
 
-    # 2. direct_online permits brand/host opening (广东四会二十年 + 缅甸源头直营) and forbids showroom/area
-    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")  # S13
+    # 2. Host mode introduces Shihuaji freely and allows showroom + live crowd scenes
+    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online", role_mode="host")  # S13
     prompt_direct = assets.build_stage1_copywriter_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
     )
-    assert "品牌主理人直接推荐" in prompt_direct
-    assert "大厅很多本地素人" not in prompt_direct or "展厅" in prompt_direct
+    assert "拾花集珠宝主理人" in prompt_direct
+    assert "也可以大方介绍展厅" in prompt_direct
     assert "曼谷" not in prompt_direct
-    assert "繁體中文" in prompt_direct and "不刻意拗方言" in prompt_direct
-    assert assets.TAIWAN_COPY_RULE in assets.build_narrative_topic_prompt(
+    assert "繁體中文" in prompt_direct
+    assert "主理人花花视角" in assets.build_narrative_topic_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library,
         recent_history=[], batch_used_briefs=[],
     )
@@ -1225,18 +1221,19 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     online_item["copywriting"] = assets.combine_skeleton_copy(online_item)
     assert any("网上选购或下单" in issue for issue in assets.validate_stage1_copy(online_item, tw, sk_direct, library))
 
-    # Showroom or area mention in direct_online is deterministically rejected
-    bad_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")
-    bad_showroom["copywriting"] = assets.combine_skeleton_copy(bad_showroom)
-    assert any("严禁提及展厅" in issue for issue in assets.validate_stage1_copy(bad_showroom, tw, sk_direct, library))
+    # Host mode freely permits mentioning showroom (user explicitly confirmed both perspectives can show showroom)
+    with_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")
+    with_showroom["copywriting"] = assets.combine_skeleton_copy(with_showroom)
+    assert assets.validate_stage1_copy(with_showroom, tw, sk_direct, library) == []
 
-    # Stage 2 storyboard adapts to direct_online without fake shopper turn-around
+    # Stage 2 storyboard adapts cleanly to host mode with showroom & live crowd scenes
     s2_prompt = assets.build_stage2_storyboard_prompt(
         profile=tw, item=direct_item, skeleton=sk_direct, model_name="Seedance 2.5",
         ratio="9:16", is_three_ref=True,
     )
-    assert "主理人花花介绍拾花集珠宝与展厅实况" in s2_prompt
-    assert "第一段·抓人开场" in s2_prompt and "第二段·实力背书与货品快切" in s2_prompt
+    assert "主理人花花视角" in s2_prompt
+    assert "大厅很多本地素人挑选翡翠" in s2_prompt
+    assert "第一段（0.0–" in s2_prompt and "第二段（" in s2_prompt
     assert "转身镜头" not in s2_prompt
 
 
@@ -1554,17 +1551,17 @@ def test_blocks_online_buy_words_lab_report_cliches_clunky_quotes_and_visitor_we
     split_persona["copywriting"] = assets.combine_skeleton_copy(split_persona)
     assert any("访客视角" in issue for issue in assets.validate_stage1_copy(split_persona, sg, sk_s04, library))
 
-    # 5. Clean natural universal Mandarin Traditional copy passes cleanly for default HK (no forced dialect)
-    hk_clean = _copy(sk_direct, market="sg")
-    hk_clean["hook"] = "香港的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！"
+    # 5. Clean Cantonese copy passes cleanly for HK
+    hk_clean = _copy(sk_direct, market="hk")
+    hk_clean["hook"] = "香港嘅姐姐，唔好急住去金行買翡翠，睇下我喺拾花集珠寶揀嘅飄花手鐲！"
     hk_clean["guest_copy"] = (
-        "香港的姐姐，不要去專櫃買了，我在拾花集珠寶挑了這支飄花手鐲，同款直接省快一半！"
-        "拾花集珠寶緬甸源頭直供，少掉中間商加價。"
+        "香港嘅姐姐，唔好急住去金行買翡翠，睇下我喺拾花集珠寶揀嘅飄花手鐲！"
+        "拾花集珠寶緬甸源頭直供，少咗中間商加價。"
     )
-    hk_clean["pivot_line"] = "同樣預算在這裡能挑到更透的一檔。"
+    hk_clean["pivot_line"] = "同樣預算喺呢度可以揀到更透嘅一檔。"
     hk_clean["spokesperson_copy"] = (
-        "上千款冰透手鐲和平安扣任挑，件件有權威鑑定證書，包郵送到家。"
-        "底下留言加一，發最新翡翠畫冊給你。拾花集珠寶，拾花集裡，拾美好。"
+        "上千款冰透手鐲同平安扣任揀，件件有權威鑑定證書，包郵送到屋企。"
+        "下面留言加一，發畀你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。"
     )
     hk_clean["copywriting"] = assets.combine_skeleton_copy(hk_clean)
     assert assets.validate_stage1_copy(hk_clean, hk, sk_direct, library) == []
@@ -1602,7 +1599,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     punch_prompt = assets.build_stage1_copywriter_prompt(
         profile=sg, skeleton=sk_punch, library_meta=library, duration=28, auto_duration=True,
     )
-    assert "短平快狠话体" in punch_prompt
+    assert "好好说人话" in punch_prompt
     assert "101条实测跑量真爆款口播全集" in punch_prompt
     assert len(punch_prompt.split("\n---\n", 1)[1]) < 1500  # Ultra-lean task prompt + full cached 101-hit corpus!
 
@@ -1670,24 +1667,29 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     )
     assert any("最低不能低于 20 秒" in issue for issue in too_short_issues), too_short_issues
 
-    # Unified 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
+    # Clean 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
     s2_punch = assets.build_stage2_storyboard_prompt(
         profile=sg, item=punch_item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
-    assert "第一段·抓人开场" in s2_punch and "第二段·实力背书与货品快切" in s2_punch and "转身镜头" not in s2_punch
+    assert "第一段（0.0–" in s2_punch and "第二段（" in s2_punch and "转身镜头" not in s2_punch
 
-    # True 3-act proportional timeline: meaty Act-2 gets 6–10s and pulls 3–4 tailored showcase shots
+    # True 3-act proportional timeline: meaty Act-2 gets 6–10s
+    from workflows.product_showcase_library import (
+        preferred_showcase_cadence_for_proof,
+        recommended_showcase_count,
+    )
+
     proof_lib = assets.load_act2_proof_library()
     proof_b = next(p for p in proof_lib["proofs"] if p["id"] == "P11")  # Family B: full-tray volume
     proof_d = next(p for p in proof_lib["proofs"] if p["id"] == "P31")  # Family D: macro natural light
-    assert assets.preferred_showcase_cadence_for_proof(proof_b)[0] == "full_tray_array"
-    assert assets.preferred_showcase_cadence_for_proof(proof_d)[0] == "macro_single"
-    assert assets.recommended_showcase_count(22, act2_duration_sec=5.5) == 4
-    assert assets.recommended_showcase_count(22, act2_duration_sec=8.2) == 5
-    assert assets.recommended_showcase_count(24, act2_duration_sec=10.2) == 6
-    assert assets.recommended_showcase_count(15) == 4
-    assert assets.recommended_showcase_count(22) == 5
-    assert assets.recommended_showcase_count(28) == 6
+    assert preferred_showcase_cadence_for_proof(proof_b)[0] == "full_tray_array"
+    assert preferred_showcase_cadence_for_proof(proof_d)[0] == "macro_single"
+    assert recommended_showcase_count(22, act2_duration_sec=5.5) == 4
+    assert recommended_showcase_count(22, act2_duration_sec=8.2) == 5
+    assert recommended_showcase_count(24, act2_duration_sec=10.2) == 6
+    assert recommended_showcase_count(15) == 4
+    assert recommended_showcase_count(22) == 5
+    assert recommended_showcase_count(28) == 6
 
     three_act_item = dict(
         _copy(sk_punch, market="sg"),
@@ -1703,7 +1705,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     )
     three_act_item["copywriting"] = assets.combine_skeleton_copy(three_act_item)
     ca = assets.get_region_profile("ca")
-    sk_ca = dict(sk_punch, assigned_narrative_mode="direct_online", assigned_act2_proof=proof_b)
+    sk_ca = dict(sk_punch, assigned_narrative_mode="direct_online", role_mode="host", assigned_act2_proof=proof_b)
     assert assets.validate_stage1_copy(
         three_act_item, ca, sk_ca, library, duration=28, auto_duration=True, min_duration=4,
     ) == []
@@ -1711,11 +1713,11 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     act2_len = round(tl["pivot_end_sec"] - tl["guest_end_sec"], 1)
     assert 7.5 <= act2_len <= 11.5, tl
     s2_ca = assets.build_stage2_storyboard_prompt(
-        profile=ca, item=three_act_item, skeleton=sk_ca, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
+        profile=ca, item=three_act_item, skeleton=sk_ca, model_name="Seedance 2.5", ratio="9:16",
+        is_three_ref=True, showcase_refs=[],
     )
-    assert "P11 上千款满盘现货随便挑" in s2_ca
-    assert "大厅很多本地素人" in s2_ca and "服务员/导购给素人耐心讲解翡翠" in s2_ca
-    assert "交错快切" in s2_ca
+    assert "主理人花花视角" in s2_ca
+    assert "大厅很多本地素人挑选翡翠" in s2_ca and "服务员给素人讲解翡翠" in s2_ca
     assert assets.validate_stage2_storyboard(
         _storyboard_from_prompt(s2_ca), three_act_item, ca, is_three_ref=True,
     ) == []

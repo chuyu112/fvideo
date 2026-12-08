@@ -14,6 +14,13 @@ from weakref import WeakValueDictionary
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
+from workflows.clean_script_engine import (
+    assign_opening_shots,
+    assign_role_modes,
+    clamp_host_share_tenths,
+    pick_opening_shot,
+    select_showcase_ref_images_200,
+)
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -49,7 +56,9 @@ from workflows.shihuaji_assets import (
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
     "act2_proof_id", "act2_proof_name", "act2_proof_family",
-    "pivot_device", "focus_category", "narrative_mode", "creative_brief", "guest_copy", "pivot_line",
+    "pivot_device", "focus_category", "narrative_mode", "role_mode",
+    "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
+    "creative_brief", "guest_copy", "pivot_line",
     "spokesperson_copy", "cta_keyword", "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10
@@ -432,6 +441,9 @@ class NarrativeEngine:
             )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
+            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or (
+                "host" if skeleton.get("assigned_narrative_mode") == "direct_online" else "visitor"
+            ))
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
@@ -439,7 +451,8 @@ class NarrativeEngine:
                 act2_proof_id=act2_proof.get("id"), act2_proof_name=act2_proof.get("name"),
                 act2_proof_family=act2_proof.get("family"),
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
-                narrative_mode=skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
+                narrative_mode="direct_online" if role_mode == "host" else "guest_then_spokesperson",
+                role_mode=role_mode,
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
                 region=profile.name, variant=draft["variant"],
             )
@@ -473,7 +486,31 @@ class NarrativeEngine:
         item = draft["copy"]
         profile = get_region_profile(draft["region"])
         skeleton = dict(draft["skeleton"])
+        if draft.get("role_mode"):
+            skeleton["role_mode"] = draft["role_mode"]
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
+        seed = sum(ord(c) for c in f"{self.ctx.run_id}:{draft['key']}:{item.get('title', '')}")
+        existing_refs = draft.get("showcase_refs") or item.get("showcase_refs")
+        if isinstance(existing_refs, list) and existing_refs:
+            showcase_refs = [dict(r) for r in existing_refs if isinstance(r, dict) and r.get("path")]
+        else:
+            showcase_refs = select_showcase_ref_images_200(
+                count=2 if seed % 2 == 0 else 3,
+                copywriting=str(item.get("copywriting") or ""),
+                title=str(item.get("title") or ""),
+                seed=seed,
+            )
+        opening_shot = (
+            dict(draft["opening_shot"])
+            if isinstance(draft.get("opening_shot"), dict)
+            else (
+                dict(item["opening_shot"])
+                if isinstance(item.get("opening_shot"), dict)
+                else pick_opening_shot(seed)
+            )
+        )
+        draft["showcase_refs"] = showcase_refs
+        draft["opening_shot"] = opening_shot
         t0 = time.monotonic()
 
         def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
@@ -481,17 +518,21 @@ class NarrativeEngine:
             if not raw:
                 return ["video_prompt 不能为空"]
             result["video_prompt"] = complete_stage2_storyboard_voice(
-                raw, profile, is_three_ref=self.is_three_ref, model_id=self.model_id,
+                raw,
+                profile,
+                is_three_ref=False if showcase_refs else self.is_three_ref,
+                model_id=self.model_id,
             )
             return []
 
         result = await self._stage(
             f"prompt_{draft['key']}",
-            f"视频提示词（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+            f"视频提示词（{profile.name} · {opening_shot['name']}）",
             STAGE2_STORYBOARD_SCHEMA,
             lambda feedback: build_stage2_storyboard_prompt(
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
                 is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
+                showcase_refs=showcase_refs, opening_shot=opening_shot,
             ),
             _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
@@ -501,6 +542,11 @@ class NarrativeEngine:
         storyboard = {
             "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
             "storyboard_timeline": calculate_stage2_timeline(item),
+            "showcase_refs": showcase_refs,
+            "opening_shot": opening_shot,
+            "opening_shot_id": opening_shot["id"],
+            "opening_shot_name": opening_shot["name"],
+            "is_three_ref": self.is_three_ref,
         }
         draft["storyboard"] = storyboard
         await checkpoint()
@@ -550,11 +596,36 @@ async def plan_narrative_batch(
         state["skeleton_library_snapshot"] = library
         if mode == "sequential":
             state["skeleton_next_index"] = next_index
-        state["skeleton_drafts"] = [
-            {"key": f"r{region_idx + 1}_v{variant}", "skeleton": skeleton, "region": profile.name,
-             "variant": variant, "region_index": region_idx}
-            for (region_idx, profile, variant), skeleton in zip(slots, picked, strict=True)
-        ]
+        host_share = clamp_host_share_tenths(state.get("host_share_tenths"))
+        pinned_role = str(state.get("task_role_mode") or "").strip()
+        if pinned_role in {"host", "visitor"} and len(slots) == 1:
+            role_modes = [pinned_role]
+        else:
+            role_modes = assign_role_modes(len(slots), host_share)
+        pinned_opening = state.get("task_opening_shot")
+        if isinstance(pinned_opening, dict) and pinned_opening.get("id") and len(slots) == 1:
+            opening_shots = [dict(pinned_opening)]
+        else:
+            opening_shots = assign_opening_shots(len(slots))
+        draft_records: list[dict[str, Any]] = []
+        for (region_idx, profile, variant), skeleton, role_mode, opening_shot in zip(
+            slots, picked, role_modes, opening_shots, strict=True
+        ):
+            sk_copy = dict(skeleton)
+            sk_copy["role_mode"] = role_mode
+            sk_copy["assigned_narrative_mode"] = "direct_online" if role_mode == "host" else "guest_then_spokesperson"
+            draft_records.append(
+                {
+                    "key": f"r{region_idx + 1}_v{variant}",
+                    "skeleton": sk_copy,
+                    "region": profile.name,
+                    "variant": variant,
+                    "region_index": region_idx,
+                    "role_mode": role_mode,
+                    "opening_shot": opening_shot,
+                }
+            )
+        state["skeleton_drafts"] = draft_records
         await checkpoint()
 
     drafts = state["skeleton_drafts"]

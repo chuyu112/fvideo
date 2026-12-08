@@ -319,6 +319,48 @@ struct ControlPanel: View {
                         .foregroundColor(.secondary)
                 }
 
+                // Host vs Visitor Perspective Ratio (1:9 ~ 9:1, default 5:5)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("花花视角比例（主理人 : 访客）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Text("主理人 \(vm.hostShareTenths) : 访客 \(10 - vm.hostShareTenths)")
+                            .font(.caption.bold().monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.purple.opacity(0.14))
+                            .foregroundColor(.purple)
+                            .clipShape(Capsule())
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(vm.hostShareTenths) },
+                            set: { vm.hostShareTenths = min(9, max(1, Int($0.rounded()))) }
+                        ),
+                        in: 1...9,
+                        step: 1
+                    )
+
+                    HStack {
+                        ForEach([1, 3, 5, 7, 9], id: \.self) { h in
+                            Button("\(h):\(10 - h)") {
+                                vm.hostShareTenths = h
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: vm.hostShareTenths == h ? .bold : .regular))
+                            .foregroundColor(vm.hostShareTenths == h ? .purple : .secondary)
+                            if h != 9 { Spacer() }
+                        }
+                    }
+
+                    Text("默认 5:5 随机混搭；两视角均可展示展厅与 2–3 张货品参考图同框")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+
                 Divider()
 
                 Toggle("FFmpeg 自动标准化响度（-14 LUFS）", isOn: $vm.normalizeLoudness)

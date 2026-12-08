@@ -1,0 +1,173 @@
+"""Unit tests for the clean-slate Stage-1/Stage-2 engine, opening shot pool, and 200-ref image picker."""
+
+from __future__ import annotations
+
+import itertools
+import random
+from pathlib import Path
+
+from workflows.clean_script_engine import (
+    OPENING_SHOT_SKELETONS,
+    assign_opening_shots,
+    assign_role_modes,
+    build_clean_stage1_prompt,
+    build_clean_stage2_prompt,
+    clamp_host_share_tenths,
+    load_showcase_reference_200,
+    select_showcase_ref_images_200,
+)
+from workflows.shihuaji_assets import (
+    build_stage1_copywriter_prompt,
+    build_stage2_storyboard_prompt,
+    calculate_stage2_timeline,
+    get_region_profile,
+    sync_prompt_duration_spec,
+)
+
+
+def test_role_mode_allocation_spans_1_to_9_and_defaults_5_5() -> None:
+    assert clamp_host_share_tenths(None) == 5
+    assert clamp_host_share_tenths(0) == 1
+    assert clamp_host_share_tenths(99) == 9
+
+    for share in range(1, 10):
+        modes = assign_role_modes(10, share, rng=random.Random(42))
+        assert len(modes) == 10
+        assert modes.count("host") == share
+        assert modes.count("visitor") == 10 - share
+
+
+def test_opening_shot_skeletons_exact_three_and_randomly_mixed() -> None:
+    ids = [item["id"] for item in OPENING_SHOT_SKELETONS]
+    assert ids == ["street_landmark", "showroom_crowd", "storefront_direct"]
+    batch = assign_opening_shots(9, rng=random.Random(7))
+    assert len(batch) == 9
+    assert {b["id"] for b in batch} == set(ids)
+    # No adjacent duplicates across chunk boundaries
+    for a, b in itertools.pairwise(batch):
+        assert a["id"] != b["id"]
+
+
+def test_showcase_reference_200_picks_2_to_3_real_pngs() -> None:
+    all_refs = load_showcase_reference_200()
+    assert len(all_refs) == 200
+    picked_2 = select_showcase_ref_images_200(count=2, copywriting="这条飘花翡翠手镯种水真好", seed=11)
+    picked_3 = select_showcase_ref_images_200(count=3, copywriting="看看这枚冰种平安扣和佛公吊坠", seed=12)
+    assert len(picked_2) == 2
+    assert len(picked_3) == 3
+    for ref in (*picked_2, *picked_3):
+        assert Path(ref["path"]).is_file()
+        assert ref["id"]
+        assert ref["title"]
+    assert any("手镯" in ref["title"] or "镯" in ref["title"] for ref in picked_2)
+
+
+def test_stage1_prompt_regional_languages_and_no_unrequested_bans() -> None:
+    hk = get_region_profile("香港")
+    tw = get_region_profile("台湾")
+    sg = get_region_profile("新加坡")
+
+    hk_prompt = build_stage1_copywriter_prompt(
+        profile=hk,
+        skeleton={"id": "S01", "role_mode": "host"},
+        library_meta={},
+        recent_history=[],
+        batch_used_briefs=[],
+        duration=26,
+        auto_duration=True,
+        min_duration=20,
+    )
+    assert "香港粵語" in hk_prompt or "香港粤语" in hk_prompt
+    assert "不要用具体城市名" in hk_prompt
+    assert "顺其自然" in hk_prompt
+    assert "严禁提及展厅" not in hk_prompt
+    assert "严禁设计逛展厅" not in hk_prompt
+    assert "末尾 1 秒微笑定格" in hk_prompt
+
+    tw_prompt = build_clean_stage1_prompt(
+        profile=tw,
+        role_mode="visitor",
+        hit_corpus_block="[语料]",
+        playbook_notes="",
+        opening_markers="台灣",
+        duration_rule="20–28秒",
+        suggested_cta="翡翠",
+        slogan="拾花集珠寶，拾花集裡，拾美好。",
+    )
+    assert "自然國語" in tw_prompt
+    assert "访客" in tw_prompt
+
+    sg_prompt = build_clean_stage1_prompt(
+        profile=sg,
+        role_mode="host",
+        hit_corpus_block="[语料]",
+        playbook_notes="",
+        opening_markers="新加坡",
+        duration_rule="20–28秒",
+        suggested_cta="加一",
+        slogan="拾花集珠宝，拾花集里，拾美好。",
+    )
+    assert "新加坡" in sg_prompt
+    assert "主理人" in sg_prompt
+
+
+def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() -> None:
+    tw = get_region_profile("台湾")
+    item = {
+        "title": "台灣翡翠手鐲推薦",
+        "duration": 24,
+        "copywriting": (
+            "台灣的姐姐看過來，這批天然緬甸翡翠手鐲剛到展廳。"
+            "我們自己做源頭直營，水頭清亮價格實在。"
+            "喜歡翡翠的姐姐留言加一，發你最新翡翠畫冊，拾花集珠寶，拾花集裡，拾美好。"
+        ),
+        "guest_copy": "台灣的姐姐看過來，這批天然緬甸翡翠手鐲剛到展廳。",
+        "pivot_line": "我們自己做源頭直營，水頭清亮價格實在。",
+        "spokesperson_copy": "喜歡翡翠的姐姐留言加一，發你最新翡翠畫冊，拾花集珠寶，拾花集裡，拾美好。",
+    }
+    timeline = calculate_stage2_timeline(item)
+    assert timeline["speak_end_sec"] == 23.0  # 1s smile ending
+    refs = select_showcase_ref_images_200(count=3, copywriting=item["copywriting"], seed=3)
+
+    prompt = build_stage2_storyboard_prompt(
+        profile=tw,
+        item=item,
+        skeleton={"id": "S01", "role_mode": "visitor"},
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="happywan",
+        showcase_refs=refs,
+        opening_shot=OPENING_SHOT_SKELETONS[1],
+    )
+    assert "展厅热闹人气·花花在人群中" in prompt
+    assert "@图片1=" in prompt and "@图片2=门头" in prompt and "@图片3=展厅" in prompt
+    assert "@图片4=货品参考图" in prompt and "@图片5=货品参考图" in prompt and "@图片6=货品参考图" in prompt
+    assert "@音频1=花花纯净干声" in prompt
+    assert "不要 BGM" in prompt
+    assert "销售和服务员全程闭嘴或不出镜" in prompt
+    assert "不自转、不发光" in prompt
+    assert "末尾留 1 秒微笑定格" in prompt
+    assert "花花开心赏翠品茶" in prompt
+
+    synced = sync_prompt_duration_spec(prompt, 24)
+    assert "23.0秒前自然说完，最后1.0秒闭唇微笑定格" in synced
+
+    # Verify storefront_direct & street_landmark render cleanly too
+    p_sf = build_clean_stage2_prompt(
+        profile=get_region_profile("香港"),
+        item=item,
+        role_mode="host",
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=True,
+        model_id="happywan",
+        showcase_refs=refs[:2],
+        timeline=timeline,
+        audio_tag="@音频1",
+        duration_header="【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】",
+        opening_shot=OPENING_SHOT_SKELETONS[2],
+    )
+    assert "花花直接迎镜开口·背后是门头" in p_sf
+    assert "香港粤语" in p_sf
+    assert "@图片3=货品参考图" in p_sf and "@图片4=货品参考图" in p_sf

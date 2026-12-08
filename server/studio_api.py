@@ -73,6 +73,12 @@ from server.director_tasks import (
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
+from workflows.clean_script_engine import (
+    DEFAULT_HOST_SHARE_TENTHS,
+    assign_opening_shots,
+    assign_role_modes,
+    clamp_host_share_tenths,
+)
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -301,6 +307,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "normalize_loudness": bool(state.get("normalize_loudness", False)),
         "skeleton_mode": state.get("skeleton_mode"),
         "nextSequentialIndex": state.get("skeleton_next_index"),
+        "host_share_tenths": clamp_host_share_tenths(state.get("host_share_tenths")),
         "two_stage_copy": state.get("two_stage_copy", False),
         "wardrobe_mode": normalize_wardrobe_mode(state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE),
         "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
@@ -353,6 +360,7 @@ class CreateBatchReq(BaseModel):
     skeleton_mode: str | None = None
     skeleton_start_index: int | None = Field(default=None, ge=0)
     skeleton_pool: list[str | dict[str, Any]] | None = None
+    host_share_tenths: int = Field(default=DEFAULT_HOST_SHARE_TENTHS, ge=1, le=9)
     two_stage_copy: bool = True
     regions: list[str] = Field(min_length=1)
     variants_per_region: int = 1
@@ -574,6 +582,8 @@ async def submit_studio_batch(
     director_hold: bool = False,
     task_slot: tuple[int, int] | None = None,
     task_skeleton: dict[str, Any] | None = None,
+    task_role_mode: str | None = None,
+    task_opening_shot: dict[str, str] | None = None,
     task_created_at: str | None = None,
 ) -> dict[str, Any]:
     if "shihuaji" not in rt.scheduler.graphs:
@@ -629,6 +639,7 @@ async def submit_studio_batch(
         "skeleton_mode": normalize_skeleton_mode(req.skeleton_mode) if req.skeleton_mode is not None else None,
         "skeleton_start_index": req.skeleton_start_index,
         "skeleton_pool": skeleton_pool,
+        "host_share_tenths": clamp_host_share_tenths(req.host_share_tenths),
         "two_stage_copy": req.two_stage_copy,
         "regions": list(req.regions),
         "variants_per_region": max(
@@ -662,6 +673,7 @@ async def submit_studio_batch(
     if task_slot is not None:
         initial_state.update(
             task_index=task_slot[0], task_variant=task_slot[1], task_skeleton=task_skeleton,
+            task_role_mode=task_role_mode, task_opening_shot=task_opening_shot,
             outputs_dir=str(_outputs_dir() / run_id),
         )
     graph = rt.scheduler.graphs["shihuaji"]
@@ -1545,16 +1557,21 @@ def build_studio_router() -> APIRouter:
             if len(skeletons) != len(slots):
                 raise HTTPException(status_code=422, detail="叙事骨架库没有启用项")
 
+        role_modes = assign_role_modes(len(slots), req.host_share_tenths)
+        opening_shots = assign_opening_shots(len(slots))
         tasks = []
         created_at = _utc_now()
-        for index, ((region, variant), skeleton) in enumerate(zip(slots, skeletons, strict=True), start=1):
+        for index, ((region, variant), skeleton, role_mode, opening_shot) in enumerate(
+            zip(slots, skeletons, role_modes, opening_shots, strict=True), start=1
+        ):
             task_req = req.model_copy(update={
                 "regions": [region], "variants_per_region": 1, "concurrency": 1,
                 "direct_load_taiwan_template": req.direct_load_taiwan_template and variants == 1,
                 "wardrobe_start_index": req.wardrobe_start_index + index - 1,
             })
             created = await submit_studio_batch(
-                rt, task_req, task_slot=(index, variant), task_skeleton=skeleton, task_created_at=created_at,
+                rt, task_req, task_slot=(index, variant), task_skeleton=skeleton,
+                task_role_mode=role_mode, task_opening_shot=opening_shot, task_created_at=created_at,
             )
             tasks.append(created["batch"])
         return {"ok": True, "tasks": tasks}
@@ -1625,7 +1642,13 @@ def build_studio_router() -> APIRouter:
                 guest = item["guest_copy"]
                 if guest != job.get("guest_copy") and not guest.startswith(job.get("hook") or ""):
                     item["hook"] = re.split(r"[，。！；\n]", guest, maxsplit=1)[0] or guest[:16]
-                draft.update(skeleton=dict(skeleton, focus_category=job.get("focus_category")), copy=item)
+                draft.update(
+                    skeleton=dict(skeleton, focus_category=job.get("focus_category")),
+                    copy=item,
+                    role_mode=job.get("role_mode"),
+                    opening_shot=job.get("opening_shot"),
+                    showcase_refs=job.get("showcase_refs"),
+                )
             else:
                 candidates = [sk for sk in skeletons if sk["id"] == requested_id] if requested_id else [
                     sk for sk in skeletons if sk["id"] != current_id
@@ -1639,7 +1662,16 @@ def build_studio_router() -> APIRouter:
                 if not requested_id and all(sk.get("allowSuperCodename") for sk in candidates):
                     raise ValueError("自动换骨架需要普通骨架，也可以手动指定一套启用骨架")
                 picked, _ = select_skeletons_for_batch(candidates, 1, mode, region_id=profile.id)
-                draft["skeleton"] = picked[0]
+                role_mode = assign_role_modes(1, state.get("host_share_tenths", DEFAULT_HOST_SHARE_TENTHS))[0]
+                opening_shot = assign_opening_shots(1)[0]
+                sk_regen = dict(picked[0])
+                sk_regen["role_mode"] = role_mode
+                sk_regen["assigned_narrative_mode"] = (
+                    "direct_online" if role_mode == "host" else "guest_then_spokesperson"
+                )
+                draft["skeleton"] = sk_regen
+                draft["role_mode"] = role_mode
+                draft["opening_shot"] = opening_shot
                 other_briefs = [
                     skeleton_brief_summary(other) for other in jobs
                     if other["id"] != job_id and other.get("creative_brief")
@@ -2182,6 +2214,9 @@ def build_studio_router() -> APIRouter:
                             "variant": job.get("variant", 1),
                             "skeleton": dict(skeleton, focus_category=job.get("focus_category")),
                             "copy": dict(job),
+                            "role_mode": job.get("role_mode"),
+                            "opening_shot": job.get("opening_shot"),
+                            "showcase_refs": job.get("showcase_refs"),
                         }
 
                         async def _sync_checkpoint() -> None:
