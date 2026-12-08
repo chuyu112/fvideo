@@ -454,6 +454,14 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     ]
 }
 
+struct RegionSceneIndex: Decodable {
+    struct Pack: Decodable {
+        let scenes: [String: [String]]
+    }
+
+    let regions: [String: Pack]
+}
+
 struct RegionOption: Identifiable, Codable, Hashable {
     let id: String
     let name: String
@@ -913,6 +921,8 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var outputPath: String?
     var outputPaths: [String]?
     var originalOutputPath: String?
+    var scoredVideoPath: String?
+    var seedScored: Bool?
     var audioPath: String?
     var postHistory: [String]?
     var taskId: String?
@@ -935,6 +945,12 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var spokespersonCopy: String?
 
     var isDrafting: Bool { status == "drafting" }
+    var isScored: Bool {
+        if seedScored == true { return true }
+        if let sp = scoredVideoPath, !sp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if let op = outputPath, op.contains("_scored_") { return true }
+        return false
+    }
     var canProduceVideo: Bool { hasVideoPrompt && ["planned", "failed", "pending"].contains(status) }
     var canProduceEarlyVideo: Bool { isDrafting && adkStage == "prompt_ready" && hasVideoPrompt }
     private var hasVideoPrompt: Bool { !videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -964,6 +980,8 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case outputPath = "output_path"
         case outputPaths = "output_paths"
         case originalOutputPath = "original_output_path"
+        case scoredVideoPath = "scored_video_path"
+        case seedScored = "seed_scored"
         case audioPath = "audio_path"
         case postHistory = "post_history"
         case taskId = "task_id"

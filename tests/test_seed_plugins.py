@@ -18,6 +18,7 @@ from kernel.store import StateStore
 from plugins.custom.doubao_tts import (
     delete_custom_voice,
     load_doubao_tts_config,
+    save_doubao_tts_config,
     upsert_custom_voice,
 )
 from server.studio_api import build_studio_router
@@ -60,6 +61,25 @@ def test_custom_voice_library_crud(tmp_path: Path):
     cfg2 = delete_custom_voice("S_huahua3_clone", config_path=cfg_file)
     assert cfg2["custom_voices"] == []
     assert load_doubao_tts_config(cfg_file)["custom_voices"] == []
+
+
+def test_doubao_tts_config_auth_mode_switching_clears_stale_key(tmp_path: Path):
+    cfg_file = tmp_path / "doubao_tts_config.json"
+    # First user saves an invalid short single api_key
+    c1 = save_doubao_tts_config(api_key="stale_bad_k", config_path=cfg_file)
+    assert c1["api_key"] == "stale_bad_k"
+
+    # Then user switches to AppID + Access Token without sending api_key
+    c2 = save_doubao_tts_config(app_id="1234567890", access_key="real_access_token", config_path=cfg_file)
+    assert c2["api_key"] == ""
+    assert c2["app_id"] == "1234567890"
+    assert c2["access_key"] == "real_access_token"
+
+    # Switching back to single api_key clears stale app_id / access_key
+    c3 = save_doubao_tts_config(api_key="00000000-1111-2222-3333-444444444444", config_path=cfg_file)
+    assert c3["api_key"] == "00000000-1111-2222-3333-444444444444"
+    assert c3["app_id"] == ""
+    assert c3["access_key"] == ""
 
 
 @pytest.mark.asyncio
@@ -248,6 +268,7 @@ async def test_standalone_seed_voice_and_seed_scoring_apis(tmp_path: Path, monke
             "sfx_prompt": an_data["sfx_prompt"],
             "timeline": an_data["timeline"],
             "audio_provider": "jimeng.seed_audio_15",
+            "enable_ducking": False,
         },
     )
     assert r_ren.status_code == 200, r_ren.text
@@ -255,7 +276,183 @@ async def test_standalone_seed_voice_and_seed_scoring_apis(tmp_path: Path, monke
     assert "demux_audio" in ops
     assert "create_silent_proxy" in ops
     assert "mix_commercial_tracks" in ops
+    mix_call = next(c for c in rt.executor.calls if c.payload.get("operation") == "mix_commercial_tracks")
+    assert mix_call.payload.get("enable_ducking") is False
     sa_calls = [c for c in rt.executor.calls if c.capability == CapabilityType.AUDIO_GENERATE]
     assert len(sa_calls) == 1
     assert sa_calls[0].preferred_provider == "jimeng.seed_audio_15"
     assert "proxy_silent.mp4" in str(sa_calls[0].payload.get("video_proxy") or "")
+
+    # 6) Auth failure surfaces clean actionable detail (HTTP 401) instead of raw 500 Internal Server Error
+    async def _fail_auth(req: CapabilityRequest, budget_state: dict[str, Any] | None = None) -> CapabilityResult:
+        raise RuntimeError(
+            "能力 audio.generate 全部候选插件失败: doubao.tts_2_0: "
+            "NonRetryableTransportError(API 密钥无效 (HTTP 401)：请点右上角「API 密钥」填入火山引擎【豆包语音】控制台的真实 API Key)"
+        )
+
+    monkeypatch.setattr(rt.executor, "execute", _fail_auth)
+    r_err = client.post(
+        "/api/v1/studio/seed-voice/synthesize",
+        json={"engine": "doubao_tts_2_0", "mode": "single", "text": "测试鉴权报错展示"},
+    )
+    assert r_err.status_code == 401
+    assert r_err.json()["detail"].startswith("API 密钥无效 (HTTP 401)")
+
+
+@pytest.mark.asyncio
+async def test_seed_scoring_vision_models_reasoning_effort_and_kimi_provider(tmp_path: Path, monkeypatch):
+    import json
+    import httpx
+    from plugins.custom.kimi_vision import KimiVisionProvider, save_kimi_vision_config
+
+    kimi_cfg_path = tmp_path / "kimi_vision_config.json"
+    monkeypatch.setattr("plugins.custom.kimi_vision._default_kimi_config_path", lambda: kimi_cfg_path)
+
+    store = StateStore(tmp_path / "test_vision.db")
+    await store.init()
+    rt = _StubRuntime(store, tmp_path)
+
+    app = FastAPI()
+    app.state.runtime = rt
+    app.include_router(build_studio_router())
+    client = TestClient(app)
+
+    # 1) Bootstrap exposes all 4 Google models + Kimi K2.5
+    r_boot = client.get("/api/v1/studio/seed-scoring/bootstrap")
+    assert r_boot.status_code == 200
+    ids = [m["id"] for m in r_boot.json()["vision_models"]]
+    assert ids == [
+        "agy:gemini-4-neon",
+        "agy:gemini-4-hydrogen",
+        "agy:gemini-4-carbon",
+        "agy:gemini-pro-orchestrator-neon",
+        "kimi:kimi-k2.5",
+    ]
+
+    src_vid = tmp_path / "demo.mp4"
+    src_vid.write_bytes(b"fake-mp4-video-payload")
+
+    # 2) Separate model + reasoning effort routing for Google Carbon (low)
+    rt.executor.calls.clear()
+    r_carb = client.post(
+        "/api/v1/studio/seed-scoring/analyze",
+        json={
+            "video_path": str(src_vid),
+            "vision_model": "agy:gemini-4-carbon",
+            "reasoning_effort": "low",
+        },
+    )
+    assert r_carb.status_code == 200, r_carb.text
+    v_call = next(c for c in rt.executor.calls if c.capability == CapabilityType.VISION_ANALYZE)
+    assert v_call.preferred_provider == "agy.carbon"
+    assert v_call.payload["model"] == "gemini-4-carbon-low"
+    assert v_call.payload["reasoning_effort"] == "low"
+    assert v_call.allow_fallback is False
+
+    # 3) Separate model + reasoning effort routing for Google Hydrogen (xhigh)
+    rt.executor.calls.clear()
+    r_hyd = client.post(
+        "/api/v1/studio/seed-scoring/analyze",
+        json={
+            "video_path": str(src_vid),
+            "vision_model": "agy:gemini-4-hydrogen",
+            "reasoning_effort": "xhigh",
+        },
+    )
+    assert r_hyd.status_code == 200, r_hyd.text
+    v_call2 = next(c for c in rt.executor.calls if c.capability == CapabilityType.VISION_ANALYZE)
+    assert v_call2.preferred_provider == "agy.hydrogen"
+    assert v_call2.payload["model"] == "gemini-4-hydrogen-xhigh"
+
+    # 4) Kimi K2.5 routing + config API
+    r_kcfg = client.post("/api/v1/studio/seed-scoring/kimi-config", json={"api_key": "sk-test-kimi-key"})
+    assert r_kcfg.status_code == 200 and r_kcfg.json()["configured"] is True
+
+    rt.executor.calls.clear()
+    r_kimi = client.post(
+        "/api/v1/studio/seed-scoring/analyze",
+        json={
+            "video_path": str(src_vid),
+            "vision_model": "kimi:kimi-k2.5",
+            "reasoning_effort": "low",
+        },
+    )
+    assert r_kimi.status_code == 200, r_kimi.text
+    v_call3 = next(c for c in rt.executor.calls if c.capability == CapabilityType.VISION_ANALYZE)
+    assert v_call3.preferred_provider == "kimi.vision"
+    assert v_call3.payload["model"] == "kimi-k2.5"
+    assert v_call3.payload["reasoning_effort"] == "low"
+
+    # 5) KimiVisionProvider directly sends video_url + thinking toggle + validates schema
+    captured: list[dict[str, Any]] = []
+
+    def _kimi_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        captured.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "overall_mood": "温润轻奢",
+                                    "music_style": "古筝配弦乐",
+                                    "timeline": [
+                                        {
+                                            "start_sec": 0.0,
+                                            "end_sec": 5.0,
+                                            "visual_action": "手镯展示",
+                                            "emotion": "柔和",
+                                            "sfx_cue": "无",
+                                            "bgm_cue": "古筝起奏",
+                                        }
+                                    ],
+                                    "bgm_prompt": "0.0s-5.0s 轻柔古筝纯器乐",
+                                    "sfx_prompt": "安静无拟音",
+                                },
+                                ensure_ascii=False,
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+            },
+        )
+
+    transport = httpx.MockTransport(_kimi_handler)
+    orig_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "plugins.custom.kimi_vision.httpx.AsyncClient",
+        lambda *a, **kw: orig_client(*a, transport=transport, **kw),
+    )
+
+    save_kimi_vision_config(api_key="sk-test-kimi-key", config_path=kimi_cfg_path)
+    prov = KimiVisionProvider(config_path=kimi_cfg_path)
+    res_low = await prov.invoke(
+        CapabilityRequest(
+            capability=CapabilityType.VISION_ANALYZE,
+            run_id="t_kimi",
+            node_name="kimi_low",
+            payload={"prompt": "分析视频", "video_path": str(src_vid), "model": "kimi-k2.5", "reasoning_effort": "low"},
+            output_schema={"type": "object", "required": ["bgm_prompt"]},
+        )
+    )
+    assert res_low.data["bgm_prompt"] == "0.0s-5.0s 轻柔古筝纯器乐"
+    assert captured[-1]["thinking"] == {"type": "disabled"}
+    assert captured[-1]["temperature"] == 0.6
+    assert captured[-1]["messages"][0]["content"][0]["type"] == "video_url"
+    assert captured[-1]["messages"][0]["content"][0]["video_url"]["url"].startswith("data:video/mp4;base64,")
+
+    await prov.invoke(
+        CapabilityRequest(
+            capability=CapabilityType.VISION_ANALYZE,
+            run_id="t_kimi",
+            node_name="kimi_high",
+            payload={"prompt": "分析视频", "video_path": str(src_vid), "model": "kimi-k2.5", "reasoning_effort": "high"},
+            output_schema={"type": "object", "required": ["bgm_prompt"]},
+        )
+    )
+    assert captured[-1]["thinking"] == {"type": "enabled"}
+    assert captured[-1]["temperature"] == 1.0

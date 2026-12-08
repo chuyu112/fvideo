@@ -93,40 +93,38 @@ struct SeedVoicePluginView: View {
 
             Spacer()
 
-            HStack(spacing: 6) {
-                Text("模型")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Picker("", selection: $vm.seedVoiceEngine) {
-                    Text("Doubao - TTS 2.0").tag("doubao_tts_2_0")
-                    Text("Seed Audio 1.5（即梦）").tag("seed_audio_15")
-                }
-                .labelsHidden()
-                .frame(width: 185)
-                .controlSize(.small)
+            HStack(spacing: 5) {
+                Image(systemName: "sparkles")
+                    .font(.caption2)
+                    .foregroundColor(.indigo)
+                Text("Doubao - TTS 2.0")
+                    .font(.caption.bold())
+                    .foregroundColor(.primary)
             }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color.indigo.opacity(0.10))
+            .clipShape(Capsule())
 
-            if vm.seedVoiceEngine == "doubao_tts_2_0" {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(vm.postDoubaoConfigured ? Color.green : Color.orange)
-                        .frame(width: 7, height: 7)
-                    Text(vm.postDoubaoConfigured ? "已连接" : "未配密钥")
-                        .font(.caption2.bold())
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color(NSColor.controlBackgroundColor))
-                .clipShape(Capsule())
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(vm.postDoubaoConfigured ? Color.green : Color.orange)
+                    .frame(width: 7, height: 7)
+                Text(vm.postDoubaoConfigured ? "已连接" : "未配密钥")
+                    .font(.caption2.bold())
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color(NSColor.controlBackgroundColor))
+            .clipShape(Capsule())
 
-                Button(action: { showApiSheet.toggle() }) {
-                    Label("API 密钥", systemImage: "key.fill")
-                        .font(.caption)
-                }
-                .controlSize(.small)
-                .popover(isPresented: $showApiSheet, arrowEdge: .bottom) {
-                    apiKeyPopover
-                }
+            Button(action: { showApiSheet.toggle() }) {
+                Label("API 密钥", systemImage: "key.fill")
+                    .font(.caption)
+            }
+            .controlSize(.small)
+            .popover(isPresented: $showApiSheet, arrowEdge: .bottom) {
+                apiKeyPopover
             }
 
             Button(action: {
@@ -200,7 +198,7 @@ struct SeedVoicePluginView: View {
                 .font(.callout)
             }
 
-            if vm.seedVoiceMode == "single" || vm.seedVoiceEngine == "seed_audio_15" {
+            if vm.seedVoiceMode == "single" {
                 // 单人模式文本输入区
                 TextEditor(text: $vm.seedVoiceText)
                     .font(.body)
@@ -323,7 +321,7 @@ struct SeedVoicePluginView: View {
             HStack(spacing: 12) {
                 Button(action: {
                     Task {
-                        if vm.seedVoiceMode == "dialogue" && vm.seedVoiceEngine == "doubao_tts_2_0" {
+                        if vm.seedVoiceMode == "dialogue" {
                             let turnsPayload: [[String: Any]] = dialogueTurns.compactMap { t in
                                 let txt = t.text.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !txt.isEmpty else { return nil }
@@ -349,7 +347,7 @@ struct SeedVoicePluginView: View {
                         Text(
                             vm.isSynthesizingSeedVoice
                                 ? "正在合成…"
-                                : (vm.seedVoiceMode == "dialogue" && vm.seedVoiceEngine == "doubao_tts_2_0"
+                                : (vm.seedVoiceMode == "dialogue"
                                     ? "合成双人对话"
                                     : "合成试听 | \(labelForVoice(vm.seedVoiceSpeakerA))")
                         )
@@ -376,6 +374,7 @@ struct SeedVoicePluginView: View {
                         .font(.caption)
                         .foregroundColor(vm.seedVoiceStatusIsError ? .red : .secondary)
                         .lineLimit(1)
+                        .help(vm.seedVoiceStatusMessage)
                 }
 
                 Button(action: {
@@ -412,25 +411,23 @@ struct SeedVoicePluginView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         // 模式卡片
-                        if vm.seedVoiceEngine == "doubao_tts_2_0" {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("模式")
-                                    .font(.caption.bold())
-                                    .foregroundColor(.secondary)
-                                HStack(spacing: 8) {
-                                    modeCard(
-                                        tag: "single",
-                                        icon: "person.wave.2.fill",
-                                        title: "单人模式",
-                                        subtitle: "旁白 / 独白 / 细腻语气"
-                                    )
-                                    modeCard(
-                                        tag: "dialogue",
-                                        icon: "person.2.wave.2.fill",
-                                        title: "双人对话",
-                                        subtitle: "两角色轮流对白拼轨"
-                                    )
-                                }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("模式")
+                                .font(.caption.bold())
+                                .foregroundColor(.secondary)
+                            HStack(spacing: 8) {
+                                modeCard(
+                                    tag: "single",
+                                    icon: "person.wave.2.fill",
+                                    title: "单人模式",
+                                    subtitle: "旁白 / 独白 / 细腻语气"
+                                )
+                                modeCard(
+                                    tag: "dialogue",
+                                    icon: "person.2.wave.2.fill",
+                                    title: "双人对话",
+                                    subtitle: "两角色轮流对白拼轨"
+                                )
                             }
                         }
 
@@ -448,38 +445,32 @@ struct SeedVoicePluginView: View {
                                 .buttonStyle(.link)
                             }
 
-                            if vm.seedVoiceEngine == "seed_audio_15" {
-                                Toggle("绑定已锁定的花花干声参考音频", isOn: $vm.postUseRefVoice)
-                                    .font(.caption)
-                                    .toggleStyle(.checkbox)
-                            } else {
+                            speakerPickerRow(
+                                title: vm.seedVoiceMode == "dialogue" ? "角色 A" : "当前音色",
+                                selection: $vm.seedVoiceSpeakerA
+                            )
+                            if vm.seedVoiceMode == "dialogue" {
                                 speakerPickerRow(
-                                    title: vm.seedVoiceMode == "dialogue" ? "角色 A" : "当前音色",
-                                    selection: $vm.seedVoiceSpeakerA
+                                    title: "角色 B",
+                                    selection: $vm.seedVoiceSpeakerB
                                 )
-                                if vm.seedVoiceMode == "dialogue" {
-                                    speakerPickerRow(
-                                        title: "角色 B",
-                                        selection: $vm.seedVoiceSpeakerB
+                                HStack {
+                                    Text("换人停顿 \(vm.seedVoicePauseMs) ms")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                    Slider(
+                                        value: Binding(
+                                            get: { Double(vm.seedVoicePauseMs) },
+                                            set: { vm.seedVoicePauseMs = Int($0) }
+                                        ),
+                                        in: 0...1200,
+                                        step: 50
                                     )
-                                    HStack {
-                                        Text("换人停顿 \(vm.seedVoicePauseMs) ms")
-                                            .font(.caption2)
-                                            .foregroundColor(.secondary)
-                                        Slider(
-                                            value: Binding(
-                                                get: { Double(vm.seedVoicePauseMs) },
-                                                set: { vm.seedVoicePauseMs = Int($0) }
-                                            ),
-                                            in: 0...1200,
-                                            step: 50
-                                        )
-                                    }
                                 }
+                            }
 
-                                if showVoiceManager {
-                                    customVoiceManagerBox
-                                }
+                            if showVoiceManager {
+                                customVoiceManagerBox
                             }
                         }
 

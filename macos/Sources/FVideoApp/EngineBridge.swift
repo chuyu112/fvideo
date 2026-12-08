@@ -221,6 +221,7 @@ final class AppViewModel: ObservableObject {
     @Published var postAudioSpeed: Double = 0.0
     @Published var postBgmVolumeDb: Double = -14.0
     @Published var postSfxVolumeDb: Double = -8.0
+    @Published var postEnableDucking: Bool = true
     @Published var postDuckRatio: Double = 4.0
     @Published var postUseRefVoice: Bool = true
     @Published var postUseVideoRef: Bool = false
@@ -270,6 +271,8 @@ final class AppViewModel: ObservableObject {
     // Standalone Seed Audio 1.5 Video Scoring & SFX Mini-Tool state
     @Published var showSeedScoringPlugin: Bool = false
     @Published var seedScoringVideoPath: String = ""
+    @Published var seedScoringRunId: String = ""
+    @Published var seedScoringJobId: String = ""
     @Published var seedScoringStyleHint: String = ""
     @Published var seedScoringOverallMood: String = ""
     @Published var seedScoringTimeline: [SeedScoringTimelineItem] = []
@@ -277,8 +280,63 @@ final class AppViewModel: ObservableObject {
     @Published var seedScoringSfxPrompt: String = ""
     @Published var seedScoringMode: String = "dual_pass"
     @Published var seedScoringProvider: String = "jimeng.seed_audio_15"
+    @Published var seedScoringVisionModel: String = UserDefaults.standard.string(forKey: "fvideo.seedScoringVisionModel") ?? "agy:gemini-4-neon" {
+        didSet {
+            UserDefaults.standard.set(seedScoringVisionModel, forKey: "fvideo.seedScoringVisionModel")
+        }
+    }
+    @Published var seedScoringReasoningEffort: String = UserDefaults.standard.string(forKey: "fvideo.seedScoringReasoningEffort") ?? "high" {
+        didSet {
+            UserDefaults.standard.set(seedScoringReasoningEffort, forKey: "fvideo.seedScoringReasoningEffort")
+        }
+    }
+    @Published var seedScoringVisionModels: [SeedScoringVisionModelOption] = [
+        SeedScoringVisionModelOption(
+            id: "agy:gemini-4-neon",
+            provider: "google",
+            name: "Google · Gemini 4 Neon（推荐）",
+            efforts: ["low", "medium", "high", "xhigh"],
+            defaultEffort: "high"
+        ),
+        SeedScoringVisionModelOption(
+            id: "agy:gemini-4-hydrogen",
+            provider: "google",
+            name: "Google · Gemini 4 Hydrogen",
+            efforts: ["low", "medium", "high", "xhigh"],
+            defaultEffort: "high"
+        ),
+        SeedScoringVisionModelOption(
+            id: "agy:gemini-4-carbon",
+            provider: "google",
+            name: "Google · Gemini 4 Carbon（轻量快速）",
+            efforts: ["low", "medium", "high"],
+            defaultEffort: "high"
+        ),
+        SeedScoringVisionModelOption(
+            id: "agy:gemini-pro-orchestrator-neon",
+            provider: "google",
+            name: "Google · Orchestrator Neon",
+            efforts: [],
+            defaultEffort: "high"
+        ),
+        SeedScoringVisionModelOption(
+            id: "kimi:kimi-k2.5",
+            provider: "kimi",
+            name: "Kimi · K2.5（多模态看片）",
+            efforts: ["low", "high"],
+            defaultEffort: "high"
+        ),
+    ]
+    @Published var seedScoringKimiConfigured: Bool = false
+    @Published var seedScoringKimiApiKey: String = ""
+    @Published var seedScoringKimiBaseUrl: String = "https://api.moonshot.cn/v1"
     @Published var seedScoringBgmDb: Double = -14.0
     @Published var seedScoringSfxDb: Double = -8.0
+    @Published var seedScoringEnableDucking: Bool = (UserDefaults.standard.object(forKey: "fvideo.seedScoringEnableDucking") as? Bool) ?? true {
+        didSet {
+            UserDefaults.standard.set(seedScoringEnableDucking, forKey: "fvideo.seedScoringEnableDucking")
+        }
+    }
     @Published var seedScoringDuckRatio: Double = 4.0
     @Published var isAnalyzingSeedScoring: Bool = false
     @Published var isRenderingSeedScoring: Bool = false
@@ -379,8 +437,8 @@ final class AppViewModel: ObservableObject {
 
     private lazy var apiSession: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 300
-        cfg.timeoutIntervalForResource = 900
+        cfg.timeoutIntervalForRequest = 1200
+        cfg.timeoutIntervalForResource = 1800
         return URLSession(configuration: cfg)
     }()
 
@@ -3605,10 +3663,18 @@ final class AppViewModel: ObservableObject {
                 seedVoicePresetVoices = presets
             }
             seedVoiceHistory = parseSeedVoiceHistory(obj["history"])
-            if let defSp = obj["default_speaker"] as? String, !defSp.isEmpty {
-                seedVoiceSpeakerA = defSp
-            } else if let firstCustom = seedVoiceCustomVoices.first {
+            let allAvailable = seedVoiceCustomVoices + seedVoicePresetVoices
+            let currentValid = allAvailable.contains(where: { $0.id == seedVoiceSpeakerA })
+            let defSp = (obj["default_speaker"] as? String) ?? ""
+            if let firstCustom = seedVoiceCustomVoices.first,
+               (defSp.isEmpty || defSp == "zh_female_vv_uranus_bigtts") && (!currentValid || seedVoiceSpeakerA == "zh_female_vv_uranus_bigtts") {
                 seedVoiceSpeakerA = firstCustom.id
+            } else if !currentValid {
+                if !defSp.isEmpty {
+                    seedVoiceSpeakerA = defSp
+                } else if let firstCustom = seedVoiceCustomVoices.first {
+                    seedVoiceSpeakerA = firstCustom.id
+                }
             }
         } catch {
             seedVoiceStatusMessage = "加载音色库失败：\(error.localizedDescription)"
@@ -3669,10 +3735,11 @@ final class AppViewModel: ObservableObject {
         seedVoiceStatusIsError = false
         defer { isSynthesizingSeedVoice = false }
 
+        seedVoiceEngine = "doubao_tts_2_0"
         let all = seedVoiceCustomVoices + seedVoicePresetVoices
         let spLabel = all.first(where: { $0.id == seedVoiceSpeakerA })?.label ?? seedVoiceSpeakerA
         var body: [String: Any] = [
-            "engine": seedVoiceEngine,
+            "engine": "doubao_tts_2_0",
             "mode": dialogueTurns != nil ? "dialogue" : "single",
             "text": seedVoiceText,
             "speaker": seedVoiceSpeakerA,
@@ -3725,6 +3792,8 @@ final class AppViewModel: ObservableObject {
         panel.message = "选择需要自动拆解并配乐/配音效的视频文件"
         if panel.runModal() == .OK, let url = panel.url {
             seedScoringVideoPath = url.path
+            seedScoringRunId = ""
+            seedScoringJobId = ""
             seedScoringOutputPath = ""
             seedScoringStatusMessage = "已加载视频：\(url.lastPathComponent)"
             seedScoringStatusIsError = false
@@ -3748,10 +3817,74 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    var currentSeedScoringVisionSpec: SeedScoringVisionModelOption {
+        seedScoringVisionModels.first(where: { $0.id == seedScoringVisionModel })
+            ?? seedScoringVisionModels.first
+            ?? SeedScoringVisionModelOption(
+                id: "agy:gemini-4-neon",
+                provider: "google",
+                name: "Google · Gemini 4 Neon（推荐）",
+                efforts: ["low", "medium", "high", "xhigh"],
+                defaultEffort: "high"
+            )
+    }
+
+    func syncSeedScoringReasoningEffort() {
+        let spec = currentSeedScoringVisionSpec
+        guard !spec.efforts.isEmpty else { return }
+        if !spec.efforts.contains(seedScoringReasoningEffort) {
+            seedScoringReasoningEffort = spec.defaultEffort
+        }
+    }
+
+    func saveSeedScoringKimiConfig() async {
+        var body: [String: Any] = [:]
+        let keyTrim = seedScoringKimiApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlTrim = seedScoringKimiBaseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !keyTrim.isEmpty { body["api_key"] = keyTrim }
+        if !urlTrim.isEmpty { body["base_url"] = urlTrim }
+        do {
+            let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/seed-scoring/kimi-config", body: body)
+            seedScoringKimiConfigured = (obj["configured"] as? Bool) ?? false
+            if let bu = obj["base_url"] as? String, !bu.isEmpty {
+                seedScoringKimiBaseUrl = bu
+            }
+            seedScoringKimiApiKey = ""
+            seedScoringStatusMessage = seedScoringKimiConfigured ? "Kimi API 密钥已保存并就绪" : "已保存 Kimi 配置（尚未检测到有效密钥）"
+            seedScoringStatusIsError = !seedScoringKimiConfigured
+        } catch {
+            seedScoringStatusMessage = "保存 Kimi 密钥失败：\(error.localizedDescription)"
+            seedScoringStatusIsError = true
+        }
+    }
+
     func loadSeedScoringBootstrap() async {
         do {
             let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/seed-scoring/bootstrap")
             seedScoringHistory = parseSeedScoringHistory(obj["history"])
+            seedScoringKimiConfigured = (obj["kimi_configured"] as? Bool) ?? false
+            if let bu = obj["kimi_base_url"] as? String, !bu.isEmpty {
+                seedScoringKimiBaseUrl = bu
+            }
+            if let rawModels = obj["vision_models"] as? [[String: Any]], !rawModels.isEmpty {
+                let parsed: [SeedScoringVisionModelOption] = rawModels.compactMap { d in
+                    guard let id = d["id"] as? String, !id.isEmpty else { return nil }
+                    return SeedScoringVisionModelOption(
+                        id: id,
+                        provider: (d["provider"] as? String) ?? "google",
+                        name: (d["name"] as? String) ?? id,
+                        efforts: (d["efforts"] as? [String]) ?? [],
+                        defaultEffort: (d["default_effort"] as? String) ?? "high"
+                    )
+                }
+                if !parsed.isEmpty {
+                    seedScoringVisionModels = parsed
+                    if !parsed.contains(where: { $0.id == seedScoringVisionModel }) {
+                        seedScoringVisionModel = parsed[0].id
+                    }
+                    syncSeedScoringReasoningEffort()
+                }
+            }
         } catch {
             // Non-fatal
         }
@@ -3772,7 +3905,9 @@ final class AppViewModel: ObservableObject {
     func analyzeVideoForSeedScoring() async -> Bool {
         guard !isAnalyzingSeedScoring, !seedScoringVideoPath.isEmpty else { return false }
         isAnalyzingSeedScoring = true
-        seedScoringStatusMessage = "正在调用多模态大模型逐镜拆解视频与情绪时间戳…"
+        let spec = currentSeedScoringVisionSpec
+        let effortSuffix = spec.efforts.isEmpty ? "" : "（\(seedScoringReasoningEffort)）"
+        seedScoringStatusMessage = "正在调用 \(spec.name)\(effortSuffix) 逐镜拆解视频与情绪时间戳…"
         seedScoringStatusIsError = false
         defer { isAnalyzingSeedScoring = false }
 
@@ -3783,7 +3918,8 @@ final class AppViewModel: ObservableObject {
                 body: [
                     "video_path": seedScoringVideoPath,
                     "style_hint": seedScoringStyleHint,
-                    "vision_provider": "agy.neon4"
+                    "vision_model": seedScoringVisionModel,
+                    "reasoning_effort": seedScoringReasoningEffort
                 ]
             )
             seedScoringOverallMood = (obj["overall_mood"] as? String) ?? ""
@@ -3801,7 +3937,8 @@ final class AppViewModel: ObservableObject {
                     )
                 }
             }
-            seedScoringStatusMessage = "视频拆解完成（共 \(seedScoringTimeline.count) 段时间戳），可微调提示词后点击生成配乐"
+            let usedLabel = (obj["model_label"] as? String) ?? spec.name
+            seedScoringStatusMessage = "\(usedLabel) 拆解完成（共 \(seedScoringTimeline.count) 段时间戳），可微调提示词后点击生成配乐"
             seedScoringStatusIsError = false
             return true
         } catch {
@@ -3815,7 +3952,9 @@ final class AppViewModel: ObservableObject {
     func renderSeedScoringVideo() async -> Bool {
         guard !isRenderingSeedScoring, !seedScoringVideoPath.isEmpty else { return false }
         isRenderingSeedScoring = true
-        seedScoringStatusMessage = "正在执行：声画分离 → 静音视频+提示词送 Seed Audio 1.5 → 侧链闪避合回原语音…"
+        seedScoringStatusMessage = seedScoringEnableDucking
+            ? "正在执行：声画分离 → 静音视频+提示词送 Seed Audio 1.5 → 侧链闪避合回原语音…"
+            : "正在执行：声画分离 → 静音视频+提示词送 Seed Audio 1.5 → 平稳混音合回原语音…"
         seedScoringStatusIsError = false
         defer { isRenderingSeedScoring = false }
 
@@ -3841,11 +3980,23 @@ final class AppViewModel: ObservableObject {
                     "audio_provider": seedScoringProvider,
                     "bgm_volume_db": seedScoringBgmDb,
                     "sfx_volume_db": seedScoringSfxDb,
+                    "enable_ducking": seedScoringEnableDucking,
                     "duck_ratio": seedScoringDuckRatio,
+                    "run_id": seedScoringRunId,
+                    "job_id": seedScoringJobId,
                     "timeline": timelinePayload
-                ]
+                ],
+                timeout: 1200
             )
             seedScoringHistory = parseSeedScoringHistory(obj["history"])
+            if let rawBatch = obj["batch"],
+               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
+                upsertBatch(decoded)
+                if currentBatch?.id == decoded.id {
+                    currentBatch = decoded
+                }
+            }
             if let outVid = obj["output_video"] as? String, !outVid.isEmpty {
                 seedScoringOutputPath = outVid
                 previewVideoPath = outVid
@@ -3875,6 +4026,7 @@ final class AppViewModel: ObservableObject {
         audioProvider: String = "jimeng.seed_audio_15",
         bgmVolumeDb: Double = -14.0,
         sfxVolumeDb: Double = -8.0,
+        enableDucking: Bool = true,
         duckRatio: Double = 4.0
     ) async -> Bool {
         guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
@@ -3895,6 +4047,7 @@ final class AppViewModel: ObservableObject {
             "audio_provider": audioProvider,
             "bgm_volume_db": bgmVolumeDb,
             "sfx_volume_db": sfxVolumeDb,
+            "enable_ducking": enableDucking,
             "duck_ratio": duckRatio
         ]
         if let refPath = lockedRefs[.referenceAudio]?.path, !refPath.isEmpty {

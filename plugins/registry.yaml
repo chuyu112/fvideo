@@ -117,6 +117,10 @@ providers:
     type: custom
     enabled: true
 
+  kimi.vision:
+    type: custom
+    enabled: true
+
   dreamina.video:
     type: custom
     enabled: true
@@ -164,6 +168,10 @@ routes:
     - grok.3
   vision.analyze:
     - agy.neon4
+    - agy.hydrogen
+    - agy.carbon
+    - agy.orchestrator
+    - kimi.vision
   image.generate:
     - libtv.seedream
     - flova.cli
@@ -193,6 +201,7 @@ concurrency_limits:
   agy.orchestrator: 10
   grok.build: 2
   kimi.k2: 20
+  kimi.vision: 6
   glm.4: 20
   grok.3: 15
   jimeng.seed_audio_15: 8

@@ -2,6 +2,14 @@ import AppKit
 import AVKit
 import SwiftUI
 
+struct SeedScoringVisionModelOption: Identifiable, Hashable {
+    let id: String
+    let provider: String
+    let name: String
+    let efforts: [String]
+    let defaultEffort: String
+}
+
 struct SeedScoringTimelineItem: Identifiable {
     let id = UUID()
     let startSec: Double
@@ -33,6 +41,32 @@ struct SeedScoringPluginView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var rightTab: Int = 0 // 0 = 配置与流程, 1 = 历史成片
+    @State private var showKimiApiSheet: Bool = false
+
+    private func scoringEffortLabel(_ effort: String, isKimi: Bool) -> String {
+        if isKimi {
+            return effort == "low" ? "low（瞬时模式 · 快速直出）" : "high（深度思考 · Thinking）"
+        }
+        switch effort {
+        case "low": return "low（低 · 极速）"
+        case "medium": return "medium（中 · 均衡）"
+        case "high": return "high（高 · 推荐）"
+        case "xhigh": return "xhigh（超高 · 深思）"
+        default: return effort
+        }
+    }
+
+    private var currentVisionBadge: String {
+        let spec = vm.currentSeedScoringVisionSpec
+        let shortName = spec.name
+            .replacingOccurrences(of: "（推荐）", with: "")
+            .replacingOccurrences(of: "（轻量快速）", with: "")
+            .replacingOccurrences(of: "（多模态看片）", with: "")
+        if spec.efforts.isEmpty {
+            return shortName
+        }
+        return "\(shortName) · \(vm.seedScoringReasoningEffort)"
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,6 +105,19 @@ struct SeedScoringPluginView: View {
                 }
             }
             Spacer()
+            HStack(spacing: 5) {
+                Image(systemName: "brain.head.profile")
+                    .font(.caption2)
+                    .foregroundColor(.purple)
+                Text(currentVisionBadge)
+                    .font(.caption2.bold())
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.purple.opacity(0.10))
+            .clipShape(Capsule())
+
             if !vm.health.jimengLoggedIn && vm.seedScoringProvider == "jimeng.seed_audio_15" {
                 Button(vm.isLoggingInJimeng ? "授权中…" : "先登录即梦") {
                     vm.triggerJimengLogin()
@@ -107,26 +154,48 @@ struct SeedScoringPluginView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
 
-                            if let batchJobs = vm.currentBatch?.jobs {
-                                let validJobs = batchJobs.filter {
-                                    $0.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
-                                }
-                                if !validJobs.isEmpty {
-                                    Menu {
-                                        ForEach(validJobs) { j in
-                                            if let p = j.outputPath {
-                                                Button("#\(j.index) \(j.region) · \(URL(fileURLWithPath: p).lastPathComponent)") {
-                                                    vm.seedScoringVideoPath = p
-                                                    vm.seedScoringOutputPath = ""
-                                                }
+                            let allValidJobs: [(run: BatchRecord, job: BatchJob, videoPath: String)] = vm.batches
+                                .sorted { $0.createdAt > $1.createdAt }
+                                .flatMap { run in
+                                    run.jobs.compactMap { j -> (BatchRecord, BatchJob, String)? in
+                                        // Prefer original pre-scored video if re-scoring an already-scored task
+                                        let candidate: String? = {
+                                            if j.isScored,
+                                               let orig = j.originalOutputPath,
+                                               !orig.isEmpty,
+                                               FileManager.default.fileExists(atPath: orig) {
+                                                return orig
                                             }
-                                        }
-                                    } label: {
-                                        Label("从当前批次选择", systemImage: "list.bullet.rectangle")
-                                            .font(.caption)
+                                            if let out = j.outputPath,
+                                               !out.isEmpty,
+                                               FileManager.default.fileExists(atPath: out) {
+                                                return out
+                                            }
+                                            return nil
+                                        }()
+                                        guard let p = candidate else { return nil }
+                                        return (run, j, p)
                                     }
-                                    .controlSize(.small)
                                 }
+                            if !allValidJobs.isEmpty {
+                                Menu {
+                                    ForEach(Array(allValidJobs.enumerated()), id: \.offset) { _, item in
+                                        let j = item.job
+                                        let fileName = URL(fileURLWithPath: item.videoPath).lastPathComponent
+                                        let shortTitle = j.title.isEmpty ? fileName : String(j.title.prefix(16))
+                                        let scoredTag = j.isScored ? " [🎵已配乐·选原片重配]" : ""
+                                        Button("\(j.region) · \(shortTitle)\(scoredTag) — \(fileName)") {
+                                            vm.seedScoringVideoPath = item.videoPath
+                                            vm.seedScoringRunId = item.run.id
+                                            vm.seedScoringJobId = j.id
+                                            vm.seedScoringOutputPath = ""
+                                        }
+                                    }
+                                } label: {
+                                    Label("从任务列表选择（\(allValidJobs.count)）", systemImage: "list.bullet.rectangle")
+                                        .font(.caption)
+                                }
+                                .controlSize(.small)
                             }
                             Spacer()
                             if !vm.seedScoringVideoPath.isEmpty {
@@ -302,6 +371,76 @@ struct SeedScoringPluginView: View {
             if rightTab == 0 {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        // 看片拆解大模型 & 推理深度（单独选择）
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("看片拆解大模型（第 ① 步）")
+                                .font(.caption.bold())
+                                .foregroundColor(.secondary)
+                            Picker("", selection: $vm.seedScoringVisionModel) {
+                                Section("Google · Gemini 4 多模态") {
+                                    ForEach(vm.seedScoringVisionModels.filter { $0.provider == "google" }) { m in
+                                        Text(m.name).tag(m.id)
+                                    }
+                                }
+                                Section("Kimi · Moonshot 多模态") {
+                                    ForEach(vm.seedScoringVisionModels.filter { $0.provider == "kimi" }) { m in
+                                        Text(m.name).tag(m.id)
+                                    }
+                                }
+                            }
+                            .labelsHidden()
+                            .onChange(of: vm.seedScoringVisionModel) { _ in
+                                vm.syncSeedScoringReasoningEffort()
+                            }
+
+                            let spec = vm.currentSeedScoringVisionSpec
+                            let isKimi = spec.provider == "kimi"
+                            if !spec.efforts.isEmpty {
+                                HStack {
+                                    Text("推理深度（Reasoning Effort）")
+                                        .font(.caption2.bold())
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text(vm.seedScoringReasoningEffort)
+                                        .font(.caption2.bold().monospaced())
+                                        .foregroundColor(.purple)
+                                }
+                                Picker("", selection: $vm.seedScoringReasoningEffort) {
+                                    ForEach(spec.efforts, id: \.self) { eff in
+                                        Text(scoringEffortLabel(eff, isKimi: isKimi)).tag(eff)
+                                    }
+                                }
+                                .labelsHidden()
+                            } else {
+                                Text("当前 Orchestrator Neon 使用内置推理档位")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                            }
+
+                            if isKimi {
+                                HStack(spacing: 8) {
+                                    HStack(spacing: 4) {
+                                        Circle()
+                                            .fill(vm.seedScoringKimiConfigured ? Color.green : Color.orange)
+                                            .frame(width: 7, height: 7)
+                                        Text(vm.seedScoringKimiConfigured ? "Kimi 已配密钥" : "未配 Kimi 密钥")
+                                            .font(.caption2.bold())
+                                    }
+                                    Spacer()
+                                    Button(action: { showKimiApiSheet.toggle() }) {
+                                        Label("Kimi 密钥", systemImage: "key.fill")
+                                            .font(.caption2)
+                                    }
+                                    .controlSize(.small)
+                                    .popover(isPresented: $showKimiApiSheet, arrowEdge: .bottom) {
+                                        kimiApiPopover
+                                    }
+                                }
+                            }
+                        }
+
+                        Divider()
+
                         VStack(alignment: .leading, spacing: 6) {
                             Text("配乐出轨模式")
                                 .font(.caption.bold())
@@ -328,7 +467,7 @@ struct SeedScoringPluginView: View {
                         Divider()
 
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("混音与人声闪避（FFmpeg 侧链压缩）")
+                            Text("混音与人声闪避（FFmpeg）")
                                 .font(.caption.bold())
                                 .foregroundColor(.secondary)
 
@@ -348,12 +487,24 @@ struct SeedScoringPluginView: View {
                                 Slider(value: $vm.seedScoringSfxDb, in: -18...(-2), step: 1)
                             }
 
-                            HStack {
-                                Text("人声闪避压低倍率 \(String(format: "%.1f", vm.seedScoringDuckRatio)):1")
-                                    .font(.caption.monospacedDigit())
-                                Spacer()
+                            Toggle("人声闪避（说话压低 BGM · 空镜推起）", isOn: $vm.seedScoringEnableDucking)
+                                .font(.caption)
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+
+                            if vm.seedScoringEnableDucking {
+                                HStack {
+                                    Text("人声闪避压低倍率 \(String(format: "%.1f", vm.seedScoringDuckRatio)):1")
+                                        .font(.caption.monospacedDigit())
+                                    Spacer()
+                                }
+                                Slider(value: $vm.seedScoringDuckRatio, in: 2...8, step: 0.5)
+                            } else {
+                                Text("已关闭人声闪避：BGM 按上方音量全程平稳铺底，不做自动压低/推起。")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            Slider(value: $vm.seedScoringDuckRatio, in: 2...8, step: 0.5)
                         }
 
                         Divider()
@@ -362,7 +513,11 @@ struct SeedScoringPluginView: View {
                             Text("自动流水线说明")
                                 .font(.caption.bold())
                                 .foregroundColor(.secondary)
-                            Text("1. 大模型看视频，按时间段拆解镜头情绪与动作拟音，组装带时间戳提示词。\n2. FFmpeg 提取原视频人声轨（无损 WAV），并导出 720p 纯静音视频代理。\n3. 仅把静音视频 + 时间戳提示词送入 Seed Audio 1.5，彻底避免模型抢读/破坏原人声。\n4. FFmpeg 自动侧链闪避（人声开口时配乐压低、空镜处推起）+ `-c:v copy` 无损合成终版。")
+                            Text(
+                                vm.seedScoringEnableDucking
+                                    ? "1. 大模型看视频，按时间段拆解镜头情绪与动作拟音，组装带时间戳提示词。\n2. FFmpeg 提取原视频人声轨（无损 WAV），并导出 720p 纯静音视频代理。\n3. 仅把静音视频 + 时间戳提示词送入 Seed Audio 1.5，彻底避免模型抢读/破坏原人声。\n4. FFmpeg 自动侧链闪避（人声开口时配乐压低、空镜处推起）+ `-c:v copy` 无损合成终版。"
+                                    : "1. 大模型看视频，按时间段拆解镜头情绪与动作拟音，组装带时间戳提示词。\n2. FFmpeg 提取原视频人声轨（无损 WAV），并导出 720p 纯静音视频代理。\n3. 仅把静音视频 + 时间戳提示词送入 Seed Audio 1.5，彻底避免模型抢读/破坏原人声。\n4. FFmpeg 按设定配乐音量平稳混音合回原人声（已关闭闪避）+ `-c:v copy` 无损合成终版。"
+                            )
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -442,5 +597,35 @@ struct SeedScoringPluginView: View {
                 }
             }
         }
+    }
+
+    private var kimiApiPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Moonshot Kimi K2.5 API 配置")
+                .font(.subheadline.bold())
+            Text("填入 Moonshot 平台（platform.moonshot.cn）的 API Key。密钥仅保存在本地 workspace，不会被提交到 GitHub。")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            SecureField("sk-xxxxxxxxxxxxxxxx（Kimi API Key）", text: $vm.seedScoringKimiApiKey)
+                .textFieldStyle(.roundedBorder)
+                .font(.caption)
+            TextField("Base URL（默认 https://api.moonshot.cn/v1）", text: $vm.seedScoringKimiBaseUrl)
+                .textFieldStyle(.roundedBorder)
+                .font(.caption)
+            HStack {
+                Spacer()
+                Button("保存密钥") {
+                    Task {
+                        await vm.saveSeedScoringKimiConfig()
+                        showKimiApiSheet = false
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(14)
+        .frame(width: 340)
     }
 }

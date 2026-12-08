@@ -228,12 +228,29 @@ def save_doubao_tts_config(
         except Exception:
             existing = {}
 
+    # Switching auth mode via UI:
+    # - Providing a new non-empty single `api_key` without app creds clears stale app_id/access_key
+    # - Providing `app_id` + `access_key` without `api_key` clears any stale `api_key` so it won't shadow them
+    has_new_api_key = bool(api_key is not None and api_key.strip())
+    has_new_app_creds = bool(
+        (app_id is not None and app_id.strip()) and (access_key is not None and access_key.strip())
+    )
+
     if api_key is not None:
         existing["api_key"] = api_key.strip()
+    elif has_new_app_creds:
+        existing["api_key"] = ""
+
     if app_id is not None:
         existing["app_id"] = app_id.strip()
+    elif has_new_api_key and access_key is None:
+        existing["app_id"] = ""
+
     if access_key is not None:
         existing["access_key"] = access_key.strip()
+    elif has_new_api_key and app_id is None:
+        existing["access_key"] = ""
+
     if default_speaker is not None and default_speaker.strip():
         existing["default_speaker"] = default_speaker.strip()
     if resource_id is not None:
@@ -347,6 +364,14 @@ class DoubaoTTS2Provider(BaseProvider):
                 async with client.stream("POST", endpoint, headers=headers, json=body) as resp:
                     if resp.status_code in {401, 403}:
                         err_text = (await resp.aread()).decode(errors="ignore")[:300]
+                        if "Invalid X-Api-Key" in err_text or "45000010" in err_text:
+                            raise NonRetryableTransportError(
+                                "API 密钥无效 (HTTP 401)：请点右上角「API 密钥」填入火山引擎【豆包语音】控制台的真实 API Key（36位UUID）或旧版 AppID + Access Token"
+                            )
+                        if "resource" in err_text.lower() or "grant" in err_text.lower():
+                            raise NonRetryableTransportError(
+                                f"语音资源包或复刻音色未授权 ({resource_id})：请确认该账号已开通豆包语音合成/声音复刻 2.0 且音色属于该账号 ({err_text})"
+                            )
                         raise NonRetryableTransportError(
                             f"豆包语音 2.0 鉴权失败 (HTTP {resp.status_code})，请检查 API Key / AppID / Resource-Id：{err_text}"
                         )

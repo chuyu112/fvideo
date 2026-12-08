@@ -582,6 +582,7 @@ class MediaProcessPool:
         duck_ratio: float = 4.0,
         duck_attack_ms: float = 30.0,
         duck_release_ms: float = 350.0,
+        enable_ducking: bool = True,
         vocal_highpass_hz: int = 80,
     ) -> dict[str, Any]:
         """
@@ -611,34 +612,58 @@ class MediaProcessPool:
         pad_trim = f"apad=whole_dur={dur:.3f},atrim=0:{dur:.3f},asetpts=PTS-STARTPTS"
         fmt_norm = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
 
+        do_duck = bool(enable_ducking) and float(duck_ratio) > 1.0
+
         if has_vocal and has_bgm and has_sfx:
             mix_mode = "dual_pass"
             inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path), "-i", str(sfx_path)])
-            fc = (
-                f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
-                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
-                f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
-                f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
-                f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
-                f"[3:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
-                "[v_mix][bgm_ducked][sfx_lvl]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
-                "alimiter=limit=0.95[a_out]"
-            )
+            if do_duck:
+                fc = (
+                    f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                    f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
+                    f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
+                    f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
+                    f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
+                    f"[3:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                    "[v_mix][bgm_ducked][sfx_lvl]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
+                    "alimiter=limit=0.95[a_out]"
+                )
+            else:
+                fc = (
+                    f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                    f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm}[v_mix];"
+                    f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
+                    f"[3:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                    "[v_mix][bgm_base][sfx_lvl]amix=inputs=3:duration=first:dropout_transition=0:normalize=0,"
+                    "alimiter=limit=0.95[a_out]"
+                )
         elif has_vocal and has_bgm:
             mix_mode = "bgm_only"
             inputs.extend(["-i", str(vocal_path), "-i", str(bgm_path)])
-            fc = (
-                f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
-                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
-                f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
-                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
-                f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
-                f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
-                "[v_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-                "alimiter=limit=0.95[a_out]"
-            )
+            if do_duck:
+                fc = (
+                    f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                    f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm},asplit=2[v_mix][v_sc];"
+                    f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
+                    f"[bgm_base][v_sc]sidechaincompress=threshold={duck_threshold}:ratio={duck_ratio}"
+                    f":attack={duck_attack_ms}:release={duck_release_ms}[bgm_ducked];"
+                    "[v_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                    "alimiter=limit=0.95[a_out]"
+                )
+            else:
+                fc = (
+                    f"[1:a]highpass=f={int(vocal_highpass_hz)},{pad_trim},"
+                    f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,{fmt_norm}[v_mix];"
+                    f"[2:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                    f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
+                    "[v_mix][bgm_base]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                    "alimiter=limit=0.95[a_out]"
+                )
         elif has_vocal and has_sfx:
             mix_mode = "vocal_sfx"
             inputs.extend(["-i", str(vocal_path), "-i", str(sfx_path)])
@@ -691,7 +716,7 @@ class MediaProcessPool:
         if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
             raise NonRetryableTransportError(f"ffmpeg mix_commercial_tracks failed: {stderr[-300:]}")
         meta = await self.probe(dst)
-        return {"output_path": str(dst), "mix_mode": mix_mode, "probe": meta}
+        return {"output_path": str(dst), "mix_mode": mix_mode, "enable_ducking": do_duck, "probe": meta}
 
     async def mux_audio_video(
         self,
@@ -2849,6 +2874,7 @@ class MediaPoolProvider(BaseProvider):
                 duck_ratio=float(req.payload.get("duck_ratio", 4.0)),
                 duck_attack_ms=float(req.payload.get("duck_attack_ms", 30.0)),
                 duck_release_ms=float(req.payload.get("duck_release_ms", 350.0)),
+                enable_ducking=bool(req.payload.get("enable_ducking", True)),
                 vocal_highpass_hz=int(req.payload.get("vocal_highpass_hz", 80)),
             )
         elif op == "mux_audio_video":

@@ -409,8 +409,8 @@ class JimengAudioProvider(BaseProvider):
         binary: str = "dreamina-canvas",
         profile: str = "default",
         region: str = "cn",
-        timeout_sec: float = 180.0,
-        retry_backoffs: tuple[float, ...] = (5.0, 15.0),
+        timeout_sec: float = 240.0,
+        retry_backoffs: tuple[float, ...] = (5.0, 15.0, 20.0),
         runner: CommandRunner | None = None,
     ) -> None:
         self.name = name

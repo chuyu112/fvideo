@@ -172,9 +172,20 @@ struct VideoTasksView: View {
                         .help(curTitle)
                 }.width(min: 112, ideal: 210)
                 TableColumn("状态") { row in
-                    Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
-                        .help(row.job.error ?? row.job.detail)
-                }.width(min: 68, ideal: 88)
+                    HStack(spacing: 4) {
+                        Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
+                        if row.job.isScored {
+                            Text("🎵已配乐")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.pink.opacity(0.16))
+                                .foregroundColor(.pink)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .help(row.job.error ?? row.job.detail)
+                }.width(min: 88, ideal: 120)
                 TableColumn("时长") { row in
                     Text(editableJob(row).duration.map { "\($0)s" } ?? "—").monospacedDigit()
                 }.width(42)
@@ -532,6 +543,16 @@ private struct JobCardView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
+                if job.isScored {
+                    Label("已配乐", systemImage: "music.note")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.pink.opacity(0.16))
+                        .foregroundColor(.pink)
+                        .clipShape(Capsule())
+                        .help(job.scoredVideoPath ?? job.outputPath ?? "已通过 Seed Audio 1.5 配乐")
+                }
                 Text(isStopped ? "已停止" : job.displayStatus)
                     .font(.caption2.bold())
                     .padding(.horizontal, 8)
@@ -644,6 +665,35 @@ private struct JobCardView: View {
                         .foregroundColor(.indigo)
                         .lineLimit(1)
                 }
+            }
+
+            if job.isScored,
+               let scoredPath = (job.scoredVideoPath ?? job.outputPath),
+               FileManager.default.fileExists(atPath: scoredPath) {
+                HStack(spacing: 6) {
+                    Image(systemName: "music.note.tv.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(.pink)
+                    Text("配乐成片：\(URL(fileURLWithPath: scoredPath).lastPathComponent)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundColor(.pink)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("打开播放") {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: scoredPath))
+                    }
+                    .controlSize(.mini)
+                    .buttonStyle(.bordered)
+                    Button("Finder 定位") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: scoredPath)])
+                    }
+                    .controlSize(.mini)
+                    .buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.pink.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
             }
 
             let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1625,11 +1675,17 @@ private struct VideoPostEditSheet: View {
                                 Slider(value: $vm.postSfxVolumeDb, in: -14...(-2), step: 1)
                             }
 
-                            Text("闪避 \(Int(vm.postDuckRatio)):1")
-                                .font(.caption.monospacedDigit())
-                                .frame(width: 60, alignment: .leading)
-                            Slider(value: $vm.postDuckRatio, in: 2...8, step: 1)
-                                .frame(width: 80)
+                            Toggle("闪避", isOn: $vm.postEnableDucking)
+                                .font(.caption)
+                                .toggleStyle(.checkbox)
+                                .help("开启人声闪避（说话时压低 BGM、空镜自动推起）")
+                            if vm.postEnableDucking {
+                                Text("\(Int(vm.postDuckRatio)):1")
+                                    .font(.caption.monospacedDigit())
+                                    .frame(width: 28, alignment: .leading)
+                                Slider(value: $vm.postDuckRatio, in: 2...8, step: 1)
+                                    .frame(width: 72)
+                            }
                         }
                     }
 
@@ -1725,6 +1781,7 @@ private struct VideoPostEditSheet: View {
                                     audioProvider: vm.postAudioProvider,
                                     bgmVolumeDb: vm.postBgmVolumeDb,
                                     sfxVolumeDb: vm.postSfxVolumeDb,
+                                    enableDucking: vm.postEnableDucking,
                                     duckRatio: vm.postDuckRatio
                                 )
                             }
