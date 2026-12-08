@@ -92,6 +92,22 @@ def load_doubao_tts_config(config_path: Path | None = None) -> dict[str, Any]:
         or os.environ.get("VOLC_TTS_ENDPOINT", "").strip()
         or DOUBAO_TTS_ENDPOINT
     )
+    custom_voices_raw = file_cfg.get("custom_voices")
+    custom_voices: list[dict[str, str]] = []
+    if isinstance(custom_voices_raw, list):
+        for item in custom_voices_raw:
+            if isinstance(item, dict) and str(item.get("id") or "").strip():
+                vid = str(item["id"]).strip()
+                custom_voices.append(
+                    {
+                        "id": vid,
+                        "label": str(item.get("label") or vid).strip(),
+                        "note": str(item.get("note") or "").strip(),
+                        "resource_id": str(item.get("resource_id") or infer_resource_id(vid)).strip(),
+                        "is_custom": "true",
+                    }
+                )
+
     return {
         "api_key": api_key,
         "app_id": app_id,
@@ -99,8 +115,97 @@ def load_doubao_tts_config(config_path: Path | None = None) -> dict[str, Any]:
         "default_speaker": default_speaker,
         "resource_id": resource_id,
         "endpoint": endpoint,
+        "custom_voices": custom_voices,
         "configured": bool(api_key or (app_id and access_key)),
     }
+
+
+def upsert_custom_voice(
+    *,
+    voice_id: str,
+    label: str,
+    note: str = "",
+    resource_id: str = "",
+    config_path: Path | None = None,
+) -> dict[str, Any]:
+    vid = voice_id.strip()
+    if not vid:
+        raise ValueError("音色 ID 不能为空")
+    path = config_path or _default_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                existing = raw
+        except Exception:
+            existing = {}
+
+    voices = [v for v in (existing.get("custom_voices") or []) if isinstance(v, dict) and str(v.get("id") or "").strip() != vid]
+    voices.insert(
+        0,
+        {
+            "id": vid,
+            "label": label.strip() or vid,
+            "note": note.strip(),
+            "resource_id": infer_resource_id(vid, resource_id),
+        },
+    )
+    existing["custom_voices"] = voices
+    path.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+    return load_doubao_tts_config(path)
+
+
+def delete_custom_voice(voice_id: str, *, config_path: Path | None = None) -> dict[str, Any]:
+    vid = voice_id.strip()
+    path = config_path or _default_config_path()
+    if path.is_file():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(existing, dict):
+                existing["custom_voices"] = [
+                    v for v in (existing.get("custom_voices") or []) if isinstance(v, dict) and str(v.get("id") or "").strip() != vid
+                ]
+                path.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+    return load_doubao_tts_config(path)
+
+
+def _default_history_path() -> Path:
+    return Path(__file__).resolve().parents[2] / "workspace" / "fvideo_app" / "doubao_tts" / "history.json"
+
+
+def load_tts_history(history_path: Path | None = None) -> list[dict[str, Any]]:
+    path = history_path or _default_history_path()
+    if not path.is_file():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(raw, list):
+            return [x for x in raw if isinstance(x, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def append_tts_history(entry: dict[str, Any], *, history_path: Path | None = None, limit: int = 120) -> list[dict[str, Any]]:
+    path = history_path or _default_history_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    items = load_tts_history(path)
+    items.insert(0, entry)
+    items = items[:limit]
+    path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    return items
+
+
+def delete_tts_history(entry_id: str, *, history_path: Path | None = None) -> list[dict[str, Any]]:
+    path = history_path or _default_history_path()
+    items = [x for x in load_tts_history(path) if str(x.get("id") or "") != entry_id]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    return items
 
 
 def save_doubao_tts_config(
@@ -181,6 +286,7 @@ class DoubaoTTS2Provider(BaseProvider):
         sample_rate = int(req.payload.get("sample_rate") or 24000)
         speech_rate = max(-50, min(100, int(req.payload.get("speech_rate") or 0)))
         loudness_rate = max(-50, min(100, int(req.payload.get("loudness_rate") or 0)))
+        pitch = max(-12, min(12, int(req.payload.get("pitch") or 0)))
         enable_timestamp = bool(req.payload.get("enable_timestamp", True))
         context_text = str(req.payload.get("context_text") or req.payload.get("emotion_instruction") or "").strip()
         uid = str(req.payload.get("uid") or "fvideo_studio")
@@ -208,8 +314,13 @@ class DoubaoTTS2Provider(BaseProvider):
                 "enable_timestamp": enable_timestamp,
             },
         }
+        additions_obj: dict[str, Any] = {}
         if context_text:
-            req_params["additions"] = json.dumps({"context_texts": [context_text]}, ensure_ascii=False)
+            additions_obj["context_texts"] = [context_text]
+        if pitch != 0:
+            additions_obj["post_process"] = {"pitch": pitch}
+        if additions_obj:
+            req_params["additions"] = json.dumps(additions_obj, ensure_ascii=False)
 
         body = {
             "user": {"uid": uid},

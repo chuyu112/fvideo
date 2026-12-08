@@ -477,6 +477,7 @@ class DoubaoTTSRedubReq(BaseModel):
     text: str
     speaker: str = "zh_female_vv_uranus_bigtts"
     context_text: str = ""
+    pitch: int = 0
     speech_rate: int = 0
     loudness_rate: int = 0
     format: str = "mp3"
@@ -486,6 +487,59 @@ class DoubaoTTSRedubReq(BaseModel):
     end_sec: float | None = None
     patch_volume_db: float = 0.0
     resource_id: str = ""
+
+
+class SeedVoiceCustomVoiceReq(BaseModel):
+    voice_id: str
+    label: str
+    note: str = ""
+    resource_id: str = ""
+
+
+class SeedVoiceDialogueTurn(BaseModel):
+    speaker: str
+    speaker_label: str = ""
+    text: str
+    context_text: str = ""
+
+
+class SeedVoiceSynthesizeReq(BaseModel):
+    # doubao_tts_2_0 | seed_audio_15
+    engine: str = "doubao_tts_2_0"
+    # single | dialogue
+    mode: str = "single"
+    text: str = ""
+    speaker: str = "zh_female_vv_uranus_bigtts"
+    speaker_label: str = ""
+    context_text: str = ""
+    pitch: int = 0
+    speech_rate: int = 0
+    loudness_rate: int = 0
+    format: str = "mp3"
+    resource_id: str = ""
+    dialogue_turns: list[SeedVoiceDialogueTurn] = Field(default_factory=list)
+    pause_ms: int = 350
+    use_ref_voice: bool = True
+    expression: str = "自然"
+
+
+class SeedScoringAnalyzeReq(BaseModel):
+    video_path: str
+    style_hint: str = ""
+    vision_provider: str = "agy.neon4"
+
+
+class SeedScoringRenderReq(BaseModel):
+    video_path: str
+    # bgm_only | dual_pass | single_pass
+    mode: str = "dual_pass"
+    bgm_prompt: str = ""
+    sfx_prompt: str = ""
+    audio_provider: str = "jimeng.seed_audio_15"
+    bgm_volume_db: float = -14.0
+    sfx_volume_db: float = -8.0
+    duck_ratio: float = 4.0
+    timeline: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SeedAudioRedubReq(BaseModel):
@@ -3125,6 +3179,7 @@ def build_studio_router() -> APIRouter:
             "has_app_creds": bool(cfg["app_id"] and cfg["access_key"]),
             "default_speaker": cfg["default_speaker"],
             "resource_id": cfg["resource_id"],
+            "custom_voices": cfg.get("custom_voices") or [],
             "speakers": DOUBAO_TTS_2_SPEAKERS,
         }
 
@@ -3146,7 +3201,486 @@ def build_studio_router() -> APIRouter:
             "has_app_creds": bool(cfg["app_id"] and cfg["access_key"]),
             "default_speaker": cfg["default_speaker"],
             "resource_id": cfg["resource_id"],
+            "custom_voices": cfg.get("custom_voices") or [],
             "speakers": DOUBAO_TTS_2_SPEAKERS,
+        }
+
+    @router.get("/seed-voice/bootstrap")
+    async def studio_seed_voice_bootstrap() -> dict[str, Any]:
+        from plugins.custom.doubao_tts import (
+            DOUBAO_TTS_2_SPEAKERS,
+            load_doubao_tts_config,
+            load_tts_history,
+        )
+
+        cfg = load_doubao_tts_config()
+        return {
+            "ok": True,
+            "configured": cfg["configured"],
+            "has_api_key": bool(cfg["api_key"]),
+            "has_app_creds": bool(cfg["app_id"] and cfg["access_key"]),
+            "default_speaker": cfg["default_speaker"],
+            "resource_id": cfg["resource_id"],
+            "custom_voices": cfg.get("custom_voices") or [],
+            "preset_speakers": DOUBAO_TTS_2_SPEAKERS,
+            "history": load_tts_history(),
+        }
+
+    @router.post("/seed-voice/voices")
+    async def studio_seed_voice_upsert_voice(req: SeedVoiceCustomVoiceReq) -> dict[str, Any]:
+        from plugins.custom.doubao_tts import DOUBAO_TTS_2_SPEAKERS, upsert_custom_voice
+
+        if not req.voice_id.strip():
+            raise HTTPException(status_code=400, detail="请填写音色 ID（如 S_xxxx 或官方 2.0 音色名）")
+        cfg = upsert_custom_voice(
+            voice_id=req.voice_id,
+            label=req.label or req.voice_id,
+            note=req.note,
+            resource_id=req.resource_id,
+        )
+        return {
+            "ok": True,
+            "custom_voices": cfg.get("custom_voices") or [],
+            "preset_speakers": DOUBAO_TTS_2_SPEAKERS,
+        }
+
+    @router.delete("/seed-voice/voices/{voice_id}")
+    async def studio_seed_voice_delete_voice(voice_id: str) -> dict[str, Any]:
+        from plugins.custom.doubao_tts import delete_custom_voice
+
+        cfg = delete_custom_voice(voice_id)
+        return {"ok": True, "custom_voices": cfg.get("custom_voices") or []}
+
+    @router.delete("/seed-voice/history/{entry_id}")
+    async def studio_seed_voice_delete_history(entry_id: str) -> dict[str, Any]:
+        from plugins.custom.doubao_tts import delete_tts_history
+
+        items = delete_tts_history(entry_id)
+        return {"ok": True, "history": items}
+
+    @router.post("/seed-voice/synthesize")
+    async def studio_seed_voice_synthesize(req: SeedVoiceSynthesizeReq, request: Request) -> dict[str, Any]:
+        """Standalone Seed Voice Studio plugin: generate voiceover / narration / two-person dialogue
+        by speaker without requiring an active video batch."""
+        from plugins.custom.doubao_tts import (
+            DOUBAO_TTS_2_SPEAKERS,
+            append_tts_history,
+            load_doubao_tts_config,
+        )
+
+        rt = _rt(request)
+        engine = (req.engine or "doubao_tts_2_0").strip().lower()
+        mode = (req.mode or "single").strip().lower()
+        out_dir = _project_root() / "workspace" / "fvideo_app" / "doubao_tts"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        ext = "wav" if req.format == "wav" else "mp3"
+        entry_id = f"sv_{stamp}_{uuid.uuid4().hex[:6]}"
+
+        cfg = load_doubao_tts_config()
+        all_labels: dict[str, str] = {s["id"]: s["label"] for s in DOUBAO_TTS_2_SPEAKERS}
+        for cv in cfg.get("custom_voices") or []:
+            all_labels[cv["id"]] = cv["label"]
+
+        if mode == "dialogue":
+            turns = [t for t in req.dialogue_turns if t.text.strip()]
+            if len(turns) < 1:
+                raise HTTPException(status_code=400, detail="双人对话模式请至少填写 1 句对白")
+            turn_paths: list[str] = []
+            turn_summaries: list[str] = []
+            used_labels: list[str] = []
+            for idx, turn in enumerate(turns, start=1):
+                sp = turn.speaker.strip() or req.speaker
+                sp_label = turn.speaker_label.strip() or all_labels.get(sp, sp)
+                if sp_label not in used_labels:
+                    used_labels.append(sp_label)
+                t_out = out_dir / f"{entry_id}_t{idx:02d}.{ext}"
+                t_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.AUDIO_GENERATE,
+                        run_id="seed_voice_plugin",
+                        node_name=f"seed_voice.dlg.{entry_id}.{idx}",
+                        payload={
+                            "text": turn.text.strip(),
+                            "speaker": sp,
+                            "context_text": turn.context_text.strip() or req.context_text.strip(),
+                            "pitch": req.pitch,
+                            "speech_rate": req.speech_rate,
+                            "loudness_rate": req.loudness_rate,
+                            "format": req.format,
+                            "resource_id": req.resource_id,
+                            "output_path": str(t_out),
+                        },
+                        preferred_provider="doubao.tts_2_0",
+                        allow_fallback=False,
+                        idempotent=False,
+                        timeout_sec=120,
+                    ),
+                    budget_state={},
+                )
+                turn_paths.append(str(t_res.data.get("audio_path") or t_out))
+                turn_summaries.append(f"{sp_label}：{turn.text.strip()}")
+
+            final_out = out_dir / f"dialogue_{stamp}_{entry_id[-6:]}.{ext}"
+            concat_res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS,
+                    run_id="seed_voice_plugin",
+                    node_name=f"seed_voice.concat.{entry_id}",
+                    payload={
+                        "operation": "concat_audio_with_pause",
+                        "file_path": turn_paths[0],
+                        "audio_paths": turn_paths,
+                        "output_path": str(final_out),
+                        "pause_ms": req.pause_ms,
+                    },
+                    input_files=turn_paths,
+                    idempotent=False,
+                ),
+                budget_state={},
+            )
+            audio_path = str(concat_res.data.get("output_path") or final_out)
+            dur_sec = float((concat_res.data.get("probe") or {}).get("duration_sec") or 0.0)
+            summary_text = "\n".join(turn_summaries)
+            speaker_display = " × ".join(used_labels[:3])
+            speaker_id_display = turns[0].speaker
+        else:
+            text = (req.text or "").strip()
+            if not text:
+                raise HTTPException(status_code=400, detail="请输入需要合成的语音/对白/旁白文本")
+            final_out = out_dir / f"voice_{stamp}_{entry_id[-6:]}.{ext}"
+            if engine == "seed_audio_15":
+                ref_audio = ""
+                if req.use_ref_voice:
+                    refs_file = _project_root() / "workspace" / "fvideo_app" / "locked_refs.json"
+                    if refs_file.is_file():
+                        try:
+                            raw_locked = json.loads(refs_file.read_text(encoding="utf-8"))
+                            if isinstance(raw_locked, list):
+                                for item in raw_locked:
+                                    if isinstance(item, dict) and item.get("slot") == "reference_audio":
+                                        ref_audio = str(item.get("path") or "").strip()
+                                        break
+                            elif isinstance(raw_locked, dict):
+                                ref_audio = str(raw_locked.get("reference_audio") or "").strip()
+                        except Exception:
+                            ref_audio = ""
+                sa_payload: dict[str, Any] = {
+                    "mode": "dialogue",
+                    "prompt": text,
+                    "expression": req.expression or "自然",
+                    "speed": req.speech_rate,
+                    "pitch": req.pitch,
+                    "vol": req.loudness_rate,
+                    "output_dir": str(out_dir),
+                }
+                if ref_audio and Path(ref_audio).is_file():
+                    sa_payload["ref_audio"] = ref_audio
+                sa_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.AUDIO_GENERATE,
+                        run_id="seed_voice_plugin",
+                        node_name=f"seed_voice.sa15.{entry_id}",
+                        payload=sa_payload,
+                        input_files=[ref_audio] if (ref_audio and Path(ref_audio).is_file()) else [],
+                        preferred_provider="jimeng.seed_audio_15",
+                        allow_fallback=False,
+                        idempotent=False,
+                        timeout_sec=180,
+                    ),
+                    budget_state={},
+                )
+                audio_path = str(sa_res.data.get("audio_path") or sa_res.artifact_uri or "")
+                if not audio_path or not Path(audio_path).is_file():
+                    raise HTTPException(status_code=500, detail="Seed Audio 1.5 未返回有效音频文件")
+                speaker_display = "花花干声（Seed Audio 1.5）" if ref_audio else "Seed Audio 1.5 默认"
+                speaker_id_display = "jimeng.seed_audio_15"
+            else:
+                tts_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.AUDIO_GENERATE,
+                        run_id="seed_voice_plugin",
+                        node_name=f"seed_voice.tts2.{entry_id}",
+                        payload={
+                            "text": text,
+                            "speaker": req.speaker,
+                            "context_text": req.context_text,
+                            "pitch": req.pitch,
+                            "speech_rate": req.speech_rate,
+                            "loudness_rate": req.loudness_rate,
+                            "format": req.format,
+                            "resource_id": req.resource_id,
+                            "output_path": str(final_out),
+                        },
+                        preferred_provider="doubao.tts_2_0",
+                        allow_fallback=False,
+                        idempotent=False,
+                        timeout_sec=120,
+                    ),
+                    budget_state={},
+                )
+                audio_path = str(tts_res.data.get("audio_path") or final_out)
+                speaker_id_display = str(tts_res.data.get("speaker") or req.speaker)
+                speaker_display = req.speaker_label.strip() or all_labels.get(speaker_id_display, speaker_id_display)
+
+            dur_sec = 0.0
+            try:
+                probe_res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id="seed_voice_plugin",
+                        node_name=f"seed_voice.probe.{entry_id}",
+                        payload={"operation": "probe", "file_path": audio_path},
+                        input_files=[audio_path],
+                        idempotent=False,
+                    ),
+                    budget_state={},
+                )
+                dur_sec = float((probe_res.data or {}).get("duration_sec") or 0.0)
+            except Exception:
+                dur_sec = 0.0
+            summary_text = text
+
+        entry = {
+            "id": entry_id,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "engine": engine,
+            "mode": mode,
+            "speaker_id": speaker_id_display,
+            "speaker_label": speaker_display,
+            "text": summary_text,
+            "context_text": req.context_text,
+            "pitch": req.pitch,
+            "speech_rate": req.speech_rate,
+            "loudness_rate": req.loudness_rate,
+            "audio_path": audio_path,
+            "duration_sec": round(dur_sec, 2),
+            "char_count": len(summary_text.replace("\n", "")),
+        }
+        history = append_tts_history(entry)
+        return {
+            "ok": True,
+            "entry": entry,
+            "audio_path": audio_path,
+            "history": history,
+        }
+
+    def _seed_scoring_history_path() -> Path:
+        return _project_root() / "workspace" / "fvideo_app" / "seed_scoring" / "history.json"
+
+    def _load_seed_scoring_history() -> list[dict[str, Any]]:
+        hp = _seed_scoring_history_path()
+        if not hp.is_file():
+            return []
+        try:
+            raw = json.loads(hp.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                return [x for x in raw if isinstance(x, dict)]
+        except Exception:
+            pass
+        return []
+
+    def _save_seed_scoring_history(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        hp = _seed_scoring_history_path()
+        hp.parent.mkdir(parents=True, exist_ok=True)
+        trimmed = items[:100]
+        hp.write_text(json.dumps(trimmed, ensure_ascii=False, indent=2), encoding="utf-8")
+        return trimmed
+
+    @router.get("/seed-scoring/bootstrap")
+    async def studio_seed_scoring_bootstrap() -> dict[str, Any]:
+        return {
+            "ok": True,
+            "history": _load_seed_scoring_history(),
+        }
+
+    @router.delete("/seed-scoring/history/{entry_id}")
+    async def studio_seed_scoring_delete_history(entry_id: str) -> dict[str, Any]:
+        items = [x for x in _load_seed_scoring_history() if str(x.get("id") or "") != entry_id]
+        return {"ok": True, "history": _save_seed_scoring_history(items)}
+
+    @router.post("/seed-scoring/analyze")
+    async def studio_seed_scoring_analyze(req: SeedScoringAnalyzeReq, request: Request) -> dict[str, Any]:
+        """Step 1 of Seed Audio 1.5 Scoring Tool:
+        Feed video to multimodal vision LLM (agy.neon4) to break down shots, mood, foley cues,
+        and assemble timestamped BGM + SFX prompts ready for Seed Audio 1.5."""
+        rt = _rt(request)
+        src = Path((req.video_path or "").strip())
+        if not src.is_file():
+            raise HTTPException(status_code=400, detail="请先选择一个有效的本地视频文件")
+
+        probe_res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.MEDIA_PROCESS,
+                run_id="seed_scoring_tool",
+                node_name="seed_scoring.probe",
+                payload={"operation": "probe", "file_path": str(src)},
+                input_files=[str(src)],
+                idempotent=False,
+            ),
+            budget_state={},
+        )
+        probe_data = probe_res.data or {}
+        dur = float(probe_data.get("duration_sec") or 15.0)
+        has_audio = bool(probe_data.get("has_audio", True))
+
+        analyze_schema: dict[str, Any] = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["overall_mood", "music_style", "timeline", "bgm_prompt", "sfx_prompt"],
+            "properties": {
+                "overall_mood": {"type": "string"},
+                "music_style": {"type": "string"},
+                "timeline": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "required": ["start_sec", "end_sec", "visual_action", "emotion", "sfx_cue", "bgm_cue"],
+                        "properties": {
+                            "start_sec": {"type": "number"},
+                            "end_sec": {"type": "number"},
+                            "visual_action": {"type": "string"},
+                            "emotion": {"type": "string"},
+                            "sfx_cue": {"type": "string"},
+                            "bgm_cue": {"type": "string"},
+                        },
+                    },
+                },
+                "bgm_prompt": {"type": "string"},
+                "sfx_prompt": {"type": "string"},
+            },
+        }
+        style_extra = f"\n用户补充风格偏好：{req.style_hint.strip()}" if req.style_hint.strip() else ""
+        prompt = (
+            f"请对以下本地视频文件做只读拉片分析（绝对禁止执行任何 shell 命令或修改文件）：{src.resolve()}\n"
+            f"视频精确总时长为 {dur:.2f} 秒。请逐镜拆解镜头变化、画面物理动作与情绪起伏，"
+            "为 Seed Audio 1.5 配乐与音效模型提炼带精确时间戳的中文提示词：\n"
+            "1. `timeline`：按时间顺序拆分为 3~6 个关键时间段（覆盖 0.0 到视频结尾），每段给 `start_sec`、`end_sec`、"
+            "`visual_action`（画面动作）、`emotion`（情绪）、`sfx_cue`（物理拟音卡点，无则填无）、`bgm_cue`（配乐推进/收敛指令）。\n"
+            "2. `bgm_prompt`：整理成可直接喂给 Seed Audio 1.5 的带时间戳纯配乐提示词（格式如 `0.0s-3.5s ...；3.5s-9.0s ...`），"
+            "严禁包含任何人声、哼唱或对白，写清乐器、节奏与情绪变化，人声讲解段提示配乐克制柔和、空镜/特写段微微推起。\n"
+            "3. `sfx_prompt`：整理成可直接喂给 Seed Audio 1.5 的带时间戳纯拟音/音效提示词（精确到秒，仅真实物理环境与动作拟音，"
+            "绝不含音乐和人声）。"
+            f"{style_extra}\n"
+            "请严格输出符合 JSON Schema 的 JSON。"
+        )
+        analyze_res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.VISION_ANALYZE,
+                run_id="seed_scoring_tool",
+                node_name=f"seed_scoring.analyze.{src.stem[:24]}",
+                payload={"prompt": prompt, "video_path": str(src)},
+                input_files=[str(src)],
+                output_schema=analyze_schema,
+                preferred_provider=req.vision_provider or "agy.neon4",
+                allow_fallback=True,
+                idempotent=True,
+                timeout_sec=300,
+            ),
+            budget_state={},
+        )
+        data = analyze_res.data or {}
+        return {
+            "ok": True,
+            "provider": analyze_res.provider,
+            "video_path": str(src),
+            "duration_sec": round(dur, 2),
+            "has_audio": has_audio,
+            "overall_mood": str(data.get("overall_mood") or ""),
+            "music_style": str(data.get("music_style") or ""),
+            "timeline": data.get("timeline") or [],
+            "bgm_prompt": str(data.get("bgm_prompt") or "").strip(),
+            "sfx_prompt": str(data.get("sfx_prompt") or "").strip(),
+        }
+
+    @router.post("/seed-scoring/render")
+    async def studio_seed_scoring_render(req: SeedScoringRenderReq, request: Request) -> dict[str, Any]:
+        """Steps 2 -> 3 -> 4 of Seed Audio 1.5 Scoring Tool:
+        Demux original voice & create silent video -> send silent video + timestamped prompts
+        to Seed Audio 1.5 -> sidechain-duck & remix original voice back into lossless final MP4."""
+        from workflows.audio_pipeline import run_commercial_seed_audio_pipeline
+
+        rt = _rt(request)
+        src = Path((req.video_path or "").strip())
+        if not src.is_file():
+            raise HTTPException(status_code=400, detail="待配乐的视频文件不存在")
+
+        mode = (req.mode or "dual_pass").strip().lower()
+        if mode not in {"bgm_only", "dual_pass", "single_pass"}:
+            raise HTTPException(status_code=400, detail=f"不支持的配乐模式：{mode}")
+
+        bgm_p = (req.bgm_prompt or "").strip()
+        sfx_p = (req.sfx_prompt or "").strip()
+        if not bgm_p and not sfx_p:
+            raise HTTPException(status_code=400, detail="请先点击「大模型拆解视频」生成时间戳提示词，或手动填写配乐/音效提示词")
+
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        entry_id = f"sc_{stamp}_{uuid.uuid4().hex[:6]}"
+        work_dir = _project_root() / "workspace" / "fvideo_app" / "seed_scoring" / entry_id
+        work_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = _outputs_dir()
+        base_stem = re.sub(r"_(?:scored|seedaudio)_\d{6,8}$", "", src.stem)
+        final_mp4 = out_dir / f"{base_stem}_scored_{stamp[-6:]}.mp4"
+
+        # Map analyzed timeline cues into structured foley_events & mood_curve for Seed Audio 1.5
+        foley_events: list[dict[str, Any]] = []
+        mood_curve: list[dict[str, Any]] = []
+        for seg in req.timeline or []:
+            if not isinstance(seg, dict):
+                continue
+            t0 = float(seg.get("start_sec") or 0.0)
+            t1 = float(seg.get("end_sec") or t0)
+            sfx_cue = str(seg.get("sfx_cue") or "").strip()
+            if sfx_cue and sfx_cue not in {"无", "暂无", "none", "N/A"}:
+                foley_events.append({"timestamp_sec": t0, "sound": sfx_cue, "description": sfx_cue})
+            bgm_cue = str(seg.get("bgm_cue") or seg.get("emotion") or "").strip()
+            if bgm_cue:
+                mood_curve.append({"start_sec": t0, "end_sec": t1, "mood": bgm_cue})
+
+        sop_res = await run_commercial_seed_audio_pipeline(
+            executor=rt.executor,
+            run_id="seed_scoring_tool",
+            job_tag=entry_id,
+            video_path=str(src),
+            work_dir=work_dir,
+            output_mp4=final_mp4,
+            routing_mode=mode,
+            audio_provider=req.audio_provider or "jimeng.seed_audio_15",
+            bgm_style=bgm_p,
+            sfx_hint=sfx_p,
+            foley_events=foley_events or None,
+            mood_curve=mood_curve or None,
+            bgm_volume_db=req.bgm_volume_db,
+            sfx_volume_db=req.sfx_volume_db,
+            duck_ratio=req.duck_ratio,
+        )
+        out_video = str(sop_res.get("output_path") or final_mp4)
+        dur = float(sop_res.get("duration_sec") or 0.0)
+        entry = {
+            "id": entry_id,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "source_video": str(src),
+            "output_video": out_video,
+            "mode": str(sop_res.get("effective_mode") or mode),
+            "audio_provider": req.audio_provider or "jimeng.seed_audio_15",
+            "duration_sec": round(dur, 2),
+            "bgm_prompt": bgm_p,
+            "sfx_prompt": sfx_p,
+            "tracks": sop_res.get("tracks") or {},
+            "warnings": sop_res.get("warnings") or [],
+        }
+        items = _load_seed_scoring_history()
+        items.insert(0, entry)
+        history = _save_seed_scoring_history(items)
+        return {
+            "ok": True,
+            "entry": entry,
+            "output_video": out_video,
+            "tracks": sop_res.get("tracks") or {},
+            "warnings": sop_res.get("warnings") or [],
+            "history": history,
         }
 
     @router.post("/batches/{run_id}/jobs/{job_id}/doubao-tts")
@@ -3198,6 +3732,7 @@ def build_studio_router() -> APIRouter:
                     "text": text,
                     "speaker": req.speaker,
                     "context_text": req.context_text,
+                    "pitch": req.pitch,
                     "speech_rate": req.speech_rate,
                     "loudness_rate": req.loudness_rate,
                     "format": req.format,

@@ -240,6 +240,52 @@ final class AppViewModel: ObservableObject {
     @Published var postDoubaoApplyMode: String = "patch_range"
     @Published var postDoubaoStartSec: Double = 0.0
     @Published var postDoubaoEndSec: Double = 0.0
+    // Standalone Seed Voice Studio Plugin state
+    @Published var showSeedVoicePlugin: Bool = false
+    @Published var seedVoiceEngine: String = "doubao_tts_2_0"
+    @Published var seedVoiceMode: String = "single"
+    @Published var seedVoiceText: String = ""
+    @Published var seedVoiceContextText: String = ""
+    @Published var seedVoiceSpeakerA: String = "zh_female_vv_uranus_bigtts"
+    @Published var seedVoiceSpeakerB: String = "zh_male_m191_uranus_bigtts"
+    @Published var seedVoicePitch: Double = 0.0
+    @Published var seedVoiceSpeechRate: Double = 0.0
+    @Published var seedVoiceLoudnessRate: Double = 0.0
+    @Published var seedVoicePauseMs: Int = 350
+    @Published var seedVoiceFormat: String = "mp3"
+    @Published var seedVoiceCustomVoices: [SeedVoiceOption] = []
+    @Published var seedVoicePresetVoices: [SeedVoiceOption] = [
+        SeedVoiceOption(id: "zh_female_vv_uranus_bigtts", label: "Vivi 2.0（自然女声·默认）", note: "", isCustom: false),
+        SeedVoiceOption(id: "zh_female_xiaohe_uranus_bigtts", label: "小何 2.0（亲切顾问女声）", note: "", isCustom: false),
+        SeedVoiceOption(id: "zh_female_cancan_uranus_bigtts", label: "知性灿灿 2.0（高级讲解女声）", note: "", isCustom: false),
+        SeedVoiceOption(id: "zh_male_m191_uranus_bigtts", label: "云舟 2.0（沉稳男声）", note: "", isCustom: false)
+    ]
+    @Published var seedVoiceHistory: [SeedVoiceHistoryItem] = []
+    @Published var isSynthesizingSeedVoice: Bool = false
+    @Published var seedVoiceLastAudioPath: String = ""
+    @Published var seedVoiceLastMeta: String = ""
+    @Published var seedVoiceStatusMessage: String = ""
+    @Published var seedVoiceStatusIsError: Bool = false
+    @Published var seedVoicePlayingPath: String = ""
+    // Standalone Seed Audio 1.5 Video Scoring & SFX Mini-Tool state
+    @Published var showSeedScoringPlugin: Bool = false
+    @Published var seedScoringVideoPath: String = ""
+    @Published var seedScoringStyleHint: String = ""
+    @Published var seedScoringOverallMood: String = ""
+    @Published var seedScoringTimeline: [SeedScoringTimelineItem] = []
+    @Published var seedScoringBgmPrompt: String = ""
+    @Published var seedScoringSfxPrompt: String = ""
+    @Published var seedScoringMode: String = "dual_pass"
+    @Published var seedScoringProvider: String = "jimeng.seed_audio_15"
+    @Published var seedScoringBgmDb: Double = -14.0
+    @Published var seedScoringSfxDb: Double = -8.0
+    @Published var seedScoringDuckRatio: Double = 4.0
+    @Published var isAnalyzingSeedScoring: Bool = false
+    @Published var isRenderingSeedScoring: Bool = false
+    @Published var seedScoringOutputPath: String = ""
+    @Published var seedScoringStatusMessage: String = ""
+    @Published var seedScoringStatusIsError: Bool = false
+    @Published var seedScoringHistory: [SeedScoringHistoryItem] = []
     private var postAudioPreviewPlayer: AVAudioPlayer?
 
     func openPostEditSheet(for jobId: String) {
@@ -3495,6 +3541,321 @@ final class AppViewModel: ObservableObject {
             return true
         } catch {
             showNotice("豆包语音 2.0 调用失败：\(error.localizedDescription)", isError: true)
+            return false
+        }
+    }
+
+    // MARK: - Standalone Seed Voice Studio Plugin
+
+    func playSeedVoiceAudio(path: String) {
+        if let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) {
+            postAudioPreviewPlayer?.stop()
+            postAudioPreviewPlayer = p
+            seedVoicePlayingPath = path
+            p.play()
+        }
+    }
+
+    func stopSeedVoicePlayback() {
+        postAudioPreviewPlayer?.stop()
+        postAudioPreviewPlayer = nil
+        seedVoicePlayingPath = ""
+    }
+
+    private func parseSeedVoiceHistory(_ raw: Any?) -> [SeedVoiceHistoryItem] {
+        guard let arr = raw as? [[String: Any]] else { return [] }
+        return arr.compactMap { d in
+            guard let id = d["id"] as? String, let path = d["audio_path"] as? String else { return nil }
+            return SeedVoiceHistoryItem(
+                id: id,
+                createdAt: (d["created_at"] as? String) ?? "",
+                engine: (d["engine"] as? String) ?? "doubao_tts_2_0",
+                mode: (d["mode"] as? String) ?? "single",
+                speakerId: (d["speaker_id"] as? String) ?? "",
+                speakerLabel: (d["speaker_label"] as? String) ?? "",
+                text: (d["text"] as? String) ?? "",
+                contextText: (d["context_text"] as? String) ?? "",
+                audioPath: path,
+                durationSec: (d["duration_sec"] as? Double) ?? 0.0,
+                charCount: (d["char_count"] as? Int) ?? 0
+            )
+        }
+    }
+
+    private func parseVoiceOptions(_ raw: Any?, isCustom: Bool) -> [SeedVoiceOption] {
+        guard let arr = raw as? [[String: Any]] else { return [] }
+        return arr.compactMap { d in
+            guard let id = d["id"] as? String, !id.isEmpty else { return nil }
+            return SeedVoiceOption(
+                id: id,
+                label: (d["label"] as? String) ?? id,
+                note: (d["note"] as? String) ?? "",
+                isCustom: isCustom
+            )
+        }
+    }
+
+    func loadSeedVoiceBootstrap() async {
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/seed-voice/bootstrap")
+            postDoubaoConfigured = (obj["configured"] as? Bool) ?? false
+            seedVoiceCustomVoices = parseVoiceOptions(obj["custom_voices"], isCustom: true)
+            let presets = parseVoiceOptions(obj["preset_speakers"], isCustom: false)
+            if !presets.isEmpty {
+                seedVoicePresetVoices = presets
+            }
+            seedVoiceHistory = parseSeedVoiceHistory(obj["history"])
+            if let defSp = obj["default_speaker"] as? String, !defSp.isEmpty {
+                seedVoiceSpeakerA = defSp
+            } else if let firstCustom = seedVoiceCustomVoices.first {
+                seedVoiceSpeakerA = firstCustom.id
+            }
+        } catch {
+            seedVoiceStatusMessage = "加载音色库失败：\(error.localizedDescription)"
+            seedVoiceStatusIsError = true
+        }
+    }
+
+    @discardableResult
+    func saveSeedVoiceCustomVoice(voiceId: String, label: String, note: String) async -> Bool {
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/seed-voice/voices",
+                body: [
+                    "voice_id": voiceId,
+                    "label": label,
+                    "note": note
+                ]
+            )
+            seedVoiceCustomVoices = parseVoiceOptions(obj["custom_voices"], isCustom: true)
+            seedVoiceStatusMessage = "已保存音色：\(label)"
+            seedVoiceStatusIsError = false
+            return true
+        } catch {
+            seedVoiceStatusMessage = "保存音色失败：\(error.localizedDescription)"
+            seedVoiceStatusIsError = true
+            return false
+        }
+    }
+
+    func deleteSeedVoiceCustomVoice(voiceId: String) async {
+        do {
+            let encoded = voiceId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? voiceId
+            let obj = try await apiRequest(method: "DELETE", path: "/api/v1/studio/seed-voice/voices/\(encoded)")
+            seedVoiceCustomVoices = parseVoiceOptions(obj["custom_voices"], isCustom: true)
+        } catch {
+            seedVoiceStatusMessage = "删除音色失败：\(error.localizedDescription)"
+            seedVoiceStatusIsError = true
+        }
+    }
+
+    func deleteSeedVoiceHistory(entryId: String) async {
+        do {
+            let encoded = entryId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? entryId
+            let obj = try await apiRequest(method: "DELETE", path: "/api/v1/studio/seed-voice/history/\(encoded)")
+            seedVoiceHistory = parseSeedVoiceHistory(obj["history"])
+        } catch {
+            seedVoiceStatusMessage = "删除记录失败：\(error.localizedDescription)"
+            seedVoiceStatusIsError = true
+        }
+    }
+
+    @discardableResult
+    func synthesizeSeedVoice(dialogueTurns: [[String: Any]]?) async -> Bool {
+        guard !isSynthesizingSeedVoice else { return false }
+        isSynthesizingSeedVoice = true
+        seedVoiceStatusMessage = "正在合成语音…"
+        seedVoiceStatusIsError = false
+        defer { isSynthesizingSeedVoice = false }
+
+        let all = seedVoiceCustomVoices + seedVoicePresetVoices
+        let spLabel = all.first(where: { $0.id == seedVoiceSpeakerA })?.label ?? seedVoiceSpeakerA
+        var body: [String: Any] = [
+            "engine": seedVoiceEngine,
+            "mode": dialogueTurns != nil ? "dialogue" : "single",
+            "text": seedVoiceText,
+            "speaker": seedVoiceSpeakerA,
+            "speaker_label": spLabel,
+            "context_text": seedVoiceContextText,
+            "pitch": Int(seedVoicePitch),
+            "speech_rate": Int(seedVoiceSpeechRate),
+            "loudness_rate": Int(seedVoiceLoudnessRate),
+            "format": seedVoiceFormat,
+            "pause_ms": seedVoicePauseMs,
+            "use_ref_voice": postUseRefVoice
+        ]
+        if let turns = dialogueTurns {
+            body["dialogue_turns"] = turns
+        }
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/seed-voice/synthesize",
+                body: body
+            )
+            seedVoiceHistory = parseSeedVoiceHistory(obj["history"])
+            if let path = obj["audio_path"] as? String, !path.isEmpty {
+                seedVoiceLastAudioPath = path
+                if let entry = obj["entry"] as? [String: Any] {
+                    let dur = (entry["duration_sec"] as? Double) ?? 0.0
+                    let sp = (entry["speaker_label"] as? String) ?? spLabel
+                    seedVoiceLastMeta = "\(sp) · \(String(format: "%.1fs", dur))"
+                }
+                playSeedVoiceAudio(path: path)
+            }
+            seedVoiceStatusMessage = "合成完成并已开始试听"
+            seedVoiceStatusIsError = false
+            return true
+        } catch {
+            seedVoiceStatusMessage = "合成失败：\(error.localizedDescription)"
+            seedVoiceStatusIsError = true
+            return false
+        }
+    }
+
+    // MARK: - Standalone Seed Audio 1.5 Video Scoring & SFX Mini-Tool
+
+    func pickLocalVideoForSeedScoring() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .movie]
+        panel.message = "选择需要自动拆解并配乐/配音效的视频文件"
+        if panel.runModal() == .OK, let url = panel.url {
+            seedScoringVideoPath = url.path
+            seedScoringOutputPath = ""
+            seedScoringStatusMessage = "已加载视频：\(url.lastPathComponent)"
+            seedScoringStatusIsError = false
+        }
+    }
+
+    private func parseSeedScoringHistory(_ raw: Any?) -> [SeedScoringHistoryItem] {
+        guard let arr = raw as? [[String: Any]] else { return [] }
+        return arr.compactMap { d in
+            guard let id = d["id"] as? String, let outVid = d["output_video"] as? String else { return nil }
+            return SeedScoringHistoryItem(
+                id: id,
+                createdAt: (d["created_at"] as? String) ?? "",
+                sourceVideo: (d["source_video"] as? String) ?? "",
+                outputVideo: outVid,
+                mode: (d["mode"] as? String) ?? "dual_pass",
+                durationSec: (d["duration_sec"] as? Double) ?? 0.0,
+                bgmPrompt: (d["bgm_prompt"] as? String) ?? "",
+                sfxPrompt: (d["sfx_prompt"] as? String) ?? ""
+            )
+        }
+    }
+
+    func loadSeedScoringBootstrap() async {
+        do {
+            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/seed-scoring/bootstrap")
+            seedScoringHistory = parseSeedScoringHistory(obj["history"])
+        } catch {
+            // Non-fatal
+        }
+    }
+
+    func deleteSeedScoringHistory(entryId: String) async {
+        do {
+            let encoded = entryId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? entryId
+            let obj = try await apiRequest(method: "DELETE", path: "/api/v1/studio/seed-scoring/history/\(encoded)")
+            seedScoringHistory = parseSeedScoringHistory(obj["history"])
+        } catch {
+            seedScoringStatusMessage = "删除历史记录失败：\(error.localizedDescription)"
+            seedScoringStatusIsError = true
+        }
+    }
+
+    @discardableResult
+    func analyzeVideoForSeedScoring() async -> Bool {
+        guard !isAnalyzingSeedScoring, !seedScoringVideoPath.isEmpty else { return false }
+        isAnalyzingSeedScoring = true
+        seedScoringStatusMessage = "正在调用多模态大模型逐镜拆解视频与情绪时间戳…"
+        seedScoringStatusIsError = false
+        defer { isAnalyzingSeedScoring = false }
+
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/seed-scoring/analyze",
+                body: [
+                    "video_path": seedScoringVideoPath,
+                    "style_hint": seedScoringStyleHint,
+                    "vision_provider": "agy.neon4"
+                ]
+            )
+            seedScoringOverallMood = (obj["overall_mood"] as? String) ?? ""
+            seedScoringBgmPrompt = (obj["bgm_prompt"] as? String) ?? ""
+            seedScoringSfxPrompt = (obj["sfx_prompt"] as? String) ?? ""
+            if let arr = obj["timeline"] as? [[String: Any]] {
+                seedScoringTimeline = arr.map { d in
+                    SeedScoringTimelineItem(
+                        startSec: (d["start_sec"] as? Double) ?? 0.0,
+                        endSec: (d["end_sec"] as? Double) ?? 0.0,
+                        visualAction: (d["visual_action"] as? String) ?? "",
+                        emotion: (d["emotion"] as? String) ?? "",
+                        sfxCue: (d["sfx_cue"] as? String) ?? "无",
+                        bgmCue: (d["bgm_cue"] as? String) ?? ""
+                    )
+                }
+            }
+            seedScoringStatusMessage = "视频拆解完成（共 \(seedScoringTimeline.count) 段时间戳），可微调提示词后点击生成配乐"
+            seedScoringStatusIsError = false
+            return true
+        } catch {
+            seedScoringStatusMessage = "大模型拆解失败：\(error.localizedDescription)"
+            seedScoringStatusIsError = true
+            return false
+        }
+    }
+
+    @discardableResult
+    func renderSeedScoringVideo() async -> Bool {
+        guard !isRenderingSeedScoring, !seedScoringVideoPath.isEmpty else { return false }
+        isRenderingSeedScoring = true
+        seedScoringStatusMessage = "正在执行：声画分离 → 静音视频+提示词送 Seed Audio 1.5 → 侧链闪避合回原语音…"
+        seedScoringStatusIsError = false
+        defer { isRenderingSeedScoring = false }
+
+        let timelinePayload: [[String: Any]] = seedScoringTimeline.map { seg in
+            [
+                "start_sec": seg.startSec,
+                "end_sec": seg.endSec,
+                "visual_action": seg.visualAction,
+                "emotion": seg.emotion,
+                "sfx_cue": seg.sfxCue,
+                "bgm_cue": seg.bgmCue
+            ]
+        }
+        do {
+            let obj = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/seed-scoring/render",
+                body: [
+                    "video_path": seedScoringVideoPath,
+                    "mode": seedScoringMode,
+                    "bgm_prompt": seedScoringBgmPrompt,
+                    "sfx_prompt": seedScoringSfxPrompt,
+                    "audio_provider": seedScoringProvider,
+                    "bgm_volume_db": seedScoringBgmDb,
+                    "sfx_volume_db": seedScoringSfxDb,
+                    "duck_ratio": seedScoringDuckRatio,
+                    "timeline": timelinePayload
+                ]
+            )
+            seedScoringHistory = parseSeedScoringHistory(obj["history"])
+            if let outVid = obj["output_video"] as? String, !outVid.isEmpty {
+                seedScoringOutputPath = outVid
+                previewVideoPath = outVid
+            }
+            seedScoringStatusMessage = "配乐与音效生成完成，已无损合回原语音！"
+            seedScoringStatusIsError = false
+            return true
+        } catch {
+            seedScoringStatusMessage = "配乐合成失败：\(error.localizedDescription)"
+            seedScoringStatusIsError = true
             return false
         }
     }

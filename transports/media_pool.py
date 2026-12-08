@@ -2325,6 +2325,58 @@ class MediaProcessPool:
             "patch_duration_sec": round(patch_dur, 3),
         }
 
+    async def concat_audio_with_pause(
+        self,
+        audio_paths: list[str | Path],
+        out_audio: str | Path,
+        *,
+        pause_ms: int = 350,
+    ) -> dict[str, Any]:
+        """Concatenate multiple dialogue audio clips with clean silence pauses between turns."""
+        if not audio_paths:
+            raise NonRetryableTransportError("concat_audio_with_pause 需要至少 1 段音频")
+        resolved = [Path(p).resolve() for p in audio_paths]
+        for p in resolved:
+            if not p.is_file():
+                raise NonRetryableTransportError(f"待拼接音频不存在: {p}")
+        dst = Path(out_audio)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if len(resolved) == 1:
+            shutil.copy2(resolved[0], dst)
+            meta = await self.probe(dst)
+            return {"output_path": str(dst), "probe": meta, "turn_count": 1}
+
+        pause_sec = max(0.0, min(3.0, pause_ms / 1000.0))
+        ffmpeg = resolve_media_binary("ffmpeg")
+        cmd: list[str] = [ffmpeg, "-y", "-hide_banner"]
+        for p in resolved:
+            cmd.extend(["-i", str(p)])
+
+        filter_parts: list[str] = []
+        concat_inputs: list[str] = []
+        for idx in range(len(resolved)):
+            filter_parts.append(f"[{idx}:a]aformat=sample_rates=48000:channel_layouts=stereo[a{idx}]")
+            concat_inputs.append(f"[a{idx}]")
+            if pause_sec >= 0.02 and idx < len(resolved) - 1:
+                filter_parts.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{pause_sec:.3f},asetpts=PTS-STARTPTS[p{idx}]")
+                concat_inputs.append(f"[p{idx}]")
+
+        filter_parts.append(f"{''.join(concat_inputs)}concat=n={len(concat_inputs)}:v=0:a=1[outa]")
+        is_wav = dst.suffix.lower() == ".wav"
+        cmd.extend([
+            "-filter_complex",
+            ";".join(filter_parts),
+            "-map",
+            "[outa]",
+            *(["-c:a", "pcm_s16le"] if is_wav else ["-c:a", "libmp3lame", "-b:a", "192k"]),
+            str(dst),
+        ])
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
+            raise NonRetryableTransportError(f"ffmpeg concat_audio_with_pause failed: {stderr[-300:]}")
+        meta = await self.probe(dst)
+        return {"output_path": str(dst), "probe": meta, "turn_count": len(resolved)}
+
     async def blur_subtitle_region(
         self,
         video_path: str | Path,
@@ -2892,6 +2944,12 @@ class MediaPoolProvider(BaseProvider):
                 end_sec=req.payload.get("end_sec"),
                 replace_mode=str(req.payload.get("replace_mode") or "patch_range"),
                 patch_volume_db=float(req.payload.get("patch_volume_db", 0.0)),
+            )
+        elif op == "concat_audio_with_pause":
+            data = await self.pool.concat_audio_with_pause(
+                list(req.payload.get("audio_paths") or []),
+                req.payload["output_path"],
+                pause_ms=int(req.payload.get("pause_ms", 350)),
             )
         elif op == "blur_subtitle_region":
             data = await self.pool.blur_subtitle_region(
