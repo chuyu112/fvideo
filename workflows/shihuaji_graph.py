@@ -65,6 +65,7 @@ from workflows.shihuaji_assets import (
     sync_prompt_duration_spec,
     validate_sop_item,
 )
+from workflows.region_agents import get_region_agent
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
 MAX_VARIANTS_PER_LLM_CALL = 2
@@ -549,16 +550,18 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
         wardrobe_start_index = int(ctx.state.get("wardrobe_start_index") or 0)
         if wardrobe_refs and jobs:
-            assigned_outfits = select_wardrobe_outfits(
-                wardrobe_refs,
-                len(jobs),
-                mode=wardrobe_mode,
-                start_index=wardrobe_start_index,
-            )
-            for job, outfit in zip(jobs, assigned_outfits):
-                job["outfit_id"] = outfit.get("id")
-                job["outfit_name"] = outfit.get("name")
-                job["outfit_path"] = outfit.get("path")
+            for j_offset, job in enumerate(jobs):
+                r_agent = get_region_agent(str(job.get("region") or ""))
+                region_pool = r_agent.filter_wardrobe_outfits(wardrobe_refs)
+                chosen = select_wardrobe_outfits(
+                    region_pool,
+                    1,
+                    mode=wardrobe_mode,
+                    start_index=wardrobe_start_index + j_offset,
+                )[0]
+                job["outfit_id"] = chosen.get("id")
+                job["outfit_name"] = chosen.get("name")
+                job["outfit_path"] = chosen.get("path")
             if len(wardrobe_refs) > 1:
                 mode_zh = "随机穿搭" if wardrobe_mode == "random" else "顺序轮换"
                 await ctx.store.emit_trace(
@@ -828,6 +831,31 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 job_protagonist_slot_map[j["id"]] = ("protagonist", primary_protagonist_path)
                 distinct_outfit_slots.add("protagonist")
 
+        # Resolve per-job region-locked scene references (门头 / 展厅 / 会所) if configured on that region agent
+        job_region_scene_slots: dict[str, dict[str, tuple[str, str]]] = {}
+        for j in jobs:
+            if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
+                continue
+            r_agent = get_region_agent(str(j.get("region") or ""))
+            r_seed = sum(ord(ch) for ch in f"{ctx.run_id}:{j.get('id', '')}")
+            r_scenes = r_agent.pick_scene_references(seed=r_seed)
+            slot_map: dict[str, tuple[str, str]] = {}
+            for base_slot, scene_path in r_scenes.items():
+                sc_sha = await asyncio.to_thread(_sha256_file, scene_path)
+                sc_slot = f"region_{r_agent.region_id}_{base_slot}_{sc_sha[:10]}"
+                if sc_slot not in upload_refs_by_slot:
+                    upload_refs_by_slot[sc_slot] = {
+                        "slot": sc_slot,
+                        "label": f"{r_agent.name}-{base_slot}",
+                        "kind": "image",
+                        "path": scene_path,
+                        "original_path": scene_path,
+                        "sha256": sc_sha,
+                    }
+                slot_map[base_slot] = (sc_slot, scene_path)
+            if slot_map:
+                job_region_scene_slots[j["id"]] = slot_map
+
         # Attach each job's 2–3 product showcase PNGs (200-image library) so goods & showroom co-appear
         for j in jobs:
             if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
@@ -901,6 +929,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             j_prot_slot, j_prot_path = job_protagonist_slot_map.get(
                 job["id"], ("protagonist", primary_protagonist_path)
             )
+            j_scene_overrides = job_region_scene_slots.get(job["id"], {})
+            has_storefront = ("storefront" in j_scene_overrides and j_scene_overrides["storefront"][0] in uploaded_refs) or (
+                "storefront" in uploaded_refs
+            )
             showcase_refs = [
                 sref for sref in (job.get("showcase_refs") or [])
                 if (
@@ -910,7 +942,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 )
             ]
             if showcase_refs:
-                use_storefront = (not bool(job.get("is_three_ref"))) and ("storefront" in uploaded_refs)
+                use_storefront = (not bool(job.get("is_three_ref"))) and has_storefront
                 needed_slots = (
                     ["protagonist", "storefront", "lobby", "reference_audio"]
                     if use_storefront
@@ -918,7 +950,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 )
             else:
                 needed_slots = detect_prompt_ref_slots(str(job.get("video_prompt") or ""))
-                if "storefront" in needed_slots and "storefront" not in uploaded_refs:
+                if "storefront" in needed_slots and not has_storefront:
                     needed_slots = ["protagonist", "lobby", "reference_audio"]
 
             ref_keys: list[str] = []
@@ -936,6 +968,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     if eff_slot in uploaded_refs:
                         ref_keys.append(uploaded_refs[eff_slot])
                     ref_files.append(j_prot_path)
+                elif s in j_scene_overrides and j_scene_overrides[s][0] in uploaded_refs:
+                    ov_slot, ov_path = j_scene_overrides[s]
+                    ref_keys.append(uploaded_refs[ov_slot])
+                    ref_files.append(ov_path)
                 else:
                     if s in uploaded_refs:
                         ref_keys.append(uploaded_refs[s])

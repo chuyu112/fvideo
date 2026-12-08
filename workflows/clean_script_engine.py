@@ -307,6 +307,7 @@ def build_clean_stage1_prompt(
     suggested_cta: str,
     slogan: str,
     region_agent_rules: str = "",
+    agent_title: str = "",
     recent_history: list[dict[str, Any]] | None = None,
     batch_used_briefs: list[dict[str, Any]] | None = None,
     brand_brief: str = "",
@@ -338,10 +339,11 @@ def build_clean_stage1_prompt(
         extra_parts.append(f"修正意见：{revision_feedback.strip()}")
     extra_block = ("\n" + "\n".join(extra_parts)) if extra_parts else ""
 
+    who = f"你是【{agent_title}】，" if agent_title else ""
     hdr = (
-        "第 1 步 选题与口播｜像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
+        f"第 1 步 选题与口播｜{who}像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
         if topic is None
-        else "第 2 步 口播文案｜像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
+        else f"第 2 步 口播文案｜{who}像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
     )
     return f"""{hdr}
 
@@ -433,9 +435,9 @@ def build_clean_stage2_prompt(
     )
 
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
-    region_block = f"\n【{profile.name}地区专属规则】\n{region_rules}\n" if region_rules else ""
+    region_block = f"\n【{profile.name}万事通 · 当地画面与地标规则】\n{region_rules}\n" if region_rules else ""
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
-    return f"""第 3 步 视频提示词。为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
+    return f"""第 3 步 视频提示词。你是【{profile.name}万事通 Agent】，为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 {region_block}
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）

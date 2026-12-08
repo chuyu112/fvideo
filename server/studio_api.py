@@ -73,7 +73,7 @@ from server.director_tasks import (
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
-from workflows import wardrobe_catalog
+from workflows import region_agents, wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -584,6 +584,19 @@ class WardrobeCatalogPatchReq(BaseModel):
     tags: list[str] | None = None
     note: str | None = None
     category: str | None = None
+
+
+class RegionAgentPatchReq(BaseModel):
+    rules_text: str | None = None
+    wardrobe_outfit_ids: list[str] | None = None
+    exclude_winter_outfits: bool | None = None
+    scenes: dict[str, list[str]] | None = None
+
+
+class RegionAgentConsultReq(BaseModel):
+    question: str = Field(min_length=1)
+    llm_model: str = DEFAULT_LLM_MODEL
+    reasoning_effort: str = DEFAULT_REASONING_EFFORT
 
 
 class WardrobeGenerateReq(BaseModel):
@@ -1200,6 +1213,72 @@ def build_studio_router() -> APIRouter:
         if not removed:
             raise HTTPException(status_code=404, detail="衣柜单品不存在")
         return {"ok": True}
+
+    @router.get("/region-agents")
+    async def studio_list_region_agents() -> dict[str, Any]:
+        from workflows.shihuaji_assets import load_hit_originals_101
+
+        entries = await asyncio.to_thread(load_hit_originals_101)
+        agents = await asyncio.to_thread(
+            region_agents.list_core_region_agents,
+            entries=entries,
+            root=_project_root(),
+        )
+        return {"ok": True, "agents": agents}
+
+    @router.patch("/region-agents/{region_id}")
+    async def studio_update_region_agent(region_id: str, req: RegionAgentPatchReq) -> dict[str, Any]:
+        updated = await asyncio.to_thread(
+            region_agents.update_region_agent_config,
+            region_id,
+            rules_text=req.rules_text,
+            wardrobe_outfit_ids=req.wardrobe_outfit_ids,
+            exclude_winter_outfits=req.exclude_winter_outfits,
+            scenes=req.scenes,
+            root=_project_root(),
+        )
+        return {"ok": True, "agent": updated}
+
+    @router.post("/region-agents/{region_id}/consult")
+    async def studio_consult_region_agent(
+        region_id: str, req: RegionAgentConsultReq, request: Request
+    ) -> dict[str, Any]:
+        rt = _rt(request)
+        agent = region_agents.get_region_agent(region_id)
+        provider, runtime_model, effort, label = resolve_llm_route(req.llm_model, req.reasoning_effort)
+        prompt = agent.build_consult_prompt(req.question, root=_project_root())
+        schema = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["answer"],
+            "properties": {"answer": {"type": "string", "minLength": 1}},
+        }
+        payload: dict[str, Any] = {"prompt": prompt}
+        if runtime_model:
+            payload["model"] = runtime_model
+        if effort:
+            payload["reasoning_effort"] = effort
+        res = await rt.executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.LLM_STRUCTURED,
+                run_id=f"region_consult_{agent.region_id}_{uuid.uuid4().hex[:8]}",
+                node_name=f"consult_{agent.region_id}",
+                payload=payload,
+                output_schema=schema,
+                preferred_provider=provider,
+                allow_fallback=False,
+                idempotent=False,
+                timeout_sec=180,
+            ),
+            budget_state={},
+        )
+        return {
+            "ok": True,
+            "region_id": agent.region_id,
+            "agent_title": agent.title,
+            "model_label": label,
+            "answer": str(res.data.get("answer") or ""),
+        }
 
     wardrobe_bg_jobs: dict[str, dict[str, Any]] = {}
     wardrobe_bg_tasks: dict[str, asyncio.Task[Any]] = {}

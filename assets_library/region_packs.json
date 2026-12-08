@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "regions": {
+    "tw": {
+      "region_id": "tw",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {
+        "storefront": [],
+        "showroom": [],
+        "clubhouse": [],
+        "extra_scenes": []
+      }
+    },
+    "hk": {
+      "region_id": "hk",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": false,
+      "scenes": {
+        "storefront": [],
+        "showroom": [],
+        "clubhouse": [],
+        "extra_scenes": []
+      }
+    },
+    "sg": {
+      "region_id": "sg",
+      "wardrobe_outfit_ids": [],
+      "exclude_winter_outfits": true,
+      "scenes": {
+        "storefront": [],
+        "showroom": [],
+        "clubhouse": [],
+        "extra_scenes": []
+      }
+    }
+  }
+}
