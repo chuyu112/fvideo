@@ -33,6 +33,7 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     plan_libtv_count_chunks,
 )
+from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
     ParallelVideoProduction,
@@ -65,7 +66,6 @@ from workflows.shihuaji_assets import (
     sync_prompt_duration_spec,
     validate_sop_item,
 )
-from workflows.region_agents import get_region_agent
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
 MAX_VARIANTS_PER_LLM_CALL = 2
@@ -550,18 +550,24 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
         wardrobe_start_index = int(ctx.state.get("wardrobe_start_index") or 0)
         if wardrobe_refs and jobs:
-            for j_offset, job in enumerate(jobs):
-                r_agent = get_region_agent(str(job.get("region") or ""))
-                region_pool = r_agent.filter_wardrobe_outfits(wardrobe_refs)
-                chosen = select_wardrobe_outfits(
+            jobs_by_region: dict[str, list[dict[str, Any]]] = {}
+            for job in jobs:
+                rid = get_region_agent(str(job.get("region") or "")).region_id
+                jobs_by_region.setdefault(rid, []).append(job)
+            offset = 0
+            for rid, reg_jobs in jobs_by_region.items():
+                region_pool = get_region_agent(rid).filter_wardrobe_outfits(wardrobe_refs)
+                assigned = select_wardrobe_outfits(
                     region_pool,
-                    1,
+                    len(reg_jobs),
                     mode=wardrobe_mode,
-                    start_index=wardrobe_start_index + j_offset,
-                )[0]
-                job["outfit_id"] = chosen.get("id")
-                job["outfit_name"] = chosen.get("name")
-                job["outfit_path"] = chosen.get("path")
+                    start_index=wardrobe_start_index + offset,
+                )
+                for job, outfit in zip(reg_jobs, assigned):
+                    job["outfit_id"] = outfit.get("id")
+                    job["outfit_name"] = outfit.get("name")
+                    job["outfit_path"] = outfit.get("path")
+                offset += len(reg_jobs)
             if len(wardrobe_refs) > 1:
                 mode_zh = "随机穿搭" if wardrobe_mode == "random" else "顺序轮换"
                 await ctx.store.emit_trace(
