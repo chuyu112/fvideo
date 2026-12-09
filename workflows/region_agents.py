@@ -253,7 +253,7 @@ TAIWAN_AGENT = RegionExpertAgent(
     language_label="自然国语（繁体中文）",
     script_type="繁體中文",
     currency_label="新台币",
-    landmarks=("台北101天际线", "信义商圈", "台湾林荫骑楼", "小黄计程车"),
+    landmarks=("台北101天际线", "信义豪华商业大道", "顶级精品商圈", "高端现代地标"),
     local_nouns=("百貨", "專櫃", "質感", "底下留言", "私訊", "台幣", "坪"),
 )
 
@@ -264,7 +264,7 @@ HONGKONG_AGENT = RegionExpertAgent(
     language_label="地道香港粤语（繁体中文）",
     script_type="繁體中文",
     currency_label="港币",
-    landmarks=("维多利亚港天际线", "中环/尖沙咀街景", "红色香港的士", "双层叮叮车"),
+    landmarks=("维多利亚港天际线", "中环/尖沙咀豪华商业大道", "顶级奢侈品商圈", "现代摩天楼"),
     local_nouns=("金行", "睇貨", "揀翡翠", "啱心水", "下面留言", "發畀你", "港幣", "呎"),
 )
 
@@ -275,7 +275,7 @@ SINGAPORE_AGENT = RegionExpertAgent(
     language_label="自然华语/国语（简体中文）",
     script_type="简体中文",
     currency_label="新币",
-    landmarks=("滨海湾天际线", "鱼尾狮晴空", "热带棕榈大道", "南洋五脚基骑楼"),
+    landmarks=("滨海湾金沙天际线", "乌节路豪华商业大道", "鱼尾狮晴空", "高端现代商圈"),
     local_nouns=("商场", "专柜", "全岛", "底下留言", "图册", "新币"),
 )
 
@@ -286,7 +286,7 @@ MALAYSIA_AGENT = RegionExpertAgent(
     language_label="自然华语/国语（简体中文）",
     script_type="简体中文",
     currency_label="马币/令吉",
-    landmarks=("双子塔天际线", "热带绿荫都市大道", "南洋骑楼老街"),
+    landmarks=("吉隆坡双子塔天际线", "武吉免登豪华商业大道", "高端CBD商圈"),
     local_nouns=("商场", "金铺", "全马", "底下留言", "图册", "马币"),
 )
 

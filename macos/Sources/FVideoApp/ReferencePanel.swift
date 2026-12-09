@@ -1826,16 +1826,18 @@ private struct ReferenceSlotCard: View {
     private var isTargeted: Bool { vm.targetedSlot == slot }
 
     var body: some View {
+        let regional = vm.regionalScenePreviews(for: slot)
+        let displayed = regional.first?.reference ?? locked
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: slot.sfSymbol)
-                    .foregroundColor(locked != nil ? .accentColor : .secondary)
+                    .foregroundColor(displayed != nil ? .accentColor : .secondary)
                     .font(.caption)
                 Text(slot.title)
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
-                if locked != nil {
+                if displayed != nil {
                     Image(systemName: "lock.fill")
                         .font(.caption2)
                         .foregroundColor(.green)
@@ -1849,24 +1851,31 @@ private struct ReferenceSlotCard: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(
-                                isTargeted ? Color.accentColor : (locked != nil ? Color.green.opacity(0.45) : Color.secondary.opacity(0.25)),
-                                style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: locked == nil ? [4] : [])
+                                isTargeted ? Color.accentColor : (displayed != nil ? Color.green.opacity(0.45) : Color.secondary.opacity(0.25)),
+                                style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: displayed == nil ? [4] : [])
                             )
                     )
 
-                if let ref = locked {
-                    if let nsImg = AppViewModel.cachedThumbnail(path: ref.path, maxPixel: 320) {
-                        Image(nsImage: nsImg)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(maxWidth: .infinity, maxHeight: 74)
-                            .padding(1)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    } else {
-                        Text(ref.filename)
-                            .font(.caption2)
-                            .padding(6)
+                if regional.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            ForEach(regional, id: \.region) { item in
+                                VStack(spacing: 1) {
+                                    referenceImage(item.reference)
+                                        .frame(height: 54)
+                                    Text(item.region).font(.caption2).lineLimit(1)
+                                }
+                                .frame(width: 99)
+                                .help(item.reference.filename)
+                            }
+                        }
+                        .padding(.horizontal, 3)
                     }
+                    .frame(height: 74)
+                } else if let ref = displayed {
+                    referenceImage(ref)
+                        .accessibilityLabel(ref.filename)
+                        .help(ref.filename)
                 } else {
                     VStack(spacing: 4) {
                         Image(systemName: "photo.badge.plus")
@@ -1879,7 +1888,7 @@ private struct ReferenceSlotCard: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { openFilePicker() }
+            .onTapGesture { if regional.isEmpty { openFilePicker() } }
             .onDrop(
                 of: [UTType.fileURL],
                 isTargeted: Binding(
@@ -1897,14 +1906,14 @@ private struct ReferenceSlotCard: View {
             }
 
             HStack {
-                Text(slot.subtitle)
+                Text(regional.count > 1 ? "各地区独立配图" : regional.first.map { "\($0.region) · 自动匹配" } ?? slot.subtitle)
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 Spacer()
                 ReferenceBackupButton(slot: slot, vm: vm)
                 if locked != nil {
-                    Button("更换") { openFilePicker() }
+                    Button(regional.isEmpty ? "更换" : "默认图") { openFilePicker() }
                         .font(.system(size: 10))
                         .buttonStyle(.link)
                 }
@@ -1913,6 +1922,20 @@ private struct ReferenceSlotCard: View {
         .padding(8)
         .background(Color(NSColor.textBackgroundColor).opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func referenceImage(_ ref: LockedReference) -> some View {
+        if let thumbnail = AppViewModel.cachedThumbnail(path: ref.path, maxPixel: 320) {
+            Image(nsImage: thumbnail)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: 74)
+                .padding(1)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            Text(ref.filename).font(.caption2).padding(6)
+        }
     }
 
     private func openFilePicker() {
