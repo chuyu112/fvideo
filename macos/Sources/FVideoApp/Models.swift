@@ -913,6 +913,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var title: String
     var hook: String
     var copywriting: String
+    var englishCopywriting: String?
     var videoPrompt: String
     var status: String
     var progress: Int
@@ -920,6 +921,8 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var detail: String
     var outputPath: String?
     var outputPaths: [String]?
+    var subtitleZhPath: String?
+    var subtitleEnPath: String?
     var originalOutputPath: String?
     var scoredVideoPath: String?
     var seedScored: Bool?
@@ -976,9 +979,12 @@ struct BatchJob: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
+        case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
         case outputPaths = "output_paths"
+        case subtitleZhPath = "subtitle_zh_path"
+        case subtitleEnPath = "subtitle_en_path"
         case originalOutputPath = "original_output_path"
         case scoredVideoPath = "scored_video_path"
         case seedScored = "seed_scored"
@@ -1014,6 +1020,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var hasCoreReferences: Bool?
     var modelId: String
     var modelName: String
+    var videoProvider: String?
     var ratio: String
     var duration: Int
     var minDuration: Int?
@@ -1076,6 +1083,49 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         }
     }
 
+    var videoProviderLabel: String {
+        switch (videoProvider ?? "").lowercased() {
+        case "flova.cli": return "Flova"
+        case "dreamina.video": return "即梦"
+        case "libtv.cli", "libtv.seedance25", "libtv.magi2", "": return "LibTV"
+        default: return videoProvider ?? "LibTV"
+        }
+    }
+
+    var shortModelDisplayName: String {
+        let raw = modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.isEmpty { return modelId }
+        // Strip verbose parenthetical marketing subtitles like "（多参成片快）"
+        if let idx = raw.firstIndex(of: "（") {
+            return String(raw[..<idx]).trimmingCharacters(in: .whitespaces)
+        }
+        if let idx = raw.firstIndex(of: "(") {
+            return String(raw[..<idx]).trimmingCharacters(in: .whitespaces)
+        }
+        return raw
+    }
+
+    var compactVideoBadge: String {
+        "\(shortModelDisplayName) · \(resolution) · \(ratio)"
+    }
+
+    func videoParamSummary(durationOverride: Int? = nil) -> String {
+        let dur = durationOverride ?? duration
+        let soundLabel = (enableSound ?? true) ? "有声" : "无声"
+        return "\(shortModelDisplayName) · \(resolution) · \(ratio) · \(dur)s · \(soundLabel) · \(videoProviderLabel)"
+    }
+
+    var copyModelSummary: String {
+        let raw = (llmModel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "" }
+        let clean = raw
+            .replacingOccurrences(of: "agy:", with: "")
+            .replacingOccurrences(of: "codex:", with: "")
+            .replacingOccurrences(of: "grok:", with: "")
+        let eff = (reasoningEffort ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return eff.isEmpty ? clean : "\(clean) (\(eff))"
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, status, ratio, duration, resolution, concurrency, jobs, count
         case runStatus = "run_status"
@@ -1085,6 +1135,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"
+        case videoProvider = "video_provider"
         case minDuration = "min_duration"
         case autoDuration = "auto_duration"
         case brandBrief = "brand_brief"

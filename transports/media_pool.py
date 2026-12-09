@@ -1862,6 +1862,36 @@ class MediaProcessPool:
             "duration_sec": float(trimmed_meta.get("duration_sec") or max_sec),
         }
 
+    @staticmethod
+    def _resolve_1080p_target(width: int | None, height: int | None) -> tuple[int, int]:
+        """Resolve standard 1080p output dimensions preserving portrait/landscape orientation."""
+        w = int(width or 0)
+        h = int(height or 0)
+        if h > w:
+            return (1080, 1920)
+        if w > h:
+            return (1920, 1080)
+        return (1080, 1080)
+
+    @staticmethod
+    def _resolve_xinqingnian_font(zh_script: str = "original") -> tuple[str, str | None]:
+        """Locate Jianying's XinQingNianTi font locally (read-only), falling back to PingFang."""
+        candidates: list[Path] = []
+        env_font = os.environ.get("FVIDEO_SUBTITLE_FONT_PATH", "").strip()
+        if env_font:
+            candidates.append(Path(env_font))
+        candidates.extend(
+            [
+                Path("/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf"),
+                Path.cwd() / "assets_library" / "fonts" / "新青年体.ttf",
+            ]
+        )
+        for p in candidates:
+            if p.is_file():
+                return ("新青年体", str(p.parent))
+        fallback = "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
+        return (fallback, None)
+
     async def normalize_video_loudness(
         self,
         video_path: str | Path,
@@ -1869,34 +1899,76 @@ class MediaProcessPool:
         *,
         target_lufs: float = -14.0,
         true_peak: float = -1.5,
+        upscale_1080p: bool = False,
+        target_fps: int = 30,
     ) -> dict[str, Any]:
-        """Copy video stream and normalize audio track to EBU R128 target loudness."""
+        """Normalize audio track to EBU R128 target loudness; optionally upscale 480p/720p to 1080p 30fps."""
         src = Path(video_path)
         out = Path(out_mp4)
         out.parent.mkdir(parents=True, exist_ok=True)
+        src_meta = await self.probe(src)
+        has_audio = bool(src_meta.get("has_audio", True))
+
         cmd = [
             resolve_media_binary("ffmpeg"),
             "-y",
             "-hide_banner",
             "-i",
             str(src),
-            "-c:v",
-            "copy",
-            "-af",
-            f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            str(out),
         ]
-        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
+        if upscale_1080p:
+            tw, th = self._resolve_1080p_target(src_meta.get("width"), src_meta.get("height"))
+            fps = max(24, int(target_fps or 30))
+            cmd.extend(
+                [
+                    "-vf",
+                    f"scale={tw}:{th}:flags=lanczos,fps={fps}",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "medium",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-crf",
+                    "23",
+                    "-maxrate",
+                    "6M",
+                    "-bufsize",
+                    "12M",
+                    "-r",
+                    str(fps),
+                ]
+            )
+        else:
+            cmd.extend(["-c:v", "copy"])
+
+        if has_audio:
+            cmd.extend(
+                [
+                    "-af",
+                    f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "192k",
+                ]
+            )
+        else:
+            cmd.append("-an")
+
+        cmd.extend(["-movflags", "+faststart", str(out)])
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=300.0 if upscale_1080p else 180.0)
         if code != 0 or not out.is_file() or out.stat().st_size == 0:
             raise NonRetryableTransportError(f"normalize_video_loudness failed: {stderr.strip()[:300]}")
         meta = await self.probe(out)
-        return {"output_path": str(out), "duration_sec": meta.get("duration_sec", 0.0)}
+        return {
+            "output_path": str(out),
+            "duration_sec": meta.get("duration_sec", 0.0),
+            "width": meta.get("width"),
+            "height": meta.get("height"),
+            "fps": meta.get("fps"),
+            "upscaled_1080p": bool(upscale_1080p),
+        }
 
     async def mute_video(
         self,
@@ -2561,6 +2633,86 @@ class MediaProcessPool:
         return slots[:target_count]
 
     @staticmethod
+    def _format_srt_time(sec: float) -> str:
+        total_ms = max(0, round(sec * 1000))
+        ms = total_ms % 1000
+        total_s = total_ms // 1000
+        s = total_s % 60
+        total_m = total_s // 60
+        m = total_m % 60
+        h = total_m // 60
+        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+    @staticmethod
+    def _build_timed_bilingual_entries(
+        text: str,
+        duration_sec: float,
+        *,
+        zh_script: str = "original",
+        secondary_text: str = "",
+        secondary_lines: list[str] | None = None,
+        timed_segments: list[tuple[float, float, str]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Build 1-to-1 synchronized ZH + EN caption timeline entries."""
+        if timed_segments:
+            chunks = [seg for _, _, seg in timed_segments]
+        else:
+            converted = MediaProcessPool.convert_chinese_script(text, zh_script)
+            chunks = MediaProcessPool.segment_subtitle_text(converted)
+        en_lines = MediaProcessPool._align_secondary_lines(
+            len(chunks),
+            secondary_lines=secondary_lines,
+            secondary_text=secondary_text,
+        )
+        entries: list[dict[str, Any]] = []
+        if timed_segments:
+            for idx, (t0, t1, seg) in enumerate(timed_segments):
+                entries.append(
+                    {
+                        "index": idx + 1,
+                        "start_sec": round(max(0.0, float(t0)), 3),
+                        "end_sec": round(min(duration_sec, max(float(t0) + 0.25, float(t1))), 3),
+                        "zh": seg,
+                        "en": en_lines[idx] if idx < len(en_lines) else "",
+                    }
+                )
+            return entries
+
+        speak_span = max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2))
+        weights = [max(2, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
+        total_w = max(1, sum(weights))
+        cursor = 0.0
+        for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
+            seg_dur = speak_span * (w / total_w)
+            t0 = cursor
+            t1 = min(duration_sec, cursor + max(0.35, seg_dur))
+            cursor = t1
+            entries.append(
+                {
+                    "index": idx + 1,
+                    "start_sec": round(t0, 3),
+                    "end_sec": round(t1, 3),
+                    "zh": seg,
+                    "en": en_lines[idx] if idx < len(en_lines) else "",
+                }
+            )
+        return entries
+
+    @staticmethod
+    def _render_srt_entries(entries: list[dict[str, Any]], *, field: str = "zh") -> str:
+        blocks: list[str] = []
+        seq = 1
+        for item in entries:
+            body = str(item.get(field) or "").strip()
+            if not body:
+                continue
+            t0 = MediaProcessPool._format_srt_time(float(item["start_sec"]))
+            t1 = MediaProcessPool._format_srt_time(float(item["end_sec"]))
+            blocks.append(f"{seq}\n{t0} --> {t1}\n{body}\n")
+            seq += 1
+        return "\n".join(blocks)
+
+    @staticmethod
     def _build_ass_from_copywriting(
         text: str,
         duration_sec: float,
@@ -2574,23 +2726,21 @@ class MediaProcessPool:
         secondary_lines: list[str] | None = None,
         en_font_size: int | None = None,
         timed_segments: list[tuple[float, float, str]] | None = None,
+        preset_style: str = "legacy",
+        zh_font_name: str | None = None,
+        zh_y_pos: int = -430,
+        en_y_pos: int = -560,
     ) -> str:
         """Auto-segment copywriting into crisp single- or bilingual (ZH SC/TC + EN) ASS subtitles."""
-        if timed_segments:
-            chunks = [seg for _, _, seg in timed_segments]
-        else:
-            converted = MediaProcessPool.convert_chinese_script(text, zh_script)
-            chunks = MediaProcessPool.segment_subtitle_text(converted)
-        en_lines = MediaProcessPool._align_secondary_lines(
-            len(chunks),
-            secondary_lines=secondary_lines,
+        entries = MediaProcessPool._build_timed_bilingual_entries(
+            text,
+            duration_sec,
+            zh_script=zh_script,
             secondary_text=secondary_text,
+            secondary_lines=secondary_lines,
+            timed_segments=timed_segments,
         )
-        has_secondary = bool(en_lines and any(en_lines))
-
-        speak_span = max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2))
-        weights = [max(2, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
-        total_w = max(1, sum(weights))
+        has_secondary = any(bool(e.get("en")) for e in entries)
 
         def _fmt_ass_time(sec: float) -> str:
             total_cs = max(0, round(sec * 100))
@@ -2602,7 +2752,65 @@ class MediaProcessPool:
             h = total_m // 60
             return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-        primary_font = "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
+        if preset_style == "jianying_9x16":
+            primary_font = zh_font_name or (
+                "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
+            )
+            eff_en_fs = max(20, int(en_font_size) if en_font_size else round(font_size * 0.76))
+            # Jianying 9:16 coordinate mapping (center=0, downward negative on 1080x1920 reference)
+            cx = round(play_res_x / 2.0)
+            zh_cy = round((play_res_y / 2.0) - (zh_y_pos * (play_res_y / 1920.0)))
+            en_cy = round((play_res_y / 2.0) - (en_y_pos * (play_res_y / 1920.0)))
+            zh_cy = max(40, min(play_res_y - 40, zh_cy))
+            en_cy = max(40, min(play_res_y - 40, en_cy))
+            side_margin = max(40, round(140 * (play_res_x / 1080.0)))
+            zh_outline = round(max(2.0, 3.5 * (play_res_x / 1080.0)), 1)
+            en_outline = round(max(1.5, 2.5 * (play_res_x / 1080.0)), 1)
+
+            styles = [
+                f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
+                f"0,0,0,0,100,100,1,0,1,{zh_outline},0,5,{side_margin},{side_margin},0,1"
+            ]
+            if has_secondary:
+                styles.append(
+                    f"Style: Secondary,Helvetica Neue,{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
+                    f"0,0,0,0,100,100,0,0,1,{en_outline},0,5,{side_margin},{side_margin},0,1"
+                )
+
+            header = (
+                "[Script Info]\n"
+                "ScriptType: v4.00+\n"
+                f"PlayResX: {play_res_x}\n"
+                f"PlayResY: {play_res_y}\n"
+                "WrapStyle: 0\n"
+                "ScaledBorderAndShadow: yes\n\n"
+                "[V4+ Styles]\n"
+                "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+                "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+                "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+                + "\n".join(styles)
+                + "\n\n"
+                "[Events]\n"
+                "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            )
+            lines = [header]
+            for item in entries:
+                t0_s = _fmt_ass_time(float(item["start_sec"]))
+                t1_s = _fmt_ass_time(float(item["end_sec"]))
+                safe_txt = str(item["zh"]).replace("\\", "\\\\").replace("{", "（").replace("}", "）")
+                lines.append(
+                    f"Dialogue: 0,{t0_s},{t1_s},Default,,0,0,0,,{{\\an5\\pos({cx},{zh_cy})}}{safe_txt}\n"
+                )
+                if has_secondary and item.get("en"):
+                    safe_en = str(item["en"]).replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+                    lines.append(
+                        f"Dialogue: 0,{t0_s},{t1_s},Secondary,,0,0,0,,{{\\an5\\pos({cx},{en_cy})}}{safe_en}\n"
+                    )
+            return "".join(lines)
+
+        primary_font = zh_font_name or (
+            "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
+        )
         eff_en_fs = max(16, int(en_font_size) if en_font_size else round(font_size * 0.62))
         primary_margin_v = margin_v + round(eff_en_fs * 1.9) + 12 if has_secondary else margin_v
 
@@ -2633,26 +2841,122 @@ class MediaProcessPool:
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
         )
         lines = [header]
-        if timed_segments:
-            for idx, (t0, t1, seg) in enumerate(timed_segments):
-                safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
-                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
-                if has_secondary and idx < len(en_lines) and en_lines[idx]:
-                    safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
-                    lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
-        else:
-            cursor = 0.0
-            for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
-                seg_dur = speak_span * (w / total_w)
-                t0 = cursor
-                t1 = min(duration_sec, cursor + max(0.35, seg_dur))
-                cursor = t1
-                safe_txt = seg.replace("\\", "\\\\").replace("{", "（").replace("}", "）")
-                lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Default,,0,0,0,,{safe_txt}\n")
-                if has_secondary and idx < len(en_lines) and en_lines[idx]:
-                    safe_en = en_lines[idx].replace("\\", "\\\\").replace("{", "(").replace("}", ")")
-                    lines.append(f"Dialogue: 0,{_fmt_ass_time(t0)},{_fmt_ass_time(t1)},Secondary,,0,0,0,,{safe_en}\n")
+        for item in entries:
+            t0_s = _fmt_ass_time(float(item["start_sec"]))
+            t1_s = _fmt_ass_time(float(item["end_sec"]))
+            safe_txt = str(item["zh"]).replace("\\", "\\\\").replace("{", "（").replace("}", "）")
+            lines.append(f"Dialogue: 0,{t0_s},{t1_s},Default,,0,0,0,,{safe_txt}\n")
+            if has_secondary and item.get("en"):
+                safe_en = str(item["en"]).replace("\\", "\\\\").replace("{", "(").replace("}", ")")
+                lines.append(f"Dialogue: 0,{t0_s},{t1_s},Secondary,,0,0,0,,{safe_en}\n")
         return "".join(lines)
+
+    async def _resolve_timed_segments_asr(
+        self,
+        src: Path,
+        *,
+        text: str,
+        dur: float,
+        zh_script: str,
+        align_with_asr: bool,
+        asr_language: str | None,
+        has_audio: bool,
+        allow_fallback: bool = True,
+    ) -> tuple[list[tuple[float, float, str]] | None, str]:
+        if not align_with_asr or not has_audio:
+            return (None, "proportional")
+        try:
+            from transports.asr_engine import align_chunks_to_asr, is_mlx_whisper_available, transcribe_media
+
+            if allow_fallback and not is_mlx_whisper_available():
+                return (None, "proportional_no_asr")
+
+            converted = self.convert_chinese_script(text, zh_script) if (text or "").strip() else ""
+            asr_res = await transcribe_media(
+                src,
+                language=asr_language,
+                initial_prompt=converted[:220] if converted else None,
+            )
+            if converted:
+                chunks = self.segment_subtitle_text(converted)
+                aligned = align_chunks_to_asr(chunks, asr_res, dur)
+                if aligned:
+                    return (aligned, "asr_aligned")
+                return (None, "proportional_fallback")
+            direct: list[tuple[float, float, str]] = []
+            for seg in asr_res.get("segments") or []:
+                st = self.convert_chinese_script(str(seg.get("text") or "").strip(), zh_script)
+                if st:
+                    direct.append((float(seg.get("start") or 0.0), float(seg.get("end") or 0.0), st))
+            if direct:
+                return (direct, "asr_direct")
+            return (None, "proportional_fallback")
+        except Exception:
+            if not allow_fallback:
+                raise
+            return (None, "proportional_fallback")
+
+    async def export_bilingual_srt(
+        self,
+        video_path: str | Path,
+        *,
+        text: str,
+        zh_script: str = "original",
+        secondary_text: str = "",
+        secondary_lines: list[str] | None = None,
+        align_with_asr: bool = True,
+        asr_language: str | None = "zh",
+        zh_srt_path: str | Path | None = None,
+        en_srt_path: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Export paired ZH + EN .srt files alongside the video so Finder shows all 3 files together."""
+        src = Path(video_path)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"Source video not found: {src}")
+        meta = await self.probe(src)
+        dur = float(meta.get("duration_sec") or 10.0)
+        has_audio = bool(meta.get("has_audio", True))
+
+        timed_segments, timing_source = await self._resolve_timed_segments_asr(
+            src,
+            text=text,
+            dur=dur,
+            zh_script=zh_script,
+            align_with_asr=align_with_asr,
+            asr_language=asr_language,
+            has_audio=has_audio,
+            allow_fallback=True,
+        )
+        entries = self._build_timed_bilingual_entries(
+            text,
+            dur,
+            zh_script=zh_script,
+            secondary_text=secondary_text,
+            secondary_lines=secondary_lines,
+            timed_segments=timed_segments,
+        )
+        zh_dst = Path(zh_srt_path) if zh_srt_path else src.with_name(f"{src.stem}_zh.srt")
+        en_dst = Path(en_srt_path) if en_srt_path else src.with_name(f"{src.stem}_en.srt")
+        zh_dst.parent.mkdir(parents=True, exist_ok=True)
+        zh_srt = self._render_srt_entries(entries, field="zh")
+        zh_dst.write_text(zh_srt, encoding="utf-8")
+
+        en_srt = self._render_srt_entries(entries, field="en")
+        written_en: str | None = None
+        if en_srt.strip():
+            en_dst.parent.mkdir(parents=True, exist_ok=True)
+            en_dst.write_text(en_srt, encoding="utf-8")
+            written_en = str(en_dst)
+
+        return {
+            "output_path": str(src),
+            "zh_srt_path": str(zh_dst),
+            "en_srt_path": written_en,
+            "timing_source": timing_source,
+            "duration_sec": dur,
+            "segment_count": len(entries),
+            "entries": entries,
+        }
 
     async def burn_styled_subtitles(
         self,
@@ -2669,11 +2973,17 @@ class MediaProcessPool:
         en_font_size: int | None = None,
         align_with_asr: bool = False,
         asr_language: str | None = "zh",
+        upscale_1080p: bool = False,
+        target_fps: int = 30,
+        preset_style: str = "legacy",
+        zh_y_pos: int = -430,
+        en_y_pos: int = -560,
+        export_srt_files: bool = True,
     ) -> dict[str, Any]:
         """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass.
 
-        When `align_with_asr=True`, runs local mlx-whisper to snap the exact user copywriting
-        (or direct ASR segments if `text` is empty) to actual voice timestamps.
+        When `upscale_1080p=True`, scales 480p/720p source to 1080x1920 30fps (H.264 yuv420p CRF23 maxrate 6M)
+        BEFORE burning vector libass captions so text stays razor-sharp across WeChat Channels/IG/FB/TikTok.
         """
         src = Path(video_path)
         dst = Path(out_mp4)
@@ -2682,44 +2992,70 @@ class MediaProcessPool:
         dst.parent.mkdir(parents=True, exist_ok=True)
         meta = await self.probe(src)
         dur = float(meta.get("duration_sec") or 10.0)
-        w = int(meta.get("width") or 720)
-        h = int(meta.get("height") or 1280)
-        scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
-        scale_en_fs = (
-            max(16, round(int(en_font_size) * (min(w, h) / 720.0)))
-            if en_font_size
-            else max(16, round(scale_fs * 0.62))
-        )
+        src_w = int(meta.get("width") or 720)
+        src_h = int(meta.get("height") or 1280)
+        has_audio = bool(meta.get("has_audio", True))
+
+        if upscale_1080p:
+            w, h = self._resolve_1080p_target(src_w, src_h)
+        else:
+            w, h = src_w, src_h
+
+        if preset_style == "jianying_9x16":
+            # Map either Jianying font sizes (13 / 11) or 720p-base sizes cleanly to 1080p canvas
+            if font_size <= 24:
+                scale_fs = max(36, round(font_size * 5.23 * (min(w, h) / 1080.0)))
+            else:
+                scale_fs = max(36, round(font_size * (min(w, h) / 720.0) * 1.18))
+            if en_font_size:
+                if int(en_font_size) <= 22:
+                    scale_en_fs = max(24, round(int(en_font_size) * 4.73 * (min(w, h) / 1080.0)))
+                else:
+                    scale_en_fs = max(24, round(int(en_font_size) * (min(w, h) / 720.0) * 1.2))
+            else:
+                scale_en_fs = max(24, round(scale_fs * 0.76))
+            zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script)
+        else:
+            scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
+            scale_en_fs = (
+                max(16, round(int(en_font_size) * (min(w, h) / 720.0)))
+                if en_font_size
+                else max(16, round(scale_fs * 0.62))
+            )
+            zh_font_name, fonts_dir = (None, None)
+
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 
-        timed_segments: list[tuple[float, float, str]] | None = None
-        timing_source = "proportional"
-        if align_with_asr:
-            from transports.asr_engine import align_chunks_to_asr, transcribe_media
+        timed_segments, timing_source = await self._resolve_timed_segments_asr(
+            src,
+            text=text,
+            dur=dur,
+            zh_script=zh_script,
+            align_with_asr=align_with_asr,
+            asr_language=asr_language,
+            has_audio=has_audio,
+            allow_fallback=True,
+        )
 
-            converted = self.convert_chinese_script(text, zh_script) if (text or "").strip() else ""
-            asr_res = await transcribe_media(
-                src,
-                language=asr_language,
-                initial_prompt=converted[:220] if converted else None,
-            )
-            if converted:
-                chunks = self.segment_subtitle_text(converted)
-                aligned = align_chunks_to_asr(chunks, asr_res, dur)
-                if aligned:
-                    timed_segments = aligned
-                    timing_source = "asr_aligned"
-                else:
-                    timing_source = "proportional_fallback"
-            else:
-                direct: list[tuple[float, float, str]] = []
-                for seg in asr_res.get("segments") or []:
-                    st = self.convert_chinese_script(str(seg.get("text") or "").strip(), zh_script)
-                    if st:
-                        direct.append((float(seg.get("start") or 0.0), float(seg.get("end") or 0.0), st))
-                if direct:
-                    timed_segments = direct
-                    timing_source = "asr_direct"
+        entries = self._build_timed_bilingual_entries(
+            text,
+            dur,
+            zh_script=zh_script,
+            secondary_text=secondary_text,
+            secondary_lines=secondary_lines,
+            timed_segments=timed_segments,
+        )
+        zh_srt_written: str | None = None
+        en_srt_written: str | None = None
+        if export_srt_files:
+            zh_srt_dst = dst.with_name(f"{dst.stem}_zh.srt")
+            zh_srt_dst.write_text(self._render_srt_entries(entries, field="zh"), encoding="utf-8")
+            zh_srt_written = str(zh_srt_dst)
+            en_srt_body = self._render_srt_entries(entries, field="en")
+            if en_srt_body.strip():
+                en_srt_dst = dst.with_name(f"{dst.stem}_en.srt")
+                en_srt_dst.write_text(en_srt_body, encoding="utf-8")
+                en_srt_written = str(en_srt_dst)
 
         ass_path = dst.with_suffix(".ass")
         ass_content = self._build_ass_from_copywriting(
@@ -2734,15 +3070,27 @@ class MediaProcessPool:
             secondary_lines=secondary_lines,
             en_font_size=scale_en_fs,
             timed_segments=timed_segments,
+            preset_style=preset_style,
+            zh_font_name=zh_font_name,
+            zh_y_pos=zh_y_pos,
+            en_y_pos=en_y_pos,
         )
         ass_path.write_text(ass_content, encoding="utf-8")
 
         filters: list[str] = []
+        if upscale_1080p:
+            fps = max(24, int(target_fps or 30))
+            filters.append(f"scale={w}:{h}:flags=lanczos")
+            filters.append(f"fps={fps}")
         if mask_bottom_ratio > 0.0:
             ratio = min(0.35, max(0.05, float(mask_bottom_ratio)))
             filters.append(f"drawbox=x=0:y=ih*(1-{ratio:.3f}):w=iw:h=ih*{ratio:.3f}:color=black@0.70:t=fill")
         escaped_ass = str(ass_path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-        filters.append(f"ass='{escaped_ass}'")
+        if fonts_dir:
+            escaped_fonts = str(Path(fonts_dir).resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+            filters.append(f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'")
+        else:
+            filters.append(f"ass='{escaped_ass}'")
 
         ffmpeg = resolve_media_binary("ffmpeg")
         cmd = [
@@ -2756,18 +3104,21 @@ class MediaProcessPool:
             "-c:v",
             "libx264",
             "-preset",
-            "fast",
+            "medium" if upscale_1080p else "fast",
             "-crf",
-            "20",
+            "23" if upscale_1080p else "20",
             "-pix_fmt",
             "yuv420p",
-            "-c:a",
-            "copy",
-            "-movflags",
-            "+faststart",
-            str(dst),
         ]
-        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
+        if upscale_1080p:
+            cmd.extend(["-maxrate", "6M", "-bufsize", "12M", "-r", str(max(24, int(target_fps or 30)))])
+        if has_audio:
+            cmd.extend(["-c:a", "copy"])
+        else:
+            cmd.append("-an")
+        cmd.extend(["-movflags", "+faststart", str(dst)])
+
+        code, _, stderr = await self._run_cmd(cmd, timeout_sec=300.0 if upscale_1080p else 240.0)
         if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
             raise NonRetryableTransportError(f"ffmpeg burn_styled_subtitles failed: {stderr[-300:]}")
         out_meta = await self.probe(dst)
@@ -2775,11 +3126,15 @@ class MediaProcessPool:
         return {
             "output_path": str(dst),
             "ass_path": str(ass_path),
+            "zh_srt_path": zh_srt_written,
+            "en_srt_path": en_srt_written,
             "probe": out_meta,
             "subtitle_mode": "burned_bilingual_ass" if is_bilingual else "burned_ass",
             "zh_script": zh_script,
             "bilingual": is_bilingual,
             "timing_source": timing_source,
+            "upscaled_1080p": bool(upscale_1080p),
+            "preset_style": preset_style,
         }
 
 
@@ -2933,6 +3288,8 @@ class MediaPoolProvider(BaseProvider):
                 req.payload["output_path"],
                 target_lufs=float(req.payload.get("target_lufs", -14.0)),
                 true_peak=float(req.payload.get("true_peak", -1.5)),
+                upscale_1080p=bool(req.payload.get("upscale_1080p", False)),
+                target_fps=int(req.payload.get("target_fps", 30)),
             )
         elif op == "mute_video":
             data = await self.pool.mute_video(
@@ -2984,6 +3341,19 @@ class MediaPoolProvider(BaseProvider):
                 bottom_ratio=float(req.payload.get("bottom_ratio", 0.16)),
                 blur_strength=int(req.payload.get("blur_strength", 12)),
             )
+        elif op == "export_bilingual_srt":
+            raw_sec_lines = req.payload.get("secondary_lines")
+            data = await self.pool.export_bilingual_srt(
+                file_path,
+                text=str(req.payload.get("text") or ""),
+                zh_script=str(req.payload.get("zh_script") or "original"),
+                secondary_text=str(req.payload.get("secondary_text") or ""),
+                secondary_lines=[str(x) for x in raw_sec_lines] if isinstance(raw_sec_lines, list) else None,
+                align_with_asr=bool(req.payload.get("align_with_asr", True)),
+                asr_language=str(req.payload.get("asr_language") or "zh"),
+                zh_srt_path=req.payload.get("zh_srt_path"),
+                en_srt_path=req.payload.get("en_srt_path"),
+            )
         elif op == "burn_styled_subtitles":
             raw_sec_lines = req.payload.get("secondary_lines")
             data = await self.pool.burn_styled_subtitles(
@@ -2999,6 +3369,12 @@ class MediaPoolProvider(BaseProvider):
                 en_font_size=int(req.payload["en_font_size"]) if req.payload.get("en_font_size") else None,
                 align_with_asr=bool(req.payload.get("align_with_asr", False)),
                 asr_language=str(req.payload.get("asr_language") or "zh"),
+                upscale_1080p=bool(req.payload.get("upscale_1080p", False)),
+                target_fps=int(req.payload.get("target_fps", 30)),
+                preset_style=str(req.payload.get("preset_style") or "legacy"),
+                zh_y_pos=int(req.payload.get("zh_y_pos", -430)),
+                en_y_pos=int(req.payload.get("en_y_pos", -560)),
+                export_srt_files=bool(req.payload.get("export_srt_files", True)),
             )
         elif op == "transcribe_media":
             from transports.asr_engine import transcribe_media

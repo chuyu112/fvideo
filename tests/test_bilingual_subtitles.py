@@ -299,3 +299,192 @@ async def test_post_edit_add_subtitles_bilingual_auto_translate_api(tmp_path: Pa
     assert rt.executor.calls[0].capability == CapabilityType.MEDIA_PROCESS
     assert rt.executor.calls[0].payload["zh_script"] == "zh_hans"
     assert "Look here, ladies!" in rt.executor.calls[0].payload["secondary_text"]
+
+
+@pytest.mark.asyncio
+async def test_upscale_480p_and_720p_to_1080p_30fps_and_export_paired_srt(tmp_path: Path):
+    """480p/720p portrait videos upscale cleanly to 1080x1920 30fps and export paired _zh.srt + _en.srt."""
+    pool = MediaProcessPool(max_workers=1)
+    src_480 = tmp_path / "clip_480p.mp4"
+    norm_1080 = tmp_path / "clip_480p_norm.mp4"
+
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=0x1E2A24:s=480x854:d=2:r=24",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=48000:cl=stereo:d=2",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        str(src_480),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    assert proc.returncode == 0, err.decode(errors="ignore")
+
+    norm_res = await pool.normalize_video_loudness(src_480, norm_1080, upscale_1080p=True, target_fps=30)
+    assert norm_1080.is_file()
+    assert norm_res["width"] == 1080
+    assert norm_res["height"] == 1920
+    assert norm_res["fps"] == 30.0
+    assert norm_res["upscaled_1080p"] is True
+
+    srt_res = await pool.export_bilingual_srt(
+        norm_1080,
+        text="新加坡的姐姐看过来！这条冰绿手镯超显气色。",
+        zh_script="zh_hans",
+        secondary_text="Look here, ladies in Singapore!\nThis icy green bangle brightens your complexion.",
+        align_with_asr=False,
+    )
+    zh_srt = Path(srt_res["zh_srt_path"])
+    en_srt = Path(srt_res["en_srt_path"])
+    assert zh_srt.parent == norm_1080.parent
+    assert en_srt.parent == norm_1080.parent
+    assert zh_srt.name == "clip_480p_norm_zh.srt"
+    assert en_srt.name == "clip_480p_norm_en.srt"
+    assert zh_srt.is_file() and "新加坡的姐姐看过来" in zh_srt.read_text(encoding="utf-8")
+    assert en_srt.is_file() and "Look here, ladies in Singapore!" in en_srt.read_text(encoding="utf-8")
+
+
+@pytest.mark.asyncio
+async def test_jianying_9x16_preset_burns_1080p_at_neg430_and_neg560(tmp_path: Path):
+    """Jianying 9:16 preset scales 480p to 1080x1920 30fps and positions ZH at -430 (Y=1390) and EN at -560 (Y=1520)."""
+    pool = MediaProcessPool(max_workers=1)
+    src_480 = tmp_path / "src_480p.mp4"
+    out_1080 = tmp_path / "out_1080p_bisub.mp4"
+
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=c=0x16201C:s=480x854:d=2:r=24",
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=48000:cl=stereo:d=2",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        str(src_480),
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, err = await proc.communicate()
+    assert proc.returncode == 0, err.decode(errors="ignore")
+
+    res = await pool.burn_styled_subtitles(
+        src_480,
+        out_1080,
+        text="新加坡的姐姐看过来！这条冰绿手镯超显气色。",
+        font_size=13,
+        en_font_size=11,
+        zh_script="zh_hans",
+        secondary_lines=[
+            "Look here, ladies in Singapore!",
+            "This icy green bangle brightens your complexion.",
+        ],
+        upscale_1080p=True,
+        target_fps=30,
+        preset_style="jianying_9x16",
+        zh_y_pos=-430,
+        en_y_pos=-560,
+        export_srt_files=True,
+    )
+    assert out_1080.is_file()
+    assert res["probe"]["width"] == 1080
+    assert res["probe"]["height"] == 1920
+    assert res["probe"]["fps"] == 30.0
+    assert Path(res["zh_srt_path"]).name == "out_1080p_bisub_zh.srt"
+    assert Path(res["en_srt_path"]).name == "out_1080p_bisub_en.srt"
+
+    ass_txt = Path(res["ass_path"]).read_text(encoding="utf-8")
+    assert "PlayResX: 1080" in ass_txt
+    assert "PlayResY: 1920" in ass_txt
+    assert "{\\an5\\pos(540,1390)}" in ass_txt
+    assert "{\\an5\\pos(540,1520)}" in ass_txt
+
+
+@pytest.mark.asyncio
+async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Path):
+    """POST /post-edit export_subtitles_srt reuses job.english_copywriting without redundant LLM calls."""
+    store = StateStore(tmp_path / "test_srt.db")
+    await store.init()
+
+    class _SrtExecutor(_FakeExecutor):
+        async def execute(self, req: CapabilityRequest, budget_state: dict[str, Any] | None = None) -> CapabilityResult:
+            self.calls.append(req)
+            if req.capability == CapabilityType.MEDIA_PROCESS and req.payload.get("operation") == "export_bilingual_srt":
+                vp = Path(req.payload["file_path"])
+                zh_p = vp.with_name(f"{vp.stem}_zh.srt")
+                en_p = vp.with_name(f"{vp.stem}_en.srt")
+                zh_p.write_text("1\n00:00:00,000 --> 00:00:02,000\n你好\n", encoding="utf-8")
+                en_p.write_text("1\n00:00:00,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+                return CapabilityResult(
+                    provider="local.media_pool",
+                    data={
+                        "output_path": str(vp),
+                        "zh_srt_path": str(zh_p),
+                        "en_srt_path": str(en_p),
+                        "timing_source": "proportional",
+                    },
+                )
+            return await super().execute(req, budget_state)
+
+    rt = _FakeRuntime(store)
+    rt.executor = _SrtExecutor()  # type: ignore[assignment]
+    src_video = tmp_path / "demo_1080p.mp4"
+    src_video.write_bytes(b"fake-video")
+    initial_state = {
+        "llm_model": "gpt-5.4",
+        "reasoning_effort": "medium",
+        "jobs": [
+            {
+                "id": "job_01",
+                "index": 1,
+                "region": "新加坡",
+                "copywriting": "新加坡的姐姐看过来！这块翡翠超显气色。",
+                "english_copywriting": "Look here, ladies in Singapore!\nThis jadeite brightens your glow.",
+                "output_path": str(src_video),
+                "status": "done",
+            }
+        ],
+    }
+    run_id = await store.create_run(
+        workflow="shihuaji_batch", entry_node="completed", initial_state=initial_state, run_id="run_srt_export"
+    )
+    await store.update_run(run_id, status=RunStatus.DONE, current_node="completed", state=initial_state)
+
+    app = FastAPI()
+    app.state.runtime = rt
+    app.include_router(build_studio_router())
+    client = TestClient(app)
+
+    resp = client.post(
+        f"/api/v1/studio/batches/{run_id}/jobs/job_01/post-edit",
+        json={"operation": "export_subtitles_srt", "bilingual": True, "zh_script": "zh_hans"},
+    )
+    assert resp.status_code == 200, resp.text
+    job_out = resp.json()["job"]
+    assert job_out["output_path"] == str(src_video)
+    assert job_out["subtitle_zh_path"] == str(tmp_path / "demo_1080p_zh.srt")
+    assert job_out["subtitle_en_path"] == str(tmp_path / "demo_1080p_en.srt")
+    # Skipped LLM translation because Stage-1 already generated english_copywriting!
+    assert len(rt.executor.calls) == 1
+    assert rt.executor.calls[0].capability == CapabilityType.MEDIA_PROCESS

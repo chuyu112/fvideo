@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import AppKit
+import CoreText
 import SwiftUI
 
 struct VideoTasksView: View {
@@ -9,6 +10,7 @@ struct VideoTasksView: View {
     @State private var selectedTask: String?
     @State private var deleting: TaskRow?
     @State private var confirmingSave: TaskRow?
+    @State private var zoomedVideoPath: String?
     @State private var edits: [String: TaskEdit] = [:]
 
     private struct TaskRow: Identifiable {
@@ -147,6 +149,25 @@ struct VideoTasksView: View {
         ) {
             if let jobId = vm.postEditJobId { VideoPostEditSheet(vm: vm, jobId: jobId) }
         }
+        .sheet(
+            isPresented: Binding(
+                get: { zoomedVideoPath != nil },
+                set: { if !$0 { zoomedVideoPath = nil } }
+            )
+        ) {
+            if let zPath = zoomedVideoPath, FileManager.default.fileExists(atPath: zPath) {
+                let matchedRow = tasks.first(where: { $0.job.outputPath == zPath || $0.job.scoredVideoPath == zPath })
+                let isScoredPlay = (matchedRow?.job.scoredVideoPath == zPath)
+                ExpandedVideoPlayerSheet(
+                    url: URL(fileURLWithPath: zPath),
+                    title: matchedRow.map { "#\($0.job.index) · \($0.job.region) · \($0.job.title)" } ?? URL(fileURLWithPath: zPath).lastPathComponent,
+                    videoParams: matchedRow.map { $0.run.videoParamSummary(durationOverride: $0.job.duration) } ?? "",
+                    copyModel: matchedRow?.run.copyModelSummary ?? "",
+                    isScoredVersion: isScoredPlay,
+                    onReveal: { vm.revealInFinder(path: zPath) }
+                )
+            }
+        }
     }
 
     private func canDelete(_ row: TaskRow) -> Bool {
@@ -185,7 +206,16 @@ struct VideoTasksView: View {
                         }
                     }
                     .help(row.job.error ?? row.job.detail)
-                }.width(min: 88, ideal: 120)
+                }.width(min: 88, ideal: 118)
+                TableColumn("模型 / 参数") { row in
+                    let fullMeta = row.run.videoParamSummary(durationOverride: editableJob(row).duration)
+                    let copyMeta = row.run.copyModelSummary
+                    Text(row.run.compactVideoBadge)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .help(copyMeta.isEmpty ? fullMeta : "\(fullMeta)\n文案模型：\(copyMeta)")
+                }.width(min: 115, ideal: 150)
                 TableColumn("时长") { row in
                     Text(editableJob(row).duration.map { "\($0)s" } ?? "—").monospacedDigit()
                 }.width(42)
@@ -291,6 +321,8 @@ struct VideoTasksView: View {
             fallbackDuration: row.run.duration,
             minDuration: spec.minDuration,
             maxDuration: spec.maxDuration,
+            videoMetaBadge: row.run.videoParamSummary(durationOverride: editableJob(row).duration),
+            copyMetaBadge: row.run.copyModelSummary,
             wardrobeOutfits: vm.wardrobeOutfits,
             isOutfitBlocked: { vm.wardrobeOutfitIsBlocked($0.path) },
             skeletons: vm.enabledSkeletons,
@@ -349,14 +381,31 @@ struct VideoTasksView: View {
             let stageH: CGFloat = isPortrait
                 ? min(490, max(340, stageW / aspect))
                 : min(240, max(160, stageW / aspect))
-            let matchedRow = tasks.first(where: { $0.job.outputPath == videoPath })
+            let matchedRow = tasks.first(where: { $0.job.outputPath == videoPath || $0.job.scoredVideoPath == videoPath })
             let matchedJob = matchedRow?.job
+            let isScoredPreview = (matchedJob?.scoredVideoPath == videoPath)
 
             VStack(spacing: 10) {
-                HStack {
-                    Label("竖屏预览", systemImage: "iphone")
+                HStack(spacing: 8) {
+                    Label(isPortrait ? "竖屏预览" : "视频预览", systemImage: isPortrait ? "iphone" : "play.rectangle")
                         .font(.caption.bold())
+                    if isScoredPreview {
+                        Text("🎵配乐版")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.pink.opacity(0.16))
+                            .foregroundColor(.pink)
+                            .clipShape(Capsule())
+                    }
                     Spacer()
+                    Button(action: { zoomedVideoPath = videoPath }) {
+                        Label("放大", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption2.bold())
+                    }
+                    .controlSize(.small)
+                    .buttonStyle(.bordered)
+                    .help("大屏放大播放（支持 9:16 竖屏高清预览）")
                     Button(action: { vm.previewVideoPath = nil }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 15))
@@ -370,7 +419,9 @@ struct VideoTasksView: View {
                     url: vidURL,
                     playToken: vm.previewPlayToken,
                     stageWidth: stageW,
-                    stageHeight: stageH
+                    stageHeight: stageH,
+                    isPausedExternally: zoomedVideoPath != nil,
+                    onRequestZoom: { zoomedVideoPath = videoPath }
                 )
                 .id(vidURL.path)
 
@@ -379,6 +430,17 @@ struct VideoTasksView: View {
                         .font(.caption.bold())
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                if let run = matchedRow?.run {
+                    Text(run.videoParamSummary(durationOverride: matchedJob?.duration))
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.teal.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
 
                 Text(vidURL.lastPathComponent)
@@ -393,7 +455,7 @@ struct VideoTasksView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: "slider.horizontal.3")
                                     .font(.system(size: 11, weight: .medium))
-                                Text("后期 / 配音")
+                                Text("剪辑 / 字幕")
                                     .font(.system(size: 12, weight: .medium))
                                     .lineLimit(1)
                             }
@@ -438,6 +500,8 @@ private struct JobCardView: View {
     let fallbackDuration: Int
     let minDuration: Int
     let maxDuration: Int
+    let videoMetaBadge: String
+    let copyMetaBadge: String
     let wardrobeOutfits: [WardrobeOutfit]
     let isOutfitBlocked: (WardrobeOutfit) -> Bool
     let skeletons: [NarrativeSkeleton]
@@ -654,6 +718,29 @@ private struct JobCardView: View {
                 Spacer(minLength: 0)
             }
 
+            // 视频模型与参数标识行（模型 / 分辨率 / 比例 / 时长 / 有无声 / 平台 + 文案模型）
+            HStack(spacing: 6) {
+                Label(videoMetaBadge, systemImage: "film.stack")
+                    .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(Color.teal.opacity(0.12))
+                    .foregroundColor(.teal)
+                    .clipShape(Capsule())
+                    .lineLimit(1)
+                if !copyMetaBadge.isEmpty {
+                    Label("文案：\(copyMetaBadge)", systemImage: "brain.head.profile")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Color.purple.opacity(0.10))
+                        .foregroundColor(.purple)
+                        .clipShape(Capsule())
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+
             if !job.copywriting.isEmpty {
                 Text(job.copywriting)
                     .font(.callout)
@@ -817,7 +904,7 @@ private struct JobCardView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "slider.horizontal.3")
                                 .font(.system(size: 11, weight: .medium))
-                            Text("后期/配音")
+                            Text("剪辑/字幕")
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
                         }
@@ -848,25 +935,6 @@ private struct JobCardView: View {
                     }
                     .buttonStyle(.plain)
                 } else if canStartVideo {
-                    if !isBusy && !job.isDrafting {
-                        Button(action: onOpenPostEdit) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("配音")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.purple)
-                            .padding(.horizontal, 10)
-                            .frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.purple.opacity(0.12)))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                            .fixedSize(horizontal: true, vertical: false)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
                     let isNewVideo = job.isDrafting || job.status == "planned"
                     Button(action: onRetrySingle) {
                         HStack(spacing: 4) {
@@ -1034,7 +1102,7 @@ private struct VideoPostEditSheet: View {
             // Sheet Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("成片后期精修 & Seed Audio 1.5 配音台")
+                    Text("成片剪辑 & 双语字幕")
                         .font(.headline.bold())
                     if let j = job {
                         Text("#\(j.index) · \(j.region) · \(j.title)")
@@ -1085,8 +1153,25 @@ private struct VideoPostEditSheet: View {
                     let stageH: CGFloat = isPortrait ? 500 : 210
                     let stageW: CGFloat = isPortrait ? min(320, max(240, stageH * aspect)) : 340
 
+                    let companionSrt = vm.resolveCompanionSubtitlePaths(for: path, job: job)
+                    let showLiveSub = vm.postSubtitleLivePreview
+                        && (vm.postActiveTab == 1 || (!vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && companionSrt.zh != nil))
+                    let subPreviewCfg = SubtitlePreviewConfig(
+                        enabled: showLiveSub,
+                        zhText: vm.postSubtitleText,
+                        enText: vm.postSubtitleEnglishText,
+                        bilingual: vm.postSubtitleBilingual,
+                        zhFontSize: vm.postSubtitleFontSize,
+                        enFontSize: vm.postSubtitleEnFontSize,
+                        zhYPos: vm.postSubtitleZhY,
+                        enYPos: vm.postSubtitleEnY,
+                        maskBottom: vm.postSubtitleMaskBottom,
+                        zhSrtPath: companionSrt.zh,
+                        enSrtPath: companionSrt.en
+                    )
+
                     VStack(spacing: 8) {
-                        NativeVideoPlayer(url: vidURL)
+                        NativeVideoPlayer(url: vidURL, subtitleOverlay: subPreviewCfg)
                             .id(vidURL.path)
                             .frame(width: stageW, height: stageH)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -1096,26 +1181,37 @@ private struct VideoPostEditSheet: View {
                             )
                             .shadow(color: Color.black.opacity(0.20), radius: 10, y: 3)
 
-                        HStack {
+                        HStack(spacing: 6) {
                             Text(vidURL.lastPathComponent)
                                 .font(.caption2.monospaced())
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
+                            if companionSrt.zh != nil && companionSrt.en != nil {
+                                Text("中/英SRT")
+                                    .font(.system(size: 9.5, weight: .bold))
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.green.opacity(0.16))
+                                    .foregroundColor(.green)
+                                    .clipShape(Capsule())
+                                    .help("同目录已生成中/英两份 SRT，点 Finder 三个文件一起显示")
+                            }
                             Spacer()
                             Button("Finder") { vm.revealInFinder(path: path) }
                                 .font(.caption2.bold())
                                 .buttonStyle(.link)
+                                .help("在 Finder 中同时高亮显示视频与中/英 SRT 文件")
                         }
                         .frame(width: stageW)
                     }
                 } else {
                     VStack(spacing: 12) {
-                        Image(systemName: "waveform.badge.mic")
+                        Image(systemName: "film.stack")
                             .font(.system(size: 38))
-                            .foregroundColor(.purple)
+                            .foregroundColor(.indigo)
                         Text("尚未生成视频")
                             .font(.subheadline.bold())
-                        Text("可先用右侧「Seed Audio 1.5」试配对白/音效，生成视频后再做剪裁、静音与字幕。")
+                        Text("生成视频后可在此进行剪裁、合并、静音、去字幕与中英双语字幕压制。")
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.center)
@@ -1135,7 +1231,7 @@ private struct VideoPostEditSheet: View {
                     if vm.isPostEditing {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在处理中（FFmpeg 为秒级完成，AI 去字幕 / Seed Audio 1.5 约需 1–3 分钟）…")
+                            Text("正在处理中（FFmpeg 剪辑 / 字幕为秒级完成，AI 去字幕约需 1–3 分钟）…")
                                 .font(.caption)
                                 .foregroundColor(.accentColor)
                             Spacer()
@@ -1148,7 +1244,6 @@ private struct VideoPostEditSheet: View {
                     Picker("", selection: $vm.postActiveTab) {
                         Text("剪裁·合并·静音").tag(0)
                         Text("去字幕 & 双字幕").tag(1)
-                        Text("配音（Seed 1.5 / 2.0）").tag(2)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -1157,10 +1252,8 @@ private struct VideoPostEditSheet: View {
                         VStack(alignment: .leading, spacing: 12) {
                             if vm.postActiveTab == 0 {
                                 trimAndMutePanel
-                            } else if vm.postActiveTab == 1 {
-                                subtitlesPanel
                             } else {
-                                seedAudioPanel
+                                subtitlesPanel
                             }
                         }
                         .padding(2)
@@ -1474,13 +1567,13 @@ private struct VideoPostEditSheet: View {
                 .padding(8)
             }
 
-            GroupBox(label: Label("配字幕（FFmpeg libass 自动分句 · 支持简繁与中英双字幕）", systemImage: "captions.bubble.fill")) {
+            GroupBox(label: Label("配字幕（剪映 9:16 参数 · 实时预览 · 同步导出中/英 SRT）", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("自动按标点与字数比例同步时间轴，支持一键简繁转换及中英双语硬字幕（中文在上、英文在下）。")
+                    Text("默认中文新青年体（13 号 · Y -430）+ 英文系统字体（11 号 · Y -560），白字黑边，避开视频号/IG/FB/TikTok 底部遮挡；左侧播放器可实时预览。")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Text("中文格式")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
@@ -1491,12 +1584,17 @@ private struct VideoPostEditSheet: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .frame(width: 210)
+                        .frame(width: 196)
                         .controlSize(.small)
 
-                        Toggle("中英双字幕（中文 + English）", isOn: $vm.postSubtitleBilingual)
+                        Toggle("中英双字幕", isOn: $vm.postSubtitleBilingual)
                             .font(.caption.bold())
                             .toggleStyle(.checkbox)
+
+                        Toggle("实时预览", isOn: $vm.postSubtitleLivePreview)
+                            .font(.caption.bold())
+                            .toggleStyle(.checkbox)
+                            .help("在左侧视频画面按 -430 / -560 实时叠加预览双语字幕")
 
                         Spacer()
 
@@ -1505,7 +1603,7 @@ private struct VideoPostEditSheet: View {
                                 await vm.transcribeJobAudio(jobId: jobId)
                             }
                         }) {
-                            Label("语音识别提取", systemImage: "waveform.badge.mic")
+                            Label("语音识别", systemImage: "waveform.badge.mic")
                                 .font(.caption)
                         }
                         .controlSize(.small)
@@ -1515,19 +1613,19 @@ private struct VideoPostEditSheet: View {
 
                     TextEditor(text: $vm.postSubtitleText)
                         .font(.callout)
-                        .frame(height: 82)
+                        .frame(height: 76)
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     if vm.postSubtitleBilingual {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("英文字幕（留空将自动按中文分句 1 对 1 翻译；也可手动粘贴，每行对应一句）")
+                            Text("英文参考字幕（文案阶段自动生成；留空将在导出/压制时按中文 1 对 1 补译，每行对应一句）")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                             TextEditor(text: $vm.postSubtitleEnglishText)
                                 .font(.callout)
-                                .frame(height: 64)
+                                .frame(height: 62)
                                 .padding(4)
                                 .background(Color(NSColor.textBackgroundColor))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -1535,22 +1633,67 @@ private struct VideoPostEditSheet: View {
                     }
 
                     HStack(spacing: 10) {
-                        Stepper("中文字号：\(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 24...56, step: 2)
+                        Stepper("中文号:\(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 8...24, step: 1)
+                            .font(.caption)
+                            .controlSize(.small)
+                        Stepper("中文Y:\(vm.postSubtitleZhY)", value: $vm.postSubtitleZhY, in: -800...200, step: 10)
                             .font(.caption)
                             .controlSize(.small)
                         if vm.postSubtitleBilingual {
-                            Stepper("英文字号：\(vm.postSubtitleEnFontSize)", value: $vm.postSubtitleEnFontSize, in: 16...40, step: 2)
+                            Stepper("英文号:\(vm.postSubtitleEnFontSize)", value: $vm.postSubtitleEnFontSize, in: 6...20, step: 1)
+                                .font(.caption)
+                                .controlSize(.small)
+                            Stepper("英文Y:\(vm.postSubtitleEnY)", value: $vm.postSubtitleEnY, in: -850...100, step: 10)
                                 .font(.caption)
                                 .controlSize(.small)
                         }
-                        Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
+                        Spacer()
+                    }
+
+                    HStack(spacing: 10) {
+                        Toggle("1080p 30fps 四平台导出", isOn: $vm.postSubtitleUpscale1080p)
                             .font(.caption)
                             .toggleStyle(.checkbox)
+                            .help("统一拉升至 1080×1920 30fps · H.264 yuv420p · CRF 23 · 6M 封顶 + faststart")
                         Toggle("听音卡点对齐", isOn: $vm.postSubtitleAlignASR)
                             .font(.caption)
                             .toggleStyle(.checkbox)
-                            .help("关闭时直接按文案快速压制（推荐）；开启后用 mlx-whisper 锁定真实人声停顿时间戳，不改文案一字")
+                            .help("使用本机 mlx-whisper 锁定真实人声停顿时间戳，不改文案一字")
+                        Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
+                            .font(.caption)
+                            .toggleStyle(.checkbox)
                         Spacer()
+
+                        Button(action: {
+                            Task {
+                                var params: [String: Any] = [
+                                    "subtitle_text": vm.postSubtitleText,
+                                    "zh_script": vm.postSubtitleZhScript,
+                                    "bilingual": vm.postSubtitleBilingual,
+                                    "align_with_asr": vm.postSubtitleAlignASR,
+                                ]
+                                let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if vm.postSubtitleBilingual && !enTrim.isEmpty {
+                                    params["english_subtitle_text"] = enTrim
+                                }
+                                await vm.postEditJob(
+                                    jobId: jobId,
+                                    operation: "export_subtitles_srt",
+                                    extraParams: params
+                                )
+                            }
+                        }) {
+                            Label("生成中英 SRT", systemImage: "doc.text")
+                                .font(.caption.bold())
+                        }
+                        .controlSize(.small)
+                        .disabled(
+                            !hasVideo
+                                || vm.isPostEditing
+                                || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
+                        .help("在视频同目录生成 _zh.srt 和 _en.srt，点目录三个文件一起显示")
+
                         Button(action: {
                             Task {
                                 var params: [String: Any] = [
@@ -1560,6 +1703,12 @@ private struct VideoPostEditSheet: View {
                                     "align_with_asr": vm.postSubtitleAlignASR,
                                     "font_size": vm.postSubtitleFontSize,
                                     "en_font_size": vm.postSubtitleEnFontSize,
+                                    "zh_y_pos": vm.postSubtitleZhY,
+                                    "en_y_pos": vm.postSubtitleEnY,
+                                    "upscale_1080p": vm.postSubtitleUpscale1080p,
+                                    "target_fps": 30,
+                                    "preset_style": "jianying_9x16",
+                                    "export_srt_files": true,
                                     "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
                                 ]
                                 let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1574,12 +1723,15 @@ private struct VideoPostEditSheet: View {
                             }
                         }) {
                             Label(
-                                vm.postSubtitleBilingual ? "FFmpeg 压制中英双字幕" : "FFmpeg 一键压制字幕",
+                                vm.postSubtitleBilingual
+                                    ? (vm.postSubtitleUpscale1080p ? "压制 1080p 双字幕" : "压制中英双字幕")
+                                    : "压制字幕",
                                 systemImage: "captions.bubble.fill"
                             )
                             .font(.caption.bold())
                         }
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                         .disabled(
                             !hasVideo
                                 || vm.isPostEditing
@@ -1592,379 +1744,6 @@ private struct VideoPostEditSheet: View {
         }
     }
 
-    private var isCommercialAudioMode: Bool {
-        ["dual_pass", "bgm_only", "single_pass", "full_dub"].contains(vm.postAudioMode)
-    }
-
-    private var seedAudioPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("fvideo FMcore × 即梦 CLI · Seed Audio 1.5 自动化音频台", systemImage: "waveform.circle.fill")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    // Audio Provider selector + inline auth status
-                    HStack(spacing: 10) {
-                        Picker("执行器", selection: $vm.postAudioProvider) {
-                            Text("即梦 CLI · Seed Audio 1.5（推荐）").tag("jimeng.seed_audio_15")
-                            Text("云端 · Seed Audio 1.5（备用）").tag("libtv.cli")
-                        }
-                        .frame(maxWidth: 280)
-
-                        if vm.postAudioProvider == "jimeng.seed_audio_15" && !vm.health.jimengLoggedIn {
-                            Button(vm.isLoggingInJimeng ? "授权中…" : "先登录即梦") {
-                                vm.triggerJimengLogin()
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(.purple)
-                            .controlSize(.small)
-                        }
-                        Spacer()
-                    }
-
-                    // Commercial 5-Stage SOP modes (top row) + legacy direct modes (second row)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Picker("路由模式", selection: $vm.postAudioMode) {
-                            Text("双轨精修 DUAL_PASS").tag("dual_pass")
-                            Text("纯 BGM 跑量").tag("bgm_only")
-                            Text("氛围快测").tag("single_pass")
-                            Text("全量翻配").tag("full_dub")
-                        }
-                        .pickerStyle(.segmented)
-
-                        HStack(spacing: 6) {
-                            Text("单轨直出:")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                            ForEach(
-                                [
-                                    ("dialogue", "重配对白"),
-                                    ("sfx", "重配音效"),
-                                    ("music", "纯音乐"),
-                                    ("dialogue_and_sfx", "对白+音效")
-                                ],
-                                id: \.0
-                            ) { tag, title in
-                                Button(title) {
-                                    vm.postAudioMode = tag
-                                    if tag == "dialogue" || tag == "dialogue_and_sfx" {
-                                        if vm.postAudioPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                                           let copy = job?.copywriting {
-                                            vm.postAudioPrompt = copy
-                                        }
-                                    }
-                                }
-                                .buttonStyle(.bordered)
-                                .tint(vm.postAudioMode == tag ? .accentColor : .secondary)
-                                .controlSize(.mini)
-                            }
-                        }
-                    }
-
-                    if isCommercialAudioMode {
-                        Text(
-                            vm.postAudioMode == "dual_pass"
-                                ? "5-Stage SOP：抽离原人声 + 导出 720p 静音代理 → 并发即梦生成纯 BGM + 纯 SFX → QA 防空轨/爆音 → 三轨侧链闪避 -c:v copy 无损合轨。"
-                                : (vm.postAudioMode == "bgm_only"
-                                    ? "5-Stage SOP：保留原人声 + 720p 静音代理调即梦 1 次生成纯 BGM → QA → 两轨侧链闪避无损合轨。"
-                                    : (vm.postAudioMode == "single_pass"
-                                        ? "5-Stage SOP：720p 静音代理 1 次同出 BGM+SFX，适合无口播空镜或快速打样。"
-                                        : "5-Stage SOP：720p 静音代理 + 干声参考音频 1 次重配全部配音与配乐（内置防乱读画面字幕护栏）。"))
-                        )
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                    }
-
-                    if vm.postAudioMode == "dual_pass" || vm.postAudioMode == "bgm_only" {
-                        HStack(spacing: 12) {
-                            Text("BGM \(Int(vm.postBgmVolumeDb))dB")
-                                .font(.caption.monospacedDigit())
-                                .frame(width: 72, alignment: .leading)
-                            Slider(value: $vm.postBgmVolumeDb, in: -20...(-8), step: 1)
-
-                            if vm.postAudioMode == "dual_pass" {
-                                Text("SFX \(Int(vm.postSfxVolumeDb))dB")
-                                    .font(.caption.monospacedDigit())
-                                    .frame(width: 68, alignment: .leading)
-                                Slider(value: $vm.postSfxVolumeDb, in: -14...(-2), step: 1)
-                            }
-
-                            Toggle("闪避", isOn: $vm.postEnableDucking)
-                                .font(.caption)
-                                .toggleStyle(.checkbox)
-                                .help("开启人声闪避（说话时压低 BGM、空镜自动推起）")
-                            if vm.postEnableDucking {
-                                Text("\(Int(vm.postDuckRatio)):1")
-                                    .font(.caption.monospacedDigit())
-                                    .frame(width: 28, alignment: .leading)
-                                Slider(value: $vm.postDuckRatio, in: 2...8, step: 1)
-                                    .frame(width: 72)
-                            }
-                        }
-                    }
-
-                    if vm.postAudioMode == "dialogue" || vm.postAudioMode == "dialogue_and_sfx" || vm.postAudioMode == "full_dub" {
-                        if vm.postAudioMode != "full_dub" {
-                            HStack(spacing: 12) {
-                                Picker("表现力", selection: $vm.postAudioExpression) {
-                                    Text("平静").tag("平静")
-                                    Text("自然").tag("自然")
-                                    Text("丰富").tag("丰富")
-                                }
-                                .frame(width: 150)
-
-                                Text("语速 \(Int(vm.postAudioSpeed))")
-                                    .font(.caption.monospacedDigit())
-                                Slider(value: $vm.postAudioSpeed, in: -40...50, step: 5)
-                            }
-                        }
-
-                        HStack(spacing: 14) {
-                            Toggle("克隆左侧「花花参考音频」音色 (@音频1)", isOn: $vm.postUseRefVoice)
-                                .font(.caption)
-                                .toggleStyle(.checkbox)
-                            if hasVideo && vm.postAudioMode == "dialogue" {
-                                Toggle("同步参考 720p 静音代理视频画面", isOn: $vm.postUseVideoRef)
-                                    .font(.caption)
-                                    .toggleStyle(.checkbox)
-                            }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(
-                            vm.postAudioMode == "dual_pass" || vm.postAudioMode == "bgm_only" || vm.postAudioMode == "single_pass"
-                                ? "BGM 曲风与情绪设定（留空自动套用轻奢商业纯器乐三层时间轴模板，严格禁人声）"
-                                : (vm.postAudioMode == "sfx"
-                                    ? "音效画面描述（留空默认按展厅珠宝氛围与翻画册拟音生成）"
-                                    : (vm.postAudioMode == "music" ? "BGM 音乐风格描述" : "对白口播台词（默认带入本条文案，可直接修改）"))
-                        )
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        TextEditor(text: $vm.postAudioPrompt)
-                            .font(.callout)
-                            .frame(height: 68)
-                            .padding(4)
-                            .background(Color(NSColor.textBackgroundColor))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-
-                    if vm.postAudioMode == "dual_pass" || vm.postAudioMode == "dialogue_and_sfx" || vm.postAudioMode == "single_pass" {
-                        TextField("物理动作音效点提示（可选，商业片建议 2–4 个强动作点，留空自动套用极简 SFX 模板）", text: $vm.postSfxPrompt)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                    }
-
-                    if hasVideo && !isCommercialAudioMode {
-                        HStack(spacing: 14) {
-                            Toggle("生成后自动合成到当前视频（FFmpeg -14 LUFS）", isOn: $vm.postReplaceVideoAudio)
-                                .font(.caption)
-                                .toggleStyle(.checkbox)
-                            if vm.postAudioMode == "sfx" || vm.postAudioMode == "music" {
-                                Toggle("与原视频人声闪避混音（保留原对白）", isOn: $vm.postMixWithOriginal)
-                                    .font(.caption)
-                                    .toggleStyle(.checkbox)
-                            }
-                        }
-                    }
-
-                    HStack {
-                        if let audioPath = job?.audioPath, FileManager.default.fileExists(atPath: audioPath) {
-                            Button("试听最新生成音频") {
-                                vm.playGeneratedAudioPreview(path: audioPath)
-                            }
-                            .controlSize(.small)
-                            Button("音频位置") { vm.revealInFinder(path: audioPath) }
-                                .font(.caption)
-                                .buttonStyle(.link)
-                        }
-                        Spacer()
-                        Button(action: {
-                            Task {
-                                await vm.redubJobWithSeedAudio(
-                                    jobId: jobId,
-                                    mode: vm.postAudioMode,
-                                    prompt: vm.postAudioPrompt,
-                                    sfxPrompt: vm.postSfxPrompt,
-                                    useRefVoice: vm.postUseRefVoice,
-                                    useVideoRef: vm.postUseVideoRef,
-                                    expression: vm.postAudioExpression,
-                                    speed: Int(vm.postAudioSpeed),
-                                    replaceVideoAudio: hasVideo && (isCommercialAudioMode || vm.postReplaceVideoAudio),
-                                    mixWithOriginal: vm.postMixWithOriginal,
-                                    audioProvider: vm.postAudioProvider,
-                                    bgmVolumeDb: vm.postBgmVolumeDb,
-                                    sfxVolumeDb: vm.postSfxVolumeDb,
-                                    enableDucking: vm.postEnableDucking,
-                                    duckRatio: vm.postDuckRatio
-                                )
-                            }
-                        }) {
-                            let engineTag = vm.postAudioProvider == "jimeng.seed_audio_15" ? "即梦" : "云端"
-                            Label(
-                                isCommercialAudioMode
-                                    ? "\(engineTag) Seed Audio 1.5 执行 \(vm.postAudioMode.uppercased()) 合轨"
-                                    : (hasVideo && vm.postReplaceVideoAudio
-                                        ? "\(engineTag) Seed Audio 1.5 生成并合成到视频"
-                                        : "\(engineTag) Seed Audio 1.5 生成配音"),
-                                systemImage: "waveform.badge.plus"
-                            )
-                            .font(.caption.bold())
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(vm.isPostEditing || (isCommercialAudioMode && !hasVideo))
-                    }
-                }
-                .padding(8)
-            }
-
-            GroupBox(label: Label("豆包语音 2.0（Seed-TTS 2.0 · 对白/旁白重录与局部补录）", systemImage: "mic.badge.plus")) {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack(spacing: 8) {
-                        Label(
-                            vm.postDoubaoConfigured ? "火山引擎密钥已就绪" : "尚未配置火山引擎密钥",
-                            systemImage: vm.postDoubaoConfigured ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
-                        )
-                        .font(.caption.bold())
-                        .foregroundColor(vm.postDoubaoConfigured ? .green : .orange)
-                        Spacer()
-                        Button(vm.postDoubaoShowConfig ? "收起密钥设置" : "密钥设置") {
-                            vm.postDoubaoShowConfig.toggle()
-                        }
-                        .controlSize(.small)
-                    }
-
-                    if vm.postDoubaoShowConfig {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("支持火山引擎新版单 API Key（推荐），或旧版 App ID + Access Token；保存到本地 workspace，不进代码仓库。")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                            SecureField("火山引擎 API Key（X-Api-Key，推荐）", text: $vm.postDoubaoApiKey)
-                                .textFieldStyle(.roundedBorder)
-                                .font(.caption)
-                            HStack(spacing: 8) {
-                                TextField("或 App ID（可选）", text: $vm.postDoubaoAppId)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.caption)
-                                SecureField("Access Token（可选）", text: $vm.postDoubaoAccessKey)
-                                    .textFieldStyle(.roundedBorder)
-                                    .font(.caption)
-                                Button("保存密钥") {
-                                    Task { await vm.saveDoubaoTTSConfig() }
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                            }
-                        }
-                        .padding(8)
-                        .background(Color.secondary.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-
-                    HStack(spacing: 10) {
-                        Picker("2.0 音色", selection: $vm.postDoubaoSpeaker) {
-                            Text("Vivi 2.0（自然女声）").tag("zh_female_vv_uranus_bigtts")
-                            Text("小何 2.0（亲切顾问）").tag("zh_female_xiaohe_uranus_bigtts")
-                            Text("知性灿灿 2.0（高级讲解）").tag("zh_female_cancan_uranus_bigtts")
-                            Text("清新女声 2.0").tag("zh_female_qingxinnvsheng_uranus_bigtts")
-                            Text("爽快思思 2.0").tag("zh_female_shuangkuaisisi_uranus_bigtts")
-                            Text("邻家女孩 2.0").tag("zh_female_linjianvhai_uranus_bigtts")
-                            Text("暖阳女声 2.0（旁白）").tag("zh_female_kefunvsheng_uranus_bigtts")
-                            Text("云舟 2.0（沉稳男声）").tag("zh_male_m191_uranus_bigtts")
-                            Text("小天 2.0（青年男声）").tag("zh_male_taocheng_uranus_bigtts")
-                            Text("刘飞 2.0（大气男声）").tag("zh_male_liufei_uranus_bigtts")
-                            Text("Dacey 2.0（英文女声）").tag("en_female_dacey_uranus_bigtts")
-                            Text("Tim 2.0（英文男声）").tag("en_male_tim_uranus_bigtts")
-                        }
-                        .frame(maxWidth: 230)
-                        .controlSize(.small)
-
-                        TextField("或填声音复刻 2.0 ID（S_xxx）", text: $vm.postDoubaoCustomSpeaker)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                    }
-
-                    Picker("应用方式", selection: $vm.postDoubaoApplyMode) {
-                        Text("局部补录替换几秒").tag("patch_range")
-                        Text("整条重配音轨").tag("replace_full")
-                        Text("叠加旁白到原音").tag("mix_full")
-                        Text("仅试听纯音频").tag("preview_only")
-                    }
-                    .pickerStyle(.segmented)
-                    .controlSize(.small)
-
-                    if vm.postDoubaoApplyMode == "patch_range" || vm.postDoubaoApplyMode == "mix_full" {
-                        HStack(spacing: 12) {
-                            HStack(spacing: 4) {
-                                Text("插入起始秒")
-                                    .font(.caption)
-                                TextField("0", value: $vm.postDoubaoStartSec, format: .number)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: 64)
-                            }
-                            if vm.postDoubaoApplyMode == "patch_range" {
-                                HStack(spacing: 4) {
-                                    Text("静音原声到（0=自动按录音时长）")
-                                        .font(.caption)
-                                    TextField("0", value: $vm.postDoubaoEndSec, format: .number)
-                                        .textFieldStyle(.roundedBorder)
-                                        .frame(width: 64)
-                                }
-                            }
-                            Spacer()
-                        }
-                    }
-
-                    TextEditor(text: $vm.postDoubaoText)
-                        .font(.callout)
-                        .frame(height: 62)
-                        .padding(4)
-                        .background(Color(NSColor.textBackgroundColor))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                    HStack(spacing: 10) {
-                        TextField("语气指令（可选，例：亲切自然、语速柔和）", text: $vm.postDoubaoContext)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                        Text("语速 \(Int(vm.postDoubaoSpeechRate))")
-                            .font(.caption.monospacedDigit())
-                            .frame(width: 58)
-                        Slider(value: $vm.postDoubaoSpeechRate, in: -40...60, step: 5)
-                            .frame(width: 110)
-                    }
-
-                    HStack {
-                        if let aud = job?.audioPath, !aud.isEmpty {
-                            Button(action: { vm.playGeneratedAudioPreview(path: aud) }) {
-                                Label("试听最近录音", systemImage: "play.circle")
-                                    .font(.caption)
-                            }
-                            .controlSize(.small)
-                        }
-                        Spacer()
-                        Button(action: {
-                            Task { await vm.runDoubaoTTS(jobId: jobId) }
-                        }) {
-                            Label(
-                                vm.postDoubaoApplyMode == "preview_only"
-                                    ? "豆包语音 2.0 录制试听"
-                                    : (vm.postDoubaoApplyMode == "patch_range"
-                                        ? "豆包语音 2.0 局部补录替换"
-                                        : "豆包语音 2.0 录制并合成"),
-                                systemImage: "mic.fill"
-                            )
-                            .font(.caption.bold())
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.teal)
-                        .disabled(
-                            vm.isPostEditing
-                                || vm.postDoubaoText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                || (vm.postDoubaoApplyMode != "preview_only" && !hasVideo)
-                        )
-                    }
-                }
-                .padding(8)
-            }
-        }
-    }
 }
 
 /// Read the video's true display aspect ratio (width / height) so 9:16 portrait videos render edge-to-edge without black bars.
@@ -2012,6 +1791,9 @@ private struct NativeVideoPlayer: View {
     var playToken: Int = 0
     var stageWidth: CGFloat? = nil
     var stageHeight: CGFloat? = nil
+    var isPausedExternally: Bool = false
+    var onRequestZoom: (() -> Void)? = nil
+    var subtitleOverlay: SubtitlePreviewConfig? = nil
 
     @State private var player: AVPlayer = AVPlayer()
     @State private var loadedURL: URL? = nil
@@ -2044,7 +1826,7 @@ private struct NativeVideoPlayer: View {
             let assetDur = CMTimeGetSeconds(AVURLAsset(url: newURL).duration)
             durationSec = (assetDur.isFinite && assetDur > 0) ? assetDur : 0
 
-            let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+            let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
             timeObserver = fresh.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
                 if !isScrubbing {
                     let s = CMTimeGetSeconds(time)
@@ -2095,10 +1877,44 @@ private struct NativeVideoPlayer: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ZStack {
+            ZStack(alignment: .topTrailing) {
                 RawAVPlayerSurface(player: player)
                     .contentShape(Rectangle())
-                    .onTapGesture { togglePlay() }
+                    .onTapGesture(count: 2) {
+                        if let onRequestZoom {
+                            player.pause()
+                            isPlaying = false
+                            onRequestZoom()
+                        }
+                    }
+                    .onTapGesture(count: 1) { togglePlay() }
+
+                if let subCfg = subtitleOverlay, subCfg.enabled {
+                    BilingualSubtitleOverlay(
+                        config: subCfg,
+                        currentSec: currentSec,
+                        durationSec: max(1.0, durationSec)
+                    )
+                    .allowsHitTesting(false)
+                }
+
+                if let onRequestZoom {
+                    Button(action: {
+                        player.pause()
+                        isPlaying = false
+                        onRequestZoom()
+                    }) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(6)
+                            .background(Color.black.opacity(0.55))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(8)
+                    .help("放大播放（双击画面也可放大）")
+                }
             }
             .frame(width: stageWidth, height: stageHeight)
             .background(Color.black)
@@ -2170,19 +1986,493 @@ private struct NativeVideoPlayer: View {
                     }
                     .buttonStyle(.plain)
                     .help(isMuted ? "取消静音" : "静音")
+
+                    if let onRequestZoom {
+                        Button(action: {
+                            player.pause()
+                            isPlaying = false
+                            onRequestZoom()
+                        }) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                        .help("大屏放大播放")
+                    }
                 }
             }
             .padding(.horizontal, 4)
             .frame(width: stageWidth)
         }
-        .onAppear { load(url: url, autoPlay: playToken > 0) }
+        .onAppear { load(url: url, autoPlay: playToken > 0 && !isPausedExternally) }
         .onChange(of: "\(url.standardizedFileURL.path)#\(playToken)") { _ in
-            load(url: url, autoPlay: true)
+            load(url: url, autoPlay: !isPausedExternally)
+        }
+        .onChange(of: isPausedExternally) { paused in
+            if paused {
+                player.pause()
+                isPlaying = false
+            }
         }
         .onDisappear {
             player.pause()
             cleanupObserver()
             player.replaceCurrentItem(with: nil)
+        }
+    }
+}
+
+/// Large theater sheet for 9:16 portrait & 16:9 landscape video inspection with zoom levels and QuickTime launch.
+private struct ExpandedVideoPlayerSheet: View {
+    let url: URL
+    let title: String
+    let videoParams: String
+    let copyModel: String
+    let isScoredVersion: Bool
+    let onReveal: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var zoomScale: CGFloat = 1.0
+
+    var body: some View {
+        let aspect = videoNaturalAspectRatio(for: url)
+        let isPortrait = aspect < 0.95
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let maxSheetH = max(620, min(screenFrame.height - 80, 920))
+        let maxSheetW = max(560, min(screenFrame.width - 120, 1180))
+        let baseStageH: CGFloat = isPortrait
+            ? min(maxSheetH - 140, 760)
+            : min(maxSheetH - 170, 560)
+        let baseStageW: CGFloat = min(maxSheetW - 48, baseStageH * aspect)
+        let fittedH = baseStageW / aspect
+        let finalStageW = min(maxSheetW - 36, baseStageW * zoomScale)
+        let finalStageH = min(maxSheetH - 125, fittedH * zoomScale)
+
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(title)
+                            .font(.headline)
+                            .lineLimit(1)
+                        if isScoredVersion {
+                            Text("🎵配乐版")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.pink.opacity(0.16))
+                                .foregroundColor(.pink)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        if !videoParams.isEmpty {
+                            Text(videoParams)
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.teal)
+                        }
+                        if !copyModel.isEmpty {
+                            Text("文案：\(copyModel)")
+                                .font(.caption)
+                                .foregroundColor(.purple)
+                        }
+                    }
+                }
+                Spacer()
+
+                Picker("缩放", selection: $zoomScale) {
+                    Text("标准").tag(CGFloat(1.0))
+                    Text("大屏").tag(CGFloat(1.2))
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 112)
+                .controlSize(.small)
+
+                Button(action: { NSWorkspace.shared.open(url) }) {
+                    Label("系统播放器", systemImage: "arrow.up.forward.square")
+                        .font(.caption)
+                }
+                .controlSize(.small)
+
+                Button(action: onReveal) {
+                    Label("Finder", systemImage: "folder")
+                        .font(.caption)
+                }
+                .controlSize(.small)
+
+                Button(action: { dismiss() }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.escape, modifiers: [])
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
+            Divider()
+
+            NativeVideoPlayer(
+                url: url,
+                playToken: 1,
+                stageWidth: finalStageW,
+                stageHeight: finalStageH
+            )
+            .id("zoom-\(url.path)-\(Int(zoomScale * 100))")
+            .padding(.bottom, 12)
+        }
+        .frame(
+            minWidth: max(540, finalStageW + 48),
+            minHeight: finalStageH + 125
+        )
+        .background(Color(NSColor.windowBackgroundColor))
+    }
+}
+
+// MARK: - Live Bilingual Subtitle Preview (Jianying 9:16 -430 / -560 Coordinates)
+
+private enum XinQingNianFontLoader {
+    static let registeredPostScriptName: String? = {
+        let candidates = [
+            "/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf",
+        ]
+        for path in candidates where FileManager.default.fileExists(atPath: path) {
+            let url = URL(fileURLWithPath: path)
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            if let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
+               let first = descriptors.first,
+               let name = CTFontDescriptorCopyAttribute(first, kCTFontNameAttribute) as? String,
+               !name.isEmpty {
+                return name
+            }
+        }
+        return nil
+    }()
+}
+
+private struct SubtitlePreviewConfig: Equatable {
+    var enabled: Bool
+    var zhText: String
+    var enText: String
+    var bilingual: Bool
+    var zhFontSize: Int
+    var enFontSize: Int
+    var zhYPos: Int
+    var enYPos: Int
+    var maskBottom: Bool
+    var zhSrtPath: String?
+    var enSrtPath: String?
+}
+
+private struct PreviewSubtitleCue: Equatable {
+    let startSec: Double
+    let endSec: Double
+    let zh: String
+    let en: String
+}
+
+private enum SubtitlePreviewEngine {
+    static func cues(for cfg: SubtitlePreviewConfig, durationSec: Double) -> [PreviewSubtitleCue] {
+        let dur = max(1.5, durationSec)
+        // 1. Prefer exact ASR-aligned .srt on disk if it still matches current textbox copy
+        if let zhPath = cfg.zhSrtPath,
+           let zhSrt = parseSrt(path: zhPath),
+           !zhSrt.isEmpty {
+            let srtFlat = normalizeForCompare(zhSrt.map(\.text).joined())
+            let curFlat = normalizeForCompare(cfg.zhText)
+            if curFlat.isEmpty || srtFlat == curFlat {
+                let enSrt = cfg.enSrtPath.flatMap { parseSrt(path: $0) } ?? []
+                let enEditLines = cfg.enText
+                    .split(whereSeparator: \.isNewline)
+                    .map { String($0).trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+                let enSrtFlat = normalizeForCompare(enSrt.map(\.text).joined())
+                let enCurFlat = normalizeForCompare(cfg.enText)
+                let useEnSrt = !enSrt.isEmpty && (enCurFlat.isEmpty || enSrtFlat == enCurFlat)
+                let alignedEn = useEnSrt
+                    ? enSrt.map(\.text)
+                    : alignSecondary(count: zhSrt.count, lines: enEditLines, rawText: cfg.enText)
+                return zhSrt.enumerated().map { idx, item in
+                    PreviewSubtitleCue(
+                        startSec: item.start,
+                        endSec: item.end,
+                        zh: item.text,
+                        en: cfg.bilingual && idx < alignedEn.count ? alignedEn[idx] : ""
+                    )
+                }
+            }
+        }
+
+        // 2. Real-time segmentation + proportional timeline matching backend MediaProcessPool
+        let zhChunks = segmentChinese(cfg.zhText)
+        guard !zhChunks.isEmpty else { return [] }
+        let enLines = cfg.bilingual
+            ? alignSecondary(
+                count: zhChunks.count,
+                lines: cfg.enText
+                    .split(whereSeparator: \.isNewline)
+                    .map { String($0).trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty },
+                rawText: cfg.enText
+            )
+            : []
+
+        let speakSpan = max(1.5, dur - (dur > 5.0 ? 1.4 : 0.2))
+        let weights = zhChunks.map { max(2, countWordChars($0)) }
+        let totalW = Double(max(1, weights.reduce(0, +)))
+        var cursor = 0.0
+        var out: [PreviewSubtitleCue] = []
+        for (idx, seg) in zhChunks.enumerated() {
+            let segDur = speakSpan * (Double(weights[idx]) / totalW)
+            let t0 = cursor
+            let t1 = min(dur, cursor + max(0.35, segDur))
+            cursor = t1
+            out.append(
+                PreviewSubtitleCue(
+                    startSec: t0,
+                    endSec: t1,
+                    zh: seg,
+                    en: cfg.bilingual && idx < enLines.count ? enLines[idx] : ""
+                )
+            )
+        }
+        return out
+    }
+
+    static func activeCue(in cues: [PreviewSubtitleCue], at sec: Double) -> PreviewSubtitleCue? {
+        guard !cues.isEmpty else { return nil }
+        if let hit = cues.first(where: { sec >= $0.startSec && sec <= $0.endSec }) {
+            return hit
+        }
+        // When parked at 0s before playback starts, show the first cue so layout is immediately visible
+        if sec <= 0.15 {
+            return cues.first
+        }
+        return nil
+    }
+
+    private static func normalizeForCompare(_ s: String) -> String {
+        let allowed = CharacterSet.alphanumerics
+        return s.unicodeScalars.filter { allowed.contains($0) }.map(String.init).joined().lowercased()
+    }
+
+    private static func countWordChars(_ s: String) -> Int {
+        let allowed = CharacterSet.alphanumerics
+        return s.unicodeScalars.filter { allowed.contains($0) }.count
+    }
+
+    private static func segmentChinese(_ raw: String) -> [String] {
+        let cleaned = raw
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+        let delims: Set<Character> = ["。", "！", "？", "?", "!", "，", ",", "；", ";"]
+        var rawChunks: [String] = []
+        var buf = ""
+        for ch in cleaned {
+            buf.append(ch)
+            if delims.contains(ch) {
+                let t = buf.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty { rawChunks.append(t) }
+                buf = ""
+            }
+        }
+        let rem = buf.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rem.isEmpty { rawChunks.append(rem) }
+
+        let stripTrailing: Set<Character> = ["，", ",", "；", ";"]
+        var chunks: [String] = []
+        for var seg in rawChunks {
+            while let last = seg.last, stripTrailing.contains(last) {
+                seg.removeLast()
+            }
+            seg = seg.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !seg.isEmpty else { continue }
+            if seg.count <= 16 {
+                chunks.append(seg)
+            } else {
+                let chars = Array(seg)
+                var i = 0
+                while i < chars.count {
+                    let end = min(chars.count, i + 13)
+                    let part = String(chars[i..<end]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !part.isEmpty { chunks.append(part) }
+                    i = end
+                }
+            }
+        }
+        return chunks
+    }
+
+    private static func alignSecondary(count: Int, lines: [String], rawText: String) -> [String] {
+        guard count > 0 else { return [] }
+        if lines.count == count { return lines }
+        var clauses = lines
+        if clauses.count <= 1 {
+            let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return [] }
+            clauses = trimmed
+                .replacingOccurrences(of: "([.!?;,])\\s+", with: "$1\n", options: .regularExpression)
+                .split(separator: "\n")
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        }
+        if clauses.isEmpty { return [] }
+        if clauses.count == count { return clauses }
+        if clauses.count > count {
+            return (0..<count).map { idx in
+                let s = Int((Double(idx * clauses.count) / Double(count)).rounded())
+                let e = Int((Double((idx + 1) * clauses.count) / Double(count)).rounded())
+                let lo = min(clauses.count, max(0, s))
+                let hi = min(clauses.count, max(lo, e))
+                return clauses[lo..<hi].joined(separator: " ")
+            }
+        }
+        var slots = clauses
+        while slots.count < count {
+            guard let longestIdx = slots.indices.max(by: {
+                slots[$0].split(separator: " ").count < slots[$1].split(separator: " ").count
+            }) else { break }
+            let words = slots[longestIdx].split(separator: " ").map(String.init)
+            if words.count >= 2 {
+                let mid = words.count / 2
+                slots.replaceSubrange(
+                    longestIdx...longestIdx,
+                    with: [words[0..<mid].joined(separator: " "), words[mid..<words.count].joined(separator: " ")]
+                )
+            } else {
+                slots.append("")
+            }
+        }
+        return Array(slots.prefix(count))
+    }
+
+    private static func parseSrt(path: String) -> [(start: Double, end: Double, text: String)]? {
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        let blocks = normalized.components(separatedBy: "\n\n")
+        var items: [(Double, Double, String)] = []
+        for block in blocks {
+            let lines = block
+                .split(separator: "\n")
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            guard lines.count >= 3, let arrow = lines[1].range(of: "-->") else { continue }
+            let left = String(lines[1][..<arrow.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let right = String(lines[1][arrow.upperBound...]).trimmingCharacters(in: .whitespaces)
+            guard let t0 = parseSrtTimestamp(left), let t1 = parseSrtTimestamp(right) else { continue }
+            let body = lines.dropFirst(2).joined(separator: "\n")
+            if !body.isEmpty {
+                items.append((t0, t1, body))
+            }
+        }
+        return items
+    }
+
+    private static func parseSrtTimestamp(_ ts: String) -> Double? {
+        let parts = ts.replacingOccurrences(of: ",", with: ".").split(separator: ":")
+        guard parts.count == 3,
+              let h = Double(parts[0]),
+              let m = Double(parts[1]),
+              let s = Double(parts[2]) else { return nil }
+        return h * 3600 + m * 60 + s
+    }
+}
+
+private struct StrokedSubtitleText: View {
+    let text: String
+    let font: Font
+    let strokeWidth: CGFloat
+
+    var body: some View {
+        let d = max(0.8, strokeWidth)
+        ZStack {
+            Text(text).font(font).foregroundColor(.black).offset(x: -d, y: 0)
+            Text(text).font(font).foregroundColor(.black).offset(x: d, y: 0)
+            Text(text).font(font).foregroundColor(.black).offset(x: 0, y: -d)
+            Text(text).font(font).foregroundColor(.black).offset(x: 0, y: d)
+            Text(text).font(font).foregroundColor(.black).offset(x: -d * 0.72, y: -d * 0.72)
+            Text(text).font(font).foregroundColor(.black).offset(x: d * 0.72, y: -d * 0.72)
+            Text(text).font(font).foregroundColor(.black).offset(x: -d * 0.72, y: d * 0.72)
+            Text(text).font(font).foregroundColor(.black).offset(x: d * 0.72, y: d * 0.72)
+            Text(text).font(font).foregroundColor(.white)
+        }
+        .multilineTextAlignment(.center)
+        .lineSpacing(2)
+    }
+}
+
+private struct BilingualSubtitleOverlay: View {
+    let config: SubtitlePreviewConfig
+    let currentSec: Double
+    let durationSec: Double
+
+    var body: some View {
+        let cues = SubtitlePreviewEngine.cues(for: config, durationSec: durationSec)
+        let active = SubtitlePreviewEngine.activeCue(in: cues, at: currentSec)
+
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let scale = w / 1080.0
+            let safeSide = max(12, 140.0 * scale)
+            let maxTextW = max(80, w - safeSide * 2)
+
+            let zhPx1080: CGFloat = config.zhFontSize <= 24
+                ? CGFloat(config.zhFontSize) * 5.23
+                : CGFloat(config.zhFontSize) * 1.78
+            let enPx1080: CGFloat = config.enFontSize <= 22
+                ? CGFloat(config.enFontSize) * 4.73
+                : CGFloat(config.enFontSize) * 1.80
+            let zhPt = max(10, zhPx1080 * scale)
+            let enPt = max(8, enPx1080 * scale)
+
+            let zhY = max(20, min(h - 20, h * (960.0 - CGFloat(config.zhYPos)) / 1920.0))
+            let enY = max(20, min(h - 20, h * (960.0 - CGFloat(config.enYPos)) / 1920.0))
+
+            let zhFont: Font = {
+                if let psName = XinQingNianFontLoader.registeredPostScriptName {
+                    return .custom(psName, size: zhPt)
+                }
+                return .system(size: zhPt, weight: .heavy)
+            }()
+            let enFont: Font = .custom("Helvetica Neue", size: enPt)
+
+            ZStack {
+                if config.maskBottom {
+                    VStack {
+                        Spacer()
+                        Rectangle()
+                            .fill(Color.black.opacity(0.68))
+                            .frame(height: h * 0.14)
+                    }
+                }
+
+                if let cue = active {
+                    if !cue.zh.isEmpty {
+                        StrokedSubtitleText(
+                            text: cue.zh,
+                            font: zhFont,
+                            strokeWidth: max(1.0, 3.2 * scale)
+                        )
+                        .frame(width: maxTextW)
+                        .position(x: w / 2, y: zhY)
+                    }
+
+                    if config.bilingual && !cue.en.isEmpty {
+                        StrokedSubtitleText(
+                            text: cue.en,
+                            font: enFont,
+                            strokeWidth: max(0.8, 2.3 * scale)
+                        )
+                        .frame(width: maxTextW)
+                        .position(x: w / 2, y: enY)
+                    }
+                }
+            }
         }
     }
 }

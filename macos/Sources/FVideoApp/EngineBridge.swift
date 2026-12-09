@@ -207,11 +207,15 @@ final class AppViewModel: ObservableObject {
     @Published var postCleanSubResolution: String = "480p"
     @Published var postSubtitleText: String = ""
     @Published var postSubtitleZhScript: String = "original"
-    @Published var postSubtitleBilingual: Bool = false
+    @Published var postSubtitleBilingual: Bool = true
     @Published var postSubtitleEnglishText: String = ""
-    @Published var postSubtitleAlignASR: Bool = false
-    @Published var postSubtitleFontSize: Int = 38
-    @Published var postSubtitleEnFontSize: Int = 24
+    @Published var postSubtitleAlignASR: Bool = true
+    @Published var postSubtitleFontSize: Int = 13
+    @Published var postSubtitleEnFontSize: Int = 11
+    @Published var postSubtitleZhY: Int = -430
+    @Published var postSubtitleEnY: Int = -560
+    @Published var postSubtitleUpscale1080p: Bool = true
+    @Published var postSubtitleLivePreview: Bool = true
     @Published var postSubtitleMaskBottom: Bool = false
     @Published var postAudioProvider: String = "jimeng.seed_audio_15"
     @Published var postAudioMode: String = "dual_pass"
@@ -351,7 +355,16 @@ final class AppViewModel: ObservableObject {
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
             postSubtitleText = j.copywriting
-            postSubtitleEnglishText = ""
+            let existingEn = (j.englishCopywriting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !existingEn.isEmpty {
+                postSubtitleEnglishText = existingEn
+            } else if let enSrt = resolveCompanionSubtitlePaths(for: j.outputPath, job: j).en,
+                      let loaded = Self.extractPlainLinesFromSrt(path: enSrt),
+                      !loaded.isEmpty {
+                postSubtitleEnglishText = loaded
+            } else {
+                postSubtitleEnglishText = ""
+            }
             let regLower = j.region.lowercased()
             if j.region.contains("台湾") || j.region.contains("台灣") || j.region.contains("香港")
                 || regLower.contains("taiwan") || regLower.contains("hong kong") {
@@ -379,9 +392,8 @@ final class AppViewModel: ObservableObject {
             postDoubaoEndSec = 0.0
             postDoubaoApplyMode = hasVid ? "patch_range" : "preview_only"
             postCropBottomPct = 0.0
-            postActiveTab = hasVid ? 0 : 2
+            postActiveTab = 0
             postReplaceVideoAudio = hasVid
-            Task { await refreshDoubaoTTSConfig() }
         }
     }
 
@@ -3467,6 +3479,11 @@ final class AppViewModel: ObservableObject {
             if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
                 previewVideoPath = outPath
             }
+            if let jobObj = obj["job"] as? [String: Any],
+               let enCopy = jobObj["english_copywriting"] as? String,
+               !enCopy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                postSubtitleEnglishText = enCopy
+            }
             let detail = ((obj["job"] as? [String: Any])?["detail"] as? String) ?? "后期处理完成"
             showNotice(detail, isError: false)
             return true
@@ -4551,8 +4568,67 @@ final class AppViewModel: ObservableObject {
         NSWorkspace.shared.open(dir)
     }
 
+    func resolveCompanionSubtitlePaths(for videoPath: String?, job: BatchJob? = nil) -> (zh: String?, en: String?) {
+        let fm = FileManager.default
+        var zhPath: String? = nil
+        var enPath: String? = nil
+
+        if let jzh = job?.subtitleZhPath, !jzh.isEmpty, fm.fileExists(atPath: jzh) {
+            zhPath = jzh
+        }
+        if let jen = job?.subtitleEnPath, !jen.isEmpty, fm.fileExists(atPath: jen) {
+            enPath = jen
+        }
+        if let vp = videoPath, !vp.isEmpty {
+            let vURL = URL(fileURLWithPath: vp)
+            let dir = vURL.deletingLastPathComponent()
+            let stem = vURL.deletingPathExtension().lastPathComponent
+            if zhPath == nil {
+                let cand = dir.appendingPathComponent("\(stem)_zh.srt").path
+                if fm.fileExists(atPath: cand) { zhPath = cand }
+            }
+            if enPath == nil {
+                let cand = dir.appendingPathComponent("\(stem)_en.srt").path
+                if fm.fileExists(atPath: cand) { enPath = cand }
+            }
+        }
+        return (zhPath, enPath)
+    }
+
+    static func extractPlainLinesFromSrt(path: String) -> String? {
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let blocks = raw.components(separatedBy: "\n\n")
+        var lines: [String] = []
+        for block in blocks {
+            let parts = block
+                .split(whereSeparator: \.isNewline)
+                .map { String($0).trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            guard parts.count >= 3, parts[1].contains("-->") else { continue }
+            lines.append(parts.dropFirst(2).joined(separator: " "))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     func revealInFinder(path: String) {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        let fm = FileManager.default
+        let matchedJob = batches
+            .flatMap(\.jobs)
+            .first(where: { $0.outputPath == path || $0.scoredVideoPath == path || ($0.outputPaths?.contains(path) == true) })
+        let pair = resolveCompanionSubtitlePaths(for: path, job: matchedJob)
+        var urls: [URL] = []
+        var seen: Set<String> = []
+        for candidate in [path, pair.zh, pair.en].compactMap({ $0 }) {
+            let std = URL(fileURLWithPath: candidate).standardizedFileURL
+            if fm.fileExists(atPath: std.path), !seen.contains(std.path) {
+                seen.insert(std.path)
+                urls.append(std)
+            }
+        }
+        if urls.isEmpty {
+            urls = [URL(fileURLWithPath: path)]
+        }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
     func showNotice(_ text: String, isError: Bool) {

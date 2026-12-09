@@ -304,6 +304,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "reasoning_effort": reasoning_effort,
         "model_id": model_id,
         "model_name": model_name,
+        "video_provider": str(state.get("video_provider") or "libtv.cli"),
         "ratio": str(state.get("ratio") or DEFAULT_VIDEO_RATIO),
         "duration": int(state.get("duration", 28)),
         "min_duration": state.get("min_duration"),
@@ -457,6 +458,12 @@ class PostEditJobReq(BaseModel):
     font_size: int = 38
     en_font_size: int | None = None
     mask_bottom_ratio: float = 0.0
+    upscale_1080p: bool = True
+    target_fps: int = 30
+    preset_style: str = "jianying_9x16"
+    zh_y_pos: int = -430
+    en_y_pos: int = -560
+    export_srt_files: bool = True
     bottom_ratio: float = 0.16
     blur_strength: int = 12
     resolution: str = "480p"
@@ -2937,7 +2944,7 @@ def build_studio_router() -> APIRouter:
             )
             dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
             label = f"FFmpeg 合并 {len(clips)} 段视频（{dur_after:.1f}s）"
-        elif op == "add_subtitles":
+        elif op in {"add_subtitles", "export_subtitles_srt"}:
             from transports.media_pool import MediaProcessPool
 
             sub_txt = (req.subtitle_text if req.subtitle_text is not None else (job.get("copywriting") or "")).strip()
@@ -2967,6 +2974,8 @@ def build_studio_router() -> APIRouter:
             zh_segments = MediaProcessPool.segment_subtitle_text(converted_zh)
 
             secondary_text = str(req.english_subtitle_text or "").strip()
+            if req.bilingual and not secondary_text:
+                secondary_text = str(job.get("english_copywriting") or "").strip()
             secondary_lines: list[str] | None = None
             if req.bilingual and not secondary_text:
                 llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
@@ -3017,37 +3026,83 @@ def build_studio_router() -> APIRouter:
                     secondary_lines = [str(x).strip() for x in raw_lines]
                     secondary_text = "\n".join(secondary_lines)
 
-            out_mp4 = out_dir / f"{base_stem}_{'bisub' if req.bilingual else 'sub'}_{stamp}.mp4"
-            res = await rt.executor.execute(
-                CapabilityRequest(
-                    capability=CapabilityType.MEDIA_PROCESS,
-                    run_id=run_id,
-                    node_name=f"post.sub.{job_id}",
-                    payload={
-                        "operation": "burn_styled_subtitles",
-                        "file_path": src_video,
-                        "output_path": str(out_mp4),
-                        "text": converted_zh,
-                        "zh_script": zh_script,
-                        "secondary_text": secondary_text if req.bilingual else "",
-                        "secondary_lines": secondary_lines if req.bilingual else None,
-                        "font_size": req.font_size,
-                        "en_font_size": req.en_font_size,
-                        "mask_bottom_ratio": req.mask_bottom_ratio,
-                        "align_with_asr": req.align_with_asr,
-                    },
-                    input_files=[src_video],
-                    idempotent=False,
-                ),
-                budget_state={},
-            )
-            script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
-            asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
-            label = (
-                f"FFmpeg 压制中英双字幕（{script_tag}+EN{asr_tag}）"
-                if req.bilingual
-                else f"FFmpeg 压制字幕（{script_tag}{asr_tag}）"
-            )
+            if req.bilingual and secondary_text:
+                job["english_copywriting"] = secondary_text
+
+            if op == "export_subtitles_srt":
+                out_mp4 = Path(src_video)
+                res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=run_id,
+                        node_name=f"post.srt.{job_id}",
+                        payload={
+                            "operation": "export_bilingual_srt",
+                            "file_path": src_video,
+                            "text": converted_zh,
+                            "zh_script": zh_script,
+                            "secondary_text": secondary_text if req.bilingual else "",
+                            "secondary_lines": secondary_lines if req.bilingual else None,
+                            "align_with_asr": req.align_with_asr,
+                        },
+                        input_files=[src_video],
+                        idempotent=False,
+                    ),
+                    budget_state={},
+                )
+                if res.data.get("zh_srt_path"):
+                    job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
+                if res.data.get("en_srt_path"):
+                    job["subtitle_en_path"] = str(res.data["en_srt_path"])
+                script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
+                asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
+                label = (
+                    f"导出中英独立 SRT（{script_tag}+EN{asr_tag}）"
+                    if req.bilingual
+                    else f"导出中文 SRT（{script_tag}{asr_tag}）"
+                )
+            else:
+                out_mp4 = out_dir / f"{base_stem}_{'bisub' if req.bilingual else 'sub'}_{stamp}.mp4"
+                res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=run_id,
+                        node_name=f"post.sub.{job_id}",
+                        payload={
+                            "operation": "burn_styled_subtitles",
+                            "file_path": src_video,
+                            "output_path": str(out_mp4),
+                            "text": converted_zh,
+                            "zh_script": zh_script,
+                            "secondary_text": secondary_text if req.bilingual else "",
+                            "secondary_lines": secondary_lines if req.bilingual else None,
+                            "font_size": req.font_size,
+                            "en_font_size": req.en_font_size,
+                            "mask_bottom_ratio": req.mask_bottom_ratio,
+                            "align_with_asr": req.align_with_asr,
+                            "upscale_1080p": req.upscale_1080p,
+                            "target_fps": req.target_fps,
+                            "preset_style": req.preset_style,
+                            "zh_y_pos": req.zh_y_pos,
+                            "en_y_pos": req.en_y_pos,
+                            "export_srt_files": req.export_srt_files,
+                        },
+                        input_files=[src_video],
+                        idempotent=False,
+                    ),
+                    budget_state={},
+                )
+                if res.data.get("zh_srt_path"):
+                    job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
+                if res.data.get("en_srt_path"):
+                    job["subtitle_en_path"] = str(res.data["en_srt_path"])
+                script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
+                asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
+                label = (
+                    f"FFmpeg 压制中英双字幕（{script_tag}+EN{asr_tag}）"
+                    if req.bilingual
+                    else f"FFmpeg 压制字幕（{script_tag}{asr_tag}）"
+                )
         elif op == "remove_subtitles_ffmpeg":
             out_mp4 = out_dir / f"{base_stem}_blursub_{stamp}.mp4"
             res = await rt.executor.execute(

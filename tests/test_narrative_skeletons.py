@@ -375,6 +375,15 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
         "title": "下班路上遇见一眼难忘的翡翠",
         "hook": hook, "guest_copy": guest, "pivot_line": pivot, "spokesperson_copy": spokesperson,
         "copywriting": guest + pivot + spokesperson, "duration": 26, "cta_keyword": "加一",
+        "english_copywriting": (
+            "Picked up my sister after work.\n"
+            "My friend handed me a floating-flower jadeite bangle at half the counter price.\n"
+            "Sunlight caught the emerald wisps by the window.\n"
+            "Seen it with my own eyes—Shihuaji Jewelry is the real deal.\n"
+            "Direct Burmese jadeite, every piece certified.\n"
+            "Comment below for the catalog.\n"
+            "Shihuaji Jewelry—timeless beauty."
+        ),
     }
 
 

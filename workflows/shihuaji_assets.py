@@ -102,7 +102,7 @@ class RegionProfile:
         return (
             f"- 对白与旁白语言：{self.dialogue_language or self.tone_guide}\n"
             f"- 地区人物发型审美：{self.hairstyle_guide or '自然清爽、贴合当地日常审美的发型（绑定@图片1主讲人时严格保持参考图原貌，此规范作用于同框客人/路人/氛围群像）'}\n"
-            f"- 地区气候与服饰穿搭：{self.wardrobe_guide or '贴合当地气候季节与都市生活圈的自然质感穿搭（绑定@图片1主讲人时遵循原貌，同框客人/路人须严格贴合本地区穿搭）'}\n"
+            f"- 地区气候与服饰穿搭：{self.wardrobe_guide or '贴合当地气候季节与高端珠宝客群审美的轻奢、低调贵气、务实稳重穿搭（轻薄高档面料、剪裁挺括，严禁宽松棉麻睡衣感与拖鞋；绑定@图片1主讲人时遵循原貌，同框客人/顾问须严格贴合本规范）'}\n"
             f"- 城市标志性地标：{self.landmarks or self.name}\n"
             f"- 微观街景与高频生活场景：{self.street_and_scenes or self.local_cues}"
         )
@@ -127,7 +127,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         local_cues="台北/新北/桃園/台中/台南/高雄生活圈。台灣有實體門市與展廳，緬甸翡翠源頭直營、公司在廣東四會專業做翡翠二十年，嫌百貨專櫃差價高（不提網購/線上買）。",
         default_selected=False,
-        landmarks="台北101晴空或璀璨夜景、台灣單向林蔭騎樓步道、小黃計程車遠景（周邊招牌自然虛化無亂碼）",
+        landmarks="台北101晴空或璀璨夜景、信義區豪華商業大道與精品商圈天際線（周邊招牌自然虛化無亂碼）",
         area_unit="坪",
         cities="台北、新北、桃園、台中、台南、高雄、基隆",
         pain_points_and_angle=(
@@ -146,9 +146,9 @@ PRESET_REGIONS: list[RegionProfile] = [
         showroom_area_text="三百坪",
         showroom_scale_note="展廳在台灣，需提面積時自然說三百坪（或三百多坪）；主理人直接推薦時聚焦貨品與源頭直營，不寫展廳不報面積，也絕不喊「線上直賣/線上選好/網上買」。",
         dialogue_language="正常通用普通話自然口播（不刻意裝台灣腔或方言，100% 保留花花本人清晰普通話原聲），配繁體中文字幕（可選繁英雙語）",
-        hairstyle_guide="溫婉柔和自然微捲長髮、低馬尾或氣質中長直髮，偏日台系柔和空氣感瀏海與自然黑棕髮色，清爽日常不誇張",
-        wardrobe_guide="台系亞熱帶簡約知性穿搭：淺米/奶白/霧灰亞麻襯衫、輕薄針織開衫、低飽和棉麻連衣裙或輕新中式（男士為休閒 POLO 衫或素色襯衫），杜絕厚重冬裝",
-        street_and_scenes="台北/新北真實十字路口斑馬線與小綠人紅綠燈、台灣林蔭騎樓老街、停放機車與小黃計程車、繁體豎排商鋪招牌（自然虛化）、百貨專櫃、質感咖啡館、居家茶桌與拱頂展廳",
+        hairstyle_guide="溫婉精緻自然微捲長髮、俐落低盤髮或質感鎖骨髮，偏日台系柔和光澤層次與自然黑棕髮色，端莊講究不邋遢",
+        wardrobe_guide="台系亞熱帶輕奢、低調貴氣、務實穩重的高端珠寶客群穿搭（輕薄高檔面料為主）：剪裁俐落的重磅桑蠶絲襯衫配高腰垂感西裝褲、收腰醋酸/真絲連衣裙、細膩冰絲/精紡薄針織開衫、精緻小香風薄款外套或真絲提花輕新中式，搭配精緻耳飾、小號皮質手袋與低跟鞋/樂福鞋（男士為高支棉商務襯衫或精紡針織 POLO 衫配西褲）；嚴禁寬鬆皺感棉麻/亞麻家居服、睡衣感套裝與平底拖鞋，杜絕厚重冬裝",
+        street_and_scenes="台北信義區 101 豪華商業大道、敦南/仁愛頂級精品商圈、現代高端百貨與甲級商廈大堂、開闊大氣的豪華旗艦展廳與私享珠寶會所（嚴禁老舊小巷與窄騎樓）",
     ),
     RegionProfile(
         id="sg",
@@ -177,9 +177,9 @@ PRESET_REGIONS: list[RegionProfile] = [
         showroom_location="新加坡",
         showroom_scale_note="新加坡寸土寸金，可自然写线下展厅看货体验，但绝不可套用三千平米或三万两千平方尺大展厅数字；非访客品牌直推时走缅甸翡翠源头直营、自然光实拍包邮到家，严禁喊「线上直卖/线上选好/网上买」",
         dialogue_language="自然真诚、干脆实在的中文口播与旁白（大陆专业翡翠团队面向新加坡客户交流，可自然带入新币/PM等当地习惯，无需硬装新加坡人，说话让人舒服），配中英双语或简体中文字幕",
-        hairstyle_guide="适配全年热带湿热气候的利落清爽盘发、空气感中短发、低丸子头或自然垂顺中长发，轻盈不闷热",
-        wardrobe_guide="全年热带冷气都会轻奢穿搭：透气真丝无袖/短袖衬衫、棉麻连衣裙、轻薄马甲或清爽新中式短袖（严禁大衣、厚毛衣、围巾等秋冬装）",
-        street_and_scenes="新加坡滨海湾与鱼尾狮晴空、乌节路 ION 商圈绿荫步道、热带棕榈树与洁净双语路牌、南洋五脚基骑楼、高端冷气商场中庭、现代洋房客厅与源头展厅",
+        hairstyle_guide="适配全年热带气候的精致利落低盘发、光泽感微卷锁骨发或干练中短发，妆容清透精致显贵气",
+        wardrobe_guide="新加坡热带轻奢、低调贵气、务实稳重的高端珠宝客群穿搭（轻薄高档面料为主）：剪裁利落的重磅桑蚕丝短袖/无袖衬衫配高腰垂感醋酸西装裤、收腰重磅真丝或醋酸A字连衣裙、精致薄款小香风短袖/无袖套装、高端香云纱/真丝提花轻新中式，搭配精致耳饰、小号皮质手袋与低跟凉鞋/乐福鞋（男士穿挺括高支商务短袖衬衫或精纺针织POLO衫配西裤皮鞋）；严禁宽松皱感棉麻/亚麻家居服、睡衣感套装与平底凉拖，严禁大衣、厚毛衣、围巾等秋冬装",
+        street_and_scenes="新加坡滨海湾金沙与鱼尾狮晴空、乌节路 ION 豪华奢侈品商业大道、现代高端冷气商场中庭、阔气优雅的豪华商业区旗舰展厅与私享会所（严禁老旧店屋小巷）",
     ),
     RegionProfile(
         id="hk",
@@ -208,9 +208,9 @@ PRESET_REGIONS: list[RegionProfile] = [
         showroom_location="香港",
         showroom_scale_note="香港寸土寸金，展廳面積絕不可能跟台灣郊區或曼谷的三千平米（三萬二千呎）一樣！來客逛展可寫展廳精緻雅致、私密好挑，或克制提一兩千呎（拆短句，嚴禁面積當前綴）；非訪客直接推薦則講源頭供貨與包郵送到屋企，不寫展廳不報面積，絕不喊「線上買/網上揀」",
         dialogue_language="地道香港粵語（廣東話）自然口播（跨語種復刻花花本人清亮音色講粵語），配繁體中文字幕",
-        hairstyle_guide="幹練精緻港風中長髮、微捲外翻鎖骨髮、俐落低盤髮或清爽都會短髮，講究俐落高階氣場與立體層次",
-        wardrobe_guide="都會港風輕奢通勤穿搭：剪裁俐落的小香風/淺色西裝外套、真絲襯衫、高質感修身針織或雅緻盤扣新中式（男士為合身商務襯衫或休閒西裝）",
-        street_and_scenes="維多利亞港夜景與中環摩天樓、中環/尖沙咀繁華街頭與紅色香港的士、雙層叮叮車、高密度繁字招牌（自然虛化）、中環寫字樓、高端珠寶金行商圈、粵式茶樓與實體展廳",
+        hairstyle_guide="貴氣精緻港風名媛髮型：飽滿光澤波浪大捲髮、優雅高定低盤髮或俐落立體鎖骨髮，妝容精緻明艷有高級氣場",
+        wardrobe_guide="香港富婆/名媛貴婦奢華穿搭（高定質感面料為主）：精緻粗花呢小香風套裝、重磅真絲/緞面優雅洋裝、剪裁挺括的高定淺色/香檳色西裝外套或羊絨披肩、華雅重磅真絲/宋錦盤扣新中式，搭配精緻鑽石/珍珠耳環、頂級質感小號皮質手袋與尖頭高跟鞋/精緻低跟鞋（男士為高定西裝或挺括高支商務襯衫）；嚴禁休閒居家感、寬鬆皺感棉麻或平底拖鞋",
+        street_and_scenes="維多利亞港璀璨天際線、中環置地廣場與尖沙咀海港城一線豪華商業大道、頂級奢侈品商圈摩天樓、氣派奢華的香港商業區旗艦珠寶展廳與高層私享會所（嚴禁老舊窄巷與社區小街鋪）",
     ),
     RegionProfile(
         id="my",
@@ -221,7 +221,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         tone_guide="我们是大陆专业做翡翠二十年的珠宝团队，面向马来西亚华人亲切实在地分享缅甸源头翡翠，可带少量当地称呼与马币习惯，不夸张不硬装本地人，说话让人舒服（严禁混称玉/玉石）。",
         local_cues="吉隆坡/槟城/新山/怡保/马六甲/沙巴华人圈，极爱戴翡翠与贺寿送礼，但本地高水头少且贵。",
         default_selected=False,
-        landmarks="吉隆坡双峰塔（KLCC）晴空或夜景、武吉免登街景、槟城南洋骑楼步道",
+        landmarks="吉隆坡双峰塔（KLCC）晴空或夜景、武吉免登柏威年豪华商业大道",
         area_unit="方尺",
         cities="马来西亚、大马、吉隆坡、槟城、新山、怡保、马六甲、沙巴",
         pain_points_and_angle=(
@@ -235,9 +235,9 @@ PRESET_REGIONS: list[RegionProfile] = [
         ),
         is_overseas_direct_ship=True,
         dialogue_language="自然马来西亚华语（亲切热情南洋语感），简体中文配中英双语字幕",
-        hairstyle_guide="热带清爽自然长发、优雅半扎发或利落短发，柔和亲和",
-        wardrobe_guide="常年热带轻盈穿搭：透气棉麻上衣、雪纺连衣裙、清爽新中式短袖或轻薄防晒开衫（严禁厚冬装）",
-        street_and_scenes="吉隆坡双峰塔街景、武吉免登商圈、槟城南洋骑楼老街、热带庭院绿植、华人茶室与高端商场展厅",
+        hairstyle_guide="热带端庄光泽感中长发、精致低盘发或利落优雅短发，讲究打理质感",
+        wardrobe_guide="马来西亚热带轻奢、低调贵气、务实稳重的高端珠宝客群穿搭（轻薄高档面料为主）：剪裁得体的重磅桑蚕丝短袖衬衫配高腰西装裤、收腰真丝/醋酸优雅连衣裙、精致薄款小香风套装或香云纱/重磅真丝轻新中式短袖，搭配精致耳饰、小号皮质手袋与低跟鞋/乐福鞋（男士穿挺括高支商务衬衫或精纺针织POLO衫）；严禁宽松皱感棉麻/亚麻家居服、睡衣感穿搭、平底拖鞋及大衣、厚毛衣等秋冬装",
+        street_and_scenes="吉隆坡双峰塔（KLCC）核心商务区、武吉免登豪华商业大道、高端购物中心中庭与气派奢华的旗舰展厅/私享会所（严禁老旧小巷与窄骑楼）",
     ),
     RegionProfile(
         id="vn",
@@ -259,8 +259,8 @@ PRESET_REGIONS: list[RegionProfile] = [
         region_markers=("越南", "胡志明", "西贡", "西貢", "河内", "河內", "海防", "岘港", "峴港", "平阳"),
         is_overseas_direct_ship=True,
         dialogue_language="在越华人干脆真诚自然华语，简体中文配中英或中越双语字幕",
-        hairstyle_guide="热带自然长发、利落低马尾或优雅清爽盘发",
-        wardrobe_guide="东南亚热带轻盈优雅穿搭：真丝短袖、浅色棉麻长裙或改良奥黛风轻新中式（严禁厚冬装）",
+        hairstyle_guide="热带精致光泽长发、利落低盘发或优雅微卷锁骨发",
+        wardrobe_guide="东南亚热带轻奢优雅穿搭（轻薄高档面料为主）：剪裁修身的重磅真丝短袖/无袖上衣配高腰西装裤、收腰真丝/醋酸长裙或精致真丝提花改良奥黛风轻新中式，搭配精致耳饰与皮质手袋（严禁宽松皱感棉麻睡衣感穿搭、平底拖鞋及厚冬装）",
         street_and_scenes="胡志明市第一郡法式林荫大道、摩托流与现代金融塔远景、法式咖啡馆与雅致展厅",
     ),
     RegionProfile(
@@ -287,7 +287,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         showroom_scale_note="仅限曼谷特定大场地展厅（超过三千平方米）；非访客线上直卖时不写展厅不报面积，提面积必须拆短句绝不放门店前缀",
         dialogue_language="在泰华人温和真诚自然华语，简体中文配中英双语字幕",
         hairstyle_guide="热带温润光泽长发、优雅盘发或柔和斜刘海齐肩发",
-        wardrobe_guide="曼谷热带轻奢穿搭：透气真丝短袖/无袖裙装、米白/香槟色轻优雅套装或新中式薄缎短袖（严禁大衣毛衣）",
+        wardrobe_guide="曼谷热带轻奢低调贵气穿搭（轻薄高档面料为主）：剪裁利落的重磅真丝短袖/无袖收腰裙装、米白/香槟色醋酸轻奢套装或真丝薄缎新中式短袖，配精致耳饰与皮质手袋（严禁宽松棉麻家居服、平底拖鞋及大衣毛衣）",
         street_and_scenes="曼谷暹罗高端商场与轻轨街景、湄南河夜景、热带棕榈商业区、高端酒店大堂与曼谷三千平米拱顶展厅",
     ),
     RegionProfile(
@@ -343,7 +343,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         showroom_scale_note="澳大利亚即便未来开设展厅也就几百平米精品空间，绝不可套用三千平米大展厅数字；默认直接走缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年、自然光实拍包邮到家",
         dialogue_language="澳洲华人阳光随和自然华语，简体中文配中英双语字幕",
         hairstyle_guide="阳光松弛自然披肩发、清爽微卷或随意低马尾",
-        wardrobe_guide="澳洲明朗休闲优雅穿搭：浅色亚麻衬衫、透气棉质针织、极简西装外套或海滨都市风连衣裙",
+        wardrobe_guide="澳洲明朗轻奢优雅穿搭（高档挺括面料为主）：重磅真丝衬衫、精纺细针织、剪裁利落的浅色轻薄西装外套或收腰都会连衣裙，配皮质手袋与乐福鞋/低跟鞋（严禁宽松皱感棉麻睡衣感与拖鞋）",
         street_and_scenes="悉尼海港大桥与晴空海滨、墨尔本现代电车与咖啡街区、阳光花园洋房与源头展厅",
     ),
     RegionProfile(
@@ -448,7 +448,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         is_overseas_direct_ship=True,
         dialogue_language="新西兰华人松弛随和自然华语，简体中文配中英双语字幕",
         hairstyle_guide="自然随性柔顺披肩发、轻松低马尾或清爽短发",
-        wardrobe_guide="南半球晴朗自然穿搭：柔和针织衫、亚麻衬衫、轻便风衣或舒适休闲质感裙装",
+        wardrobe_guide="南半球低调贵气轻奢穿搭（高档质感面料为主）：精纺羊绒/细针织衫、挺括真丝衬衫、剪裁轻便风衣或收腰垂感醋酸/真丝裙装，配精致手袋与皮鞋（严禁宽松皱感棉麻家居服与拖鞋）",
         street_and_scenes="奥克兰天空塔与帆船海港、洁净海滨绿荫街道、阳光木质露台家居与源头展厅",
     ),
     RegionProfile(
@@ -507,8 +507,8 @@ def get_region_profile(region_id_or_name: str) -> RegionProfile:
         region_markers=(key,),
         is_overseas_direct_ship=True,
         dialogue_language=f"面向{key}当地华人的自然亲切母语/华语口播，配适合当地的双语字幕",
-        hairstyle_guide=f"贴合{key}气候与当地日常审美的自然清爽发型",
-        wardrobe_guide=f"贴合{key}气候季节与都市生活圈的自然质感日常穿搭（严禁违背当地气候的衣着）",
+        hairstyle_guide=f"贴合{key}气候与当地高端客群审美的精致利落发型",
+        wardrobe_guide=f"贴合{key}气候季节与高端珠宝客群审美的轻奢、低调贵气、务实稳重穿搭（轻薄高档面料、剪裁利落，严禁宽松棉麻睡衣感、平底拖鞋及违背当地气候的衣着）",
         street_and_scenes=f"{key}标志性地标街景、当地日常商业街区与拾花集源头展厅",
     )
 
@@ -1197,7 +1197,7 @@ HOOK_ARCHETYPES: list[tuple[str, str, str | None]] = [
 # SHJ-5S × 6 Engines Orthogonal Production Matrix (extracted from 24 verified master templates)
 OPENING_VISUAL_STYLES: tuple[str, ...] = (
     "城市地标航拍快推→瞬切展厅惊喜回眸",
-    "当地林荫骑楼/街区轻快步行回眸→瞬切展厅",
+    "当地豪华商业大道/顶级商圈轻快步行回眸→瞬切展厅",
     "展厅花花近景高速后拉铺开宏伟拱顶纵深",
     "干脆掀开黑绒布亮整盘冰透飘花手镯神开场",
     "展厅VIP鉴赏区低头翻画册突然抬头微笑钩子",
@@ -2901,7 +2901,7 @@ def load_recent_skeleton_history(
 _STAGE1_BRIEF_TEXT_FIELDS = (
     "persona", "scene", "trigger", "tension", "evidence", "emotion_arc", "turning_reason", "promise",
 )
-_STAGE1_TEXT_FIELDS = ("title", "copywriting", "hook", *SKELETON_COPY_FIELDS, "cta_keyword")
+_STAGE1_TEXT_FIELDS = ("title", "copywriting", "hook", *SKELETON_COPY_FIELDS, "cta_keyword", "english_copywriting")
 STAGE1_COPY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -3519,6 +3519,10 @@ def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[s
     hook = str(cleaned.get("hook") or "").strip()
     if guest and hook and _spoken_only(hook)[:6] != _spoken_only(guest)[:6]:
         cleaned["hook"] = re.split(r"[。！？!?]", guest, maxsplit=1)[0][:24]
+    # Normalize optional 1-to-1 English reference subtitle lines (keep English punctuation/numbers intact)
+    if isinstance(cleaned.get("english_copywriting"), str):
+        en_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in cleaned["english_copywriting"].splitlines() if ln.strip()]
+        cleaned["english_copywriting"] = "\n".join(en_lines)
     return cleaned
 
 

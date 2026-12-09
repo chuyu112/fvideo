@@ -420,7 +420,7 @@ def build_clean_stage1_prompt(
 2. 开头自然圈人：第一句话自然带出国家/地区大名（{opening_markers}，不用具体城市名）+ 姐姐/姐妹 + 翡翠（至少两样）；提不提「专柜」顺其自然，可以用但不要硬来用。
 3. 品牌与底线：品牌叫「拾花集珠宝」（全片自然提两处，结尾落「{slogan}」）；原料说缅甸翡翠（不说广东源头/四会源头）；不说「同款」、不复读「省快一半/省一半」、不写「免费」、不写阿拉伯数字、不写网购/线上下单。
 4. 收口发图册：自然请姐姐在底下留言口令「{suggested_cta}」，发你最新翡翠图册/画册。
-5. 输出 JSON：先写 title 和一口气说完的整篇 copywriting，再按自然句界原样切分为 guest_copy（开头）/ pivot_line（中段）/ spokesperson_copy（收口），三段直接拼起来等于 copywriting；附 hook（第一句）、cta_keyword（留言词）、duration（整数秒，含末尾 1 秒微笑定格）。"""
+5. 输出 JSON：先写 title 和一口气说完的整篇 copywriting，再按自然句界原样切分为 guest_copy（开头）/ pivot_line（中段）/ spokesperson_copy（收口），三段直接拼起来等于 copywriting；附 hook（第一句）、cta_keyword（留言词）、duration（整数秒，含末尾 1 秒微笑定格）；并同步输出 english_copywriting（与中文 copywriting 按自然短句 1 对 1 对应的精简电影感英文参考字幕，用换行分隔每句，品牌统一译为 Shihuaji Jewelry，意译自然简练以便 9:16 竖屏显示）。"""
 
 
 def build_clean_stage2_prompt(
@@ -525,7 +525,8 @@ def build_clean_stage2_prompt(
 - {scene_guide}
 - {interaction_line}
 - {showcase_guide}
-- 人物与环境贴合{profile.name}当地日常审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}（@图片1 花花本人严格保持参考图原貌穿搭不变）。
+- 人物与环境贴合{profile.name}当地高端珠宝客群的讲究审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}。进店挑翡翠的客人群像须体面讲究、低调贵气、务实稳重（香港客群更偏富婆名媛贵气奢华感；轻薄高档挺括面料、有剪裁腰线、配精致耳饰/皮质手袋与低跟鞋或乐福鞋，严禁宽松皱感棉麻/亚麻套装、家居睡衣感或平底凉拖）；展厅珠宝顾问着挺括合身的高端珠宝职业套装（@图片1 花花本人严格保持参考图原貌穿搭不变）。
+- 展厅/会所与门头选址定位：必须呈现坐落于{profile.name}核心豪华商业区、顶级奢侈品商圈或高端商业大厦内的开阔奢华旗舰展厅与私享会所，严禁呈现老旧居民小巷、狭窄街铺或破旧老街骑楼感。
 
 【画面底线】
 1. 满屏无黑边、无字幕、无水印；

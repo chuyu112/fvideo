@@ -61,7 +61,8 @@ SKELETON_JOB_FIELDS = (
     "pivot_device", "focus_category", "narrative_mode", "role_mode",
     "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
     "creative_brief", "guest_copy", "pivot_line",
-    "spokesperson_copy", "cta_keyword", "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
+    "spokesperson_copy", "cta_keyword", "english_copywriting",
+    "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
