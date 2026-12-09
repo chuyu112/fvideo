@@ -1093,6 +1093,83 @@ def _clear_ckpt(ckpt_file: Path | None) -> None:
             pass
 
 
+def find_libtv_checkpoints(
+    work_dir: str | Path | None,
+    *,
+    project_id: str = "",
+    model_id: str = "",
+) -> list[dict[str, Any]]:
+    """Inspect local `ckpt_*.json` files in `work_dir` (pure disk read, 0 credits)."""
+    if not work_dir:
+        return []
+    base = Path(work_dir)
+    if not base.is_dir():
+        return []
+    found: list[dict[str, Any]] = []
+    for p in sorted(base.glob("ckpt_*.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+        data = _read_ckpt(p)
+        if not data:
+            continue
+        pid = str(data.get("project_id") or "").strip()
+        nid = str(data.get("node_id") or "").strip()
+        mid = str(data.get("model_id") or "").strip()
+        if not pid or not nid:
+            continue
+        if project_id and pid != project_id:
+            continue
+        if model_id and mid and mid != model_id:
+            continue
+        found.append({**data, "_path": str(p)})
+    return found
+
+
+def _resolve_chunk_checkpoint(
+    work_dir: Path,
+    *,
+    ckpt_key: str,
+    chunk_idx: int,
+    project_id: str,
+    model_id: str,
+    job_id: str = "",
+    allow_single_job_fallback: bool = False,
+) -> tuple[Path | None, dict[str, Any] | None]:
+    """
+    Locate an existing LibTV cloud checkpoint for this chunk without re-billing.
+    Lookup order:
+      1. Exact fingerprint file `ckpt_{ckpt_key}_c{chunk_idx}.json`
+      2. Same `job_id` + `project_id` + `model_id` in `ckpt_*_c{chunk_idx}.json`
+      3. Isolated single-job `work_dir` fallback (`ckpt_*_c{chunk_idx}.json` matching `project_id` + `model_id`)
+    """
+    suffix = f"_c{chunk_idx}.json"
+    if ckpt_key:
+        exact = work_dir / f"ckpt_{ckpt_key}{suffix}"
+        saved = _read_ckpt(exact)
+        if (
+            saved
+            and saved.get("project_id") == project_id
+            and saved.get("model_id") == model_id
+            and saved.get("node_id")
+        ):
+            return (exact, saved)
+
+    candidates = [
+        item
+        for item in find_libtv_checkpoints(work_dir, project_id=project_id, model_id=model_id)
+        if str(item.get("_path") or "").endswith(suffix)
+    ]
+    if job_id:
+        for item in candidates:
+            if str(item.get("job_id") or "").strip() == job_id:
+                return (Path(str(item["_path"])), item)
+
+    if allow_single_job_fallback and candidates:
+        candidates.sort(key=lambda item: (bool(item.get("submitted", True)), float(item.get("updated_at") or 0.0)), reverse=True)
+        chosen = candidates[0]
+        return (Path(str(chosen["_path"])), chosen)
+
+    return (None, None)
+
+
 async def _poll_existing_libtv_node(
     node_id: str,
     project_id: str,
@@ -1124,7 +1201,8 @@ async def _poll_existing_libtv_node(
             data_obj = detail["data"]
             task_info = data_obj.get("taskInfo") or {}
             status_val = task_info.get("status")
-            if str(status_val) == "2" and data_obj.get("url"):
+            has_media_url = bool(data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl"))
+            if str(status_val) == "2" and has_media_url:
                 return ("done", detail)
             if str(status_val) == "3":
                 return ("failed", detail)
@@ -1552,6 +1630,8 @@ class LibTvCliProvider(BaseProvider):
         chunks = plan_libtv_count_chunks(requested_count, spec.get("counts"))
         existing_node_id = str(payload.get("existing_node_id") or "").strip() if len(chunks) == 1 else ""
         ckpt_key = str(payload.get("checkpoint_key") or "").strip()
+        job_id = str(payload.get("job_id") or "").strip()
+        single_job_work_dir = bool(payload.get("single_job_work_dir", False))
         node_ids: list[str] = []
         task_ids: list[str] = []
         downloaded_videos: list[Path] = []
@@ -1562,6 +1642,7 @@ class LibTvCliProvider(BaseProvider):
         for c_idx, chunk_count in enumerate(chunks, start=1):
             chunk_node_name = node_name if len(chunks) == 1 else f"{node_name}-b{c_idx}"
             ckpt_file = (work_dir / f"ckpt_{ckpt_key}_c{c_idx}.json") if ckpt_key else None
+            matched_ckpt_file: Path | None = None
             chunk_ckpts.append(ckpt_file)
             create_args = build_video_node_args(
                 model_id=model_id,
@@ -1579,14 +1660,19 @@ class LibTvCliProvider(BaseProvider):
 
             chunk_node_id = existing_node_id if c_idx == 1 and existing_node_id else ""
             submitted = bool(chunk_node_id)
-            if not chunk_node_id and ckpt_file is not None:
-                saved = _read_ckpt(ckpt_file)
-                if (
-                    saved
-                    and saved.get("project_id") == project_id
-                    and saved.get("model_id") == model_id
-                    and saved.get("node_id")
-                ):
+            if not chunk_node_id:
+                matched_ckpt_file, saved = _resolve_chunk_checkpoint(
+                    work_dir,
+                    ckpt_key=ckpt_key,
+                    chunk_idx=c_idx,
+                    project_id=project_id,
+                    model_id=model_id,
+                    job_id=job_id,
+                    allow_single_job_fallback=single_job_work_dir,
+                )
+                if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                    chunk_ckpts.append(matched_ckpt_file)
+                if saved and saved.get("node_id"):
                     chunk_node_id = str(saved["node_id"])
                     submitted = bool(saved.get("submitted", True))
 
@@ -1603,6 +1689,8 @@ class LibTvCliProvider(BaseProvider):
                     run_res = cloud_detail
                 elif cloud_state == "failed":
                     _clear_ckpt(ckpt_file)
+                    if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                        _clear_ckpt(matched_ckpt_file)
                     chunk_node_id = ""
 
             if not chunk_node_id:
@@ -1624,7 +1712,9 @@ class LibTvCliProvider(BaseProvider):
                         "project_id": project_id,
                         "node_id": chunk_node_id,
                         "model_id": model_id,
+                        "job_id": job_id,
                         "submitted": False,
+                        "updated_at": time.time(),
                     },
                 )
             node_ids.append(chunk_node_id)
@@ -1636,7 +1726,9 @@ class LibTvCliProvider(BaseProvider):
                         "project_id": project_id,
                         "node_id": chunk_node_id,
                         "model_id": model_id,
+                        "job_id": job_id,
                         "submitted": True,
+                        "updated_at": time.time(),
                     },
                 )
                 # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
@@ -1658,6 +1750,8 @@ class LibTvCliProvider(BaseProvider):
                 except RetryableTransportError as exc:
                     if "status=3" in str(exc):
                         _clear_ckpt(ckpt_file)
+                        if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                            _clear_ckpt(matched_ckpt_file)
                         reason = await fetch_libtv_node_failure_reason(chunk_node_id, project_id, work_dir)
                         if reason:
                             raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}") from exc
@@ -1671,6 +1765,8 @@ class LibTvCliProvider(BaseProvider):
                 status_val = task_info.get("status")
             if str(status_val) == "3":
                 _clear_ckpt(ckpt_file)
+                if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                    _clear_ckpt(matched_ckpt_file)
                 reason = str(task_info.get("failedReason") or "").strip() or (
                     await fetch_libtv_node_failure_reason(chunk_node_id, project_id, work_dir)
                 )

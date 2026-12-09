@@ -11,6 +11,9 @@ import aiosqlite
 
 from kernel.models import CanonicalMessage, RunStatus, utc_now
 
+_UNSET: Any = object()
+
+
 SCHEMA_SQL = """
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=NORMAL;
@@ -229,29 +232,49 @@ class StateStore:
         current_node: str | None,
         state: dict[str, Any],
         budget: dict[str, Any] | None = None,
-        poll_meta: dict[str, Any] | None = None,
+        poll_meta: Any = _UNSET,
     ) -> None:
         now = utc_now()
         async with self._write_lock, self._connect() as db:
-            await db.execute(
-                """
-                UPDATE runs
-                SET status = ?, current_node = ?, state_json = ?,
-                    budget_json = COALESCE(?, budget_json),
-                    poll_meta_json = ?, last_heartbeat = ?, updated_at = ?
-                WHERE run_id = ?
-                """,
-                (
-                    status.value,
-                    current_node,
-                    json.dumps(state, ensure_ascii=False),
-                    json.dumps(budget, ensure_ascii=False) if budget is not None else None,
-                    json.dumps(poll_meta, ensure_ascii=False) if poll_meta is not None else None,
-                    now,
-                    now,
-                    run_id,
-                ),
-            )
+            if poll_meta is _UNSET:
+                await db.execute(
+                    """
+                    UPDATE runs
+                    SET status = ?, current_node = ?, state_json = ?,
+                        budget_json = COALESCE(?, budget_json),
+                        last_heartbeat = ?, updated_at = ?
+                    WHERE run_id = ?
+                    """,
+                    (
+                        status.value,
+                        current_node,
+                        json.dumps(state, ensure_ascii=False),
+                        json.dumps(budget, ensure_ascii=False) if budget is not None else None,
+                        now,
+                        now,
+                        run_id,
+                    ),
+                )
+            else:
+                await db.execute(
+                    """
+                    UPDATE runs
+                    SET status = ?, current_node = ?, state_json = ?,
+                        budget_json = COALESCE(?, budget_json),
+                        poll_meta_json = ?, last_heartbeat = ?, updated_at = ?
+                    WHERE run_id = ?
+                    """,
+                    (
+                        status.value,
+                        current_node,
+                        json.dumps(state, ensure_ascii=False),
+                        json.dumps(budget, ensure_ascii=False) if budget is not None else None,
+                        json.dumps(poll_meta, ensure_ascii=False) if poll_meta is not None else None,
+                        now,
+                        now,
+                        run_id,
+                    ),
+                )
             await db.commit()
 
     async def list_runs(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:

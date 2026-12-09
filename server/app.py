@@ -27,6 +27,7 @@ from kernel.memory import AsyncMemoryDistiller, CuratedMemoryManager
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
+from plugins.custom.libtv_cli import find_libtv_checkpoints
 from server.director_tasks import release_director_queue
 from server.studio_api import build_studio_router
 from server.worker import default_poll_checker, webhook_alert_hook
@@ -38,33 +39,158 @@ STUDIO_API_BUILD = "2026.12.08.1"
 
 
 _RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"
+_VIDEO_RESTART_INTERRUPT_MESSAGE = "后台已重启，本次视频生成已中断。请点击「重试」继续（若 LibTV 云端已生成将自动拉回）。"
+_POLLING_MISSING_META_MESSAGE = "后台重启恢复失败：POLLING 任务缺少远端任务标识（provider/external_task_id），无法继续轮询。"
+
+
+def _has_resumable_poll_meta(full: dict[str, Any]) -> bool:
+    poll_meta = full.get("poll_meta")
+    if not isinstance(poll_meta, dict):
+        return False
+    provider = str(poll_meta.get("provider") or "").strip()
+    ext_id = str(poll_meta.get("external_task_id") or "").strip()
+    return bool(provider and ext_id and full.get("current_node"))
+
+
+def _libtv_work_dir_for_state(state: dict[str, Any]) -> Path | None:
+    work_dir_raw = str(state.get("work_dir") or "").strip()
+    outputs_dir_raw = str(state.get("outputs_dir") or "").strip()
+    if state.get("task_index") and work_dir_raw:
+        return Path(work_dir_raw) / "libtv_work"
+    if outputs_dir_raw:
+        return Path(outputs_dir_raw).parent / "libtv_work"
+    if work_dir_raw:
+        return Path(work_dir_raw) / "libtv_work"
+    return None
+
+
+def _find_recoverable_libtv_job_ids(full: dict[str, Any], *, from_escalated: bool) -> list[str]:
+    if full.get("workflow") != "shihuaji":
+        return []
+    state = full.get("state") or {}
+    project_id = str(state.get("libtv_project_id") or "").strip()
+    if not project_id:
+        return []
+    libtv_work = _libtv_work_dir_for_state(state)
+    if not find_libtv_checkpoints(libtv_work, project_id=project_id):
+        return []
+    recoverable: list[str] = []
+    for job in state.get("jobs") or []:
+        if not isinstance(job, dict):
+            continue
+        jid = str(job.get("id") or "").strip()
+        if not jid or not str(job.get("video_prompt") or "").strip():
+            continue
+        out_path = str(job.get("output_path") or "").strip()
+        if job.get("status") == "done" and out_path and Path(out_path).is_file():
+            continue
+        st = str(job.get("status") or "")
+        err = str(job.get("error") or "")
+        if from_escalated:
+            if st == "failed" and err.startswith("后台已重启"):
+                recoverable.append(jid)
+        elif st in {"pending", "running", "queued", "polling"}:
+            recoverable.append(jid)
+    return recoverable
+
+
+async def _resume_libtv_recovery_run(
+    runtime: ControlPlaneRuntime,
+    full: dict[str, Any],
+    recoverable_ids: list[str],
+) -> None:
+    run_id = str(full["run_id"])
+    state = dict(full.get("state") or {})
+    target_set = set(recoverable_ids)
+    jobs: list[dict[str, Any]] = []
+    for job in state.get("jobs") or []:
+        item = dict(job) if isinstance(job, dict) else {}
+        if str(item.get("id") or "").strip() in target_set:
+            item["status"] = "pending"
+            item["error"] = None
+            item["detail"] = "后台重启后检测到 LibTV 云端已提交节点，正在自动拉回成片（不重复扣费）…"
+        jobs.append(item)
+    state["jobs"] = jobs
+    state["plan_only"] = False
+    state["batch_status"] = "running"
+    state["last_error"] = None
+    state["only_job_ids"] = recoverable_ids
+    if len(recoverable_ids) == 1:
+        state["only_job_id"] = recoverable_ids[0]
+    else:
+        state.pop("only_job_id", None)
+    await runtime.store.update_run(
+        run_id,
+        status=RunStatus.QUEUED,
+        current_node="produce_videos",
+        state=state,
+        budget=full.get("budget"),
+    )
+    runtime.scheduler.submit_background(run_id)
 
 
 async def _interrupt_runs_after_restart(runtime: ControlPlaneRuntime) -> None:
-    inflight = (
-        RunStatus.QUEUED.value,
-        RunStatus.RUNNING.value,
-        RunStatus.POLLING.value,
-    )
-    for status in inflight:
+    # 1. POLLING runs with valid remote task metadata stay in POLLING so the
+    #    watchdog/poll_checker can pick up finished cloud results with 0 re-submissions.
+    for rec in await runtime.store.list_runs(status=RunStatus.POLLING.value, limit=100):
+        full = await runtime.store.get_run(str(rec["run_id"]))
+        if not full:
+            continue
+        if _has_resumable_poll_meta(full):
+            await runtime.store.emit_trace(
+                str(full["run_id"]),
+                "polling_preserved_after_restart",
+                node_name=full.get("current_node"),
+                provider=str((full.get("poll_meta") or {}).get("provider") or ""),
+                detail={"external_task_id": (full.get("poll_meta") or {}).get("external_task_id")},
+            )
+            continue
+        state = dict(full.get("state") or {})
+        state["batch_status"] = "failed"
+        state["last_error"] = {
+            "error": _POLLING_MISSING_META_MESSAGE,
+            "node": full.get("current_node"),
+            "poll_meta": full.get("poll_meta"),
+        }
+        await runtime.store.update_run(
+            str(rec["run_id"]),
+            status=RunStatus.ESCALATED,
+            current_node=full.get("current_node"),
+            state=state,
+            budget=full.get("budget"),
+            poll_meta=full.get("poll_meta"),
+        )
+
+    # 2. In-flight QUEUED / RUNNING runs: auto-recover LibTV checkpointed video runs,
+    #    otherwise mark interrupted cleanly (preserving any existing poll_meta).
+    for status in (RunStatus.QUEUED.value, RunStatus.RUNNING.value):
         for rec in await runtime.store.list_runs(status=status, limit=100):
             full = await runtime.store.get_run(str(rec["run_id"]))
             if not full:
                 continue
+            recoverable_ids = _find_recoverable_libtv_job_ids(full, from_escalated=False)
+            if recoverable_ids:
+                await _resume_libtv_recovery_run(runtime, full, recoverable_ids)
+                continue
             state = dict(full.get("state") or {})
+            interrupt_msg = (
+                _VIDEO_RESTART_INTERRUPT_MESSAGE
+                if full.get("current_node") == "produce_videos"
+                else _RESTART_INTERRUPT_MESSAGE
+            )
             jobs = []
             changed_jobs = False
             for job in state.get("jobs") or []:
-                item = dict(job) if isinstance(job, dict) else {"status": "failed", "error": _RESTART_INTERRUPT_MESSAGE}
+                item = dict(job) if isinstance(job, dict) else {"status": "failed", "error": interrupt_msg}
                 if item.get("status") in {"pending", "running", "queued", "polling"}:
                     item["status"] = "failed"
-                    item["error"] = _RESTART_INTERRUPT_MESSAGE
+                    item["error"] = interrupt_msg
                     changed_jobs = True
                 jobs.append(item)
             if changed_jobs or jobs:
                 state["jobs"] = jobs
             state["batch_status"] = "failed"
-            state["last_error"] = {"error": _RESTART_INTERRUPT_MESSAGE, "node": full.get("current_node")}
+            state["last_error"] = {"error": interrupt_msg, "node": full.get("current_node")}
             await runtime.store.update_run(
                 str(rec["run_id"]),
                 status=RunStatus.ESCALATED,
@@ -72,6 +198,16 @@ async def _interrupt_runs_after_restart(runtime: ControlPlaneRuntime) -> None:
                 state=state,
                 budget=full.get("budget"),
             )
+
+    # 3. Also auto-recover runs that were previously marked ESCALATED by an earlier
+    #    restart while their LibTV cloud checkpoint files are still waiting on disk.
+    for rec in await runtime.store.list_runs(status=RunStatus.ESCALATED.value, limit=100):
+        full = await runtime.store.get_run(str(rec["run_id"]))
+        if not full:
+            continue
+        recoverable_ids = _find_recoverable_libtv_job_ids(full, from_escalated=True)
+        if recoverable_ids:
+            await _resume_libtv_recovery_run(runtime, full, recoverable_ids)
 
 
 @dataclass
@@ -141,7 +277,7 @@ def create_control_plane_app(
     approval_timeout_sec: float = 3600.0,
     memory_write_approval: bool = False,
     alert_hook: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
-    poll_checker: Callable[[dict[str, Any]], Awaitable[bool]] | None = None,
+    poll_checker: Callable[[dict[str, Any]], Awaitable[Any]] | None = None,
 ) -> FastAPI:
     store = StateStore(db_path=db_path)
     router = CapabilityRouter(registry_path=registry_path)

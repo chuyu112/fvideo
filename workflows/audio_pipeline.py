@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -175,24 +176,38 @@ async def run_commercial_seed_audio_pipeline(
             if auto_approve_credits:
                 gen_payload["yes"] = True
 
-            input_files = [proxy_path]
+            input_files = [video_path] if Path(video_path).is_file() else [proxy_path]
             if gen_payload.get("ref_audio_path"):
                 input_files.append(str(gen_payload["ref_audio_path"]))
 
-            gen_res = await executor.execute(
-                CapabilityRequest(
-                    capability=CapabilityType.AUDIO_GENERATE,
-                    run_id=run_id,
-                    node_name=f"sa_sop.gen_{track}.{job_tag}.r{attempt}",
-                    payload=gen_payload,
-                    input_files=input_files,
-                    preferred_provider=audio_provider,
-                    allow_fallback=False,
-                    idempotent=False,
-                    timeout_sec=240,
-                ),
-                budget,
+            cache_key_payload: dict[str, Any] = {
+                "action": "seed_audio_15",
+                "track": track,
+                "audio_tool": gen_payload["audio_tool"],
+                "mode": gen_payload["mode"],
+                "scenario": gen_payload["scenario"],
+                "mode_type": gen_payload["mode_type"],
+                "prompt": prompt_text,
+                "duration": round(float(duration_sec), 3),
+                "has_ref_audio": bool(gen_payload.get("ref_audio_path")),
+            }
+            audio_req = CapabilityRequest(
+                capability=CapabilityType.AUDIO_GENERATE,
+                run_id=run_id,
+                node_name=f"sa_sop.gen_{track}.{job_tag}.r{attempt}",
+                payload=gen_payload,
+                input_files=input_files,
+                preferred_provider=audio_provider,
+                allow_fallback=False,
+                idempotent=True,
+                cache_key_payload=cache_key_payload,
+                artifact_path_field="output_path",
+                timeout_sec=240,
             )
+            stable_fp = GuardedExecutor.compute_cache_key(audio_req)
+            gen_payload["submit_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, f"fvideo-sa15:{stable_fp}"))
+
+            gen_res = await executor.execute(audio_req, budget)
             if gen_res.data.get("project_id"):
                 resolved_project_id = str(gen_res.data["project_id"])
             audio_uri = str(

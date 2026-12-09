@@ -12,27 +12,45 @@ from kernel.guard import GuardedExecutor
 from kernel.heartbeat import DualHeartbeatService
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
+from transports.base import NonRetryableTransportError, RetryableTransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
 logger = logging.getLogger("agent_platform.worker")
 
 
-async def default_poll_checker(router: CapabilityRouter, run_record: dict[str, Any]) -> bool:
+async def default_poll_checker(router: CapabilityRouter, run_record: dict[str, Any]) -> dict[str, Any]:
     """Generic async task polling bridge invoking `provider.poll_status(external_task_id)`."""
     meta = run_record.get("poll_meta") or {}
     provider_name = meta.get("provider")
     task_id = meta.get("external_task_id")
     if not provider_name or not task_id:
-        return False
+        return {"status": "failed", "error": "POLLING 任务缺少 provider 或 external_task_id"}
 
     snap = router._snapshot
     provider = snap.providers.get(provider_name)
     if provider is None:
-        return False
+        return {"status": "pending", "error": f"provider '{provider_name}' not registered"}
 
-    polled = await provider.poll_status(str(task_id))
-    return bool(polled and polled.status == "completed")
+    try:
+        polled = await provider.poll_status(str(task_id))
+    except NonRetryableTransportError as exc:
+        return {"status": "failed", "provider": provider_name, "external_task_id": str(task_id), "error": str(exc)}
+    except RetryableTransportError as exc:
+        return {"status": "pending", "provider": provider_name, "external_task_id": str(task_id), "error": str(exc)}
+
+    if polled is None:
+        return {"status": "pending", "provider": provider_name, "external_task_id": str(task_id)}
+    if polled.status == "completed":
+        return {"status": "completed", "provider": provider_name, "external_task_id": str(task_id)}
+    if polled.status == "failed":
+        err = str(
+            (polled.data or {}).get("error")
+            or (polled.data or {}).get("failedReason")
+            or "远端异步任务执行失败"
+        )
+        return {"status": "failed", "provider": provider_name, "external_task_id": str(task_id), "error": err}
+    return {"status": "pending", "provider": provider_name, "external_task_id": str(task_id)}
 
 
 async def webhook_alert_hook(kind: str, payload: dict[str, Any]) -> None:

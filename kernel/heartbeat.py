@@ -6,9 +6,31 @@ from datetime import UTC, datetime
 from typing import Any
 
 from kernel.graph import GraphScheduler
-from kernel.models import RunStatus
+from kernel.models import CapabilityResult, RunStatus
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
+
+
+def _normalize_poll_outcome(raw: Any) -> tuple[str, str]:
+    """Normalize poll_checker return value into (status, error_msg)."""
+    if isinstance(raw, bool):
+        return ("completed" if raw else "pending", "")
+    if isinstance(raw, CapabilityResult):
+        if raw.status == "completed":
+            return ("completed", "")
+        if raw.status == "failed":
+            err = str((raw.data or {}).get("error") or (raw.data or {}).get("failedReason") or "remote task failed")
+            return ("failed", err)
+        return ("pending", "")
+    if isinstance(raw, dict):
+        st = str(raw.get("status") or "").strip().lower()
+        err = str(raw.get("error") or raw.get("reason") or "")
+        if st in {"completed", "done", "ready"}:
+            return ("completed", "")
+        if st in {"failed", "error"}:
+            return ("failed", err or "remote task failed")
+        return ("pending", err)
+    return ("pending", "")
 
 
 class DualHeartbeatService:
@@ -29,7 +51,7 @@ class DualHeartbeatService:
         self,
         store: StateStore,
         scheduler: GraphScheduler,
-        poll_checker: Callable[[dict[str, Any]], Awaitable[bool]],
+        poll_checker: Callable[[dict[str, Any]], Awaitable[bool | dict[str, Any] | CapabilityResult]],
         alert_hook: Callable[[str, dict[str, Any]], Awaitable[None]],
         watchdog_interval_sec: float = 30.0,
         stale_threshold_sec: float = 600.0,
@@ -91,30 +113,93 @@ class DualHeartbeatService:
         for item in queued:
             self.scheduler.submit_background(item["run_id"])
 
-        # 2. 巡检异步轮询中的外部任务 + 超时卡死 POLLING 检测
+        # 2. 巡检异步轮询中的外部任务 + 超时最终查询与状态收敛
         polling = await self.store.list_runs(status=RunStatus.POLLING.value, limit=100)
         for item in polling:
-            full = await self.store.get_run(item["run_id"])
+            run_id = str(item["run_id"])
+            active_task = self.scheduler._active_tasks.get(run_id)
+            if active_task is not None and not active_task.done():
+                continue
+
+            full = await self.store.get_run(run_id)
             if not full:
                 continue
             updated = datetime.fromisoformat(full["updated_at"])
             elapsed_poll = (current_time - updated).total_seconds()
-            if elapsed_poll > self.polling_timeout_sec:
+            timed_out = elapsed_poll > self.polling_timeout_sec
+            poll_meta = full.get("poll_meta")
+
+            poll_status = "pending"
+            poll_error = ""
+            if poll_meta:
+                try:
+                    raw_res = await self.poll_checker(full)
+                    poll_status, poll_error = _normalize_poll_outcome(raw_res)
+                except Exception as exc:
+                    poll_status = "failed"
+                    poll_error = str(exc)
+
+            if poll_status == "completed":
+                self.scheduler.submit_background(run_id)
+                continue
+
+            if poll_status == "failed":
+                state = dict(full.get("state") or {})
+                state["last_error"] = {
+                    "node": full.get("current_node"),
+                    "error": poll_error or "远端异步任务执行失败",
+                }
+                await self.store.update_run(
+                    run_id,
+                    status=RunStatus.ESCALATED,
+                    current_node=full.get("current_node"),
+                    state=state,
+                    budget=full.get("budget"),
+                    poll_meta=poll_meta,
+                )
                 await self._emit_alert(
-                    full["run_id"],
-                    "stale_polling_detected",
+                    run_id,
+                    "polling_failed",
                     {
-                        "run_id": full["run_id"],
-                        "node": full["current_node"],
-                        "polling_sec": int(elapsed_poll),
+                        "run_id": run_id,
+                        "node": full.get("current_node"),
+                        "provider": (poll_meta or {}).get("provider") if isinstance(poll_meta, dict) else None,
+                        "error": state["last_error"]["error"],
                     },
                 )
                 continue
 
-            if full.get("poll_meta"):
-                ready = await self.poll_checker(full)
-                if ready:
-                    self.scheduler.submit_background(full["run_id"])
+            if timed_out:
+                state = dict(full.get("state") or {})
+                timeout_reason = (
+                    f"云端轮询超过 {int(self.polling_timeout_sec)} 秒（已等待 {int(elapsed_poll)} 秒），"
+                    "最终查询仍处理中，已转人工处理"
+                )
+                if poll_error:
+                    timeout_reason = f"{timeout_reason}（最近错误：{poll_error}）"
+                state["last_error"] = {
+                    "node": full.get("current_node"),
+                    "error": timeout_reason,
+                }
+                await self.store.update_run(
+                    run_id,
+                    status=RunStatus.ESCALATED,
+                    current_node=full.get("current_node"),
+                    state=state,
+                    budget=full.get("budget"),
+                    poll_meta=poll_meta,
+                )
+                await self._emit_alert(
+                    run_id,
+                    "stale_polling_detected",
+                    {
+                        "run_id": run_id,
+                        "node": full.get("current_node"),
+                        "provider": (poll_meta or {}).get("provider") if isinstance(poll_meta, dict) else None,
+                        "polling_sec": int(elapsed_poll),
+                        "escalated": True,
+                    },
+                )
 
         # 3. 零 Token 卡死 RUNNING 任务检测
         running = await self.store.list_runs(status=RunStatus.RUNNING.value, limit=100)

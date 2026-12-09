@@ -325,6 +325,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
         "references": list(state.get("locked_refs") or []),
         "jobs": jobs,
+        "gate_failures": list(state.get("gate_failures") or []),
         "last_error": state.get("last_error"),
     }
 

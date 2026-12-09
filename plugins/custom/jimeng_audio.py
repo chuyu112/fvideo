@@ -844,7 +844,26 @@ class JimengAudioProvider(BaseProvider):
             auto_discover=bool(payload.get("auto_discover_model", False)),
         )
 
-        submit_id = str(payload.get("submit_id") or uuid.uuid4())
+        raw_submit_id = str(payload.get("submit_id") or "").strip()
+        if raw_submit_id:
+            submit_id = raw_submit_id
+        else:
+            submit_seed = json.dumps(
+                {
+                    "project_id": project_id,
+                    "mode": cli_mode,
+                    "scenario": scenario,
+                    "model": model_id,
+                    "prompt": prompt,
+                    "refs": sorted(refs),
+                    "audio_tool": audio_tool,
+                    "voice_id": str(payload.get("voice_id") or ""),
+                    "duration": round(float(payload.get("duration") or payload.get("duration_sec") or 0.0), 3),
+                },
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+            submit_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"jimeng-seed-audio:{submit_seed}"))
         create_payload: dict[str, Any] = {
             "project_id": project_id,
             "mode": cli_mode,
@@ -1126,7 +1145,26 @@ class DreaminaVideoProvider(JimengAudioProvider):
         prompt = self._rewrite_prompt_mentions(raw_prompt, ref_node_keys, list(req.input_files or []))
         mode = "m2v" if ref_node_keys else "t2v"
 
-        submit_id = str(payload.get("submit_id") or uuid.uuid4())
+        raw_submit_id = str(payload.get("submit_id") or "").strip()
+        if raw_submit_id:
+            submit_id = raw_submit_id
+        else:
+            submit_seed = json.dumps(
+                {
+                    "project_id": project_id,
+                    "mode": mode,
+                    "model": canonical_model,
+                    "ratio": ratio,
+                    "resolution": resolution,
+                    "duration": duration,
+                    "count": count,
+                    "prompt": prompt,
+                    "refs": ref_node_keys,
+                },
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+            submit_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"jimeng-video:{submit_seed}"))
         cmd = [
             *self._base_cmd(),
             "node",

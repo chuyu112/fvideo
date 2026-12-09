@@ -118,6 +118,57 @@ class MediaProcessPool:
             finally:
                 self.active_workers -= 1
 
+    async def _probe_stream_intervals(self, media_path: str | Path) -> dict[str, tuple[float, float]]:
+        """Measure actual [start_sec, end_sec] timeline coverage per stream via ffprobe packet scan."""
+        ffprobe = resolve_media_binary("ffprobe")
+        code, stdout, _ = await self._run_cmd(
+            [
+                ffprobe,
+                "-v",
+                "quiet",
+                "-print_format",
+                "json",
+                "-show_entries",
+                "packet=codec_type,pts_time,dts_time,duration_time",
+                str(media_path),
+            ]
+        )
+        if code != 0 or not stdout:
+            return {}
+        try:
+            raw = json.loads(stdout)
+        except json.JSONDecodeError:
+            return {}
+
+        starts: dict[str, float] = {}
+        ends: dict[str, float] = {}
+        for pkt in raw.get("packets") or []:
+            ctype = str(pkt.get("codec_type") or "")
+            if ctype not in {"video", "audio"}:
+                continue
+            raw_ts = pkt.get("pts_time")
+            if raw_ts is None:
+                raw_ts = pkt.get("dts_time")
+            try:
+                t0 = float(raw_ts)
+            except (TypeError, ValueError):
+                continue
+            try:
+                pdur = max(0.0, float(pkt.get("duration_time")))
+            except (TypeError, ValueError):
+                pdur = 0.0
+            t1 = t0 + pdur
+            if ctype not in starts or t0 < starts[ctype]:
+                starts[ctype] = t0
+            if ctype not in ends or t1 > ends[ctype]:
+                ends[ctype] = t1
+
+        intervals: dict[str, tuple[float, float]] = {}
+        for ctype in ("video", "audio"):
+            if ctype in starts and ctype in ends and ends[ctype] >= starts[ctype]:
+                intervals[ctype] = (starts[ctype], ends[ctype])
+        return intervals
+
     async def probe(self, media_path: str | Path) -> dict[str, Any]:
         p = Path(media_path)
         if not p.is_file():
@@ -151,8 +202,36 @@ class MediaProcessPool:
                 return None
 
         dur = _to_float(fmt.get("duration"))
+        v_start = _to_float(v_stream.get("start_time")) if v_stream else None
+        a_start = _to_float(a_stream.get("start_time")) if a_stream else None
         v_dur = _to_float(v_stream.get("duration")) if v_stream else None
         a_dur = _to_float(a_stream.get("duration")) if a_stream else None
+        v_end = (v_start + v_dur) if (v_start is not None and v_dur is not None) else None
+        a_end = (a_start + a_dur) if (a_start is not None and a_dur is not None) else None
+
+        needs_packet_probe = (
+            (v_stream is not None and (v_start is None or v_dur is None))
+            or (a_stream is not None and (a_start is None or a_dur is None))
+        )
+        if needs_packet_probe:
+            pkt_intervals = await self._probe_stream_intervals(p)
+            if v_stream is not None and "video" in pkt_intervals:
+                ps, pe = pkt_intervals["video"]
+                if v_start is None:
+                    v_start = ps
+                if v_dur is None:
+                    v_dur = max(0.0, pe - ps)
+                if v_end is None:
+                    v_end = pe
+            if a_stream is not None and "audio" in pkt_intervals:
+                ps, pe = pkt_intervals["audio"]
+                if a_start is None:
+                    a_start = ps
+                if a_dur is None:
+                    a_dur = max(0.0, pe - ps)
+                if a_end is None:
+                    a_end = pe
+
         if dur is None:
             dur = v_dur if v_dur is not None else (a_dur or 0.0)
 
@@ -172,7 +251,11 @@ class MediaProcessPool:
             "width": int(v_stream["width"]) if v_stream and v_stream.get("width") else None,
             "height": int(v_stream["height"]) if v_stream and v_stream.get("height") else None,
             "fps": fps,
+            "video_start_sec": round(v_start, 3) if v_start is not None else None,
+            "video_end_sec": round(v_end, 3) if v_end is not None else None,
             "video_duration_sec": round(v_dur, 3) if v_dur is not None else None,
+            "audio_start_sec": round(a_start, 3) if a_start is not None else None,
+            "audio_end_sec": round(a_end, 3) if a_end is not None else None,
             "audio_duration_sec": round(a_dur, 3) if a_dur is not None else None,
         }
 
@@ -289,11 +372,30 @@ class MediaProcessPool:
         if not meta["has_audio"]:
             blocking_issues.append("missing_audio_stream")
 
-        av_drift = 0.0
-        if meta["video_duration_sec"] is not None and meta["audio_duration_sec"] is not None:
-            av_drift = round(abs(meta["video_duration_sec"] - meta["audio_duration_sec"]), 3)
-            if av_drift > max_av_drift_sec:
-                blocking_issues.append(f"av_drift_exceeded:{av_drift}s>{max_av_drift_sec}s")
+        av_drift: float | None = 0.0
+        av_start_drift: float | None = None
+        av_end_drift: float | None = None
+        av_duration_drift: float | None = None
+        if meta["has_video"] and meta["has_audio"]:
+            v_start = meta.get("video_start_sec")
+            v_end = meta.get("video_end_sec")
+            v_dur = meta.get("video_duration_sec")
+            a_start = meta.get("audio_start_sec")
+            a_end = meta.get("audio_end_sec")
+            a_dur = meta.get("audio_duration_sec")
+            if None in (v_start, v_end, v_dur, a_start, a_end, a_dur):
+                av_drift = None
+                blocking_issues.append("av_timeline_indeterminate:missing_stream_start_or_duration")
+            else:
+                av_start_drift = round(abs(float(v_start) - float(a_start)), 3)
+                av_end_drift = round(abs(float(v_end) - float(a_end)), 3)
+                av_duration_drift = round(abs(float(v_dur) - float(a_dur)), 3)
+                av_drift = round(max(av_start_drift, av_end_drift, av_duration_drift), 3)
+                if av_drift > max_av_drift_sec:
+                    blocking_issues.append(
+                        f"av_drift_exceeded:{av_drift}s>{max_av_drift_sec}s"
+                        f"(start={av_start_drift}s,end={av_end_drift}s,dur={av_duration_drift}s)"
+                    )
 
         silence_info: dict[str, Any] = {"max_silence_sec": 0.0, "intervals": []}
         loudness_info: dict[str, Any] = {"integrated_lufs": None, "true_peak_dbtp": None}
@@ -321,6 +423,9 @@ class MediaProcessPool:
             "blocking_issues": blocking_issues,
             "probe": meta,
             "av_drift_sec": av_drift,
+            "av_start_drift_sec": av_start_drift,
+            "av_end_drift_sec": av_end_drift,
+            "av_duration_drift_sec": av_duration_drift,
             "silence": silence_info,
             "loudness": loudness_info,
         }
@@ -674,6 +779,17 @@ class MediaProcessPool:
                 f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
                 "[v_mix][sfx_lvl]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
                 "alimiter=limit=0.95[a_out]"
+            )
+        elif has_bgm and has_sfx:
+            mix_mode = "bgm_sfx"
+            inputs.extend(["-i", str(bgm_path), "-i", str(sfx_path)])
+            fc = (
+                f"[1:a]{_pre_gain(bgm_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={bgm_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={bgm_volume_db:.1f}dB[bgm_base];"
+                f"[2:a]{_pre_gain(sfx_pre_gain_db)}{pad_trim},"
+                f"loudnorm=I={sfx_lufs}:TP=-1.5:LRA=11,{fmt_norm},volume={sfx_volume_db:.1f}dB[sfx_lvl];"
+                "[bgm_base][sfx_lvl]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                f"loudnorm=I={vocal_lufs}:TP=-1.5:LRA=11,alimiter=limit=0.95[a_out]"
             )
         else:
             chosen = single_audio_path if has_single else (bgm_path or sfx_path or vocal_path)

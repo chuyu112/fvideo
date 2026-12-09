@@ -29,6 +29,7 @@ from plugins.custom.libtv_cli import (
     LIBTV_MODELS,
     MAX_VIDEO_COUNT,
     MIN_VIDEO_COUNT,
+    find_libtv_checkpoints,
     normalize_ratio,
     normalize_resolution,
     plan_libtv_count_chunks,
@@ -662,7 +663,18 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ctx.state.pop("only_job_id", None)
         ctx.state.pop("only_job_ids", None)
         done_n = sum(j["status"] == "done" for j in jobs)
-        if done_n == len(jobs):
+        gate_failures = [
+            {
+                "job_id": j.get("id"),
+                "file_path": fail_item.get("file_path"),
+                "blocking_issues": list(fail_item.get("blocking_issues") or []),
+            }
+            for j in jobs
+            for fail_item in (j.get("failed_outputs") or [])
+            if isinstance(fail_item, dict)
+        ]
+        ctx.state["gate_failures"] = gate_failures
+        if done_n == len(jobs) and not gate_failures:
             ctx.state["batch_status"] = "done"
         elif done_n:
             ctx.state["batch_status"] = "partial"
@@ -1032,11 +1044,18 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         )
                         await checkpoint()
                         return
+                has_cloud_ckpt = video_platform == "libtv" and bool(
+                    find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
+                )
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
-                    f"已提交 {platform_label} · {LIBTV_MODELS[model_id]['name']} 生成中"
-                    f"（{job_duration}s · {outfit_badge}{len(ref_keys)}要素参考{chunk_hint}）…"
+                    f"检测到 {platform_label} 云端已提交节点，正在自动拉回成片（不重复扣费）…"
+                    if has_cloud_ckpt
+                    else (
+                        f"已提交 {platform_label} · {LIBTV_MODELS[model_id]['name']} 生成中"
+                        f"（{job_duration}s · {outfit_badge}{len(ref_keys)}要素参考{chunk_hint}）…"
+                    )
                 )
                 await checkpoint()
                 await ctx.store.emit_trace(
@@ -1066,6 +1085,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 "count": count,
                                 "enable_portrait_check": enable_portrait_check,
                                 "checkpoint_key": job_fp,
+                                "job_id": str(job.get("id") or ""),
+                                "single_job_work_dir": bool(ctx.state.get("task_index")),
                                 "existing_node_id": (
                                     job.get("node_id") or "" if job.get("node_fp") == job_fp else ""
                                 ),
@@ -1120,137 +1141,201 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                         produced_paths = norm_paths
                         produced_path = produced_paths[0]
 
-                    gate_res = await ctx.executor.execute(
-                        CapabilityRequest(
-                            capability=CapabilityType.MEDIA_PROCESS,
-                            run_id=ctx.run_id,
-                            node_name=f"gate_{job['id']}",
-                            payload={
-                                "operation": "gate_check",
-                                "file_path": produced_path,
-                                "enforce": False,
-                            },
-                            input_files=[produced_path],
-                            idempotent=False,
-                        ),
-                        ctx.budget,
-                    )
-                    job["output_path"] = produced_path
-                    job["output_paths"] = produced_paths
-                    job["gate_check"] = gate_res.data
+                    gate_checks: list[dict[str, Any]] = []
+                    passed_paths: list[str] = []
+                    failed_outputs: list[dict[str, Any]] = []
+                    first_passed_report: dict[str, Any] | None = None
 
-                    # Auto-export paired ZH + EN .srt files alongside the final 1080p video
-                    sub_zh_path: str | None = None
-                    sub_en_path: str | None = None
-                    copy_txt = str(job.get("copywriting") or "").strip()
-                    if copy_txt and Path(produced_path).is_file():
-                        try:
-                            from transports.media_pool import MediaProcessPool
-
-                            reg_str = str(job.get("region") or "")
-                            reg_low = reg_str.lower()
-                            if any(k in reg_str for k in ("台湾", "台灣", "香港")) or any(
-                                k in reg_low for k in ("taiwan", "hong kong")
-                            ):
-                                auto_zh_script = "zh_hant"
-                            else:
-                                auto_zh_script = "original"
-                            converted_zh = MediaProcessPool.convert_chinese_script(copy_txt, auto_zh_script)
-                            zh_segs = MediaProcessPool.segment_subtitle_text(converted_zh)
-
-                            en_txt = str(job.get("english_copywriting") or "").strip()
-                            en_lines_auto: list[str] | None = None
-                            if not en_txt and zh_segs:
-                                try:
-                                    llm_model = str(ctx.state.get("llm_model") or DEFAULT_LLM_MODEL)
-                                    llm_effort = str(ctx.state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
-                                    tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
-                                    tr_schema = {
-                                        "type": "object",
-                                        "additionalProperties": False,
-                                        "required": ["lines"],
-                                        "properties": {
-                                            "lines": {
-                                                "type": "array",
-                                                "items": {"type": "string"},
-                                                "minItems": len(zh_segs),
-                                                "maxItems": len(zh_segs),
-                                            }
-                                        },
-                                    }
-                                    numbered = "\n".join(f"{i}. {seg}" for i, seg in enumerate(zh_segs, start=1))
-                                    tr_payload: dict[str, Any] = {
-                                        "prompt": (
-                                            "Translate each numbered Chinese jade jewelry video subtitle line into concise, "
-                                            "natural English reference subtitles (one short line per item, brand name 'Shihuaji Jewelry'). "
-                                            f"Output strictly JSON with `lines` array of EXACT length {len(zh_segs)}. "
-                                            "Do not execute any commands or access files.\n\n"
-                                            f"{numbered}"
-                                        )
-                                    }
-                                    if tr_model:
-                                        tr_payload["model"] = tr_model
-                                    if tr_effort:
-                                        tr_payload["reasoning_effort"] = tr_effort
-                                    tr_res = await ctx.executor.execute(
-                                        CapabilityRequest(
-                                            capability=CapabilityType.LLM_STRUCTURED,
-                                            run_id=ctx.run_id,
-                                            node_name=f"auto_sub_en_{job['id']}",
-                                            payload=tr_payload,
-                                            output_schema=tr_schema,
-                                            preferred_provider=tr_provider,
-                                            allow_fallback=True,
-                                            idempotent=True,
-                                            timeout_sec=120,
-                                        ),
-                                        ctx.budget,
-                                    )
-                                    raw_lines = tr_res.data.get("lines") if isinstance(tr_res.data, dict) else None
-                                    if isinstance(raw_lines, list) and any(str(x).strip() for x in raw_lines):
-                                        en_lines_auto = [str(x).strip() for x in raw_lines]
-                                        en_txt = "\n".join(en_lines_auto)
-                                        job["english_copywriting"] = en_txt
-                                except Exception:
-                                    pass
-
-                            srt_res = await ctx.executor.execute(
-                                CapabilityRequest(
-                                    capability=CapabilityType.MEDIA_PROCESS,
-                                    run_id=ctx.run_id,
-                                    node_name=f"auto_srt_{job['id']}",
-                                    payload={
-                                        "operation": "export_bilingual_srt",
-                                        "file_path": produced_path,
-                                        "text": converted_zh,
-                                        "zh_script": auto_zh_script,
-                                        "secondary_text": en_txt,
-                                        "secondary_lines": en_lines_auto,
-                                        "align_with_asr": True,
-                                        "asr_language": "zh",
-                                    },
-                                    input_files=[produced_path],
-                                    idempotent=False,
-                                ),
-                                ctx.budget,
+                    for c_idx, cand_path in enumerate(produced_paths, start=1):
+                        gate_res = await ctx.executor.execute(
+                            CapabilityRequest(
+                                capability=CapabilityType.MEDIA_PROCESS,
+                                run_id=ctx.run_id,
+                                node_name=f"gate_{job['id']}" if len(produced_paths) == 1 else f"gate_{job['id']}_{c_idx}",
+                                payload={
+                                    "operation": "gate_check",
+                                    "file_path": cand_path,
+                                    "enforce": False,
+                                },
+                                input_files=[cand_path],
+                                idempotent=False,
+                            ),
+                            ctx.budget,
+                        )
+                        g_data = dict(gate_res.data or {})
+                        g_passed = bool(g_data.get("passed"))
+                        g_issues = [str(x) for x in (g_data.get("blocking_issues") or []) if str(x)]
+                        if not g_passed and not g_issues:
+                            g_issues = ["gate_check_failed"]
+                        gate_checks.append(
+                            {
+                                "file_path": cand_path,
+                                "passed": g_passed,
+                                "blocking_issues": g_issues,
+                                "gate_check": g_data,
+                            }
+                        )
+                        if g_passed:
+                            passed_paths.append(cand_path)
+                            if first_passed_report is None:
+                                first_passed_report = g_data
+                        else:
+                            failed_outputs.append(
+                                {
+                                    "file_path": cand_path,
+                                    "blocking_issues": g_issues,
+                                    "gate_check": g_data,
+                                }
                             )
-                            sub_zh_path = srt_res.data.get("zh_srt_path")
-                            sub_en_path = srt_res.data.get("en_srt_path")
-                        except Exception:
-                            pass
-                    job["subtitle_zh_path"] = sub_zh_path
-                    job["subtitle_en_path"] = sub_en_path
 
-                    job["status"] = "done"
-                    job["progress"] = 100
-                    job["error"] = None
-                    multi_note = f"（共 {len(produced_paths)} 条成片）" if len(produced_paths) > 1 else ""
-                    srt_note = " · 已附中英 SRT" if (sub_zh_path and sub_en_path) else (" · 已附中文 SRT" if sub_zh_path else "")
-                    job["detail"] = (
-                        f"命中 FMcore SHA-256 缓存{multi_note}（0 扣费）{srt_note}"
-                        if job["cached"]
-                        else f"FMcore 生成完成（1080p）{multi_note}{srt_note}"
-                    )
+                    job["gate_checks"] = gate_checks
+                    job["failed_outputs"] = failed_outputs
+                    job["partial_gate_failure"] = bool(passed_paths and failed_outputs)
+
+                    if not passed_paths:
+                        reason_summary = "; ".join(
+                            f"{Path(item['file_path']).name}: {', '.join(item['blocking_issues'])}"
+                            for item in failed_outputs
+                        ) or "交付体检未通过"
+                        job["output_path"] = None
+                        job["output_paths"] = []
+                        job["gate_check"] = (
+                            failed_outputs[0]["gate_check"]
+                            if failed_outputs
+                            else {"passed": False, "blocking_issues": ["no_output_produced"]}
+                        )
+                        job["subtitle_zh_path"] = None
+                        job["subtitle_en_path"] = None
+                        job["status"] = "failed"
+                        job["progress"] = 100
+                        job["error"] = f"交付体检未通过（0/{len(produced_paths)} 条合格）：{reason_summary}"
+                        job["detail"] = job["error"]
+                    else:
+                        produced_path = passed_paths[0]
+                        job["output_path"] = produced_path
+                        job["output_paths"] = passed_paths
+                        job["gate_check"] = first_passed_report
+
+                        # Auto-export paired ZH + EN .srt files alongside the final 1080p video
+                        sub_zh_path: str | None = None
+                        sub_en_path: str | None = None
+                        copy_txt = str(job.get("copywriting") or "").strip()
+                        if copy_txt and Path(produced_path).is_file():
+                            try:
+                                from transports.media_pool import MediaProcessPool
+
+                                reg_str = str(job.get("region") or "")
+                                reg_low = reg_str.lower()
+                                if any(k in reg_str for k in ("台湾", "台灣", "香港")) or any(
+                                    k in reg_low for k in ("taiwan", "hong kong")
+                                ):
+                                    auto_zh_script = "zh_hant"
+                                else:
+                                    auto_zh_script = "original"
+                                converted_zh = MediaProcessPool.convert_chinese_script(copy_txt, auto_zh_script)
+                                zh_segs = MediaProcessPool.segment_subtitle_text(converted_zh)
+
+                                en_txt = str(job.get("english_copywriting") or "").strip()
+                                en_lines_auto: list[str] | None = None
+                                if not en_txt and zh_segs:
+                                    try:
+                                        llm_model = str(ctx.state.get("llm_model") or DEFAULT_LLM_MODEL)
+                                        llm_effort = str(ctx.state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
+                                        tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
+                                        tr_schema = {
+                                            "type": "object",
+                                            "additionalProperties": False,
+                                            "required": ["lines"],
+                                            "properties": {
+                                                "lines": {
+                                                    "type": "array",
+                                                    "items": {"type": "string"},
+                                                    "minItems": len(zh_segs),
+                                                    "maxItems": len(zh_segs),
+                                                }
+                                            },
+                                        }
+                                        numbered = "\n".join(f"{i}. {seg}" for i, seg in enumerate(zh_segs, start=1))
+                                        tr_payload: dict[str, Any] = {
+                                            "prompt": (
+                                                "Translate each numbered Chinese jade jewelry video subtitle line into concise, "
+                                                "natural English reference subtitles (one short line per item, brand name 'Shihuaji Jewelry'). "
+                                                f"Output strictly JSON with `lines` array of EXACT length {len(zh_segs)}. "
+                                                "Do not execute any commands or access files.\n\n"
+                                                f"{numbered}"
+                                            )
+                                        }
+                                        if tr_model:
+                                            tr_payload["model"] = tr_model
+                                        if tr_effort:
+                                            tr_payload["reasoning_effort"] = tr_effort
+                                        tr_res = await ctx.executor.execute(
+                                            CapabilityRequest(
+                                                capability=CapabilityType.LLM_STRUCTURED,
+                                                run_id=ctx.run_id,
+                                                node_name=f"auto_sub_en_{job['id']}",
+                                                payload=tr_payload,
+                                                output_schema=tr_schema,
+                                                preferred_provider=tr_provider,
+                                                allow_fallback=True,
+                                                idempotent=True,
+                                                timeout_sec=120,
+                                            ),
+                                            ctx.budget,
+                                        )
+                                        raw_lines = tr_res.data.get("lines") if isinstance(tr_res.data, dict) else None
+                                        if isinstance(raw_lines, list) and any(str(x).strip() for x in raw_lines):
+                                            en_lines_auto = [str(x).strip() for x in raw_lines]
+                                            en_txt = "\n".join(en_lines_auto)
+                                            job["english_copywriting"] = en_txt
+                                    except Exception:
+                                        pass
+
+                                srt_res = await ctx.executor.execute(
+                                    CapabilityRequest(
+                                        capability=CapabilityType.MEDIA_PROCESS,
+                                        run_id=ctx.run_id,
+                                        node_name=f"auto_srt_{job['id']}",
+                                        payload={
+                                            "operation": "export_bilingual_srt",
+                                            "file_path": produced_path,
+                                            "text": converted_zh,
+                                            "zh_script": auto_zh_script,
+                                            "secondary_text": en_txt,
+                                            "secondary_lines": en_lines_auto,
+                                            "align_with_asr": True,
+                                            "asr_language": "zh",
+                                        },
+                                        input_files=[produced_path],
+                                        idempotent=False,
+                                    ),
+                                    ctx.budget,
+                                )
+                                sub_zh_path = srt_res.data.get("zh_srt_path")
+                                sub_en_path = srt_res.data.get("en_srt_path")
+                            except Exception:
+                                pass
+                        job["subtitle_zh_path"] = sub_zh_path
+                        job["subtitle_en_path"] = sub_en_path
+
+                        job["status"] = "done"
+                        job["progress"] = 100
+                        srt_note = " · 已附中英 SRT" if (sub_zh_path and sub_en_path) else (" · 已附中文 SRT" if sub_zh_path else "")
+                        if failed_outputs:
+                            reason_summary = "; ".join(
+                                f"{Path(item['file_path']).name}: {', '.join(item['blocking_issues'])}"
+                                for item in failed_outputs
+                            )
+                            job["error"] = f"部分候选未通过体检（合格 {len(passed_paths)}/{len(produced_paths)} 条）：{reason_summary}"
+                            job["detail"] = f"部分候选体检拦截（合格 {len(passed_paths)}/{len(produced_paths)} 条）{srt_note}：{reason_summary}"
+                        else:
+                            job["error"] = None
+                            multi_note = f"（共 {len(passed_paths)} 条成片）" if len(passed_paths) > 1 else ""
+                            job["detail"] = (
+                                f"命中 FMcore SHA-256 缓存{multi_note}（0 扣费）{srt_note}"
+                                if job["cached"]
+                                else f"FMcore 生成完成（1080p）{multi_note}{srt_note}"
+                            )
                 except asyncio.CancelledError:
                     # Keep running/pending state intact for seamless cloud checkpoint resume on restart
                     raise

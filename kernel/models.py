@@ -55,6 +55,7 @@ class CapabilityRequest(BaseModel):
     preferred_provider: str | None = None  # 允许显式覆写默认路由
     allow_fallback: bool = True  # False 时仅调用 preferred_provider，失败直接报错不自动切换其他插件
     idempotent: bool = True
+    cache_key_payload: dict[str, Any] | None = None  # 若提供则优先用于计算幂等缓存键（排除临时路径/可变上传缓存）
     artifact_path_field: str | None = None  # 缓存命中时需校验磁盘文件非空的字段名
     quota_bucket: str | None = None  # 如 "hero_video_shots"
     quota_cost: int = 1
@@ -62,7 +63,7 @@ class CapabilityRequest(BaseModel):
 
 
 class CapabilityResult(BaseModel):
-    status: Literal["completed", "pending_poll"] = "completed"
+    status: Literal["completed", "pending_poll", "failed"] = "completed"
     provider: str
     data: dict[str, Any] = Field(default_factory=dict)
     artifact_uri: str | None = None

@@ -109,7 +109,7 @@ def _make_mp4(path: Path, seconds: float = 3.0) -> Path:
             "-i",
             f"sine=frequency=440:duration={seconds}",
             "-af",
-            "volume=-14dB",
+            "loudnorm=I=-14:TP=-1.5:LRA=11",
             "-c:v",
             "libx264",
             "-preset",
@@ -1308,6 +1308,310 @@ def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
     assert sum("--run" in c for c in calls) == int(new_submission_times_out)
     assert poll_count == 3
     assert not ckpt_file.exists()
+
+
+def test_libtv_checkpoint_fallback_when_fingerprint_changes_in_single_job_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work_dir = tmp_path / "libtv_work"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_mp4 = tmp_path / "recovered_after_ref_change.mp4"
+    old_ckpt = work_dir / "ckpt_old_fp_aaa_c1.json"
+    old_ckpt.write_text(
+        json.dumps(
+            {
+                "project_id": "proj_cloud_7",
+                "node_id": "node_cloud_77",
+                "model_id": "wan_3_0",
+                "submitted": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    calls: list[list[str]] = []
+
+    async def fake_run_libtv_cli(
+        args: list[str],
+        *,
+        cwd: str | Path,
+        expect_json: bool = True,
+        timeout_sec: float = 120.0,
+    ) -> Any:
+        calls.append(list(args))
+        if args[:2] == ["node", "node_cloud_77"] and "--run" not in args:
+            return {
+                "data": {
+                    "url": ["https://example.com/cloud_77.mp4"],
+                    "taskInfo": {"taskId": "t_77", "status": 2, "loading": False},
+                }
+            }
+        if args[:1] == ["download"]:
+            dl_dir = Path(args[args.index("-o") + 1])
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            (dl_dir / "cloud_77.mp4").write_bytes(b"ftypmp42-recovered-77")
+            return "downloaded"
+        raise AssertionError(f"Unexpected libtv CLI call: {args}")
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", fake_run_libtv_cli)
+
+    provider = libtv_cli.LibTvCliProvider()
+    req = CapabilityRequest(
+        capability=CapabilityType.VIDEO_GENERATE,
+        run_id="run_recover_fallback",
+        node_name="video_j7",
+        payload={
+            "project_id": "proj_cloud_7",
+            "node_name": "FVideo-hk-newfp",
+            "model_id": "wan_3_0",
+            "prompt": "香港粤语分镜测试",
+            "resolution": "480P",
+            "ratio": "9:16",
+            "duration": 28,
+            "ref_node_keys": ["k1", "k2", "k3"],
+            "output_path": str(out_mp4),
+            "work_dir": str(work_dir),
+            "checkpoint_key": "new_fp_bbb",
+            "job_id": "job_hk_7",
+            "single_job_work_dir": True,
+        },
+    )
+    res = asyncio.run(provider.invoke(req))
+    assert res.status == "completed"
+    assert out_mp4.is_file()
+    assert res.data["node_id"] == "node_cloud_77"
+    assert not any(c[:2] == ["node", "create"] for c in calls)
+    assert not any("--run" in c for c in calls)
+    assert not old_ckpt.exists()
+
+
+@pytest.mark.parametrize("initial_status", ["RUNNING", "ESCALATED"])
+def test_restart_auto_recovers_libtv_cloud_video_without_rebilling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial_status: str
+) -> None:
+    from kernel.models import RunStatus
+    from kernel.store import StateStore
+    from server.app import _RESTART_INTERRUPT_MESSAGE
+
+    db = tmp_path / "auto_recover.db"
+    work_dir = tmp_path / "runs" / "run_hk_7"
+    libtv_work = work_dir / "libtv_work"
+    libtv_work.mkdir(parents=True, exist_ok=True)
+    outputs_dir = tmp_path / "outputs" / "run_hk_7"
+    outputs_dir.mkdir(parents=True, exist_ok=True)
+
+    protagonist = _make_dummy_png(tmp_path / "huahua.png")
+    lobby = _make_dummy_png(tmp_path / "lobby.png")
+    audio = tmp_path / "voice.mp3"
+    audio.write_bytes(b"ID3-dummy-audio-bytes")
+
+    ckpt_file = libtv_work / "ckpt_legacy_fp_c1.json"
+    ckpt_file.write_text(
+        json.dumps(
+            {
+                "project_id": "proj_hk_restart",
+                "node_id": "node_hk_done_1",
+                "model_id": "wan_3_0",
+                "submitted": True,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    store = StateStore(db_path=db)
+    asyncio.run(store.init())
+    job_status = "failed" if initial_status == "ESCALATED" else "running"
+    job_error = _RESTART_INTERRUPT_MESSAGE if initial_status == "ESCALATED" else None
+    rid = asyncio.run(
+        store.create_run(
+            "shihuaji",
+            "produce_videos",
+            {
+                "task_index": 7,
+                "work_dir": str(work_dir),
+                "outputs_dir": str(outputs_dir),
+                "model_id": "wan_3_0",
+                "resolution": "480P",
+                "ratio": "9:16",
+                "duration": 28,
+                "count": 1,
+                "enable_sound": True,
+                "normalize_loudness": False,
+                "video_provider": "libtv.cli",
+                "libtv_project_id": "proj_hk_restart",
+                "uploaded_refs": {
+                    "protagonist": "ref_p",
+                    "lobby": "ref_l",
+                    "reference_audio": "ref_a",
+                },
+                "locked_refs": [
+                    {"slot": "protagonist", "label": "主人公花花", "kind": "image", "path": str(protagonist), "original_path": str(protagonist)},
+                    {"slot": "lobby", "label": "大厅", "kind": "image", "path": str(lobby), "original_path": str(lobby)},
+                    {"slot": "reference_audio", "label": "参考音频", "kind": "audio", "path": str(audio), "original_path": str(audio)},
+                ],
+                "references": {
+                    "protagonist": str(protagonist),
+                    "lobby": str(lobby),
+                    "reference_audio": str(audio),
+                },
+                "batch_status": "failed" if initial_status == "ESCALATED" else "running",
+                "last_error": {"error": _RESTART_INTERRUPT_MESSAGE, "node": "produce_videos"} if initial_status == "ESCALATED" else None,
+                "jobs": [
+                    {
+                        "id": "job_hk_7",
+                        "region": "香港",
+                        "title": "同一笔钱，今次拣到对透润翡翠耳环",
+                        "copywriting": "香港姊妹，同一笔钱拣到对透润翡翠耳环。",
+                        "english_copywriting": "HK sisters, grab translucent jade earrings.",
+                        "video_prompt": "9:16 实拍 @图片1 花花在 @图片2 大厅展示翡翠耳环，配 @音频1 粤语口播。",
+                        "duration": 28,
+                        "status": job_status,
+                        "error": job_error,
+                    }
+                ],
+            },
+            {},
+            run_id="run_hk_7",
+        )
+    )
+    rec = asyncio.run(store.get_run(rid))
+    assert rec is not None
+    asyncio.run(
+        store.update_run(
+            rid,
+            status=RunStatus(initial_status),
+            current_node="produce_videos",
+            state=rec["state"],
+            budget=rec["budget"],
+        )
+    )
+
+    calls: list[list[str]] = []
+
+    async def fake_run_libtv_cli(
+        args: list[str],
+        *,
+        cwd: str | Path,
+        expect_json: bool = True,
+        timeout_sec: float = 120.0,
+    ) -> Any:
+        calls.append(list(args))
+        if args[:1] == ["upload"]:
+            return {"nodeKey": f"up_{len(calls)}"}
+        if args[:2] == ["node", "node_hk_done_1"] and "--run" not in args:
+            return {
+                "data": {
+                    "url": ["https://example.com/hk_done_1.mp4"],
+                    "taskInfo": {"taskId": "task_hk_7", "status": 2, "loading": False},
+                }
+            }
+        if args[:1] == ["download"]:
+            dl_dir = Path(args[args.index("-o") + 1])
+            dl_dir.mkdir(parents=True, exist_ok=True)
+            (dl_dir / "hk_done_1.mp4").write_bytes(b"ftypmp42-recovered-hk-done-1")
+            return "downloaded"
+        raise AssertionError(f"Unexpected libtv CLI call: {args}")
+
+    async def fake_media_invoke(self: Any, req: CapabilityRequest) -> CapabilityResult:
+        op = str(req.payload.get("operation") or "")
+        if op == "prepare_reference_audio":
+            return CapabilityResult(
+                status="completed",
+                provider="local.media",
+                data={"output_path": str(req.payload.get("file_path") or audio)},
+            )
+        if op == "gate_check":
+            return CapabilityResult(
+                status="completed",
+                provider="local.media",
+                data={"passed": True, "checks": {}},
+            )
+        return CapabilityResult(status="completed", provider="local.media", data={})
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", fake_run_libtv_cli)
+    monkeypatch.setattr("transports.media_pool.MediaPoolProvider.invoke", fake_media_invoke)
+    monkeypatch.setattr("workflows.shihuaji_graph.allowed_protagonist", lambda _p, _r: True)
+
+    reg_copy = tmp_path / "registry.yaml"
+    shutil.copy2("plugins/registry.yaml", reg_copy)
+    app = create_control_plane_app(
+        db_path=db,
+        registry_path=reg_copy,
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir=None,
+        enable_heartbeat=False,
+    )
+    app.state.runtime.router.register_provider("libtv.cli", libtv_cli.LibTvCliProvider())
+    with TestClient(app) as client:
+        deadline = time.time() + 15.0
+        body: dict[str, Any] = {}
+        while time.time() < deadline:
+            body = client.get(f"/api/v1/studio/batches/{rid}").json()["batch"]
+            if body["run_status"] in {"DONE", "ESCALATED"}:
+                break
+            time.sleep(0.05)
+        assert body["run_status"] == "DONE", body
+        assert body["status"] == "done", body["jobs"]
+        assert body["jobs"][0]["status"] == "done"
+        assert body["jobs"][0]["node_id"] == "node_hk_done_1"
+        assert Path(body["jobs"][0]["output_path"]).is_file()
+        assert not any(c[:2] == ["node", "create"] for c in calls)
+        assert not any("--run" in c for c in calls)
+        assert not ckpt_file.exists()
+
+
+def test_restart_marks_video_run_without_checkpoint_as_video_interrupted(tmp_path: Path) -> None:
+    from kernel.models import RunStatus
+    from kernel.store import StateStore
+
+    db = tmp_path / "restart_video_no_ckpt.db"
+    store = StateStore(db_path=db)
+    asyncio.run(store.init())
+    rid = asyncio.run(
+        store.create_run(
+            "shihuaji",
+            "produce_videos",
+            {
+                "work_dir": str(tmp_path / "runs" / "r_no_ckpt"),
+                "outputs_dir": str(tmp_path / "outputs" / "r_no_ckpt"),
+                "batch_status": "running",
+                "jobs": [
+                    {
+                        "id": "j_vid_1",
+                        "status": "running",
+                        "region": "香港",
+                        "video_prompt": "测试分镜",
+                    }
+                ],
+            },
+            {},
+        )
+    )
+    rec = asyncio.run(store.get_run(rid))
+    assert rec is not None
+    asyncio.run(
+        store.update_run(
+            rid,
+            status=RunStatus.RUNNING,
+            current_node="produce_videos",
+            state=rec["state"],
+            budget=rec["budget"],
+        )
+    )
+    app = create_control_plane_app(
+        db_path=db,
+        registry_path="plugins/registry.yaml",
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir=None,
+        enable_heartbeat=False,
+    )
+    with TestClient(app) as client:
+        body = client.get(f"/api/v1/studio/batches/{rid}").json()["batch"]
+        assert body["run_status"] == "ESCALATED"
+        assert body["status"] == "failed"
+        assert "重试" in body["last_error"]["error"]
+        assert "重新出文案" not in body["last_error"]["error"]
+        assert body["jobs"][0]["status"] == "failed"
 
 
 def test_protagonist_wardrobe_sequential_random_and_override(tmp_path: Path) -> None:
