@@ -2944,14 +2944,14 @@ def build_studio_router() -> APIRouter:
             )
             dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
             label = f"FFmpeg 合并 {len(clips)} 段视频（{dur_after:.1f}s）"
-        elif op in {"add_subtitles", "export_subtitles_srt"}:
+        elif op in {"add_subtitles", "export_subtitles_srt", "translate_subtitles"}:
             from transports.media_pool import MediaProcessPool
 
             sub_txt = (req.subtitle_text if req.subtitle_text is not None else (job.get("copywriting") or "")).strip()
             zh_script = str(req.zh_script or "original").strip().lower()
             if zh_script not in {"original", "zh_hans", "zh_hant"}:
                 zh_script = "original"
-            if not sub_txt and req.align_with_asr:
+            if not sub_txt and req.align_with_asr and op != "translate_subtitles":
                 asr_res = await rt.executor.execute(
                     CapabilityRequest(
                         capability=CapabilityType.MEDIA_PROCESS,
@@ -2973,11 +2973,12 @@ def build_studio_router() -> APIRouter:
             converted_zh = MediaProcessPool.convert_chinese_script(sub_txt, zh_script)
             zh_segments = MediaProcessPool.segment_subtitle_text(converted_zh)
 
-            secondary_text = str(req.english_subtitle_text or "").strip()
-            if req.bilingual and not secondary_text:
+            want_bilingual = bool(req.bilingual) or op == "translate_subtitles"
+            secondary_text = "" if op == "translate_subtitles" else str(req.english_subtitle_text or "").strip()
+            if want_bilingual and not secondary_text and op != "translate_subtitles":
                 secondary_text = str(job.get("english_copywriting") or "").strip()
             secondary_lines: list[str] | None = None
-            if req.bilingual and not secondary_text:
+            if want_bilingual and not secondary_text:
                 llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
                 llm_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
                 tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
@@ -3026,10 +3027,16 @@ def build_studio_router() -> APIRouter:
                     secondary_lines = [str(x).strip() for x in raw_lines]
                     secondary_text = "\n".join(secondary_lines)
 
-            if req.bilingual and secondary_text:
+            if want_bilingual and secondary_text:
                 job["english_copywriting"] = secondary_text
 
-            if op == "export_subtitles_srt":
+            if op == "translate_subtitles":
+                if not secondary_text:
+                    raise HTTPException(status_code=502, detail="英文字幕翻译返回为空，请重试")
+                out_mp4 = Path(src_video)
+                res = tr_res
+                label = f"已生成英文字幕（共 {len(secondary_lines or secondary_text.splitlines())} 句）"
+            elif op == "export_subtitles_srt":
                 out_mp4 = Path(src_video)
                 res = await rt.executor.execute(
                     CapabilityRequest(

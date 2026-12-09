@@ -1874,8 +1874,27 @@ class MediaProcessPool:
         return (1080, 1080)
 
     @staticmethod
-    def _resolve_xinqingnian_font(zh_script: str = "original") -> tuple[str, str | None]:
-        """Locate Jianying's XinQingNianTi font locally (read-only), falling back to PingFang."""
+    def _has_traditional_chinese(text: str) -> bool:
+        raw = str(text or "")
+        if not raw:
+            return False
+        try:
+            return MediaProcessPool.convert_chinese_script(raw, "zh_hans") != raw
+        except Exception:
+            return False
+
+    @staticmethod
+    def _resolve_xinqingnian_font(zh_script: str = "original", text: str = "") -> tuple[str, str | None]:
+        """Locate Jianying's XinQingNianTi font locally (Simplified Chinese only), falling back to PingFang TC/SC.
+
+        XinQingNianTi (`新青年体.ttf`) only contains Simplified Chinese glyphs and lacks common Traditional
+        characters (e.g. 幾/塊/萬/幣/質/鐲/種/體/廣/華/寶), which causes libass/CoreText mixed-font fallback.
+        For Traditional Chinese (`zh_hant` or text containing TC glyphs), always use uniform `PingFang TC`.
+        """
+        is_tc = str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} or MediaProcessPool._has_traditional_chinese(text)
+        if is_tc:
+            return ("PingFang TC", None)
+
         candidates: list[Path] = []
         env_font = os.environ.get("FVIDEO_SUBTITLE_FONT_PATH", "").strip()
         if env_font:
@@ -1889,8 +1908,7 @@ class MediaProcessPool:
         for p in candidates:
             if p.is_file():
                 return ("新青年体", str(p.parent))
-        fallback = "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
-        return (fallback, None)
+        return ("PingFang SC", None)
 
     async def normalize_video_loudness(
         self,
@@ -2767,9 +2785,10 @@ class MediaProcessPool:
             zh_outline = round(max(2.0, 3.5 * (play_res_x / 1080.0)), 1)
             en_outline = round(max(1.5, 2.5 * (play_res_x / 1080.0)), 1)
 
+            zh_bold_flag = 0 if primary_font == "新青年体" else -1
             styles = [
                 f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
-                f"0,0,0,0,100,100,1,0,1,{zh_outline},0,5,{side_margin},{side_margin},0,1"
+                f"{zh_bold_flag},0,0,0,100,100,1,0,1,{zh_outline},0,5,{side_margin},{side_margin},0,1"
             ]
             if has_secondary:
                 styles.append(
@@ -3014,7 +3033,8 @@ class MediaProcessPool:
                     scale_en_fs = max(24, round(int(en_font_size) * (min(w, h) / 720.0) * 1.2))
             else:
                 scale_en_fs = max(24, round(scale_fs * 0.76))
-            zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script)
+            converted_for_font = self.convert_chinese_script(text, zh_script)
+            zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script, text=converted_for_font)
         else:
             scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
             scale_en_fs = (

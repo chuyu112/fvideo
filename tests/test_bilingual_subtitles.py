@@ -488,3 +488,76 @@ async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Pa
     # Skipped LLM translation because Stage-1 already generated english_copywriting!
     assert len(rt.executor.calls) == 1
     assert rt.executor.calls[0].capability == CapabilityType.MEDIA_PROCESS
+
+
+def test_traditional_chinese_avoids_simplified_only_xinqingnian_font():
+    # Traditional Chinese text must resolve to uniform PingFang TC (not Simplified-only 新青年体)
+    font_tc, dir_tc = MediaProcessPool._resolve_xinqingnian_font(
+        "original", text="幾千塊到幾萬塊台幣就很有質感"
+    )
+    assert font_tc == "PingFang TC"
+    assert dir_tc is None
+
+    font_tc2, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hant", text="简单测试")
+    assert font_tc2 == "PingFang TC"
+
+    ass_tc = MediaProcessPool._build_ass_from_copywriting(
+        "幾千塊到幾萬塊台幣就很有質感",
+        duration_sec=4.0,
+        play_res_x=1080,
+        play_res_y=1920,
+        font_size=68,
+        zh_script="zh_hant",
+        preset_style="jianying_9x16",
+        zh_font_name=font_tc,
+    )
+    # PingFang TC uses Bold=-1 for uniform heavy weight
+    assert "Style: Default,PingFang TC,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1," in ass_tc
+
+
+@pytest.mark.asyncio
+async def test_post_edit_translate_subtitles_populates_english_without_reencoding(tmp_path: Path):
+    store = StateStore(tmp_path / "test_tr.db")
+    await store.init()
+    rt = _FakeRuntime(store)
+    src_video = tmp_path / "old_task.mp4"
+    src_video.write_bytes(b"fake-video")
+    initial_state = {
+        "llm_model": "gpt-5.4",
+        "reasoning_effort": "medium",
+        "jobs": [
+            {
+                "id": "job_01",
+                "index": 1,
+                "region": "台湾",
+                "copywriting": "幾千塊到幾萬塊台幣就很有質感。戴在手上超顯白。",
+                "output_path": str(src_video),
+                "status": "done",
+            }
+        ],
+    }
+    run_id = await store.create_run(
+        workflow="shihuaji_batch", entry_node="completed", initial_state=initial_state, run_id="run_tr_only"
+    )
+    await store.update_run(run_id, status=RunStatus.DONE, current_node="completed", state=initial_state)
+
+    app = FastAPI()
+    app.state.runtime = rt
+    app.include_router(build_studio_router())
+    client = TestClient(app)
+
+    resp = client.post(
+        f"/api/v1/studio/batches/{run_id}/jobs/job_01/post-edit",
+        json={
+            "operation": "translate_subtitles",
+            "subtitle_text": "幾千塊到幾萬塊台幣就很有質感。戴在手上超顯白。",
+            "zh_script": "zh_hant",
+            "bilingual": True,
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    job_out = resp.json()["job"]
+    assert job_out["english_copywriting"] == "English subtitle line 1.\nEnglish subtitle line 2."
+    # Only ran LLM translation; zero FFmpeg video re-encoding!
+    assert len(rt.executor.calls) == 1
+    assert rt.executor.calls[0].capability == CapabilityType.LLM_STRUCTURED

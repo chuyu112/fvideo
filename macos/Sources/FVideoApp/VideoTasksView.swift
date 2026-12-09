@@ -1569,7 +1569,7 @@ private struct VideoPostEditSheet: View {
 
             GroupBox(label: Label("配字幕（剪映 9:16 参数 · 实时预览 · 同步导出中/英 SRT）", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("默认中文新青年体（13 号 · Y -430）+ 英文系统字体（11 号 · Y -560），白字黑边，避开视频号/IG/FB/TikTok 底部遮挡；左侧播放器可实时预览。")
+                    Text("简体中文用新青年体、繁体中文自动切统一粗体苹方（避免缺字混字体），默认 13/11 号 · Y -430/-560 白字黑边，左侧实时预览。")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -1620,9 +1620,41 @@ private struct VideoPostEditSheet: View {
 
                     if vm.postSubtitleBilingual {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("英文参考字幕（文案阶段自动生成；留空将在导出/压制时按中文 1 对 1 补译，每行对应一句）")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                            HStack(spacing: 8) {
+                                Text("英文字幕（每行对应一句中文，支持手动微调与左侧实时预览）")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                Button(action: {
+                                    Task {
+                                        await vm.postEditJob(
+                                            jobId: jobId,
+                                            operation: "translate_subtitles",
+                                            extraParams: [
+                                                "subtitle_text": vm.postSubtitleText,
+                                                "zh_script": vm.postSubtitleZhScript,
+                                                "bilingual": true,
+                                            ]
+                                        )
+                                    }
+                                }) {
+                                    Label(
+                                        vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                            ? "AI 生成英文字幕"
+                                            : "重新生成英文",
+                                        systemImage: "wand.and.stars"
+                                    )
+                                    .font(.caption2.bold())
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.indigo)
+                                .controlSize(.small)
+                                .disabled(
+                                    vm.isPostEditing
+                                        || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                )
+                                .help("按当前中文文案 1 对 1 翻译成英文字幕并立即在左侧预览")
+                            }
                             TextEditor(text: $vm.postSubtitleEnglishText)
                                 .font(.callout)
                                 .frame(height: 62)
@@ -2151,6 +2183,27 @@ private enum XinQingNianFontLoader {
         }
         return nil
     }()
+
+    private static let cachedCTFont: CTFont? = {
+        guard let psName = registeredPostScriptName else { return nil }
+        return CTFontCreateWithName(psName as CFString, 40, nil)
+    }()
+
+    /// Verify every non-whitespace character in `text` exists in XinQingNianTi; otherwise return false
+    /// so Traditional Chinese falls back cleanly to a single uniform TC font instead of mixing two fonts.
+    static func coversAllGlyphs(in text: String) -> Bool {
+        guard let font = cachedCTFont else { return false }
+        for ch in text {
+            if ch.isWhitespace || ch.isNewline { continue }
+            var utf16 = Array(ch.utf16)
+            var glyphs = Array<CGGlyph>(repeating: 0, count: utf16.count)
+            let ok = CTFontGetGlyphsForCharacters(font, &utf16, &glyphs, utf16.count)
+            if !ok || glyphs.contains(0) {
+                return false
+            }
+        }
+        return true
+    }
 }
 
 private struct SubtitlePreviewConfig: Equatable {
@@ -2434,10 +2487,11 @@ private struct BilingualSubtitleOverlay: View {
             let enY = max(20, min(h - 20, h * (960.0 - CGFloat(config.enYPos)) / 1920.0))
 
             let zhFont: Font = {
-                if let psName = XinQingNianFontLoader.registeredPostScriptName {
+                if let psName = XinQingNianFontLoader.registeredPostScriptName,
+                   XinQingNianFontLoader.coversAllGlyphs(in: config.zhText) {
                     return .custom(psName, size: zhPt)
                 }
-                return .system(size: zhPt, weight: .heavy)
+                return .custom("PingFangTC-Semibold", size: zhPt)
             }()
             let enFont: Font = .custom("Helvetica Neue", size: enPt)
 
