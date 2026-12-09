@@ -1215,24 +1215,26 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert client.get(f"/api/v1/studio/batches/{sel_run_id}").status_code == 404
 
 
+@pytest.mark.parametrize("new_submission_times_out", [False, True])
 def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, new_submission_times_out: bool,
 ) -> None:
     work_dir = tmp_path / "libtv_work"
     work_dir.mkdir(parents=True, exist_ok=True)
     out_mp4 = tmp_path / "resumed.mp4"
     ckpt_file = work_dir / "ckpt_fp_resume_1_c1.json"
-    ckpt_file.write_text(
-        json.dumps(
-            {
-                "project_id": "proj_cloud_1",
-                "node_id": "node_cloud_99",
-                "model_id": "wan_3_0",
-                "submitted": True,
-            }
-        ),
-        encoding="utf-8",
-    )
+    if not new_submission_times_out:
+        ckpt_file.write_text(
+            json.dumps(
+                {
+                    "project_id": "proj_cloud_1",
+                    "node_id": "node_cloud_99",
+                    "model_id": "wan_3_0",
+                    "submitted": True,
+                }
+            ),
+            encoding="utf-8",
+        )
 
     calls: list[list[str]] = []
     poll_count = 0
@@ -1246,9 +1248,15 @@ def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
     ) -> Any:
         nonlocal poll_count
         calls.append(list(args))
+        if new_submission_times_out and args[:2] == ["node", "create"]:
+            return {"newNodeKey": "node_cloud_99"}
+        if new_submission_times_out and args[:2] == ["node", "node_cloud_99"] and "--run" in args:
+            raise libtv_cli.LibTvCliTimeoutError("LibTV CLI 超时（>720s）")
         if args[:2] == ["node", "node_cloud_99"] and "--run" not in args:
             poll_count += 1
             if poll_count == 1:
+                raise libtv_cli.RetryableTransportError("temporary status lookup failure")
+            if poll_count == 2:
                 return {"data": {"url": [], "taskInfo": {"taskId": "t_99", "status": 1, "loading": True}}}
             return {
                 "data": {
@@ -1296,10 +1304,9 @@ def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
     assert out_mp4.is_file()
     assert res.data["node_id"] == "node_cloud_99"
     assert res.data["task_id"] == "t_99"
-    # Verify ZERO duplicate `node create` and ZERO duplicate `--run` calls!
-    assert not any(c[:2] == ["node", "create"] for c in calls)
-    assert not any("--run" in c for c in calls)
-    assert poll_count == 2
+    assert sum(c[:2] == ["node", "create"] for c in calls) == int(new_submission_times_out)
+    assert sum("--run" in c for c in calls) == int(new_submission_times_out)
+    assert poll_count == 3
     assert not ckpt_file.exists()
 
 
