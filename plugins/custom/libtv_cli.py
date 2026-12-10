@@ -557,6 +557,10 @@ def default_model_credit_rates() -> dict[str, dict[str, float]]:
     return rates
 
 
+def default_model_discounts() -> dict[str, float]:
+    return {mid: 1.0 for mid in LIBTV_MODELS}
+
+
 def estimate_video_credits(
     model_id: str,
     resolution: str,
@@ -564,6 +568,7 @@ def estimate_video_credits(
     count: int = 1,
     *,
     model_credit_rates: dict[str, dict[str, float]] | None = None,
+    model_discounts: dict[str, float] | None = None,
     credit_unit_price_cny: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     spec = LIBTV_MODELS.get(model_id) or LIBTV_MODELS.get(DEFAULT_VIDEO_MODEL_ID) or {}
@@ -575,15 +580,21 @@ def estimate_video_credits(
         or rates_map.get(res_key.upper())
         or next(iter(rates_map.values()), 12.0)
     )
+    raw_disc = (model_discounts or {}).get(model_id, 1.0)
+    try:
+        discount = max(0.0, min(1.0, float(raw_disc)))
+    except (TypeError, ValueError):
+        discount = 1.0
     dur = max(1.0, float(duration_sec or 15.0))
     cnt = max(1, int(count or 1))
-    credits = round(per_sec * dur * cnt, 1)
+    credits = round(per_sec * dur * cnt * discount, 1)
     unit_price = float((credit_unit_price_cny or {}).get(platform, DEFAULT_CREDIT_UNIT_PRICE_CNY.get(platform, 0.01)))
     cost_cny = round(credits * unit_price, 2)
     return {
         "platform": platform,
         "credits": credits,
         "credits_per_sec": per_sec,
+        "discount": discount,
         "unit_price_cny": unit_price,
         "cost_cny": cost_cny,
     }

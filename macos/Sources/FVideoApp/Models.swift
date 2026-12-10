@@ -573,12 +573,14 @@ struct RegionOption: Identifiable, Codable, Hashable {
 struct StudioAppSettings: Codable, Equatable {
     var creditUnitPriceCny: [String: Double]
     var modelCreditRates: [String: [String: Double]]
+    var modelDiscounts: [String: Double]
     var defaultHostShareTenths: Int
     var autoExportSubtitles: Bool
 
     enum CodingKeys: String, CodingKey {
         case creditUnitPriceCny = "credit_unit_price_cny"
         case modelCreditRates = "model_credit_rates"
+        case modelDiscounts = "model_discounts"
         case defaultHostShareTenths = "default_host_share_tenths"
         case autoExportSubtitles = "auto_export_subtitles"
     }
@@ -598,6 +600,15 @@ struct StudioAppSettings: Codable, Equatable {
             "seedance_2_5_draft": ["480p": 6],
             "wan_3_0": ["480p": 10, "720p": 20, "1080p": 35],
         ],
+        modelDiscounts: [
+            "seedance_2_5_flash": 1.0,
+            "magi_2": 1.0,
+            "happywan": 1.0,
+            "happywan_prime": 1.0,
+            "seedance_2_5": 1.0,
+            "seedance_2_5_draft": 1.0,
+            "wan_3_0": 1.0,
+        ],
         defaultHostShareTenths: 5,
         autoExportSubtitles: true
     )
@@ -605,11 +616,13 @@ struct StudioAppSettings: Codable, Equatable {
     init(
         creditUnitPriceCny: [String: Double] = StudioAppSettings.defaults.creditUnitPriceCny,
         modelCreditRates: [String: [String: Double]] = StudioAppSettings.defaults.modelCreditRates,
+        modelDiscounts: [String: Double] = StudioAppSettings.defaults.modelDiscounts,
         defaultHostShareTenths: Int = 5,
         autoExportSubtitles: Bool = true
     ) {
         self.creditUnitPriceCny = creditUnitPriceCny
         self.modelCreditRates = modelCreditRates
+        self.modelDiscounts = modelDiscounts
         self.defaultHostShareTenths = defaultHostShareTenths
         self.autoExportSubtitles = autoExportSubtitles
     }
@@ -618,6 +631,7 @@ struct StudioAppSettings: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         creditUnitPriceCny = (try? c.decode([String: Double].self, forKey: .creditUnitPriceCny)) ?? Self.defaults.creditUnitPriceCny
         modelCreditRates = (try? c.decode([String: [String: Double]].self, forKey: .modelCreditRates)) ?? Self.defaults.modelCreditRates
+        modelDiscounts = (try? c.decode([String: Double].self, forKey: .modelDiscounts)) ?? Self.defaults.modelDiscounts
         defaultHostShareTenths = (try? c.decode(Int.self, forKey: .defaultHostShareTenths)) ?? 5
         autoExportSubtitles = (try? c.decode(Bool.self, forKey: .autoExportSubtitles)) ?? true
     }

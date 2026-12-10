@@ -3441,9 +3441,15 @@ final class AppViewModel: ObservableObject {
         studioSettings.creditUnitPriceCny[platform] ?? (platform == "libtv" ? 0.008 : 0.01)
     }
 
+    func modelDiscount(modelId: String) -> Double {
+        let raw = studioSettings.modelDiscounts[modelId] ?? 1.0
+        return min(1.0, max(0.0, raw))
+    }
+
     func estimateVideoCredits(modelId: String, resolution: String, duration: Int, count: Int = 1) -> Double {
         let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
-        return (rate * Double(max(1, duration)) * Double(max(1, count)) * 10).rounded() / 10.0
+        let discount = modelDiscount(modelId: modelId)
+        return (rate * Double(max(1, duration)) * Double(max(1, count)) * discount * 10).rounded() / 10.0
     }
 
     func jobCreditBadge(_ job: BatchJob, in run: BatchRecord, durationOverride: Int? = nil) -> String {
@@ -3460,8 +3466,10 @@ final class AppViewModel: ObservableObject {
         let dur = durationOverride ?? job.duration ?? run.duration
         let credits = estimateVideoCredits(modelId: run.modelId, resolution: run.resolution, duration: dur, count: run.count ?? 1)
         let cny = credits * unitPrice
+        let discount = modelDiscount(modelId: run.modelId)
+        let discTag = discount < 0.999 ? String(format: "(%.2g折)", discount * 10.0) : ""
         let prefix = job.status == "done" ? "" : "预估 "
-        return String(format: "%@%.0f 积分 · ¥%.2f", prefix, credits, cny)
+        return String(format: "%@%.0f 积分%@ · ¥%.2f", prefix, credits, discTag, cny)
     }
 
     func openProjectSubfolder(_ relativePath: String) {
@@ -3559,7 +3567,12 @@ final class AppViewModel: ObservableObject {
     }
 
     @discardableResult
-    func saveJobEdits(runId: String, job: BatchJob, syncPrompt: Bool = false) async -> Bool {
+    func saveJobEdits(
+        runId: String,
+        job: BatchJob,
+        syncPrompt: Bool = false,
+        syncMode: String = "inplace"
+    ) async -> Bool {
         guard !savingJobIds.contains(job.id) else { return false }
         savingJobIds.insert(job.id)
         defer { savingJobIds.remove(job.id) }
@@ -3568,21 +3581,28 @@ final class AppViewModel: ObservableObject {
             "copywriting": job.copywriting,
             "sync_prompt": syncPrompt
         ]
-        if !syncPrompt {
+        if syncPrompt {
+            body["sync_mode"] = syncMode
+        } else {
             body["video_prompt"] = job.videoPrompt
         }
         if let dur = job.duration {
             body["duration"] = dur
         }
         if syncPrompt {
-            showNotice("正在保存文案并同步更新视频提示词…", isError: false)
+            showNotice(
+                syncMode == "rewrite"
+                    ? "正在保存文案并由 AI 重写全套分镜提示词…"
+                    : "正在保存文案并同步提示词台词…",
+                isError: false
+            )
         }
         do {
             let obj = try await apiRequest(
                 method: "PATCH",
                 path: "/api/v1/studio/batches/\(runId)/jobs/\(job.id)",
                 body: body,
-                timeout: syncPrompt ? 300 : 30
+                timeout: (syncPrompt && syncMode == "rewrite") ? 300 : 60
             )
             if let rawBatch = obj["batch"],
                !(rawBatch is NSNull),
@@ -3594,10 +3614,21 @@ final class AppViewModel: ObservableObject {
                 }
             }
             let promptSynced = (obj["prompt_synced"] as? Bool) ?? false
+            let syncModeUsed = (obj["sync_mode_used"] as? String) ?? ""
             let changed = (obj["changed"] as? [String]) ?? []
-            let msg = promptSynced
-                ? "已保存文案，视频提示词已同步更新"
-                : (changed.isEmpty ? "内容无变化" : "已保存：\(changed.joined(separator: "、"))")
+            let msg: String
+            if promptSynced {
+                switch syncModeUsed {
+                case "rewrite":
+                    msg = "已保存文案，AI 已按新文案重写全套分镜提示词"
+                case "inplace_fallback":
+                    msg = "已保存文案并同步提示词台词（AI 重写超时或失败，已保留原镜头并替换最新台词）"
+                default:
+                    msg = "已保存文案，提示词台词与时长已秒同步"
+                }
+            } else {
+                msg = changed.isEmpty ? "内容无变化" : "已保存：\(changed.joined(separator: "、"))"
+            }
             showNotice(msg, isError: false)
             return true
         } catch {

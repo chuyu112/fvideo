@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -22,7 +23,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request
@@ -103,6 +104,7 @@ from workflows.shihuaji_assets import (
     SHIHUAJI_SHOWROOM_RULES,
     apply_skeleton_copy_edits,
     build_wardrobe_tryon_prompt,
+    calculate_stage2_timeline,
     estimate_copywriting_duration_sec,
     get_region_profile,
     list_llm_models,
@@ -133,6 +135,8 @@ from workflows.wardrobe_quality import (
 
 if TYPE_CHECKING:
     from server.app import ControlPlaneRuntime
+
+logger = logging.getLogger(__name__)
 
 
 def _utc_now() -> str:
@@ -439,6 +443,7 @@ class EditJobReq(BaseModel):
     video_prompt: str | None = None
     duration: int | None = Field(default=None, ge=4)
     sync_prompt: bool = False
+    sync_mode: Literal["auto", "inplace", "rewrite"] = "auto"
 
 
 class PostEditJobReq(BaseModel):
@@ -481,6 +486,254 @@ class DoubaoTTSConfigReq(BaseModel):
     access_key: str | None = None
     default_speaker: str | None = None
     resource_id: str | None = None
+
+
+_PROMPT_DURATION_HEADER_LINE_RE = re.compile(r"^\s*【本条视频总时长：[^\n】]*】\s*")
+_QUOTE_FLEX_CHARS = frozenset("「」『』“”\"'")
+_LABELED_SPOKEN_LINE_RE = re.compile(
+    r"(?m)^([ \t\-*•]*(?:本段完整口播|声音与口播|完整口播|同步对白|口播台词|画外音台词)"
+    r"(?:[（(][^）)\n]*[）)])?[：:])[ \t]*([^\n]+)$"
+)
+_QUOTED_SPOKEN_PREFIX_RE = re.compile(
+    r"(?:逐字口播|花花(?:同步)?对白|富婆(?:同步)?对白|同步对白|花花画外音|富婆画外音|"
+    r"画外音|口播|旁白|迎镜说|开口说|从容说完|对着镜头说|笑着说|接着说|直视镜头说|说完|说)"
+    r"(?:[（(][^）)\n]*[）)])?[：:]?\s*([「“])"
+)
+
+
+def strip_prompt_duration_header(prompt: str) -> str:
+    """Return prompt body with the auto-managed leading duration header removed."""
+    return _PROMPT_DURATION_HEADER_LINE_RE.sub("", prompt or "").strip()
+
+
+def split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
+    """Split arbitrary spoken copy into 3 non-empty acts for Stage-2 timeline/prompt sync."""
+    text = re.sub(r"\s+", " ", copy_text).strip()
+    if not text:
+        return ("", "", "")
+    lines = [line.strip() for line in copy_text.strip().splitlines() if line.strip()]
+    if len(lines) == 3:
+        return (lines[0], lines[1], lines[2])
+    sentences = [s.strip() for s in re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]?", text) if s.strip()]
+    if len(sentences) >= 3:
+        total = sum(len(s) for s in sentences)
+        act1_cut = 1
+        acc = len(sentences[0])
+        while act1_cut < len(sentences) - 2 and acc < total * 0.28:
+            acc += len(sentences[act1_cut])
+            act1_cut += 1
+        act2_cut = act1_cut + 1
+        acc2 = len(sentences[act1_cut])
+        while act2_cut < len(sentences) - 1 and (acc + acc2) < total * 0.72:
+            acc2 += len(sentences[act2_cut])
+            act2_cut += 1
+        return (
+            "".join(sentences[:act1_cut]).strip(),
+            "".join(sentences[act1_cut:act2_cut]).strip(),
+            "".join(sentences[act2_cut:]).strip(),
+        )
+    n = len(text)
+    if n < 3:
+        return (text, text, text)
+    c1 = max(1, round(n * 0.30))
+    c2 = max(c1 + 1, min(n - 1, round(n * 0.72)))
+    return (text[:c1].strip(), text[c1:c2].strip(), text[c2:].strip())
+
+
+def _build_quote_flexible_regex(target: str) -> re.Pattern[str]:
+    """Match target text tolerating Chinese/ASCII quote variants (「 vs 『 vs “) and whitespace."""
+    pieces: list[str] = []
+    for ch in target.strip():
+        if ch in _QUOTE_FLEX_CHARS:
+            pieces.append(r"[「」『』“”\"']")
+        elif ch.isspace():
+            pieces.append(r"\s*")
+        else:
+            pieces.append(re.escape(ch))
+    return re.compile("".join(pieces))
+
+
+def _adapt_inner_quotes(text: str, outer_open: str) -> str:
+    """Keep inner quotes balanced when inserting text into an outer 「...」 or “...” span."""
+    if outer_open == "「":
+        return text.replace("「", "『").replace("」", "』")
+    if outer_open == "“":
+        return text.replace("“", "‘").replace("”", "’")
+    return text
+
+
+def _find_dialogue_slots(prompt: str) -> list[tuple[int, int, str]]:
+    """
+    Locate spoken dialogue content spans `(start, end, outer_open_quote)` inside a Stage-2 prompt.
+
+    Supports both:
+      1. Labeled line format (e.g. `- 本段完整口播（...）：台词正文` / `- 声音与口播（...）：台词正文`)
+      2. Quoted speech format (e.g. `逐字口播「...」`, `画外音：「...」`, `同步对白：“...”`, `迎镜说“...”`)
+         with balanced nested quotes (e.g. `『八八八』` inside `「...」`).
+    """
+    labeled: list[tuple[int, int, str]] = [
+        (m.start(2), m.end(2), "")
+        for m in _LABELED_SPOKEN_LINE_RE.finditer(prompt)
+        if m.group(2).strip()
+    ]
+    if labeled:
+        return labeled
+
+    quoted: list[tuple[int, int, str]] = []
+    pos = 0
+    n = len(prompt)
+    while pos < n:
+        m = _QUOTED_SPOKEN_PREFIX_RE.search(prompt, pos)
+        if not m:
+            break
+        open_q = m.group(1)
+        close_q = "」" if open_q == "「" else "”"
+        content_start = m.end()
+        depth = 1
+        idx = content_start
+        found_end: int | None = None
+        while idx < n:
+            ch = prompt[idx]
+            if ch == "\n":
+                break
+            if ch == open_q:
+                depth += 1
+            elif ch == close_q:
+                depth -= 1
+                if depth == 0:
+                    found_end = idx
+                    break
+            idx += 1
+        if found_end is not None and found_end > content_start:
+            quoted.append((content_start, found_end, open_q))
+            pos = found_end + 1
+        else:
+            pos = content_start
+    return quoted
+
+
+def _distribute_copy_across_slots(new_copy: str, new_parts: list[str], count: int) -> list[str]:
+    """Distribute updated copywriting cleanly across `count` dialogue slots."""
+    if count == 3 and len(new_parts) == 3 and all(new_parts):
+        return list(new_parts)
+    if count == 1:
+        return [new_copy]
+    sentences = [s.strip() for s in re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]?", new_copy) if s.strip()]
+    if len(sentences) >= count:
+        total_len = sum(len(s) for s in sentences)
+        out: list[str] = []
+        idx = 0
+        for slot_i in range(count):
+            remaining_slots = count - slot_i
+            if remaining_slots == 1:
+                out.append("".join(sentences[idx:]).strip())
+                break
+            target = max(1, total_len / count)
+            buf = [sentences[idx]]
+            idx += 1
+            while idx <= len(sentences) - remaining_slots and sum(len(x) for x in buf) < target * 0.85:
+                buf.append(sentences[idx])
+                idx += 1
+            out.append("".join(buf).strip())
+        return out
+    # Fewer sentences than slots: fall back to even character slicing
+    step = max(1, len(new_copy) // count)
+    out = []
+    for i in range(count):
+        start = i * step
+        end = len(new_copy) if i == count - 1 else min(len(new_copy), (i + 1) * step)
+        out.append(new_copy[start:end].strip() or new_copy)
+    return out
+
+
+def sync_prompt_voiceover_inplace(
+    video_prompt: str,
+    old_job: dict[str, Any],
+    new_job: dict[str, Any],
+) -> tuple[str, bool]:
+    """
+    Deterministically replace old spoken dialogue & duration spec inside `video_prompt`.
+
+    Returns `(updated_prompt, replaced_existing_dialogue)`.
+    """
+    updated = (video_prompt or "").strip()
+    new_copy = str(new_job.get("copywriting") or "").strip()
+    new_parts = [
+        str(new_job.get("guest_copy") or "").strip(),
+        str(new_job.get("pivot_line") or "").strip(),
+        str(new_job.get("spokesperson_copy") or "").strip(),
+    ]
+    if not all(new_parts) and new_copy:
+        new_parts = list(split_copy_into_three_acts(new_copy))
+    old_parts = [
+        str(old_job.get("guest_copy") or "").strip(),
+        str(old_job.get("pivot_line") or "").strip(),
+        str(old_job.get("spokesperson_copy") or "").strip(),
+    ]
+    old_copy = str(old_job.get("copywriting") or "").strip()
+
+    replaced = False
+
+    # Pass 1: Quote-flexible per-act replacement (handles Stage-2 「 -> 『 normalization cleanly)
+    if updated and all(new_parts) and any(old_parts):
+        working = updated
+        matched_indices: set[int] = set()
+        for idx, (old_p, new_p) in enumerate(zip(old_parts, new_parts, strict=True)):
+            if not old_p:
+                continue
+            pat = _build_quote_flexible_regex(old_p)
+            m = pat.search(working)
+            if m:
+                prev_ch = working[m.start() - 1] if m.start() > 0 else ""
+                rep = _adapt_inner_quotes(new_p, prev_ch if prev_ch in {"「", "“"} else "")
+                working = f"{working[:m.start()]}{rep}{working[m.end():]}"
+                matched_indices.add(idx)
+        if len(matched_indices) == 3:
+            updated = working
+            replaced = True
+        elif matched_indices:
+            # If 1–2 acts matched verbatim and prompt has 3 structural slots, sync the remaining act(s) by slot index
+            slots = _find_dialogue_slots(working)
+            if len(slots) == 3:
+                for idx in sorted(set(range(3)) - matched_indices, reverse=True):
+                    s_start, s_end, open_q = slots[idx]
+                    rep = _adapt_inner_quotes(new_parts[idx], open_q)
+                    working = f"{working[:s_start]}{rep}{working[s_end:]}"
+                updated = working
+                replaced = True
+
+    # Pass 2: Quote-flexible full copywriting replacement
+    if not replaced and updated and old_copy and new_copy:
+        m = _build_quote_flexible_regex(old_copy).search(updated)
+        if m:
+            prev_ch = updated[m.start() - 1] if m.start() > 0 else ""
+            rep = _adapt_inner_quotes(new_copy, prev_ch if prev_ch in {"「", "“"} else "")
+            updated = f"{updated[:m.start()]}{rep}{updated[m.end():]}"
+            replaced = True
+
+    # Pass 3: Structural dialogue slot replacement (labeled lines or balanced quoted speech)
+    if not replaced and updated and new_copy:
+        slots = _find_dialogue_slots(updated)
+        if slots:
+            segments = _distribute_copy_across_slots(new_copy, new_parts, len(slots))
+            working = updated
+            for (s_start, s_end, open_q), seg in reversed(list(zip(slots, segments, strict=True))):
+                rep = _adapt_inner_quotes(seg, open_q)
+                working = f"{working[:s_start]}{rep}{working[s_end:]}"
+            updated = working
+            replaced = True
+
+    # Pass 4: Fallback ONLY when prompt had zero dialogue lines (e.g. visual-only custom prompt)
+    if not replaced and new_copy:
+        if updated:
+            updated = f"{updated}\n画外音「{_adapt_inner_quotes(new_copy, '「')}」"
+        else:
+            updated = f"画外音「{_adapt_inner_quotes(new_copy, '「')}」"
+
+    dur = new_job.get("duration")
+    if isinstance(dur, int) and dur >= 4 and updated:
+        updated = sync_prompt_duration_spec(updated, dur)
+    return updated, replaced
 
 
 class DoubaoTTSRedubReq(BaseModel):
@@ -2235,31 +2488,59 @@ def build_studio_router() -> APIRouter:
         for job in jobs:
             patch = req.edits.get(job["id"]) if queue is None or not queue.planning else None
             if patch:
+                old_job_snapshot = dict(job)
                 orig_copy = str(job.get("copywriting") or "")
+                orig_prompt = str(job.get("video_prompt") or "")
+                copy_changed_in_patch = False
+                prompt_manually_changed = False
                 if "title" in patch and patch["title"] is not None:
                     job["title"] = str(patch["title"]).strip()
                 if "copywriting" in patch and patch["copywriting"] is not None:
-                    job["copywriting"] = str(patch["copywriting"])
-                    if job.get("skeleton_id") and job["copywriting"] != orig_copy:
-                        try:
-                            job.update(apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), patch))
-                        except ValueError:
-                            # 允许用户自由手动改文案，不因 3 行分段格式报错拦截生视频
-                            pass
+                    new_patch_copy = str(patch["copywriting"])
+                    job["copywriting"] = new_patch_copy
+                    if new_patch_copy.strip() != orig_copy.strip():
+                        copy_changed_in_patch = True
+                        mapped_ok = False
+                        if job.get("skeleton_id"):
+                            try:
+                                job.update(apply_skeleton_copy_edits(dict(job, copywriting=orig_copy), patch))
+                                mapped_ok = True
+                            except ValueError:
+                                pass
+                        if not mapped_ok and new_patch_copy.strip():
+                            g_act, p_act, s_act = split_copy_into_three_acts(new_patch_copy)
+                            job["guest_copy"] = g_act
+                            job["pivot_line"] = p_act
+                            job["spokesperson_copy"] = s_act
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
-                    job["video_prompt"] = str(patch["video_prompt"])
+                    new_patch_prompt = str(patch["video_prompt"])
+                    if strip_prompt_duration_header(new_patch_prompt) != strip_prompt_duration_header(orig_prompt):
+                        prompt_manually_changed = True
+                    job["video_prompt"] = new_patch_prompt
                 if "duration" in patch and patch["duration"] is not None:
                     try:
                         job["duration"] = max(min_dur, min(max_dur, int(patch["duration"])))
                     except (TypeError, ValueError):
                         pass
-                elif auto_dur and str(job.get("copywriting") or "") != orig_copy:
+                elif auto_dur and copy_changed_in_patch:
                     job["duration"] = estimate_copywriting_duration_sec(
                         str(job.get("copywriting") or ""),
                         min_duration=range_min,
                         max_duration=cap_dur,
                     )
-                if job.get("duration") and job.get("video_prompt"):
+                if copy_changed_in_patch and not prompt_manually_changed and str(job.get("video_prompt") or "").strip():
+                    # 用户改了口播文案但未手动改提示词就点「生视频」：自动把最新台词与时长同步进提示词
+                    synced_prompt, _ = sync_prompt_voiceover_inplace(
+                        str(job["video_prompt"]),
+                        old_job_snapshot,
+                        job,
+                    )
+                    job["video_prompt"] = synced_prompt
+                    try:
+                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                elif job.get("duration") and job.get("video_prompt"):
                     job["video_prompt"] = sync_prompt_duration_spec(
                         str(job["video_prompt"]),
                         int(job["duration"]),
@@ -2421,98 +2702,6 @@ def build_studio_router() -> APIRouter:
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
 
-    def _split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
-        """Split arbitrary spoken copy into 3 non-empty acts for Stage-2 timeline/prompt sync."""
-        text = re.sub(r"\s+", " ", copy_text).strip()
-        if not text:
-            return ("", "", "")
-        lines = [line.strip() for line in copy_text.strip().splitlines() if line.strip()]
-        if len(lines) == 3:
-            return (lines[0], lines[1], lines[2])
-        sentences = [s.strip() for s in re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]?", text) if s.strip()]
-        if len(sentences) >= 3:
-            total = sum(len(s) for s in sentences)
-            act1_cut = 1
-            acc = len(sentences[0])
-            while act1_cut < len(sentences) - 2 and acc < total * 0.28:
-                acc += len(sentences[act1_cut])
-                act1_cut += 1
-            act2_cut = act1_cut + 1
-            acc2 = len(sentences[act1_cut])
-            while act2_cut < len(sentences) - 1 and (acc + acc2) < total * 0.72:
-                acc2 += len(sentences[act2_cut])
-                act2_cut += 1
-            return (
-                "".join(sentences[:act1_cut]).strip(),
-                "".join(sentences[act1_cut:act2_cut]).strip(),
-                "".join(sentences[act2_cut:]).strip(),
-            )
-        n = len(text)
-        if n < 3:
-            return (text, text, text)
-        c1 = max(1, round(n * 0.30))
-        c2 = max(c1 + 1, min(n - 1, round(n * 0.72)))
-        return (text[:c1].strip(), text[c1:c2].strip(), text[c2:].strip())
-
-    def _sync_prompt_voiceover_inplace(
-        video_prompt: str,
-        old_job: dict[str, Any],
-        new_job: dict[str, Any],
-    ) -> str:
-        """Deterministic fallback to sync spoken quotes & duration header inside video_prompt."""
-        updated = video_prompt.strip()
-        new_copy = str(new_job.get("copywriting") or "").strip()
-        new_parts = [
-            str(new_job.get("guest_copy") or "").strip(),
-            str(new_job.get("pivot_line") or "").strip(),
-            str(new_job.get("spokesperson_copy") or "").strip(),
-        ]
-        if not all(new_parts) and new_copy:
-            new_parts = list(_split_copy_into_three_acts(new_copy))
-        old_parts = [
-            str(old_job.get("guest_copy") or "").strip(),
-            str(old_job.get("pivot_line") or "").strip(),
-            str(old_job.get("spokesperson_copy") or "").strip(),
-        ]
-        old_copy = str(old_job.get("copywriting") or "").strip()
-
-        replaced = False
-        if updated and all(old_parts) and all(new_parts) and all(p in updated for p in old_parts):
-            for old_p, new_p in zip(old_parts, new_parts, strict=True):
-                updated = updated.replace(old_p, new_p, 1)
-            replaced = True
-        elif updated and old_copy and new_copy and old_copy in updated:
-            updated = updated.replace(old_copy, new_copy, 1)
-            replaced = True
-        elif updated and all(new_parts):
-            vo_matches = list(re.finditer(r"(画外音|口播)[「“\"]([^」”\"\n]+)[」”\"]", updated))
-            if len(vo_matches) == 3:
-                pieces: list[str] = []
-                cursor = 0
-                for m, new_p in zip(vo_matches, new_parts, strict=True):
-                    pieces.append(updated[cursor:m.start()])
-                    pieces.append(f"{m.group(1)}「{new_p}」")
-                    cursor = m.end()
-                pieces.append(updated[cursor:])
-                updated = "".join(pieces)
-                replaced = True
-            elif len(vo_matches) == 1 and new_copy:
-                m = vo_matches[0]
-                updated = f"{updated[:m.start()]}{m.group(1)}「{new_copy}」{updated[m.end():]}"
-                replaced = True
-
-        if not replaced and new_copy:
-            if updated:
-                updated = f"{updated}\n画外音「{new_copy}」"
-            else:
-                updated = f"画外音「{new_copy}」"
-
-        dur = new_job.get("duration")
-        if isinstance(dur, int) and dur >= 4 and updated:
-            updated = sync_prompt_duration_spec(updated, dur)
-        return updated
-
-
     @router.patch("/batches/{run_id}/jobs/{job_id}")
     async def studio_edit_job(
         run_id: str, job_id: str, req: EditJobReq, request: Request
@@ -2577,7 +2766,7 @@ def build_studio_router() -> APIRouter:
                         except ValueError:
                             pass
                     if not mapped_ok:
-                        g_act, p_act, s_act = _split_copy_into_three_acts(new_copy)
+                        g_act, p_act, s_act = split_copy_into_three_acts(new_copy)
                         job["guest_copy"] = g_act
                         job["pivot_line"] = p_act
                         job["spokesperson_copy"] = s_act
@@ -2601,6 +2790,8 @@ def build_studio_router() -> APIRouter:
                     job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_dur)
 
         prompt_synced = False
+        sync_mode_used = ""
+        sync_warning = ""
         if req.sync_prompt and str(job.get("copywriting") or "").strip():
             if copy_changed and auto_dur and not duration_explicitly_changed:
                 eff_min = max(range_min, MIN_AD_DURATION_SEC if cap_dur >= MIN_AD_DURATION_SEC else range_min)
@@ -2617,57 +2808,90 @@ def build_studio_router() -> APIRouter:
                 job["duration"] = cap_dur
 
             if not all(str(job.get(k) or "").strip() for k in ("guest_copy", "pivot_line", "spokesperson_copy")):
-                g_act, p_act, s_act = _split_copy_into_three_acts(str(job["copywriting"]))
+                g_act, p_act, s_act = split_copy_into_three_acts(str(job["copywriting"]))
                 job["guest_copy"] = g_act
                 job["pivot_line"] = p_act
                 job["spokesperson_copy"] = s_act
 
-            regenerated_ok = False
-            if not state.get("use_fallback_planner"):
-                workspace = skeleton_workspace()
-                library = await asyncio.to_thread(load_skeleton_library, workspace)
-                current_sk_id = job.get("skeleton_id")
-                skeleton = job.get("skeleton_snapshot") or next(
-                    (sk for sk in library["skeletons"] if sk["id"] == current_sk_id),
-                    None,
-                )
-                if skeleton is not None:
-                    regenerating.add(run_id)
-                    try:
-                        engine = NarrativeEngine(
-                            ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor),
-                            library,
-                            workspace,
-                        )
-                        draft: dict[str, Any] = {
-                            "key": f"{job_id}_sync_{uuid.uuid4().hex[:8]}",
-                            "region": job["region"],
-                            "variant": job.get("variant", 1),
-                            "skeleton": dict(skeleton, focus_category=job.get("focus_category")),
-                            "copy": dict(job),
-                            "role_mode": job.get("role_mode"),
-                            "opening_shot": job.get("opening_shot"),
-                            "showcase_refs": job.get("showcase_refs"),
-                        }
+            existing_prompt = str(job.get("video_prompt") or "").strip()
+            want_inplace_first = req.sync_mode in {"inplace", "auto"} and bool(existing_prompt)
 
-                        async def _sync_checkpoint() -> None:
-                            await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
-
-                        storyboard = await engine.write_storyboard(draft, _sync_checkpoint)
-                        job.update(**storyboard)
-                        regenerated_ok = True
-                    except Exception:
-                        regenerated_ok = False
-                    finally:
-                        regenerating.discard(run_id)
-
-            if not regenerated_ok:
-                job["video_prompt"] = _sync_prompt_voiceover_inplace(
-                    str(job.get("video_prompt") or ""),
+            if want_inplace_first:
+                synced_prompt, replaced_ok = sync_prompt_voiceover_inplace(
+                    existing_prompt,
                     old_job,
                     job,
                 )
-            prompt_synced = True
+                if replaced_ok or state.get("use_fallback_planner"):
+                    job["video_prompt"] = synced_prompt
+                    try:
+                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                    prompt_synced = True
+                    sync_mode_used = "inplace"
+
+            if not prompt_synced:
+                regenerated_ok = False
+                if not state.get("use_fallback_planner"):
+                    workspace = skeleton_workspace()
+                    library = await asyncio.to_thread(load_skeleton_library, workspace)
+                    current_sk_id = job.get("skeleton_id")
+                    skeleton = job.get("skeleton_snapshot") or next(
+                        (sk for sk in library["skeletons"] if sk["id"] == current_sk_id),
+                        None,
+                    )
+                    if skeleton is None and library.get("skeletons"):
+                        skeleton = library["skeletons"][0]
+                    if skeleton is not None:
+                        regenerating.add(run_id)
+                        try:
+                            engine = NarrativeEngine(
+                                ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor),
+                                library,
+                                workspace,
+                            )
+                            draft: dict[str, Any] = {
+                                "key": f"{job_id}_sync_{uuid.uuid4().hex[:8]}",
+                                "region": job["region"],
+                                "variant": job.get("variant", 1),
+                                "skeleton": dict(skeleton, focus_category=job.get("focus_category")),
+                                "copy": dict(job),
+                                "role_mode": job.get("role_mode"),
+                                "opening_shot": job.get("opening_shot"),
+                                "showcase_refs": job.get("showcase_refs"),
+                                "showroom_beat": job.get("showroom_beat"),
+                                "showroom_elements": job.get("showroom_elements"),
+                            }
+
+                            async def _sync_checkpoint() -> None:
+                                await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
+
+                            storyboard = await engine.write_storyboard(draft, _sync_checkpoint)
+                            job.update(**storyboard)
+                            regenerated_ok = True
+                            sync_mode_used = "rewrite"
+                        except Exception as exc:
+                            logger.warning("edit_job write_storyboard failed for %s/%s: %s", run_id, job_id, exc)
+                            sync_warning = str(exc)
+                            regenerated_ok = False
+                        finally:
+                            regenerating.discard(run_id)
+
+                if not regenerated_ok:
+                    synced_prompt, _ = sync_prompt_voiceover_inplace(
+                        existing_prompt,
+                        old_job,
+                        job,
+                    )
+                    job["video_prompt"] = synced_prompt
+                    try:
+                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                    sync_mode_used = "inplace_fallback" if sync_warning else "inplace"
+                prompt_synced = True
+
             if "提示词" not in changed_fields:
                 changed_fields.append("提示词")
 
@@ -2676,11 +2900,14 @@ def build_studio_router() -> APIRouter:
             job["adk_stage"] = "assembled"
 
         if changed_fields and job.get("status") != "done":
-            job["detail"] = (
-                "已保存文案并同步更新提示词"
-                if prompt_synced
-                else f"已更新{'、'.join(changed_fields)}"
-            )
+            if prompt_synced:
+                job["detail"] = (
+                    "已保存文案，AI 已重写全套分镜提示词"
+                    if sync_mode_used == "rewrite"
+                    else "已保存文案并同步更新提示词台词"
+                )
+            else:
+                job["detail"] = f"已更新{'、'.join(changed_fields)}"
         jobs[target_idx] = job
         state["jobs"] = jobs
 
@@ -2695,7 +2922,12 @@ def build_studio_router() -> APIRouter:
             run_id,
             "job_update",
             node_name="edit_job",
-            detail={"job_id": job_id, "changed": changed_fields, "prompt_synced": prompt_synced},
+            detail={
+                "job_id": job_id,
+                "changed": changed_fields,
+                "prompt_synced": prompt_synced,
+                "sync_mode_used": sync_mode_used,
+            },
         )
         updated = await rt.store.get_run(run_id)
         return {
@@ -2704,6 +2936,8 @@ def build_studio_router() -> APIRouter:
             "job": job,
             "changed": changed_fields,
             "prompt_synced": prompt_synced,
+            "sync_mode_used": sync_mode_used,
+            "sync_warning": sync_warning,
             "batch": _format_batch_record(updated) if updated else None,
         }
 

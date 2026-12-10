@@ -471,19 +471,16 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
 
     # Deterministic post-sanitizer silently cleans ban slips & appends closing slogan if omitted
     raw = {
-        "title": "新加坡专柜同款对比？",
-        "hook": "新加坡姐姐别再网购了！",
-        "guest_copy": "新加坡姐姐别线上下单买同款，来展厅省一半挑天然A货！",
+        "title": "新加坡专柜对比！",
+        "hook": "新加坡家人们来看展厅！",
+        "guest_copy": "新加坡家人们来看展厅挑天然A货！",
         "pivot_line": "几十只手镯摆在一起对着自然光看清种水。",
-        "spokesperson_copy": "底下留言888免费发你最新翡翠图册。",
+        "spokesperson_copy": "底下留言888发你最新翡翠图册。",
         "cta_keyword": "888",
     }
     cleaned = sanitize_stage1_copy(raw, sg)
-    assert "免费" not in cleaned["copywriting"]
-    assert "省一半" not in cleaned["copywriting"]
-    assert "同款" not in cleaned["copywriting"]
-    assert "线上下单" not in cleaned["copywriting"]
-    assert "网购" not in cleaned["title"] and "网购" not in cleaned["hook"]
+    assert "家人们" not in cleaned["copywriting"] and "A货" not in cleaned["copywriting"]
+    assert "888" not in cleaned["copywriting"] and "八八八" in cleaned["copywriting"]
     assert "拾花集珠宝，拾花集里，拾美好。" in cleaned["spokesperson_copy"]
 
 
@@ -537,7 +534,7 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
         showroom_elements=chosen,
     )
     assert "必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」" in p_s1
-    assert "批量满盘货盘" in p_s1
+    assert "批量现货横比" in p_s1
     assert "鉴定师鉴定评估" in p_s1
     assert "镶嵌师傅定制" in p_s1
     assert "本条未抽中茶台" in p_s1
@@ -572,7 +569,7 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
         showcase_refs=[],
         showroom_elements=chosen,
     )
-    assert "批量满盘货盘 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
+    assert "批量现货横比 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
     assert "不要安排倒茶、端茶或喝茶动作" in p_s2
     assert "销售顾问、鉴定师、镶嵌师傅与挑货顾客在画面中全程闭嘴不出声" in p_s2
 
@@ -590,17 +587,19 @@ def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_pat
     assert LIBTV_MODELS["magi_2"]["max_ref_audio_sec"] == 30.0
     assert "@音频1" in normalize_prompt_audio_mentions("声音：@音频1/@音频3 锁定花花", "magi_2")
 
-    # Persistent settings: user edits LibTV 1 credit = ¥0.01 and MAGI-2 rate = 40/sec
+    # Persistent settings: user edits LibTV 1 credit = ¥0.01, MAGI-2 rate = 40/sec, and 5折 (0.5) promo discount
     saved = save_studio_settings(
         {
             "credit_unit_price_cny": {"libtv": 0.01},
             "model_credit_rates": {"magi_2": {"1080p": 40.0}},
+            "model_discounts": {"magi_2": 0.5},
         },
         workspace_dir=tmp_path,
     )
     loaded = load_studio_settings(workspace_dir=tmp_path)
     assert loaded["credit_unit_price_cny"]["libtv"] == 0.01
     assert loaded["model_credit_rates"]["magi_2"]["1080p"] == 40.0
+    assert loaded["model_discounts"]["magi_2"] == 0.5
 
     est = estimate_video_credits(
         "magi_2",
@@ -608,7 +607,260 @@ def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_pat
         20,
         1,
         model_credit_rates=saved["model_credit_rates"],
+        model_discounts=saved["model_discounts"],
         credit_unit_price_cny=saved["credit_unit_price_cny"],
     )
-    assert est["credits"] == 800.0
-    assert est["cost_cny"] == 8.0
+    assert est["credits"] == 400.0
+    assert est["discount"] == 0.5
+    assert est["cost_cny"] == 4.0
+
+
+def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> None:
+    from server.studio_api import sync_prompt_voiceover_inplace
+    from workflows.shihuaji_assets import apply_skeleton_copy_edits
+
+    old_job = {
+        "duration": 24,
+        "guest_copy": "泰国有位老客来挑第二只，说刷到我太晚啦！",
+        "pivot_line": "我们在窗边用自然光拍，实物看着更冰润。",
+        "spokesperson_copy": "来拾花集珠宝展厅，顾问一对一陪你比水头。留言「八八八」，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。",
+        "copywriting": (
+            "泰国有位老客来挑第二只，说刷到我太晚啦！"
+            "我们在窗边用自然光拍，实物看着更冰润。"
+            "来拾花集珠宝展厅，顾问一对一陪你比水头。留言「八八八」，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。"
+        ),
+    }
+
+    # Format 1: GPT 逐字口播「...」 with Stage-2 inner quote normalization (「八八八」 -> 『八八八』)
+    gpt_prompt = (
+        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "0.0–7.0 秒，逐字口播「泰国有位老客来挑第二只，说刷到我太晚啦！」花花在大厅迎镜开口。\n"
+        "7.0–11.0 秒，逐字口播「我们在窗边用自然光拍，实物看着更冰润。」窗边自然光特写。\n"
+        "11.0–23.0 秒，逐字口播「来拾花集珠宝展厅，顾问一对一陪你比水头。留言『八八八』，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。」手捧图册收口。"
+    )
+    edited_copy = old_job["copywriting"].replace("八八八", "六六六").replace("冰润", "清透显白")
+    new_job = apply_skeleton_copy_edits(dict(old_job), {"copywriting": edited_copy})
+    new_job["duration"] = 25
+    synced_gpt, replaced_gpt = sync_prompt_voiceover_inplace(gpt_prompt, old_job, new_job)
+    assert replaced_gpt is True
+    assert "【本条视频总时长：25秒" in synced_gpt
+    assert "实物看着更清透显白" in synced_gpt
+    assert "留言『六六六』" in synced_gpt
+    assert "八八八" not in synced_gpt
+    assert "冰润" not in synced_gpt
+    assert "手捧图册收口" in synced_gpt  # Visual directions preserved
+
+    # Format 2: GPT colon + Chinese double quotes + verb prefixes (同步对白：“...” / 画外音：「...」 / 从容说完：「...」)
+    colon_prompt = (
+        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "0.0–5.0秒，花花同步对白：“旧开场台词。”\n"
+        "5.0–13.0秒，此段全程为花花画外音：「旧中段台词，含『嵌套词』内容。」\n"
+        "13.0–23.0秒，在23.0秒前从容说完：「旧收口台词。」"
+    )
+    rewritten_copy = "新加坡姐妹逛拾花集翡翠展厅！顾问拿满盘现货到窗边自然光实看，水头特别亮。底下留言「新款」发你高清图册，拾花集珠宝，拾花集里，拾美好。"
+    rewritten_job = apply_skeleton_copy_edits(dict(old_job), {"copywriting": rewritten_copy})
+    rewritten_job["duration"] = 22
+    synced_colon, replaced_colon = sync_prompt_voiceover_inplace(colon_prompt, old_job, rewritten_job)
+    assert replaced_colon is True
+    assert "旧开场台词" not in synced_colon
+    assert "旧中段台词" not in synced_colon
+    assert "旧收口台词" not in synced_colon
+    assert "新加坡姐妹逛拾花集翡翠展厅" in synced_colon
+    assert "『新款』" in synced_colon
+
+    # Format 3: Gemini Neon bullet labeled lines (- 声音与口播（...）：... / - 本段完整口播（...）：...)
+    neon_prompt = (
+        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "- 声音与口播（@音频1 花花迎镜）：旧的第一段口播。\n"
+        "- 本段完整口播（@音频1 花花画外音）：旧的第二段口播。\n"
+        "- 本段完整口播（@音频1 花花收口）：旧的第三段口播。"
+    )
+    synced_neon, replaced_neon = sync_prompt_voiceover_inplace(neon_prompt, old_job, rewritten_job)
+    assert replaced_neon is True
+    assert "旧的第一段" not in synced_neon
+    assert "旧的第二段" not in synced_neon
+    assert "旧的第三段" not in synced_neon
+    assert "新加坡姐妹逛拾花集翡翠展厅" in synced_neon
+    assert "发你高清图册" in synced_neon
+
+
+def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path) -> None:
+    import asyncio
+
+    from fastapi.testclient import TestClient
+
+    from kernel.models import RunStatus
+    from server.app import create_control_plane_app
+
+    registry = tmp_path / "registry.yaml"
+    registry.write_text("providers: {}\nroutes: {}\n", encoding="utf-8")
+    app = create_control_plane_app(
+        db_path=tmp_path / "platform.db",
+        registry_path=registry,
+        memory_dir=tmp_path / "memory",
+        custom_plugins_dir=None,
+        enable_heartbeat=False,
+    )
+    with TestClient(app) as client:
+        rt = app.state.runtime
+        orig_prompt = (
+            "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+            "0.0–6.0 秒，逐字口播「新加坡的姐妹，一排排黑绒盘看着真气派！」花花迎镜开场。\n"
+            "6.0–13.0 秒，逐字口播「拾花集珠宝展厅窗边自然光实看，种水清亮。」窗边试戴。\n"
+            "13.0–23.0 秒，逐字口播「留言『八八八』领图册。拾花集珠宝，拾花集里，拾美好。」展厅收口。"
+        )
+        orig_copy = (
+            "新加坡的姐妹，一排排黑绒盘看着真气派！"
+            "拾花集珠宝展厅窗边自然光实看，种水清亮。"
+            "留言「八八八」领图册。拾花集珠宝，拾花集里，拾美好。"
+        )
+        job = {
+            "id": "job_sync_1",
+            "index": 1,
+            "region": "新加坡",
+            "variant": 1,
+            "duration": 24,
+            "title": "新加坡翡翠展厅实看",
+            "hook": "新加坡的姐妹，一排排黑绒盘看着真气派！",
+            "guest_copy": "新加坡的姐妹，一排排黑绒盘看着真气派！",
+            "pivot_line": "拾花集珠宝展厅窗边自然光实看，种水清亮。",
+            "spokesperson_copy": "留言「八八八」领图册。拾花集珠宝，拾花集里，拾美好。",
+            "copywriting": orig_copy,
+            "video_prompt": orig_prompt,
+            "skeleton_id": "S05",
+            "status": "planned",
+            "adk_stage": "assembled",
+        }
+        run_id = asyncio.run(
+            rt.store.create_run(
+                workflow="shihuaji",
+                entry_node="lock_references",
+                initial_state={
+                    "model_id": "seedance_2_5_flash",
+                    "duration": 24,
+                    "auto_duration": True,
+                    "use_fallback_planner": False,
+                    "plan_only": True,
+                    "jobs": [job],
+                },
+                budget={},
+            )
+        )
+        asyncio.run(
+            rt.store.update_run(
+                run_id,
+                status=RunStatus.DONE,
+                current_node=None,
+                state=(asyncio.run(rt.store.get_run(run_id)))["state"],
+                budget={},
+            )
+        )
+
+        # 1. PATCH with sync_prompt=True & sync_mode="inplace" updates prompt immediately without leaving old copy
+        new_copy = orig_copy.replace("一排排黑绒盘", "满柜翡翠现货").replace("八八八", "新款")
+        resp = client.patch(
+            f"/api/v1/studio/batches/{run_id}/jobs/job_sync_1",
+            json={"copywriting": new_copy, "sync_prompt": True, "sync_mode": "inplace"},
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["prompt_synced"] is True
+        assert body["sync_mode_used"] == "inplace"
+        updated_prompt = body["job"]["video_prompt"]
+        assert "满柜翡翠现货" in updated_prompt
+        assert "黑绒盘" not in updated_prompt
+        assert "留言『新款』" in updated_prompt
+        assert "八八八" not in updated_prompt
+        assert "花花迎镜开场" in updated_prompt
+
+        # 2. Direct POST /produce with edited copywriting & stale video_prompt auto-syncs prompt before producing
+        direct_copy = new_copy.replace("满柜翡翠现货", "几盘天然翡翠手镯")
+        prod_resp = client.post(
+            f"/api/v1/studio/batches/{run_id}/produce",
+            json={
+                "only_job_id": "job_sync_1",
+                "edits": {
+                    "job_sync_1": {
+                        "copywriting": direct_copy,
+                        "video_prompt": updated_prompt,  # stale prompt before direct edit
+                    }
+                },
+            },
+        )
+        assert prod_resp.status_code == 200
+        rec_after = asyncio.run(rt.store.get_run(run_id))
+        final_prompt = rec_after["state"]["jobs"][0]["video_prompt"]
+        assert "几盘天然翡翠手镯" in final_prompt
+        assert "满柜翡翠现货" not in final_prompt
+
+
+def test_sanitize_stage1_copy_smooths_bare_region_comma_opening() -> None:
+    from workflows.shihuaji_assets import get_region_profile, sanitize_stage1_copy
+
+    sg = get_region_profile("新加坡")
+    tw = get_region_profile("台湾")
+    th = get_region_profile("泰国")
+    hk = get_region_profile("香港")
+
+    out_sg = sanitize_stage1_copy(
+        {
+            "title": "新加坡，闺蜜真会带路",
+            "hook": "新加坡，闺蜜真会带路！",
+            "guest_copy": "新加坡，闺蜜真会带路！",
+            "pivot_line": "拾花集珠宝展厅一排排黑绒盘摆满货。",
+            "spokesperson_copy": "留言加一发图册，拾花集珠宝，拾花集里，拾美好。",
+        },
+        sg,
+    )
+    assert out_sg["title"] == "新加坡闺蜜真会带路"
+    assert out_sg["guest_copy"] == "新加坡闺蜜真会带路！"
+
+    out_tw = sanitize_stage1_copy(
+        {
+            "title": "台灣，買翡翠先看自然光",
+            "hook": "台灣，買翡翠先看自然光！",
+            "guest_copy": "台灣，買翡翠先看自然光！",
+            "pivot_line": "拾花集珠寶展廳貨品齊全。",
+            "spokesperson_copy": "留言加一，拾花集珠寶，拾花集裡，拾美好。",
+        },
+        tw,
+    )
+    assert out_tw["title"] == "在台灣買翡翠先看自然光"
+    assert out_tw["guest_copy"] == "在台灣買翡翠先看自然光！"
+
+    out_th = sanitize_stage1_copy(
+        {
+            "title": "泰国，这镯子真显白",
+            "hook": "泰国，这镯子真显白！",
+            "guest_copy": "泰国，这镯子真显白！",
+            "pivot_line": "拾花集珠宝展厅窗边试戴。",
+            "spokesperson_copy": "留言新款，拾花集珠宝，拾花集里，拾美好。",
+        },
+        th,
+    )
+    assert out_th["guest_copy"] == "泰国这镯子真显白！"
+
+    out_hk = sanitize_stage1_copy(
+        {
+            "title": "香港，買翡翠唔好亂揀",
+            "hook": "香港，買翡翠唔好亂揀！",
+            "guest_copy": "香港，買翡翠唔好亂揀！",
+            "pivot_line": "拾花集珠寶展廳實看。",
+            "spokesperson_copy": "留言加一，拾花集珠寶，拾花集裡，拾美好。",
+        },
+        hk,
+    )
+    assert out_hk["guest_copy"] == "喺香港買翡翠唔好亂揀！"
+
+    # Natural openings like "新加坡姐妹，..." remain completely untouched
+    out_keep = sanitize_stage1_copy(
+        {
+            "title": "新加坡姐妹逛展厅",
+            "hook": "新加坡姐妹，这镯子真显白！",
+            "guest_copy": "新加坡姐妹，这镯子真显白！",
+            "pivot_line": "拾花集珠宝展厅满盘现货。",
+            "spokesperson_copy": "留言加一，拾花集珠宝，拾花集里，拾美好。",
+        },
+        sg,
+    )
+    assert out_keep["guest_copy"] == "新加坡姐妹，这镯子真显白！"

@@ -1082,12 +1082,29 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
             json={
                 "copywriting": "台湾姐姐别去专柜买贵了，拾花集缅甸源头展厅满盘飘花手镯随便试，同款直接省一半，留言画册免费发你。拾花集珠宝，拾花集里，拾美好。",
                 "sync_prompt": True,
+                "sync_mode": "inplace",
             },
         )
         assert sync_resp.status_code == 200
         assert sync_resp.json()["prompt_synced"] is True
+        assert sync_resp.json()["sync_mode_used"] == "inplace"
         synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
         assert "满盘飘花手镯随便试" in synced_job["video_prompt"]
+
+        # Subsequent copywriting edit replaces the prior spoken text cleanly without leaving stale copy behind
+        sync_resp_2 = client.patch(
+            f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
+            json={
+                "copywriting": "台湾姐姐逛拾花集珠宝展厅，窗边自然光实看冰透晴水手镯，留言「六六六」发最新图册。拾花集珠宝，拾花集里，拾美好。",
+                "sync_prompt": True,
+                "sync_mode": "inplace",
+            },
+        )
+        assert sync_resp_2.status_code == 200
+        assert sync_resp_2.json()["prompt_synced"] is True
+        synced_job_2 = next(j for j in sync_resp_2.json()["batch"]["jobs"] if j["id"] == edit_target_id)
+        assert "冰透晴水手镯" in synced_job_2["video_prompt"]
+        assert "满盘飘花手镯随便试" not in synced_job_2["video_prompt"]
 
         # Deleting the sole job of a standalone batch deletes the run itself cleanly (run_deleted=True)
         solo_resp = client.post(

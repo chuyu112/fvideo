@@ -1136,6 +1136,7 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                                 job_duration,
                                 count,
                                 model_credit_rates=st_cfg.get("model_credit_rates"),
+                                model_discounts=st_cfg.get("model_discounts"),
                                 credit_unit_price_cny=st_cfg.get("credit_unit_price_cny"),
                             )
                             job["credits_used"] = est["credits"]

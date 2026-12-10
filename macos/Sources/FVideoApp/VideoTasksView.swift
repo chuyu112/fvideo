@@ -29,9 +29,18 @@ struct VideoTasksView: View {
                 != updated.copywriting.trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
+        private static func stripDurationHeader(_ prompt: String) -> String {
+            let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("【本条视频总时长："),
+                  let endIdx = trimmed.firstIndex(of: "】") else {
+                return trimmed
+            }
+            let after = trimmed.index(after: endIdx)
+            return String(trimmed[after...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
         var promptChanged: Bool {
-            original.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-                != updated.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            Self.stripDurationHeader(original.videoPrompt) != Self.stripDurationHeader(updated.videoPrompt)
         }
 
         var hasChanges: Bool {
@@ -117,13 +126,26 @@ struct VideoTasksView: View {
             Text("任务本身会被删除，已导出的成片仍保留在输出目录。")
         }
         .alert(
-            "保存修改",
+            "保存并同步提示词",
             isPresented: Binding(
                 get: { confirmingSave != nil },
                 set: { if !$0 { confirmingSave = nil } }
             )
         ) {
-            Button("取消", role: .cancel) {}
+            Button("秒同步台词到提示词（推荐）") {
+                if let row = confirmingSave {
+                    let target = row
+                    confirmingSave = nil
+                    commitSave(target, syncPrompt: true, syncMode: "inplace")
+                }
+            }
+            Button("AI 重写整套分镜") {
+                if let row = confirmingSave {
+                    let target = row
+                    confirmingSave = nil
+                    commitSave(target, syncPrompt: true, syncMode: "rewrite")
+                }
+            }
             if let row = confirmingSave, hasPromptEdits(row) {
                 Button("仅保存当前内容") {
                     let target = row
@@ -131,15 +153,9 @@ struct VideoTasksView: View {
                     commitSave(target, syncPrompt: false)
                 }
             }
-            Button("确定") {
-                if let row = confirmingSave {
-                    let target = row
-                    confirmingSave = nil
-                    commitSave(target, syncPrompt: true)
-                }
-            }
+            Button("取消", role: .cancel) {}
         } message: {
-            Text("口播文案已修改，确定后将保存并同步更新视频提示词。")
+            Text("口播文案已修改。「秒同步台词」会立刻把提示词里的台词和时长替换为最新文案并保留原镜头；如果画面剧情也大改，可选「AI 重写整套分镜」。")
         }
         .sheet(
             isPresented: Binding(
@@ -223,8 +239,7 @@ struct VideoTasksView: View {
                     HStack(spacing: 7) {
                         if vm.canSubmitSingleVideo(row.job, in: row.run) {
                             Button(row.job.status == "failed" ? "重试视频" : "生视频") {
-                                activate(row)
-                                vm.runCurrentBatchVideos(onlyJobId: row.id)
+                                submitSingleVideo(row)
                             }
                         } else if row.canStop {
                             Button("停止") { vm.stopVideoTask(row.run.id) }
@@ -294,14 +309,38 @@ struct VideoTasksView: View {
         return edit.promptChanged
     }
 
-    private func commitSave(_ row: TaskRow, syncPrompt: Bool) {
+    private func commitSave(_ row: TaskRow, syncPrompt: Bool, syncMode: String = "inplace") {
         let draft = editableJob(row)
         Task {
-            let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: syncPrompt)
+            let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: syncPrompt, syncMode: syncMode)
             if ok {
                 edits.removeValue(forKey: row.id)
             }
         }
+    }
+
+    private func submitSingleVideo(_ row: TaskRow) {
+        if hasUnsavedEdits(row) {
+            let draft = editableJob(row)
+            let shouldSyncPrompt = hasCopyEdits(row) && !hasPromptEdits(row)
+            Task {
+                let ok = await vm.saveJobEdits(
+                    runId: row.run.id,
+                    job: draft,
+                    syncPrompt: shouldSyncPrompt,
+                    syncMode: "inplace"
+                )
+                guard ok else { return }
+                edits.removeValue(forKey: row.id)
+                if let latestRun = vm.batches.first(where: { $0.id == row.run.id }) {
+                    vm.currentBatch = latestRun
+                }
+                vm.runCurrentBatchVideos(onlyJobId: row.id)
+            }
+            return
+        }
+        activate(row)
+        vm.runCurrentBatchVideos(onlyJobId: row.id)
     }
 
     private func activate(_ row: TaskRow) {
@@ -349,11 +388,16 @@ struct VideoTasksView: View {
                 }
             },
             onSaveEdits: {
-                if hasCopyEdits(row) {
+                if hasCopyEdits(row) && hasPromptEdits(row) {
                     confirmingSave = row
+                } else if hasCopyEdits(row) {
+                    commitSave(row, syncPrompt: true, syncMode: "inplace")
                 } else {
                     commitSave(row, syncPrompt: false)
                 }
+            },
+            onRewriteStoryboard: {
+                commitSave(row, syncPrompt: true, syncMode: "rewrite")
             },
             onDiscardEdits: {
                 edits.removeValue(forKey: row.id)
@@ -364,11 +408,12 @@ struct VideoTasksView: View {
             onSelectOutfit: { activate(row); vm.assignManualOutfit(jobId: row.id, outfit: $0) },
             onPlay: { activate(row); vm.playPreviewVideo(path: $0) },
             onReveal: { vm.revealInFinder(path: $0) },
-            onRetrySingle: { activate(row); vm.runCurrentBatchVideos(onlyJobId: row.id) },
+            onRetrySingle: { submitSingleVideo(row) },
             onDeleteSingle: { deleting = row },
             onOpenPostEdit: { activate(row); vm.openPostEditSheet(for: row.id) },
             onRegenerateCopy: { id, onlyStage2 in
                 activate(row)
+                edits.removeValue(forKey: row.id)
                 vm.regenerateJobWithSkeleton(jobId: row.id, skeletonId: id, onlyStage2: onlyStage2)
             }
         )
@@ -524,6 +569,7 @@ private struct JobCardView: View {
     let onStop: (() -> Void)?
     let onToggleExpand: () -> Void
     let onSaveEdits: () -> Void
+    let onRewriteStoryboard: () -> Void
     let onDiscardEdits: () -> Void
     let onReviewInDirector: () -> Void
     let onSelectOutfit: (WardrobeOutfit?) -> Void
@@ -1020,9 +1066,20 @@ private struct JobCardView: View {
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
-                    Text("视频提示词（\(job.videoPrompt.count) 字 · 可直接修改）")
-                        .font(.caption.bold())
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 6) {
+                        Text("视频提示词（\(job.videoPrompt.count) 字 · 可直接修改）")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                        if hasCopyChanges {
+                            Text("文案已改 · 点保存或生视频自动同步")
+                                .font(.system(size: 10, weight: .semibold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.14))
+                                .foregroundColor(.orange)
+                                .clipShape(Capsule())
+                        }
+                    }
                     TextEditor(text: $job.videoPrompt)
                         .font(.caption.monospaced())
                         .frame(height: 220)
@@ -1039,13 +1096,26 @@ private struct JobCardView: View {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.system(size: 11, weight: .semibold))
                                 }
-                                Text(isSaving ? (hasCopyChanges ? "保存并更新提示词中…" : "保存中…") : "保存修改")
+                                Text(isSaving
+                                     ? (hasCopyChanges ? "同步提示词中…" : "保存中…")
+                                     : (hasCopyChanges ? "保存并同步提示词" : "保存修改"))
                                     .font(.caption.bold())
                             }
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(!hasUnsavedChanges || isSaving)
+
+                        if hasCopyChanges {
+                            Button(action: onRewriteStoryboard) {
+                                Label("AI 重写分镜", systemImage: "sparkles")
+                                    .font(.caption.bold())
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(isSaving)
+                            .help("先保存当前文案，再调用大模型按新文案重新设计整套分镜与镜头")
+                        }
 
                         if hasUnsavedChanges {
                             Button("还原", action: onDiscardEdits)

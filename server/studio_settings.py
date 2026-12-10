@@ -10,6 +10,7 @@ from typing import Any
 from plugins.custom.libtv_cli import (
     DEFAULT_CREDIT_UNIT_PRICE_CNY,
     default_model_credit_rates,
+    default_model_discounts,
 )
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -26,6 +27,7 @@ def default_studio_settings() -> dict[str, Any]:
     return {
         "credit_unit_price_cny": dict(DEFAULT_CREDIT_UNIT_PRICE_CNY),
         "model_credit_rates": default_model_credit_rates(),
+        "model_discounts": default_model_discounts(),
         "default_host_share_tenths": 5,
         "auto_export_subtitles": True,
     }
@@ -59,6 +61,16 @@ def _merge_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
                         target[str(res_key).lower()] = round(fval, 3)
                 except (TypeError, ValueError):
                     pass
+
+    raw_discounts = raw.get("model_discounts")
+    if isinstance(raw_discounts, dict):
+        for mid, val in raw_discounts.items():
+            try:
+                fval = float(val)
+                if 0.0 <= fval <= 1.0:
+                    merged["model_discounts"][str(mid)] = round(fval, 4)
+            except (TypeError, ValueError):
+                pass
 
     if "default_host_share_tenths" in raw:
         try:
@@ -97,6 +109,11 @@ def save_studio_settings(payload: dict[str, Any], workspace_dir: Path | None = N
             if isinstance(res_map, dict):
                 merged_rates.setdefault(str(mid), {}).update(res_map)
         combined["model_credit_rates"] = merged_rates
+    if isinstance(payload.get("model_discounts"), dict):
+        combined["model_discounts"] = {
+            **current.get("model_discounts", {}),
+            **payload["model_discounts"],
+        }
     for k in ("default_host_share_tenths", "auto_export_subtitles"):
         if k in payload:
             combined[k] = payload[k]

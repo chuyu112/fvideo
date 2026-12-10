@@ -124,15 +124,16 @@ struct SettingsSheet: View {
     // MARK: - 2. LibTV 主力 / 替补模型每秒积分费率表
 
     private var modelCreditRatesSection: some View {
-        GroupBox(label: Label("LibTV 模型每秒积分费率（可按实扣随时微调）", systemImage: "film.stack")) {
+        GroupBox(label: Label("LibTV 模型每秒积分费率 & 折扣（可按实扣随时微调）", systemImage: "film.stack")) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("主力模型：Seedance 2.5 Flash · MAGI-2 · HappyWan")
+                    Text("主力模型：Seedance 2.5 Flash · MAGI-2 · HappyWan（折扣填 10 = 原价，5 = 5折，7.5 = 7.5折）")
                         .font(.caption.bold())
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("恢复默认费率") {
                         draft.modelCreditRates = StudioAppSettings.defaults.modelCreditRates
+                        draft.modelDiscounts = StudioAppSettings.defaults.modelDiscounts
                     }
                     .controlSize(.mini)
                 }
@@ -154,13 +155,15 @@ struct SettingsSheet: View {
     }
 
     private func modelRateRow(_ model: VideoModelSpec) -> some View {
-        HStack(spacing: 10) {
+        let currentDisc = min(1.0, max(0.0, draft.modelDiscounts[model.id] ?? 1.0))
+        let isDiscounted = currentDisc < 0.999
+        return HStack(spacing: 8) {
             Text(model.name)
                 .font(.caption.bold())
-                .frame(width: 145, alignment: .leading)
+                .frame(width: 132, alignment: .leading)
             ForEach(model.resolutions, id: \.self) { res in
                 let key = res.lowercased()
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Text(res.uppercased())
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -181,13 +184,35 @@ struct SettingsSheet: View {
                     ))
                     .textFieldStyle(.roundedBorder)
                     .font(.system(size: 11).monospacedDigit())
-                    .frame(width: 54)
-                    Text("分/秒")
+                    .frame(width: 48)
+                    Text("分/s")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            HStack(spacing: 3) {
+                Text("折扣")
+                    .font(.caption2.weight(isDiscounted ? .bold : .regular))
+                    .foregroundStyle(isDiscounted ? .orange : .secondary)
+                TextField("10", text: Binding(
+                    get: {
+                        let zhe = (min(1.0, max(0.0, draft.modelDiscounts[model.id] ?? 1.0)) * 10.0 * 100).rounded() / 100.0
+                        return String(format: "%.3g", zhe)
+                    },
+                    set: { raw in
+                        if let zhe = Double(raw.trimmingCharacters(in: .whitespaces)), zhe >= 0, zhe <= 10 {
+                            draft.modelDiscounts[model.id] = (zhe / 10.0 * 10000).rounded() / 10000.0
+                        }
+                    }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 11, weight: isDiscounted ? .bold : .regular).monospacedDigit())
+                .frame(width: 42)
+                Text("折")
+                    .font(.caption2)
+                    .foregroundStyle(isDiscounted ? .orange : .secondary)
+            }
         }
     }
 

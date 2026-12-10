@@ -486,8 +486,8 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
     },
     {
         "id": "bulk_trays",
-        "name": "批量满盘货盘",
-        "copy_hint": "突出一排排黑绒货盘、几十只同圈口手镯或挂件批量摆开横向对比的爽感。",
+        "name": "批量现货横比",
+        "copy_hint": "自然聊出几十只同圈口手镯、挂件一盘盘摆开随便对比的爽感。",
         "visual_guide": "满盘批量货盘实拍：成排黑绒托盘整齐码放几十只同品类手镯/挂件，方便一眼横向对比种水。",
     },
     {
@@ -892,14 +892,14 @@ def build_clean_stage1_prompt(
 {angle_block}{showroom_pool_block}
 
 【本次任务】
-目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}，不要用具体城市名）
+目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜自然带出国家/地区名：{opening_markers}，不要用具体城市名）
 语言口吻：{lang_line}
 {role_line}
 时长节奏：{duration_rule}（含末尾 1 秒微笑定格）{extra_block}
 
 【写作抓手与极简底线（仅此一次）】
 {rule1}
-2. 唯一底线：品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料说缅甸天然翡翠（不说广东/四会源头），不写同款/省一半/免费/网购/线上下单/阿拉伯数字，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
+2. 唯一底线：品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
 3. 输出 JSON：先写 title 和整篇 copywriting，再按自然句界原样拆为 guest_copy / pivot_line / spokesperson_copy（三段直拼等于 copywriting）；附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）及 english_copywriting（按自然短句 1 对 1 对应的精简电影感英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry）。"""
 
 

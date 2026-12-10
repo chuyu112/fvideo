@@ -3558,47 +3558,11 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
     if not text:
         return text
     out = text
-    # Convert question marks silently without forcing LLM retry
-    out = re.sub(r"[?？](?=\s*$)", "！", out)
-    out = re.sub(r"[?？]", "，", out)
     # Fix mechanical wording slips deterministically
     replacements = (
         ("中國台灣", "台灣"), ("中國臺灣", "台灣"), ("中国台湾", "台湾"),
         ("家人們", "姐姐們"), ("家人们", "姐姐们"),
-        ("廣東源頭", "緬甸源頭"), ("广东源头", "缅甸源头"),
-        ("四會源頭", "緬甸源頭"), ("四会源头", "缅甸源头"),
         ("A貨", "天然真翡翠"), ("A货", "天然真翡翠"), ("a货", "天然真翡翠"),
-        ("評論區扣", "底下留言"), ("评论区扣", "底下留言"),
-        ("工廠價", "源頭價"), ("工厂价", "源头价"),
-        ("愛玉", "愛翡翠"), ("爱玉", "爱翡翠"),
-        ("買玉", "買翡翠"), ("买玉", "买翡翠"),
-        ("挑玉", "挑翡翠"), ("選玉", "選翡翠"), ("选玉", "选翡翠"),
-        ("戴玉", "戴翡翠"), ("好玉", "好翡翠"), ("美玉", "好翡翠"),
-        ("玉石", "翡翠"), ("玉友", "翠友"),
-        ("這塊玉", "這塊翡翠"), ("这块玉", "这块翡翠"),
-        ("這件玉", "這件翡翠"), ("这件玉", "这件翡翠"),
-        # Deterministic compliance post-repair (lets Stage-1 write naturally without ban-list anxiety)
-        ("免費發", "發"), ("免费发", "发"),
-        ("免費領", "領"), ("免费领", "领"),
-        ("免費送", "送"), ("免费送", "送"),
-        ("免費看", "看"), ("免费看", "看"),
-        ("免費寄", "寄"), ("免费寄", "寄"),
-        ("免費", ""), ("免费", ""),
-        ("省快一半", "實惠不少" if is_trad else "实惠不少"),
-        ("省一半", "實惠不少" if is_trad else "实惠不少"),
-        ("同款", "同級" if is_trad else "同级"),
-        ("線上下單", "看貨對比" if is_trad else "看货对比"),
-        ("线上下单", "看货对比"),
-        ("線上直賣", "源頭直營" if is_trad else "源头直营"),
-        ("线上直卖", "源头直营"),
-        ("線上挑好", "看貨對比" if is_trad else "看货对比"),
-        ("线上挑好", "看货对比"),
-        ("線上選好", "看貨對比" if is_trad else "看货对比"),
-        ("线上选好", "看货对比"),
-        ("網上買", "挑翡翠" if is_trad else "挑翡翠"),
-        ("网上买", "挑翡翠"),
-        ("網購", "看貨" if is_trad else "看货"),
-        ("网购", "看货"),
     )
     for old, new in replacements:
         if old in out:
@@ -3609,6 +3573,37 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
     return out
 
 
+_REGION_VERB_START_RE = re.compile(
+    r"^(?:买|買|挑|选|選|逛|找|看|试|試|想|别|別|不要|千万|千萬|真别|真別|先|再|去|来|來|"
+    r"第一次|头一回|頭一回|唔好|咪|點|怎么|怎麼|原来|原來|终于|終於|差点|差點|千万别|千萬別)"
+)
+
+
+def _smooth_region_comma_prefix(text: str, profile: RegionProfile) -> str:
+    """Remove robotic '新加坡，xxx' / '台湾，xxx' comma-tag openings deterministically without adding LLM rules."""
+    cleaned = text.strip()
+    if not cleaned:
+        return cleaned
+    markers = sorted(
+        {m.strip() for m in (*profile.region_markers, profile.name) if m and m.strip()},
+        key=len,
+        reverse=True,
+    )
+    if not markers:
+        return cleaned
+    pat = re.compile(rf"^({'|'.join(re.escape(m) for m in markers)})[，,、]+\s*(.+)$")
+    m = pat.match(cleaned)
+    if not m:
+        return cleaned
+    region, rest = m.group(1), m.group(2).strip()
+    if not rest:
+        return cleaned
+    if _REGION_VERB_START_RE.match(rest):
+        prep = "喺" if is_cantonese_profile(profile) else "在"
+        return f"{prep}{region}{rest}"
+    return f"{region}{rest}"
+
+
 def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[str, Any]:
     """Deterministically repair mechanical typos (digits, ?, banned word slips) so great try=1 copy never retries."""
     cleaned = dict(item)
@@ -3616,6 +3611,9 @@ def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[s
     for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword"):
         if isinstance(cleaned.get(field), str) and cleaned[field].strip():
             cleaned[field] = _sanitize_spoken_field(cleaned[field], is_trad=is_trad)
+    for field in ("title", "hook", "guest_copy"):
+        if isinstance(cleaned.get(field), str) and cleaned[field].strip():
+            cleaned[field] = _smooth_region_comma_prefix(cleaned[field], profile)
     # Silently ensure closing brand slogan if LLM omitted it while writing naturally
     spokes = str(cleaned.get("spokesperson_copy") or "").strip()
     if spokes and "拾美好" not in spokes:
@@ -3625,7 +3623,10 @@ def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[s
     if all(cleaned.get(f) for f in SKELETON_COPY_FIELDS):
         cleaned["copywriting"] = combine_skeleton_copy(cleaned)
     elif isinstance(cleaned.get("copywriting"), str):
-        cleaned["copywriting"] = _sanitize_spoken_field(cleaned["copywriting"], is_trad=is_trad)
+        cleaned["copywriting"] = _smooth_region_comma_prefix(
+            _sanitize_spoken_field(cleaned["copywriting"], is_trad=is_trad),
+            profile,
+        )
     # Keep hook aligned with start of sanitized guest_copy
     guest = str(cleaned.get("guest_copy") or "").strip()
     hook = str(cleaned.get("hook") or "").strip()
@@ -3901,6 +3902,40 @@ def validate_stage1_copy(
     return issues
 
 
+def _split_copy_sentence_acts(copy_text: str) -> tuple[str, str, str]:
+    """Split arbitrary single-paragraph spoken copy cleanly into 3 sentence-aligned acts."""
+    text = re.sub(r"\s+", " ", copy_text).strip()
+    if not text:
+        return ("", "", "")
+    lines = [line.strip() for line in copy_text.strip().splitlines() if line.strip()]
+    if len(lines) == 3:
+        return (lines[0], lines[1], lines[2])
+    sentences = [s.strip() for s in re.findall(r"[^。！？!?；;\n]+[。！？!?；;\n]?", text) if s.strip()]
+    if len(sentences) >= 3:
+        total = sum(len(s) for s in sentences)
+        act1_cut = 1
+        acc = len(sentences[0])
+        while act1_cut < len(sentences) - 2 and acc < total * 0.28:
+            acc += len(sentences[act1_cut])
+            act1_cut += 1
+        act2_cut = act1_cut + 1
+        acc2 = len(sentences[act1_cut])
+        while act2_cut < len(sentences) - 1 and (acc + acc2) < total * 0.72:
+            acc2 += len(sentences[act2_cut])
+            act2_cut += 1
+        return (
+            "".join(sentences[:act1_cut]).strip(),
+            "".join(sentences[act1_cut:act2_cut]).strip(),
+            "".join(sentences[act2_cut:]).strip(),
+        )
+    n = len(text)
+    if n < 3:
+        return (text, text, text)
+    c1 = max(1, round(n * 0.30))
+    c2 = max(c1 + 1, min(n - 1, round(n * 0.72)))
+    return (text[:c1].strip(), text[c1:c2].strip(), text[c2:].strip())
+
+
 def apply_skeleton_copy_edits(item: dict[str, Any], edits: dict[str, Any]) -> dict[str, Any]:
     """Map edits in the combined editor back onto the confirmed three spoken sections."""
     updated = dict(item)
@@ -3908,22 +3943,31 @@ def apply_skeleton_copy_edits(item: dict[str, Any], edits: dict[str, Any]) -> di
     if isinstance(edited, str) and edited != str(item.get("copywriting") or ""):
         parts = [str(item.get(field) or "") for field in SKELETON_COPY_FIELDS]
         explicit_lines = [line.strip() for line in edited.strip().splitlines() if line.strip()]
+        mapped_from_copy = False
         if len(explicit_lines) == 3:
             updated.update(zip(SKELETON_COPY_FIELDS, explicit_lines, strict=True))
+            mapped_from_copy = True
         elif all(parts):
             previous = "".join(parts)
-            cuts = (len(parts[0]), len(parts[0]) + len(parts[1]))
-            projected = []
-            edits_map = SequenceMatcher(None, previous, edited, autojunk=False).get_opcodes()
-            for cut in cuts:
-                for _, old_start, old_end, new_start, new_end in edits_map:
-                    if old_start <= cut <= old_end and old_end > old_start:
-                        fraction = (cut - old_start) / (old_end - old_start)
-                        projected.append(round(new_start + fraction * (new_end - new_start)))
-                        break
-            if len(projected) == 2:
-                first, second = projected
-                updated.update(zip(SKELETON_COPY_FIELDS, (edited[:first], edited[first:second], edited[second:]), strict=True))
+            matcher = SequenceMatcher(None, previous, edited, autojunk=False)
+            if matcher.ratio() >= 0.45:
+                cuts = (len(parts[0]), len(parts[0]) + len(parts[1]))
+                projected: list[int] = []
+                edits_map = matcher.get_opcodes()
+                for cut in cuts:
+                    for _, old_start, old_end, new_start, new_end in edits_map:
+                        if old_start <= cut <= old_end and old_end > old_start:
+                            fraction = (cut - old_start) / (old_end - old_start)
+                            projected.append(round(new_start + fraction * (new_end - new_start)))
+                            break
+                if len(projected) == 2 and 0 < projected[0] < projected[1] < len(edited):
+                    first, second = projected
+                    updated.update(
+                        zip(SKELETON_COPY_FIELDS, (edited[:first], edited[first:second], edited[second:]), strict=True)
+                    )
+                    mapped_from_copy = True
+        if not mapped_from_copy and edited.strip():
+            updated.update(zip(SKELETON_COPY_FIELDS, _split_copy_sentence_acts(edited), strict=True))
     for field in SKELETON_COPY_FIELDS:
         if edits.get(field) is not None:
             updated[field] = edits[field]
