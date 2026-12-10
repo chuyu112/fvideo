@@ -26,6 +26,8 @@ def settings_path(workspace_dir: Path | None = None) -> Path:
 def default_studio_settings() -> dict[str, Any]:
     return {
         "credit_unit_price_cny": dict(DEFAULT_CREDIT_UNIT_PRICE_CNY),
+        "libtv_package_price_cny": 736.0,
+        "libtv_package_credits": 92000.0,
         "model_credit_rates": default_model_credit_rates(),
         "model_discounts": default_model_discounts(),
         "default_host_share_tenths": 5,
@@ -47,6 +49,22 @@ def _merge_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
                     merged["credit_unit_price_cny"][str(plat)] = round(fval, 6)
             except (TypeError, ValueError):
                 pass
+
+    if "libtv_package_price_cny" in raw:
+        try:
+            fval = float(raw["libtv_package_price_cny"])
+            if fval >= 0:
+                merged["libtv_package_price_cny"] = round(fval, 2)
+        except (TypeError, ValueError):
+            pass
+
+    if "libtv_package_credits" in raw:
+        try:
+            fval = float(raw["libtv_package_credits"])
+            if fval > 0:
+                merged["libtv_package_credits"] = round(fval, 2)
+        except (TypeError, ValueError):
+            pass
 
     raw_rates = raw.get("model_credit_rates")
     if isinstance(raw_rates, dict):
@@ -114,7 +132,12 @@ def save_studio_settings(payload: dict[str, Any], workspace_dir: Path | None = N
             **current.get("model_discounts", {}),
             **payload["model_discounts"],
         }
-    for k in ("default_host_share_tenths", "auto_export_subtitles"):
+    for k in (
+        "libtv_package_price_cny",
+        "libtv_package_credits",
+        "default_host_share_tenths",
+        "auto_export_subtitles",
+    ):
         if k in payload:
             combined[k] = payload[k]
 

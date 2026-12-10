@@ -1,10 +1,15 @@
+import AppKit
 import SwiftUI
 
 struct SettingsSheet: View {
     @ObservedObject var vm: AppViewModel
     @State private var draft: StudioAppSettings = .defaults
+    @State private var unitPriceTexts: [String: String] = [:]
+    @State private var rateTexts: [String: String] = [:]
+    @State private var discountTexts: [String: String] = [:]
     @State private var packagePriceText: String = "736"
     @State private var packageCreditsText: String = "92000"
+    @State private var hasLocalEdits: Bool = false
 
     private var libtvPrimaryModels: [VideoModelSpec] {
         let libtv = vm.models.filter { $0.platform == "libtv" }
@@ -27,6 +32,8 @@ struct SettingsSheet: View {
                 if vm.isSavingSettings { ProgressView().controlSize(.small) }
                 Button("取消") { vm.showSettings = false }
                 Button("保存设置") {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    flushAllTextFieldsToDraft()
                     vm.saveStudioSettings(draft)
                     vm.showSettings = false
                 }
@@ -49,7 +56,78 @@ struct SettingsSheet: View {
         .padding(18)
         .frame(width: 720, height: 640)
         .onAppear {
-            draft = vm.studioSettings
+            loadFromSettings(vm.studioSettings)
+        }
+        .onChange(of: vm.studioSettings) { latest in
+            if !hasLocalEdits {
+                loadFromSettings(latest)
+            }
+        }
+    }
+
+    private func formatNumber(_ v: Double, maxDecimals: Int = 6) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.usesGroupingSeparator = false
+        f.minimumFractionDigits = 0
+        f.maximumFractionDigits = maxDecimals
+        return f.string(from: NSNumber(value: v)) ?? String(format: "%.\(maxDecimals)g", v)
+    }
+
+    private func loadFromSettings(_ s: StudioAppSettings) {
+        draft = s
+        hasLocalEdits = false
+        unitPriceTexts = [
+            "libtv": formatNumber(s.creditUnitPriceCny["libtv"] ?? 0.008, maxDecimals: 6),
+            "dreamina": formatNumber(s.creditUnitPriceCny["dreamina"] ?? 0.01, maxDecimals: 6),
+            "flova": formatNumber(s.creditUnitPriceCny["flova"] ?? 0.05, maxDecimals: 6),
+        ]
+        packagePriceText = formatNumber(s.libtvPackagePriceCny, maxDecimals: 2)
+        packageCreditsText = formatNumber(s.libtvPackageCredits, maxDecimals: 2)
+        var rTexts: [String: String] = [:]
+        var dTexts: [String: String] = [:]
+        for model in vm.models where model.platform == "libtv" {
+            for res in model.resolutions {
+                let key = res.lowercased()
+                let val = s.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
+                rTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
+            }
+            let zhe = (min(1.0, max(0.0, s.modelDiscounts[model.id] ?? 1.0)) * 10.0 * 100).rounded() / 100.0
+            dTexts[model.id] = formatNumber(zhe, maxDecimals: 2)
+        }
+        rateTexts = rTexts
+        discountTexts = dTexts
+    }
+
+    private func flushAllTextFieldsToDraft() {
+        for plat in ["libtv", "dreamina", "flova"] {
+            if let raw = unitPriceTexts[plat],
+               let parsed = Double(raw.trimmingCharacters(in: .whitespaces)),
+               parsed >= 0 {
+                draft.creditUnitPriceCny[plat] = (parsed * 1_000_000).rounded() / 1_000_000
+            }
+        }
+        if let pPrice = Double(packagePriceText.trimmingCharacters(in: .whitespaces)), pPrice >= 0 {
+            draft.libtvPackagePriceCny = (pPrice * 100).rounded() / 100
+        }
+        if let pCredits = Double(packageCreditsText.trimmingCharacters(in: .whitespaces)), pCredits > 0 {
+            draft.libtvPackageCredits = (pCredits * 100).rounded() / 100
+        }
+        for (compound, raw) in rateTexts {
+            let parts = compound.split(separator: "|", maxSplits: 1)
+            guard parts.count == 2,
+                  let parsed = Double(raw.trimmingCharacters(in: .whitespaces)),
+                  parsed >= 0 else { continue }
+            let mid = String(parts[0])
+            let resKey = String(parts[1])
+            var m = draft.modelCreditRates[mid] ?? [:]
+            m[resKey] = (parsed * 1000).rounded() / 1000
+            draft.modelCreditRates[mid] = m
+        }
+        for (mid, raw) in discountTexts {
+            if let zhe = Double(raw.trimmingCharacters(in: .whitespaces)), zhe >= 0, zhe <= 10 {
+                draft.modelDiscounts[mid] = (zhe / 10.0 * 10000).rounded() / 10000.0
+            }
         }
     }
 
@@ -71,22 +149,44 @@ struct SettingsSheet: View {
                     Text("LibTV 套餐快速换算：")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    TextField("套餐总价(元)", text: $packagePriceText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 82)
+                    TextField("套餐总价(元)", text: Binding(
+                        get: { packagePriceText },
+                        set: { newVal in
+                            hasLocalEdits = true
+                            packagePriceText = newVal
+                            if let p = Double(newVal.trimmingCharacters(in: .whitespaces)), p >= 0 {
+                                draft.libtvPackagePriceCny = p
+                            }
+                        }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 82)
                     Text("元 ÷")
                         .font(.caption)
-                    TextField("总积分", text: $packageCreditsText)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 90)
+                    TextField("总积分", text: Binding(
+                        get: { packageCreditsText },
+                        set: { newVal in
+                            hasLocalEdits = true
+                            packageCreditsText = newVal
+                            if let c = Double(newVal.trimmingCharacters(in: .whitespaces)), c > 0 {
+                                draft.libtvPackageCredits = c
+                            }
+                        }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 90)
                     Text("积分")
                         .font(.caption)
                     Button("套用到 LibTV 单价") {
                         if let totalPrice = Double(packagePriceText.trimmingCharacters(in: .whitespaces)),
                            let totalCredits = Double(packageCreditsText.trimmingCharacters(in: .whitespaces)),
                            totalPrice >= 0, totalCredits > 0 {
+                            hasLocalEdits = true
                             let perCredit = (totalPrice / totalCredits * 1_000_000).rounded() / 1_000_000
+                            draft.libtvPackagePriceCny = totalPrice
+                            draft.libtvPackageCredits = totalCredits
                             draft.creditUnitPriceCny["libtv"] = perCredit
+                            unitPriceTexts["libtv"] = formatNumber(perCredit, maxDecimals: 6)
                         }
                     }
                     .controlSize(.small)
@@ -107,10 +207,13 @@ struct SettingsSheet: View {
             Text(title).font(.caption.bold())
             TextField("0.008", text: Binding(
                 get: {
+                    if let txt = unitPriceTexts[platform] { return txt }
                     let v = draft.creditUnitPriceCny[platform] ?? (platform == "libtv" ? 0.008 : 0.01)
-                    return String(format: "%.6g", v)
+                    return formatNumber(v, maxDecimals: 6)
                 },
                 set: { raw in
+                    hasLocalEdits = true
+                    unitPriceTexts[platform] = raw
                     if let parsed = Double(raw.trimmingCharacters(in: .whitespaces)), parsed >= 0 {
                         draft.creditUnitPriceCny[platform] = parsed
                     }
@@ -132,8 +235,17 @@ struct SettingsSheet: View {
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("恢复默认费率") {
+                        hasLocalEdits = true
                         draft.modelCreditRates = StudioAppSettings.defaults.modelCreditRates
                         draft.modelDiscounts = StudioAppSettings.defaults.modelDiscounts
+                        for model in vm.models where model.platform == "libtv" {
+                            for res in model.resolutions {
+                                let key = res.lowercased()
+                                let val = draft.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
+                                rateTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
+                            }
+                            discountTexts[model.id] = "10"
+                        }
                     }
                     .controlSize(.mini)
                 }
@@ -163,18 +275,22 @@ struct SettingsSheet: View {
                 .frame(width: 132, alignment: .leading)
             ForEach(model.resolutions, id: \.self) { res in
                 let key = res.lowercased()
+                let compound = "\(model.id)|\(key)"
                 HStack(spacing: 3) {
                     Text(res.uppercased())
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     TextField("12", text: Binding(
                         get: {
+                            if let txt = rateTexts[compound] { return txt }
                             let val = draft.modelCreditRates[model.id]?[key]
                                 ?? model.creditsPerSec?[key]
                                 ?? 12.0
-                            return String(format: "%.4g", val)
+                            return formatNumber(val, maxDecimals: 3)
                         },
                         set: { raw in
+                            hasLocalEdits = true
+                            rateTexts[compound] = raw
                             if let parsed = Double(raw.trimmingCharacters(in: .whitespaces)), parsed >= 0 {
                                 var m = draft.modelCreditRates[model.id] ?? [:]
                                 m[key] = parsed
@@ -197,10 +313,13 @@ struct SettingsSheet: View {
                     .foregroundStyle(isDiscounted ? .orange : .secondary)
                 TextField("10", text: Binding(
                     get: {
+                        if let txt = discountTexts[model.id] { return txt }
                         let zhe = (min(1.0, max(0.0, draft.modelDiscounts[model.id] ?? 1.0)) * 10.0 * 100).rounded() / 100.0
-                        return String(format: "%.3g", zhe)
+                        return formatNumber(zhe, maxDecimals: 2)
                     },
                     set: { raw in
+                        hasLocalEdits = true
+                        discountTexts[model.id] = raw
                         if let zhe = Double(raw.trimmingCharacters(in: .whitespaces)), zhe >= 0, zhe <= 10 {
                             draft.modelDiscounts[model.id] = (zhe / 10.0 * 10000).rounded() / 10000.0
                         }

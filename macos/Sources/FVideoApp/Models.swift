@@ -572,6 +572,8 @@ struct RegionOption: Identifiable, Codable, Hashable {
 
 struct StudioAppSettings: Codable, Equatable {
     var creditUnitPriceCny: [String: Double]
+    var libtvPackagePriceCny: Double
+    var libtvPackageCredits: Double
     var modelCreditRates: [String: [String: Double]]
     var modelDiscounts: [String: Double]
     var defaultHostShareTenths: Int
@@ -579,6 +581,8 @@ struct StudioAppSettings: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case creditUnitPriceCny = "credit_unit_price_cny"
+        case libtvPackagePriceCny = "libtv_package_price_cny"
+        case libtvPackageCredits = "libtv_package_credits"
         case modelCreditRates = "model_credit_rates"
         case modelDiscounts = "model_discounts"
         case defaultHostShareTenths = "default_host_share_tenths"
@@ -591,6 +595,8 @@ struct StudioAppSettings: Codable, Equatable {
             "dreamina": 0.01,
             "flova": 0.05,
         ],
+        libtvPackagePriceCny: 736,
+        libtvPackageCredits: 92000,
         modelCreditRates: [
             "seedance_2_5_flash": ["480p": 12, "720p": 24],
             "magi_2": ["1080p": 35],
@@ -615,12 +621,16 @@ struct StudioAppSettings: Codable, Equatable {
 
     init(
         creditUnitPriceCny: [String: Double] = StudioAppSettings.defaults.creditUnitPriceCny,
+        libtvPackagePriceCny: Double = 736,
+        libtvPackageCredits: Double = 92000,
         modelCreditRates: [String: [String: Double]] = StudioAppSettings.defaults.modelCreditRates,
         modelDiscounts: [String: Double] = StudioAppSettings.defaults.modelDiscounts,
         defaultHostShareTenths: Int = 5,
         autoExportSubtitles: Bool = true
     ) {
         self.creditUnitPriceCny = creditUnitPriceCny
+        self.libtvPackagePriceCny = libtvPackagePriceCny
+        self.libtvPackageCredits = libtvPackageCredits
         self.modelCreditRates = modelCreditRates
         self.modelDiscounts = modelDiscounts
         self.defaultHostShareTenths = defaultHostShareTenths
@@ -630,6 +640,8 @@ struct StudioAppSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         creditUnitPriceCny = (try? c.decode([String: Double].self, forKey: .creditUnitPriceCny)) ?? Self.defaults.creditUnitPriceCny
+        libtvPackagePriceCny = (try? c.decode(Double.self, forKey: .libtvPackagePriceCny)) ?? 736
+        libtvPackageCredits = (try? c.decode(Double.self, forKey: .libtvPackageCredits)) ?? 92000
         modelCreditRates = (try? c.decode([String: [String: Double]].self, forKey: .modelCreditRates)) ?? Self.defaults.modelCreditRates
         modelDiscounts = (try? c.decode([String: Double].self, forKey: .modelDiscounts)) ?? Self.defaults.modelDiscounts
         defaultHostShareTenths = (try? c.decode(Int.self, forKey: .defaultHostShareTenths)) ?? 5

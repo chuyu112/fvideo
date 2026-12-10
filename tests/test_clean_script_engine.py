@@ -591,6 +591,8 @@ def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_pat
     saved = save_studio_settings(
         {
             "credit_unit_price_cny": {"libtv": 0.01},
+            "libtv_package_price_cny": 3200,
+            "libtv_package_credits": 92000,
             "model_credit_rates": {"magi_2": {"1080p": 40.0}},
             "model_discounts": {"magi_2": 0.5},
         },
@@ -598,6 +600,8 @@ def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_pat
     )
     loaded = load_studio_settings(workspace_dir=tmp_path)
     assert loaded["credit_unit_price_cny"]["libtv"] == 0.01
+    assert loaded["libtv_package_price_cny"] == 3200.0
+    assert loaded["libtv_package_credits"] == 92000.0
     assert loaded["model_credit_rates"]["magi_2"]["1080p"] == 40.0
     assert loaded["model_discounts"]["magi_2"] == 0.5
 
