@@ -364,7 +364,7 @@ struct SettingsSheet: View {
                         .controlSize(.small)
                     Button("打开模板库文件") { vm.openProjectSubfolder("assets_library/skeletons.json") }
                         .controlSize(.small)
-                    Button("打开 69 条语料库") { vm.openProjectSubfolder("docs/101条锦蝉珠宝完整文案合集.md") }
+                    Button("打开 99 条语料库") { vm.openProjectSubfolder("docs/101条锦蝉珠宝完整文案合集.md") }
                         .controlSize(.small)
                 }
             }

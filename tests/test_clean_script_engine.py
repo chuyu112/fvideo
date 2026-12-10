@@ -320,35 +320,36 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
         sanitize_stage1_copy,
     )
 
-    # Curated source corpus keeps exact 69 valid finished-jade scripts (zero rough-stone/gambling)
+    # Curated source corpus keeps exact 99 valid finished-jade scripts (zero rough-stone/gambling)
     corpus = load_hit_originals_101()
-    assert len(corpus) == 69
+    assert len(corpus) == 99
     corpus_text = "\n".join(str(e.get("text") or "") for e in corpus)
     assert "幾百公斤小料子" not in corpus_text and "赌一把" not in corpus_text
+    assert "老苏" not in corpus_text and "老蘇" not in corpus_text
 
     # 3-level Content Template Library (一级母题 -> 二级母题 -> 可批量内容模板)
     lib = load_skeleton_library()
     sks = lib["skeletons"]
-    assert lib["catalogRevision"] == 5
-    assert lib["nextCustomSkeletonNumber"] == 27
+    assert lib["catalogRevision"] == 6
+    assert lib["nextCustomSkeletonNumber"] == 33
     assert [t["id"] for t in lib["themes"]] == ["showroom", "drama", "tvc"]
     assert all(len(t.get("blueprintSlots") or []) == 4 for t in lib["themes"])
     assert len(lib["subThemes"]) == 8
-    assert len(sks) == 26
+    assert len(sks) == 32
     showroom_host = [s for s in sks if s.get("subThemeId") == "showroom.host"]
     showroom_visitor = [s for s in sks if s.get("subThemeId") == "showroom.visitor"]
     drama_tpls = [s for s in sks if s.get("themeId") == "drama"]
     tvc_tpls = [s for s in sks if s.get("themeId") == "tvc"]
-    assert len(showroom_host) == 11 and all(s["enabled"] for s in showroom_host)
+    assert len(showroom_host) == 14 and all(s["enabled"] for s in showroom_host)
     assert len(showroom_visitor) == 9 and all(s["enabled"] for s in showroom_visitor)
-    assert len(drama_tpls) == 3 and len(tvc_tpls) == 3
+    assert len(drama_tpls) == 6 and len(tvc_tpls) == 3
     for s in sks:
         assert isinstance(s.get("copyBlueprint"), dict) and s["copyBlueprint"].get("slot_1")
         assert isinstance(s.get("visualBlueprint"), dict) and s["visualBlueprint"].get("shotFormula")
 
-    # Zero competitor names or outdated rules inside the 26 mass-production templates
+    # Zero competitor names or outdated rules inside the 32 mass-production templates
     serialized = json.dumps(sks, ensure_ascii=False)
-    for bad in ("锦蝉", "錦蟬", "老彭", "张圆圆", "蜜雪冰城", "广东四会", "廣東四會", "免费领", "免費領"):
+    for bad in ("锦蝉", "錦蟬", "老彭", "张圆圆", "張圓圓", "老苏", "老蘇", "蜜雪冰城", "广东四会", "廣東四會", "免费领", "免費領"):
         assert bad not in serialized
 
     # Legacy local workspace skeletons.json (catalogRevision missing/old) upgrades cleanly while preserving custom S51+
@@ -359,10 +360,24 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     legacy_local["skeletons"] = [dict(sks[0]), custom_s51]
     (tmp_path / "skeletons.json").write_text(json.dumps(legacy_local, ensure_ascii=False), encoding="utf-8")
     upgraded = load_skeleton_library(workspace_dir=tmp_path)
-    assert upgraded["catalogRevision"] == 5
+    assert upgraded["catalogRevision"] == 6
     assert upgraded["mode"] == "sequential"
-    assert len(upgraded["skeletons"]) == 27
+    assert len(upgraded["skeletons"]) == 33
     assert any(s["id"] == "S51" and s["name"] == "自定义爆款" for s in upgraded["skeletons"])
+
+    # Rev-5 local workspace with user custom S27 upgrades cleanly to Rev-6, auto-renumbering custom S27 -> S33
+    rev5_local = dict(lib)
+    rev5_local["catalogRevision"] = 5
+    rev5_local["nextCustomSkeletonNumber"] = 28
+    custom_s27 = dict(sks[0], id="S27", name="我的自建模板", shortTag="自建")
+    rev5_local["skeletons"] = [dict(s) for s in sks[:26]] + [custom_s27]
+    (tmp_path / "skeletons.json").write_text(json.dumps(rev5_local, ensure_ascii=False), encoding="utf-8")
+    upgraded_r5 = load_skeleton_library(workspace_dir=tmp_path)
+    assert upgraded_r5["catalogRevision"] == 6
+    assert len(upgraded_r5["skeletons"]) == 33
+    assert upgraded_r5["nextCustomSkeletonNumber"] == 34
+    assert any(s["id"] == "S27" and s["name"] == "小活也接的匠心服务" for s in upgraded_r5["skeletons"])
+    assert any(s["id"] == "S33" and s["name"] == "我的自建模板" for s in upgraded_r5["skeletons"])
 
     # Copy-only playbook strips visual/camera section from Stage-1
     copy_only_pb = load_copy_brain_playbook_notes(section="copy")
@@ -433,6 +448,15 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert "故事短剧类 → 送礼传家剧" in p_drama
     assert "第一幕 · 人物关系与冲突起势" in p_drama and "第四幕 · 爽点余韵与软带品牌" in p_drama
     assert "0–3s 抓停钩子" not in p_drama
+
+    # Newly added templates (S27 showroom.host, S30 dual-speaker drama) render cleanly into Stage-1
+    s27 = next(s for s in sks if s["id"] == "S27")
+    p_s27 = build_stage1_copywriter_prompt(profile=sg, skeleton=s27, library_meta=lib, duration=24)
+    assert "S27 · 小活也接的匠心服务｜展厅类 → 主理人类" in p_s27
+    s30 = next(s for s in sks if s["id"] == "S30")
+    p_s30 = build_stage1_copywriter_prompt(profile=sg, skeleton=s30, library_meta=lib, duration=26)
+    assert "S30 · 度假老客连线留货｜故事短剧类 → 送礼传家剧" in p_s30
+    assert "富婆：" in p_s30 and "花花：" in p_s30
 
     # TVC template (S24) uses its own 4-shot cinema slots & sparse-narration pacing (NOT showroom broadcast!)
     s24 = next(s for s in sks if s["id"] == "S24")

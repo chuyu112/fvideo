@@ -3217,7 +3217,7 @@ final class AppViewModel: ObservableObject {
         let count = config.skeletons.filter(\.enabled).count
         skeletonNextIndex = count > 0 ? max(0, config.nextSequentialIndex) % count : 0
         nextCustomSkeletonNumber = max(
-            config.nextCustomSkeletonNumber ?? 27,
+            config.nextCustomSkeletonNumber ?? 33,
             (config.skeletons.compactMap { Int($0.id.dropFirst()) }.max() ?? 26) + 1
         )
     }

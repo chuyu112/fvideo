@@ -2560,13 +2560,30 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
             builtin_rev = int(builtin.get("catalogRevision", 0)) if builtin is not None else 0
             local_rev = int(local_lib.get("catalogRevision", 0))
             if builtin is not None and builtin_rev > local_rev:
-                # Official catalog upgraded (e.g. legacy 50 -> 3-level 26-template catalog):
-                # replace stale built-in templates while preserving user's mode, custom themes/subThemes, & custom S51+/S27+ templates.
-                custom_threshold = 51 if local_rev < 3 else (21 if local_rev == 3 else int(builtin.get("nextCustomSkeletonNumber", 27)))
-                user_customs = [
-                    s for s in local_lib["skeletons"]
-                    if (int(s["id"][1:]) if s["id"][1:].isdigit() else 0) >= custom_threshold
-                ]
+                # Official catalog upgraded (e.g. legacy 50 -> rev 5 26-template -> rev 6 32-template catalog):
+                # replace stale built-in templates while preserving user's mode, custom themes/subThemes, & custom templates.
+                if local_rev < 3:
+                    custom_threshold = 51
+                elif local_rev == 3:
+                    custom_threshold = 21
+                elif local_rev in (4, 5):
+                    custom_threshold = 27
+                else:
+                    custom_threshold = int(builtin.get("nextCustomSkeletonNumber", 33))
+                builtin_ids = {s["id"] for s in builtin["skeletons"]}
+                next_free = int(builtin.get("nextCustomSkeletonNumber", 33))
+                user_customs = []
+                for s in local_lib["skeletons"]:
+                    num = int(s["id"][1:]) if s["id"][1:].isdigit() else 0
+                    if num >= custom_threshold:
+                        item = dict(s)
+                        if item["id"] in builtin_ids:
+                            while f"S{next_free:02d}" in builtin_ids:
+                                next_free += 1
+                            item["id"] = f"S{next_free:02d}"
+                            next_free += 1
+                        builtin_ids.add(item["id"])
+                        user_customs.append(item)
                 upgraded = dict(builtin)
                 upgraded["mode"] = normalize_skeleton_mode(local_lib.get("mode"))
                 builtin_theme_ids = {t["id"] for t in (builtin.get("themes") or []) if isinstance(t, dict)}
@@ -2580,7 +2597,7 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                 if user_customs:
                     upgraded["skeletons"] = list(builtin["skeletons"]) + user_customs
                     max_num = max(int(s["id"][1:]) for s in upgraded["skeletons"] if s["id"][1:].isdigit())
-                    upgraded["nextCustomSkeletonNumber"] = max(int(builtin.get("nextCustomSkeletonNumber", 27)), max_num + 1)
+                    upgraded["nextCustomSkeletonNumber"] = max(int(builtin.get("nextCustomSkeletonNumber", 33)), max_num + 1)
                 return _validate_skeleton_library(upgraded)
             if builtin is None or local.stat().st_mtime > SKELETON_LIBRARY_PATH.stat().st_mtime:
                 if builtin is not None:
@@ -3255,6 +3272,8 @@ _HIT_ORIGINALS_BRAND_SWAPS: tuple[tuple[str, str], ...] = (
     ("圓圓", "花花"),
     ("圆圆", "花花"),
     ("老彭", "花花"),
+    ("老蘇", "花花"),
+    ("老苏", "花花"),
     ("中國台灣", "台灣"),
     ("中国台湾", "台湾"),
     ("雲南瑞麗", "緬甸"),
