@@ -144,8 +144,21 @@ class RegionExpertAgent:
     def visual_rules(self, root: Path | None = None) -> str:
         return self.rules_text(section="visual", root=root)
 
-    def hit_corpus_block(self, entries: list[dict[str, Any]]) -> str:
-        return format_region_hit_corpus(self.region_id, entries)
+    def hit_corpus_block(
+        self,
+        entries: list[dict[str, Any]],
+        *,
+        sample_size: int = 4,
+        seed: int | None = None,
+        prefer_short_single: bool = False,
+    ) -> str:
+        return format_region_hit_corpus(
+            self.region_id,
+            entries,
+            sample_size=sample_size,
+            seed=seed,
+            prefer_short_single=prefer_short_single,
+        )
 
     def asset_pack(self, root: Path | None = None) -> dict[str, Any]:
         packs = load_region_packs(root)

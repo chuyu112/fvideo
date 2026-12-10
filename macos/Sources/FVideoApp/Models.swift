@@ -109,12 +109,60 @@ struct NarrativeSkeleton: Identifiable, Codable, Equatable, Hashable {
         var focusCategory: [String]?
     }
 
+    struct CopyBlueprint: Codable, Equatable, Hashable {
+        var slot_1 = ""
+        var slot_2 = ""
+        var slot_3 = ""
+        var slot_4 = ""
+
+        enum CodingKeys: String, CodingKey {
+            case slot_1, slot_2, slot_3, slot_4
+            case slot_hook, slot_turn, slot_proof, slot_cta
+        }
+
+        init(slot_1: String = "", slot_2: String = "", slot_3: String = "", slot_4: String = "") {
+            self.slot_1 = slot_1
+            self.slot_2 = slot_2
+            self.slot_3 = slot_3
+            self.slot_4 = slot_4
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            slot_1 = (try? c.decodeIfPresent(String.self, forKey: .slot_1)) ?? (try? c.decodeIfPresent(String.self, forKey: .slot_hook)) ?? ""
+            slot_2 = (try? c.decodeIfPresent(String.self, forKey: .slot_2)) ?? (try? c.decodeIfPresent(String.self, forKey: .slot_turn)) ?? ""
+            slot_3 = (try? c.decodeIfPresent(String.self, forKey: .slot_3)) ?? (try? c.decodeIfPresent(String.self, forKey: .slot_proof)) ?? ""
+            slot_4 = (try? c.decodeIfPresent(String.self, forKey: .slot_4)) ?? (try? c.decodeIfPresent(String.self, forKey: .slot_cta)) ?? ""
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(slot_1, forKey: .slot_1)
+            try c.encode(slot_2, forKey: .slot_2)
+            try c.encode(slot_3, forKey: .slot_3)
+            try c.encode(slot_4, forKey: .slot_4)
+        }
+    }
+
+    struct VisualBlueprint: Codable, Equatable, Hashable {
+        var openingShot = ""
+        var shotFormula = ""
+        var productFocus = ""
+    }
+
     let id: String
     var name = ""
     var shortTag = ""
+    var themeId: String? = "showroom"
+    var subThemeId: String? = "showroom.host"
+    var roleMode: String? = "host"
+    var dialogueMode: String? = "single"
+    var targetDuration: [Int]? = nil
     var family = "A"
     var enabled = true
     var mechanism = ""
+    var copyBlueprint: CopyBlueprint? = nil
+    var visualBlueprint: VisualBlueprint? = nil
     var guestLogic = GuestLogic()
     var pivotLogic = PivotLogic()
     var spokespersonLogic = SpokespersonLogic()
@@ -128,8 +176,30 @@ struct NarrativeSkeleton: Identifiable, Codable, Equatable, Hashable {
     var visualSplit: [String: String]?
     var structure: String?
 
-    var isCustom: Bool { (Int(id.dropFirst()) ?? 0) >= 16 }
+    var isCustom: Bool { (Int(id.dropFirst()) ?? 0) >= 27 }
+    var isDualDialogue: Bool { dialogueMode == "dual_rich_lady" }
     var chipTitle: String { "\(family)·\(id) \(shortTag)" }
+}
+
+struct BlueprintSlotDef: Identifiable, Codable, Equatable, Hashable {
+    var key: String
+    var label: String
+    var id: String { key }
+}
+
+struct ContentTheme: Identifiable, Codable, Equatable, Hashable {
+    let id: String
+    var name: String
+    var description: String = ""
+    var blueprintSlots: [BlueprintSlotDef]? = nil
+}
+
+struct ContentSubTheme: Identifiable, Codable, Equatable, Hashable {
+    let id: String
+    var themeId: String
+    var name: String
+    var roleMode: String = "any"
+    var description: String = ""
 }
 
 struct SkeletonLibrarySettings: Codable {
@@ -137,6 +207,8 @@ struct SkeletonLibrarySettings: Codable {
     var nextSequentialIndex: Int
     var skeletons: [NarrativeSkeleton]
     var nextCustomSkeletonNumber: Int?
+    var themes: [ContentTheme]? = nil
+    var subThemes: [ContentSubTheme]? = nil
 }
 
 struct WardrobeOutfit: Identifiable, Codable, Equatable, Hashable {

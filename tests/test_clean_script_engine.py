@@ -210,12 +210,25 @@ def test_region_agent_profiles_and_corpus_isolation(tmp_path: Path) -> None:
     assert "默认兜底" in fr_rules
 
     entries = load_hit_originals_101()
-    tw_corpus = format_region_hit_corpus("tw", entries)
-    sg_corpus = format_region_hit_corpus("sg", entries)
-    hk_corpus = format_region_hit_corpus("hk", entries)
-    assert "台湾专属池" in tw_corpus and "|香港]" not in tw_corpus and "|新加坡]" not in tw_corpus
-    assert "新加坡专属池" in sg_corpus and "|香港]" not in sg_corpus and "|台湾]" not in sg_corpus
+    tw_corpus = format_region_hit_corpus("tw", entries, sample_size=4, seed=11)
+    sg_corpus = format_region_hit_corpus("sg", entries, sample_size=4, seed=12)
+    hk_corpus = format_region_hit_corpus("hk", entries, sample_size=4, seed=13)
+    au_corpus = format_region_hit_corpus("au", entries, sample_size=4, seed=14)
+    de_corpus = format_region_hit_corpus("de", entries, sample_size=4, seed=15)
+    uk_corpus = format_region_hit_corpus("uk", entries, sample_size=4, seed=17)
+    kr_corpus = format_region_hit_corpus("kr", entries, sample_size=4, seed=16)
+    # 4 regional clusters:
+    # - 香港粤语专属池 (hk)
+    # - 台新马泰日韩亚洲池 (tw/sg/my/th/jp/kr)
+    # - 澳新美加华人池 (au/nz/ca/us)
+    # - 英德瑞欧洲华人池 (uk/de/ch/...)
+    assert "台新马泰日韩亚洲池" in tw_corpus and "|香港]" not in tw_corpus and "|台湾]" in tw_corpus
+    assert "台新马泰日韩亚洲池" in sg_corpus and "|香港]" not in sg_corpus and "|新加坡]" in sg_corpus
+    assert "台新马泰日韩亚洲池" in kr_corpus and "|香港]" not in kr_corpus
     assert "香港专属池" in hk_corpus and "|香港]" in hk_corpus
+    assert "澳新美加华人池" in au_corpus and "|香港]" not in au_corpus
+    assert "英德瑞欧洲华人池" in de_corpus and "|香港]" not in de_corpus
+    assert "英德瑞欧洲华人池" in uk_corpus and "|香港]" not in uk_corpus
 
     # Hot reload when a region profile markdown file changes on disk
     custom_dir = tmp_path / "regions"
@@ -296,3 +309,179 @@ def test_showroom_interaction_beats_randomly_rotate_and_cap_tea() -> None:
         showroom_beat=non_tea_beat,
     )
     assert "最多 1 个展厅茶席落座赏翠的轻松镜头" in p_aligned
+
+
+def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Path) -> None:
+    import json
+    from workflows.shihuaji_assets import (
+        load_copy_brain_playbook_notes,
+        load_hit_originals_101,
+        load_skeleton_library,
+        sanitize_stage1_copy,
+    )
+
+    # Curated source corpus keeps exact 69 valid finished-jade scripts (zero rough-stone/gambling)
+    corpus = load_hit_originals_101()
+    assert len(corpus) == 69
+    corpus_text = "\n".join(str(e.get("text") or "") for e in corpus)
+    assert "幾百公斤小料子" not in corpus_text and "赌一把" not in corpus_text
+
+    # 3-level Content Template Library (一级母题 -> 二级母题 -> 可批量内容模板)
+    lib = load_skeleton_library()
+    sks = lib["skeletons"]
+    assert lib["catalogRevision"] == 5
+    assert lib["nextCustomSkeletonNumber"] == 27
+    assert [t["id"] for t in lib["themes"]] == ["showroom", "drama", "tvc"]
+    assert all(len(t.get("blueprintSlots") or []) == 4 for t in lib["themes"])
+    assert len(lib["subThemes"]) == 8
+    assert len(sks) == 26
+    showroom_host = [s for s in sks if s.get("subThemeId") == "showroom.host"]
+    showroom_visitor = [s for s in sks if s.get("subThemeId") == "showroom.visitor"]
+    drama_tpls = [s for s in sks if s.get("themeId") == "drama"]
+    tvc_tpls = [s for s in sks if s.get("themeId") == "tvc"]
+    assert len(showroom_host) == 11 and all(s["enabled"] for s in showroom_host)
+    assert len(showroom_visitor) == 9 and all(s["enabled"] for s in showroom_visitor)
+    assert len(drama_tpls) == 3 and len(tvc_tpls) == 3
+    for s in sks:
+        assert isinstance(s.get("copyBlueprint"), dict) and s["copyBlueprint"].get("slot_1")
+        assert isinstance(s.get("visualBlueprint"), dict) and s["visualBlueprint"].get("shotFormula")
+
+    # Zero competitor names or outdated rules inside the 26 mass-production templates
+    serialized = json.dumps(sks, ensure_ascii=False)
+    for bad in ("锦蝉", "錦蟬", "老彭", "张圆圆", "蜜雪冰城", "广东四会", "廣東四會", "免费领", "免費領"):
+        assert bad not in serialized
+
+    # Legacy local workspace skeletons.json (catalogRevision missing/old) upgrades cleanly while preserving custom S51+
+    legacy_local = dict(lib)
+    legacy_local.pop("catalogRevision", None)
+    legacy_local["mode"] = "sequential"
+    custom_s51 = dict(sks[0], id="S51", name="自定义爆款", shortTag="自定义")
+    legacy_local["skeletons"] = [dict(sks[0]), custom_s51]
+    (tmp_path / "skeletons.json").write_text(json.dumps(legacy_local, ensure_ascii=False), encoding="utf-8")
+    upgraded = load_skeleton_library(workspace_dir=tmp_path)
+    assert upgraded["catalogRevision"] == 5
+    assert upgraded["mode"] == "sequential"
+    assert len(upgraded["skeletons"]) == 27
+    assert any(s["id"] == "S51" and s["name"] == "自定义爆款" for s in upgraded["skeletons"])
+
+    # Copy-only playbook strips visual/camera section from Stage-1
+    copy_only_pb = load_copy_brain_playbook_notes(section="copy")
+    assert "画面与声音原则" not in copy_only_pb
+    assert "不要 BGM" not in copy_only_pb
+
+    # Stage-1 prompt injects the selected 4-slot blueprint directly (NOT raw competitor transcripts!)
+    sg = get_region_profile("新加坡")
+    s02 = next(s for s in sks if s["id"] == "S02")
+    p_sg = build_stage1_copywriter_prompt(
+        profile=sg,
+        skeleton={**s02, "role_mode": "host"},
+        library_meta=lib,
+        recent_history=[],
+        batch_used_briefs=[],
+        duration=26,
+        auto_duration=True,
+        min_duration=20,
+        corpus_seed=77,
+    )
+    assert "今日抽中批量内容模板：S02 · 告别没法比的孤品专柜｜展厅类 → 主理人类" in p_sg
+    assert "0–3s 抓停钩子" in p_sg and "结尾获客收口" in p_sg
+    assert "台新马泰日韩亚洲池" in p_sg
+    assert "画面与声音原则" not in p_sg
+    for raw_marker in ("|台湾]", "|新加坡]", "|香港]", "锦蝉", "錦蟬", "老彭"):
+        assert raw_marker not in p_sg
+
+    # Dual-speaker Rich Lady x Huahua template (S11): Stage-1 & Stage-2 clearly separate 富婆： vs 花花：
+    s11 = next(s for s in sks if s["id"] == "S11")
+    p_dual_s1 = build_stage1_copywriter_prompt(
+        profile=sg, skeleton=s11, library_meta=lib, duration=26,
+    )
+    assert "主理人花花 × 富婆双人对戏" in p_dual_s1
+    assert "富婆：" in p_dual_s1 and "花花：" in p_dual_s1
+
+    dual_item = {
+        "title": "新加坡展厅富婆对戏",
+        "duration": 24,
+        "copywriting": (
+            "富婆：我在新加坡逛了这么多年商场，头一回见这么多天然手镯摆一块比。"
+            "花花：姐您到窗边自然光看水头，拾花集珠宝专营缅甸天然翡翠，每件带权威证书。"
+            "花花：喜欢同系列现货的姐妹留言加一，发你最新翡翠画册，拾花集珠宝，拾花集里，拾美好。"
+        ),
+        "guest_copy": "富婆：我在新加坡逛了这么多年商场，头一回见这么多天然手镯摆一块比。",
+        "pivot_line": "花花：姐您到窗边自然光看水头，拾花集珠宝专营缅甸天然翡翠，每件带权威证书。",
+        "spokesperson_copy": "花花：喜欢同系列现货的姐妹留言加一，发你最新翡翠画册，拾花集珠宝，拾花集里，拾美好。",
+    }
+    p_dual_s2 = build_stage2_storyboard_prompt(
+        profile=sg,
+        item=dual_item,
+        skeleton=s11,
+        model_name="HappyWan",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="happywan",
+        showcase_refs=[],
+    )
+    assert "双人对白分工明确" in p_dual_s2
+    assert "标有「富婆：」的台词" in p_dual_s2
+    assert "标有「花花：」的全部台词" in p_dual_s2
+    assert "模板配套镜头公式" in p_dual_s2
+
+    # Drama template (S22) uses its own 4-act drama slots (NOT showroom slots!)
+    s22 = next(s for s in sks if s["id"] == "S22")
+    p_drama = build_stage1_copywriter_prompt(
+        profile=sg, skeleton=s22, library_meta=lib, duration=26,
+    )
+    assert "故事短剧类 → 送礼传家剧" in p_drama
+    assert "第一幕 · 人物关系与冲突起势" in p_drama and "第四幕 · 爽点余韵与软带品牌" in p_drama
+    assert "0–3s 抓停钩子" not in p_drama
+
+    # TVC template (S24) uses its own 4-shot cinema slots & sparse-narration pacing (NOT showroom broadcast!)
+    s24 = next(s for s in sks if s["id"] == "S24")
+    p_tvc = build_stage1_copywriter_prompt(
+        profile=get_region_profile("英国"), skeleton=s24, library_meta=lib, duration=24,
+    )
+    assert "TVC类 → 品牌形象大片" in p_tvc
+    assert "英德瑞欧洲华人池" in p_tvc
+    assert "第一镜 · 开篇视觉意象与氛围定调" in p_tvc and "第四镜 · 克制落版与品牌印记" in p_tvc
+    assert "电影级 TVC 留白节奏" in p_tvc and "TVC 风格要求" in p_tvc
+    assert "0–3s 抓停钩子" not in p_tvc
+
+    # HK Cantonese pool includes S15 pool-specific Cantonese adaptation note
+    hk = get_region_profile("香港")
+    s15 = next(s for s in sks if s["id"] == "S15")
+    p_hk = build_stage1_copywriter_prompt(
+        profile=hk,
+        skeleton={**s15, "role_mode": "visitor"},
+        library_meta=lib,
+        recent_history=[],
+        batch_used_briefs=[],
+        duration=26,
+        auto_duration=True,
+        min_duration=20,
+    )
+    assert "今日抽中批量内容模板：S15 · 专程奔赴也值回票价｜展厅类 → 访客类" in p_hk
+    assert "香港粤语专属池" in p_hk
+    assert "專程過海" in p_hk
+
+    # AU belongs to Anglo Diaspora pool
+    au = get_region_profile("澳大利亚")
+    p_au = build_stage1_copywriter_prompt(
+        profile=au, skeleton={**s02, "role_mode": "host"}, library_meta=lib, duration=26,
+    )
+    assert "澳新美加华人池" in p_au
+
+    # Deterministic post-sanitizer silently cleans ban slips & appends closing slogan if omitted
+    raw = {
+        "title": "新加坡专柜同款对比？",
+        "hook": "新加坡姐姐别再网购了！",
+        "guest_copy": "新加坡姐姐别线上下单买同款，来展厅省一半挑天然A货！",
+        "pivot_line": "几十只手镯摆在一起对着自然光看清种水。",
+        "spokesperson_copy": "底下留言888免费发你最新翡翠图册。",
+        "cta_keyword": "888",
+    }
+    cleaned = sanitize_stage1_copy(raw, sg)
+    assert "免费" not in cleaned["copywriting"]
+    assert "省一半" not in cleaned["copywriting"]
+    assert "同款" not in cleaned["copywriting"]
+    assert "线上下单" not in cleaned["copywriting"]
+    assert "网购" not in cleaned["title"] and "网购" not in cleaned["hook"]
+    assert "拾花集珠宝，拾花集里，拾美好。" in cleaned["spokesperson_copy"]

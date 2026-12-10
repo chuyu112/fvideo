@@ -1170,6 +1170,99 @@ def _resolve_chunk_checkpoint(
     return (None, None)
 
 
+async def find_existing_cloud_video_node(
+    project_id: str,
+    cwd: str | Path,
+    *,
+    node_name: str = "",
+    allow_any_video_in_project: bool = False,
+) -> tuple[str, str, dict[str, Any] | None]:
+    """
+    Read-only cloud lookup via `libtv node list -p <project_id>` (0 credits).
+    Checks whether a matching video node already exists on LibTV cloud so restart
+    recovery / Retry never creates a duplicate paid node even if local `ckpt_*.json` is missing.
+
+    Returns:
+      - ("done", node_id, detail)     when an existing cloud video node already finished (status == 2 + url)
+      - ("running", node_id, detail)  when an existing cloud video node is still rendering (loading / status 0|1)
+      - ("none", "", None)            when no reusable video node exists (or all prior ones failed status == 3)
+    """
+    pid = str(project_id or "").strip()
+    if not pid:
+        return ("none", "", None)
+    try:
+        listed = await run_libtv_cli(
+            ["node", "list", "-p", pid],
+            cwd=cwd,
+            expect_json=True,
+            timeout_sec=20.0,
+        )
+    except Exception:
+        return ("none", "", None)
+    nodes = listed.get("nodes") if isinstance(listed, dict) else None
+    if not isinstance(nodes, list):
+        return ("none", "", None)
+
+    video_nodes = [
+        n for n in nodes
+        if isinstance(n, dict) and str(n.get("type") or "").strip().lower() == "video" and str(n.get("id") or "").strip()
+    ]
+    if not video_nodes:
+        return ("none", "", None)
+
+    target_name = str(node_name or "").strip()
+    prioritized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    if target_name:
+        for n in video_nodes:
+            nid = str(n["id"]).strip()
+            nm = str(n.get("name") or "").strip()
+            if nm == target_name and nid not in seen_ids:
+                prioritized.append(n)
+                seen_ids.add(nid)
+        for n in video_nodes:
+            nid = str(n["id"]).strip()
+            nm = str(n.get("name") or "").strip()
+            if nm.startswith(f"{target_name}-") and nid not in seen_ids:
+                prioritized.append(n)
+                seen_ids.add(nid)
+    if allow_any_video_in_project or not target_name:
+        for n in video_nodes:
+            nid = str(n["id"]).strip()
+            if nid not in seen_ids:
+                prioritized.append(n)
+                seen_ids.add(nid)
+
+    running_candidate: tuple[str, dict[str, Any]] | None = None
+    for n in prioritized:
+        nid = str(n["id"]).strip()
+        try:
+            detail = await run_libtv_cli(
+                ["node", nid, "-p", pid],
+                cwd=cwd,
+                expect_json=True,
+                timeout_sec=20.0,
+            )
+        except Exception:
+            continue
+        if not isinstance(detail, dict) or not isinstance(detail.get("data"), dict):
+            continue
+        data_obj = detail["data"]
+        task_info = data_obj.get("taskInfo") or {}
+        status_val = task_info.get("status")
+        has_media_url = bool(data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl"))
+        if str(status_val) == "2" and has_media_url:
+            return ("done", nid, detail)
+        if running_candidate is None and (
+            bool(task_info.get("loading")) or str(status_val) in {"0", "1"}
+        ):
+            running_candidate = (nid, detail)
+
+    if running_candidate is not None:
+        return ("running", running_candidate[0], running_candidate[1])
+    return ("none", "", None)
+
+
 async def _poll_existing_libtv_node(
     node_id: str,
     project_id: str,
@@ -1694,29 +1787,84 @@ class LibTvCliProvider(BaseProvider):
                     chunk_node_id = ""
 
             if not chunk_node_id:
+                cloud_lookup_state, cloud_lookup_nid, cloud_lookup_detail = await find_existing_cloud_video_node(
+                    project_id,
+                    work_dir,
+                    node_name=chunk_node_name,
+                    allow_any_video_in_project=single_job_work_dir and len(chunks) == 1,
+                )
+                if cloud_lookup_state == "done" and cloud_lookup_nid and cloud_lookup_detail is not None:
+                    chunk_node_id = cloud_lookup_nid
+                    run_res = cloud_lookup_detail
+                elif cloud_lookup_state == "running" and cloud_lookup_nid:
+                    chunk_node_id = cloud_lookup_nid
+                    submitted = True
+                    cloud_state, cloud_detail = await _poll_existing_libtv_node(
+                        chunk_node_id,
+                        project_id,
+                        work_dir,
+                        timeout_sec=recovery_timeout,
+                        submitted=True,
+                    )
+                    if cloud_state == "done":
+                        run_res = cloud_detail
+                    elif cloud_state == "failed":
+                        chunk_node_id = ""
+
+            if not chunk_node_id:
                 try:
                     created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
                 except RetryableTransportError as exc:
                     if any(tok in str(exc).lower() for tok in ("exist", "duplicate", "已存在", "重名", "唯一")):
-                        retry_args = list(create_args)
-                        retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
-                        created = await run_libtv_cli(retry_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                        # Before creating a renamed node, check if the colliding cloud node is already done or running!
+                        col_state, col_nid, col_detail = await find_existing_cloud_video_node(
+                            project_id,
+                            work_dir,
+                            node_name=chunk_node_name,
+                            allow_any_video_in_project=single_job_work_dir and len(chunks) == 1,
+                        )
+                        if col_state == "done" and col_nid and col_detail is not None:
+                            chunk_node_id = col_nid
+                            run_res = col_detail
+                            created = {}
+                        elif col_state == "running" and col_nid:
+                            chunk_node_id = col_nid
+                            cloud_state, cloud_detail = await _poll_existing_libtv_node(
+                                chunk_node_id,
+                                project_id,
+                                work_dir,
+                                timeout_sec=recovery_timeout,
+                                submitted=True,
+                            )
+                            if cloud_state == "done":
+                                run_res = cloud_detail
+                                created = {}
+                            else:
+                                chunk_node_id = ""
+                                retry_args = list(create_args)
+                                retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
+                                created = await run_libtv_cli(retry_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                        else:
+                            retry_args = list(create_args)
+                            retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
+                            created = await run_libtv_cli(retry_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
                     else:
                         raise
-                chunk_node_id = str(created.get("newNodeKey") or "")
                 if not chunk_node_id:
-                    raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批未返回有效视频节点 ID")
-                _write_ckpt(
-                    ckpt_file,
-                    {
-                        "project_id": project_id,
-                        "node_id": chunk_node_id,
-                        "model_id": model_id,
-                        "job_id": job_id,
-                        "submitted": False,
-                        "updated_at": time.time(),
-                    },
-                )
+                    chunk_node_id = str(created.get("newNodeKey") or "")
+                    if not chunk_node_id:
+                        raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批未返回有效视频节点 ID")
+                    _write_ckpt(
+                        ckpt_file,
+                        {
+                            "project_id": project_id,
+                            "node_id": chunk_node_id,
+                            "model_id": model_id,
+                            "job_id": job_id,
+                            "submitted": False,
+                            "updated_at": time.time(),
+                        },
+                    )
             node_ids.append(chunk_node_id)
 
             if run_res is None:

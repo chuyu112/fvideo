@@ -2556,9 +2556,34 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
     if local.is_file():
         try:
             local_lib = _validate_skeleton_library(json.loads(local.read_text(encoding="utf-8")))
+            builtin_rev = int(builtin.get("catalogRevision", 0)) if builtin is not None else 0
+            local_rev = int(local_lib.get("catalogRevision", 0))
+            if builtin is not None and builtin_rev > local_rev:
+                # Official catalog upgraded (e.g. legacy 50 -> 3-level 26-template catalog):
+                # replace stale built-in templates while preserving user's mode, custom themes/subThemes, & custom S51+/S27+ templates.
+                custom_threshold = 51 if local_rev < 3 else (21 if local_rev == 3 else int(builtin.get("nextCustomSkeletonNumber", 27)))
+                user_customs = [
+                    s for s in local_lib["skeletons"]
+                    if (int(s["id"][1:]) if s["id"][1:].isdigit() else 0) >= custom_threshold
+                ]
+                upgraded = dict(builtin)
+                upgraded["mode"] = normalize_skeleton_mode(local_lib.get("mode"))
+                builtin_theme_ids = {t["id"] for t in (builtin.get("themes") or []) if isinstance(t, dict)}
+                extra_themes = [t for t in (local_lib.get("themes") or []) if isinstance(t, dict) and t.get("id") not in builtin_theme_ids]
+                if extra_themes:
+                    upgraded["themes"] = list(builtin.get("themes") or []) + extra_themes
+                builtin_sub_ids = {st["id"] for st in (builtin.get("subThemes") or []) if isinstance(st, dict)}
+                extra_subs = [st for st in (local_lib.get("subThemes") or []) if isinstance(st, dict) and st.get("id") not in builtin_sub_ids]
+                if extra_subs:
+                    upgraded["subThemes"] = list(builtin.get("subThemes") or []) + extra_subs
+                if user_customs:
+                    upgraded["skeletons"] = list(builtin["skeletons"]) + user_customs
+                    max_num = max(int(s["id"][1:]) for s in upgraded["skeletons"] if s["id"][1:].isdigit())
+                    upgraded["nextCustomSkeletonNumber"] = max(int(builtin.get("nextCustomSkeletonNumber", 27)), max_num + 1)
+                return _validate_skeleton_library(upgraded)
             if builtin is None or local.stat().st_mtime > SKELETON_LIBRARY_PATH.stat().st_mtime:
                 if builtin is not None:
-                    # Auto-merge newly shipped official skeletons (e.g. S16-S50) and adFormat metadata.
+                    # Auto-merge newly shipped official skeletons and adFormat metadata within same catalogRevision.
                     local_ids = {s["id"] for s in local_lib["skeletons"]}
                     builtin_by_id = {s["id"]: s for s in builtin["skeletons"]}
                     missing = [s for s in builtin["skeletons"] if s["id"] not in local_ids]
@@ -2581,8 +2606,8 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                             for s in local_lib["skeletons"]
                         ] + missing
                         merged["nextCustomSkeletonNumber"] = max(
-                            int(local_lib.get("nextCustomSkeletonNumber", 16)),
-                            int(builtin.get("nextCustomSkeletonNumber", 16)),
+                            int(local_lib.get("nextCustomSkeletonNumber", 21)),
+                            int(builtin.get("nextCustomSkeletonNumber", 21)),
                         )
                         return _validate_skeleton_library(merged)
                 return local_lib
@@ -3281,8 +3306,13 @@ def format_hit_originals_101_block(doc_path: Path | None = None) -> str:
 _COPY_BRAIN_PLAYBOOK_CACHE: tuple[str, float, str] | None = None
 
 
-def load_copy_brain_playbook_notes(playbook_path: Path | None = None, *, max_chars: int = 1600) -> str:
-    """Read CopyBrain PLAYBOOK.md (mtime-cached) so Stage-1 automatically inherits distilled user preferences."""
+def load_copy_brain_playbook_notes(
+    playbook_path: Path | None = None,
+    *,
+    max_chars: int = 1600,
+    section: str = "all",
+) -> str:
+    """Read CopyBrain PLAYBOOK.md (mtime-cached), optionally slicing copy-only guidance for Stage-1."""
     global _COPY_BRAIN_PLAYBOOK_CACHE
     path = playbook_path or (Path(__file__).resolve().parent.parent / "workspace" / "copy_brain" / "PLAYBOOK.md")
     if not path.is_file():
@@ -3291,12 +3321,15 @@ def load_copy_brain_playbook_notes(playbook_path: Path | None = None, *, max_cha
         mtime = path.stat().st_mtime
     except OSError:
         return ""
-    key = str(path.resolve())
+    key = f"{path.resolve()}::{section}"
     if _COPY_BRAIN_PLAYBOOK_CACHE and _COPY_BRAIN_PLAYBOOK_CACHE[0] == key and _COPY_BRAIN_PLAYBOOK_CACHE[1] == mtime:
         return _COPY_BRAIN_PLAYBOOK_CACHE[2]
     raw = path.read_text(encoding="utf-8").strip()
     if not raw:
         return ""
+    if section == "copy":
+        # Strip visual/audio/camera section so Stage-1 stays focused on spoken copywriting
+        raw = re.split(r"(?m)^##\s*画面", raw, maxsplit=1)[0].strip()
     snippet = raw[:max_chars].strip()
     block = f"【CopyBrain 现行大白话心法与口吻标杆（实时同步自 PLAYBOOK.md）】\n{snippet}"
     _COPY_BRAIN_PLAYBOOK_CACHE = (key, mtime, block)
@@ -3354,6 +3387,8 @@ def build_stage1_copywriter_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    copy_angle: dict[str, Any] | None = None,
+    corpus_seed: int | None = None,
 ) -> str:
     from workflows.clean_script_engine import build_clean_stage1_prompt
     from workflows.region_agents import get_region_agent
@@ -3364,6 +3399,7 @@ def build_stage1_copywriter_prompt(
         or skeleton.get("assigned_narrative_mode") == "direct_online"
     )
     role_mode = "host" if is_host else "visitor"
+    theme_id = str(skeleton.get("themeId") or "showroom").strip()
     if auto_duration:
         hard_floor = min(
             duration,
@@ -3371,22 +3407,52 @@ def build_stage1_copywriter_prompt(
         )
         target_hi = min(duration, max(hard_floor, 28))
         target_lo = min(target_hi, max(hard_floor, 20))
-        duration_rule = (
-            f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
-            f"（最高 {duration} 秒，约 {round((target_lo - 1) * 5.0)}–{round((target_hi - 1) * 5.4)} 字）"
-        )
+        if theme_id == "tvc":
+            duration_rule = (
+                f"电影级 TVC 留白节奏，总时长落在 {target_lo}–{target_hi} 秒"
+                f"（旁白精炼至约 45–85 字，给足自然光影与微距画面呼吸感，严禁塞满叫卖口播）"
+            )
+        elif theme_id == "drama":
+            duration_rule = (
+                f"故事短剧自然对白节奏，总时长落在 {target_lo}–{target_hi} 秒"
+                f"（按四幕戏剧节拍与情绪停顿自然演绎，约 80–130 字）"
+            )
+        else:
+            duration_rule = (
+                f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
+                f"（最高 {duration} 秒，约 {round((target_lo - 1) * 5.0)}–{round((target_hi - 1) * 5.4)} 字）"
+            )
     else:
-        lo_chars, hi_chars = _target_char_range(duration)
-        duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
+        if theme_id == "tvc":
+            duration_rule = f"固定 {duration} 秒 TVC 留白节奏（精简旁白约 45–85 字，留足光影呼吸）"
+        else:
+            lo_chars, hi_chars = _target_char_range(duration)
+            duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
 
     opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
-    hit_corpus_block = region_agent.hit_corpus_block(load_hit_originals_101())
-    if not hit_corpus_block:
-        ad_format = get_skeleton_ad_format(skeleton)
-        ex1, ex2 = _pick_format_exemplars(ad_format, profile, is_direct_online=is_host)
-        hit_corpus_block = f"【真爆款口语标杆】\n1) {ex1}\n2) {ex2}"
-    playbook_notes = load_copy_brain_playbook_notes()
+    sk_seed = (
+        int(corpus_seed)
+        if corpus_seed is not None
+        else sum(ord(ch) for ch in f"{profile.id}:{skeleton.get('id', '')}:{len(batch_used_briefs or [])}:{role_mode}")
+    )
+    # Offline hit corpus (`docs/101条锦蝉珠宝完整文案合集.md`) is distilled into the unified
+    # 20-archetype skeleton library (`assets_library/skeletons.json`). Do NOT paste raw
+    # competitor transcripts into Stage-1; inject ONLY the active skeleton archetype card + region copy rules.
+    corpus_count = len(load_hit_originals_101())
+    total_types = len(library_meta.get("skeletons") or []) if isinstance(library_meta, dict) else 20
+    if not total_types:
+        total_types = 20
+    resolved_skeleton = dict(skeleton) if isinstance(skeleton, dict) else {}
+    if resolved_skeleton.get("id") and not resolved_skeleton.get("mechanism"):
+        lib_sks = (library_meta.get("skeletons") if isinstance(library_meta, dict) else None) or load_skeleton_library().get("skeletons") or []
+        matched = next((s for s in lib_sks if s.get("id") == resolved_skeleton["id"]), None)
+        if matched:
+            resolved_skeleton = {**matched, **resolved_skeleton}
+    hit_corpus_block = ""
+    # Single source of truth: do NOT re-inject PLAYBOOK.md's duplicate ban list into Stage-1
+    # (global red lines are stated once cleanly in build_clean_stage1_prompt).
+    playbook_notes = ""
     region_agent_rules = region_agent.copy_rules()
 
     cta_pool = (
@@ -3400,7 +3466,6 @@ def build_stage1_copywriter_prompt(
         if str(b.get("cta_keyword") or "").strip()
     }
     fresh_ctas = [c for c in cta_pool if c not in used_ctas] or list(cta_pool)
-    sk_seed = sum(ord(ch) for ch in f"{skeleton.get('id', '')}:{len(batch_used_briefs or [])}")
     suggested_cta = fresh_ctas[sk_seed % len(fresh_ctas)]
 
     return build_clean_stage1_prompt(
@@ -3420,6 +3485,11 @@ def build_stage1_copywriter_prompt(
         revision_feedback=revision_feedback,
         topic=topic,
         showroom_beat=showroom_beat,
+        skeleton=resolved_skeleton,
+        copy_angle=copy_angle,
+        library_meta=library_meta if isinstance(library_meta, dict) and library_meta else load_skeleton_library(),
+        corpus_count=corpus_count,
+        total_types=total_types,
     )
 
 
@@ -3493,6 +3563,28 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
         ("玉石", "翡翠"), ("玉友", "翠友"),
         ("這塊玉", "這塊翡翠"), ("这块玉", "这块翡翠"),
         ("這件玉", "這件翡翠"), ("这件玉", "这件翡翠"),
+        # Deterministic compliance post-repair (lets Stage-1 write naturally without ban-list anxiety)
+        ("免費發", "發"), ("免费发", "发"),
+        ("免費領", "領"), ("免费领", "领"),
+        ("免費送", "送"), ("免费送", "送"),
+        ("免費看", "看"), ("免费看", "看"),
+        ("免費寄", "寄"), ("免费寄", "寄"),
+        ("免費", ""), ("免费", ""),
+        ("省快一半", "實惠不少" if is_trad else "实惠不少"),
+        ("省一半", "實惠不少" if is_trad else "实惠不少"),
+        ("同款", "同級" if is_trad else "同级"),
+        ("線上下單", "看貨對比" if is_trad else "看货对比"),
+        ("线上下单", "看货对比"),
+        ("線上直賣", "源頭直營" if is_trad else "源头直营"),
+        ("线上直卖", "源头直营"),
+        ("線上挑好", "看貨對比" if is_trad else "看货对比"),
+        ("线上挑好", "看货对比"),
+        ("線上選好", "看貨對比" if is_trad else "看货对比"),
+        ("线上选好", "看货对比"),
+        ("網上買", "挑翡翠" if is_trad else "挑翡翠"),
+        ("网上买", "挑翡翠"),
+        ("網購", "看貨" if is_trad else "看货"),
+        ("网购", "看货"),
     )
     for old, new in replacements:
         if old in out:
@@ -3510,6 +3602,12 @@ def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[s
     for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword"):
         if isinstance(cleaned.get(field), str) and cleaned[field].strip():
             cleaned[field] = _sanitize_spoken_field(cleaned[field], is_trad=is_trad)
+    # Silently ensure closing brand slogan if LLM omitted it while writing naturally
+    spokes = str(cleaned.get("spokesperson_copy") or "").strip()
+    if spokes and "拾美好" not in spokes:
+        slogan = "拾花集珠寶，拾花集裡，拾美好。" if is_trad else "拾花集珠宝，拾花集里，拾美好。"
+        sep = "" if spokes[-1] in "。！!，" else "，"
+        cleaned["spokesperson_copy"] = f"{spokes}{sep}{slogan}"
     if all(cleaned.get(f) for f in SKELETON_COPY_FIELDS):
         cleaned["copywriting"] = combine_skeleton_copy(cleaned)
     elif isinstance(cleaned.get("copywriting"), str):
@@ -3930,6 +4028,7 @@ def build_stage2_storyboard_prompt(
         duration_header=duration_header,
         opening_shot=opening_shot,
         showroom_beat=showroom_beat,
+        skeleton=skeleton,
         revision_feedback=revision_feedback,
     )
 

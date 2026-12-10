@@ -20,6 +20,13 @@ _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "produ
 _REF200_CACHE: tuple[float, list[dict[str, str]]] | None = None
 _REGIONS_SKILL_DIR = Path(__file__).resolve().parent.parent / "skills" / "regions"
 _REGION_PROFILE_CACHE: dict[str, tuple[int, str]] = {}
+_FAMILY_LABELS: dict[str, str] = {
+    "A": "A·亲历发现",
+    "B": "B·他人背书",
+    "C": "C·认知缺口",
+    "D": "D·情感价值",
+    "E": "E·理性决策",
+}
 
 _REGION_CORPUS_NAMES: dict[str, str] = {
     "tw": "台湾",
@@ -81,49 +88,345 @@ def load_region_agent_profile(
     return "\n".join(parts).strip() if len(parts) > 1 else text
 
 
+_SHORT_SINGLE_ITEM_IDS: frozenset[str] = frozenset({"#036", "#038", "#008", "#050", "#062", "#078"})
+
+
+def _sample_diverse_entries(
+    pool: list[dict[str, Any]],
+    k: int,
+    *,
+    seed: int | None = None,
+    prefer_short_single: bool = False,
+) -> list[dict[str, Any]]:
+    """Sample k diverse real originals (mixing short/medium/long or prioritizing 14s single-item hits)."""
+    if len(pool) <= k:
+        return list(pool)
+    rng = random.Random(seed) if seed is not None else random.Random()
+    if prefer_short_single:
+        shorts = [
+            e for e in pool
+            if str(e.get("id") or "") in _SHORT_SINGLE_ITEM_IDS or len(str(e.get("text") or "")) <= 85
+        ]
+        rest = [e for e in pool if e not in shorts]
+        rng.shuffle(shorts)
+        rng.shuffle(rest)
+        picked = shorts[: max(2, k - 1)]
+        picked.extend(rest[: max(0, k - len(picked))])
+        return picked[:k]
+
+    # Stratify by length so each prompt sees varied pacing rather than converging to the full-corpus mean
+    ordered = sorted(pool, key=lambda e: len(str(e.get("text") or "")))
+    buckets = [ordered[i::k] for i in range(k)]
+    picked: list[dict[str, Any]] = []
+    for b in buckets:
+        if b:
+            picked.append(rng.choice(b))
+    rng.shuffle(picked)
+    return picked[:k]
+
+
+# 4 Regional Market Corpus Clusters:
+#   1. hk_cantonese      : 香港（粤语单独一池）
+#   2. asia_mandarin     : 台湾 / 新加坡 / 马来西亚 / 泰国 / 日本 / 韩国（+ 越南）共享亚洲华语池
+#   3. anglo_diaspora    : 澳大利亚 / 新西兰 / 加拿大 / 美国共享澳新美加池
+#   4. europe_continental: 英国 / 德国 / 瑞士等欧洲国家共享欧洲池
+REGIONAL_CORPUS_CLUSTERS: dict[str, dict[str, Any]] = {
+    "hk_cantonese": {
+        "name": "香港粤语专属池",
+        "members": ("hk",),
+        "tone_hint": "香港说粤语单独一池，重点学地道香港粤语口语与气口，输出 100% 繁体香港粤语。",
+    },
+    "asia_mandarin": {
+        "name": "台新马泰日韩亚洲池",
+        "members": ("tw", "sg", "my", "th", "jp", "kr", "vn"),
+        "tone_hint": "台湾、新加坡、马来西亚、泰国、日本、韩国共享亚洲华语爆款池（不含粤语），学开场钩子与真人聊天节奏，输出按目标地区文字与本地习惯表达。",
+    },
+    "anglo_diaspora": {
+        "name": "澳新美加华人池",
+        "members": ("au", "nz", "ca", "us"),
+        "tone_hint": "澳大利亚、新西兰、加拿大、美国共享国语爆款节奏池（不含粤语），突出当地专营翡翠展厅稀缺、专柜缺乏可比性、重自然光实拍与权威证书。",
+    },
+    "europe_continental": {
+        "name": "英德瑞欧洲华人池",
+        "members": ("uk", "de", "ch", "fr", "it", "nl", "es", "at", "eu", "global"),
+        "tone_hint": "英国、德国、瑞士等欧洲华人市场共享国语爆款节奏池（不含粤语），语气克制雅致，突出欧洲极少专营翡翠展厅、重天然种水与权威证书。",
+    },
+}
+
+
+def resolve_corpus_cluster(profile_id: str) -> tuple[str, dict[str, Any]]:
+    pid = str(profile_id or "").strip().lower()
+    for cid, spec in REGIONAL_CORPUS_CLUSTERS.items():
+        if pid in spec["members"]:
+            return cid, spec
+    return "europe_continental", REGIONAL_CORPUS_CLUSTERS["europe_continental"]
+
+
 def format_region_hit_corpus(
     profile_id: str,
     entries: list[dict[str, Any]],
+    *,
+    sample_size: int = 4,
+    seed: int | None = None,
+    prefer_short_single: bool = False,
 ) -> str:
-    """Build a region-isolated hit-copy corpus block so TW/HK/SG never cross-contaminate dialects."""
+    """Build a cluster-pooled, per-job sampled hit-copy corpus block.
+
+    Clusters:
+      - HK Cantonese (`hk`): 3 HK Cantonese anchors + 2 cross-market rhythm refs (output 100% Cantonese)
+      - Asia Mandarin (`tw`/`sg`/`my`/`th`/`vn`/`jp`): shared 56-item Mandarin pool (TW+SG+JP, zero Cantonese);
+        when local entries exist (TW/SG), anchors 2 local + (k-2) sister-market samples for freshness.
+      - Anglo Diaspora (`au`/`nz`/`ca`/`us`/`uk`): shared Mandarin pool (zero Cantonese), k sampled per job.
+      - Europe Continental (`de`/`ch`/`fr`...): shared Mandarin pool (zero Cantonese), k sampled per job.
+    """
     if not entries:
         return ""
-    target_region = _REGION_CORPUS_NAMES.get(str(profile_id or "").lower(), "")
-    local_entries = [e for e in entries if target_region and e.get("region") == target_region]
-    mandarin_pool = [e for e in entries if e.get("region") in {"台湾", "新加坡"}]
+    k = max(2, min(8, int(sample_size or 4)))
+    pid = str(profile_id or "").strip().lower()
+    cluster_id, cluster_spec = resolve_corpus_cluster(pid)
+    cluster_name = str(cluster_spec["name"])
+    tone_hint = str(cluster_spec["tone_hint"])
 
-    # TW (28) & SG (25): pure 100% regional hit originals, zero cross-dialect contamination
-    if len(local_entries) >= 15:
-        lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in local_entries]
+    target_region = _REGION_CORPUS_NAMES.get(pid, "")
+    local_entries = [e for e in entries if target_region and e.get("region") == target_region]
+    # Pure Mandarin finished-jade pool (TW 28 + SG 25 + JP 3 = 56; excludes HK Cantonese)
+    mandarin_pool = [e for e in entries if e.get("region") in {"台湾", "新加坡", "日本"}] or [
+        e for e in entries if e.get("region") != "香港"
+    ]
+
+    # 1) Hong Kong Cantonese dedicated anchor + cross-market rhythm refs
+    if cluster_id == "hk_cantonese" and local_entries:
+        local_picked = _sample_diverse_entries(
+            local_entries,
+            min(len(local_entries), max(3, k - 1)),
+            seed=seed,
+            prefer_short_single=prefer_short_single,
+        )
+        rhythm_picked = _sample_diverse_entries(
+            mandarin_pool,
+            2,
+            seed=(seed + 97) if seed is not None else None,
+            prefer_short_single=prefer_short_single,
+        )
+        parts = [
+            f"【101条实测跑量真爆款口播全集 · 香港专属池（本条随机抽 {len(local_picked)}/{len(local_entries)} 条粤语原话，{tone_hint}）】",
+            "\n".join(f"[{e['id']}|{e['region']}] {e['text']}" for e in local_picked),
+        ]
+        if rhythm_picked:
+            parts.append(
+                f"\n【跨区节奏结构补充（{len(rhythm_picked)} 条，仅学开场抓停与转折节奏，输出必须 100% 用地道香港粤语）】"
+            )
+            parts.append("\n".join(f"[{e['id']}|{e['region']}] {e['text']}" for e in rhythm_picked))
+        return "\n".join(parts)
+
+    # 2) Asia Mandarin cluster (`tw`/`sg`/`my`/`th`/`jp`/`kr`): anchor local entries + sister-market Mandarin hits
+    if cluster_id == "asia_mandarin" and local_entries:
+        sister_entries = [e for e in mandarin_pool if e not in local_entries]
+        local_k = min(len(local_entries), max(1, k // 2))
+        sister_k = min(len(sister_entries), max(0, k - local_k))
+        local_picked = _sample_diverse_entries(
+            local_entries, local_k, seed=seed, prefer_short_single=prefer_short_single
+        )
+        sister_picked = _sample_diverse_entries(
+            sister_entries,
+            sister_k,
+            seed=(seed + 131) if seed is not None else None,
+            prefer_short_single=prefer_short_single,
+        )
+        picked = [*local_picked, *sister_picked]
+        lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in picked]
         return (
-            f"【101条实测跑量真爆款口播全集 · {target_region}专属池（{len(local_entries)} 条本地区成品翡翠原话，"
-            "学这种真人说话节奏与自然口语，自由原创绝不照抄）】\n"
+            f"【101条实测跑量真爆款口播全集 · {cluster_name}（本条抽 {len(local_picked)} 条{target_region}本地 + "
+            f"{len(sister_picked)} 条跨区，共 {len(picked)}/{len(mandarin_pool)} 条；{tone_hint}）】\n"
             + "\n".join(lines)
         )
 
-    # HK (7 Cantonese originals): prioritize all HK Cantonese hits + concise rhythm refs
-    if local_entries:
-        local_lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in local_entries]
-        rhythm_refs = mandarin_pool[:12]
-        rhythm_lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in rhythm_refs]
-        parts = [
-            f"【101条实测跑量真爆款口播全集 · {target_region}专属池（{len(local_entries)} 条本地区原话，重点学本地区口语与语感）】",
-            "\n".join(local_lines),
-        ]
-        if rhythm_lines:
-            parts.append(
-                f"\n【节奏结构补充参考（{len(rhythm_lines)} 条，仅学开场与转折节奏，输出必须 100% 用{target_region}本地区语言）】"
-            )
-            parts.append("\n".join(rhythm_lines))
-        return "\n".join(parts)
-
-    # Other overseas markets (MY/TH/US/CA/AU/UK/etc.): clean Mandarin finished-jade pool (no HK Cantonese mix)
+    # 3) Anglo Diaspora (`au`/`nz`/`ca`/`us`/`uk`), Europe Continental (`de`/`ch`...), and MY/TH/VN
     pool = mandarin_pool or entries
-    lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in pool]
+    picked = _sample_diverse_entries(pool, k, seed=seed, prefer_short_single=prefer_short_single)
+    lines = [f"[{e['id']}|{e['region']}] {e['text']}" for e in picked]
     return (
-        f"【101条实测跑量真爆款口播全集（{len(pool)} 条成品翡翠真爆款原话，学真人说话节奏，自由原创绝不照抄）】\n"
+        f"【101条实测跑量真爆款口播全集 · {cluster_name}（本条随机抽 {len(picked)}/{len(pool)} 条成品翡翠真爆款原话；{tone_hint}）】\n"
         + "\n".join(lines)
     )
+
+
+def load_copy_archetypes(path: Path | None = None) -> list[dict[str, Any]]:
+    """Return the unified distilled copy archetypes from `assets_library/skeletons.json`."""
+    if path is not None and path.is_file():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            return [dict(item) for item in (raw.get("skeletons") or raw.get("archetypes") or []) if isinstance(item, dict)]
+        except (OSError, json.JSONDecodeError):
+            return []
+    from workflows.shihuaji_assets import load_skeleton_library
+
+    lib = load_skeleton_library()
+    return [dict(item) for item in (lib.get("skeletons") or []) if isinstance(item, dict)]
+
+
+def _resolve_theme_labels(
+    skeleton: dict[str, Any] | None,
+    library_meta: dict[str, Any] | None = None,
+) -> tuple[str, str, str, str]:
+    """Return `(theme_id, theme_name, sub_theme_id, sub_theme_name)` for a content template."""
+    if not isinstance(skeleton, dict):
+        return ("showroom", "展厅类", "showroom.host", "主理人类")
+    theme_id = str(skeleton.get("themeId") or "showroom").strip()
+    sub_id = str(skeleton.get("subThemeId") or "").strip()
+    default_themes = {"showroom": "展厅类", "drama": "故事短剧类", "tvc": "TVC类"}
+    default_subs = {
+        "showroom.host": "主理人类",
+        "showroom.visitor": "访客类",
+        "drama.reversal": "买贵反转剧",
+        "drama.family_gift": "送礼传家剧",
+        "drama.social_flex": "社交名场面剧",
+        "tvc.brand_film": "品牌形象大片",
+        "tvc.macro_couture": "单品高定微距",
+        "tvc.oriental_mood": "东方美学氛围片",
+    }
+    theme_map = dict(default_themes)
+    sub_map = dict(default_subs)
+    if isinstance(library_meta, dict):
+        for t in library_meta.get("themes") or []:
+            if isinstance(t, dict) and t.get("id") and t.get("name"):
+                theme_map[str(t["id"])] = str(t["name"])
+        for st in library_meta.get("subThemes") or []:
+            if isinstance(st, dict) and st.get("id") and st.get("name"):
+                sub_map[str(st["id"])] = str(st["name"])
+    theme_name = theme_map.get(theme_id, theme_id or "展厅类")
+    if not sub_id:
+        sub_id = "showroom.visitor" if skeleton.get("roleMode") == "visitor" else "showroom.host"
+    sub_name = sub_map.get(sub_id, sub_id)
+    return (theme_id, theme_name, sub_id, sub_name)
+
+
+_DEFAULT_THEME_SLOTS: dict[str, list[tuple[str, str]]] = {
+    "showroom": [
+        ("slot_1", "0–3s 抓停钩子"),
+        ("slot_2", "3–10s 破题反差"),
+        ("slot_3", "10–20s 展厅/实拍证据"),
+        ("slot_4", "结尾获客收口"),
+    ],
+    "drama": [
+        ("slot_1", "第一幕 · 人物关系与冲突起势"),
+        ("slot_2", "第二幕 · 矛盾升级与剧情推进"),
+        ("slot_3", "第三幕 · 核心反转或情感爆发"),
+        ("slot_4", "第四幕 · 爽点余韵与软带品牌"),
+    ],
+    "tvc": [
+        ("slot_1", "第一镜 · 开篇视觉意象与氛围定调"),
+        ("slot_2", "第二镜 · 光影质感与情绪递进"),
+        ("slot_3", "第三镜 · 单品/品牌高光主张"),
+        ("slot_4", "第四镜 · 克制落版与品牌印记"),
+    ],
+}
+_LEGACY_SLOT_KEYS: dict[str, str] = {
+    "slot_1": "slot_hook",
+    "slot_2": "slot_turn",
+    "slot_3": "slot_proof",
+    "slot_4": "slot_cta",
+}
+
+
+def _resolve_theme_slots(
+    theme_id: str,
+    library_meta: dict[str, Any] | None = None,
+) -> list[tuple[str, str]]:
+    if isinstance(library_meta, dict):
+        for t in library_meta.get("themes") or []:
+            if isinstance(t, dict) and str(t.get("id") or "") == theme_id:
+                raw_slots = t.get("blueprintSlots")
+                if isinstance(raw_slots, list) and raw_slots:
+                    parsed = [
+                        (str(s.get("key") or f"slot_{idx + 1}"), str(s.get("label") or f"第{idx + 1}段"))
+                        for idx, s in enumerate(raw_slots)
+                        if isinstance(s, dict)
+                    ]
+                    if parsed:
+                        return parsed
+    return list(
+        _DEFAULT_THEME_SLOTS.get(
+            theme_id,
+            [
+                ("slot_1", "第一段 · 开场引入"),
+                ("slot_2", "第二段 · 核心展开"),
+                ("slot_3", "第三段 · 关键亮点"),
+                ("slot_4", "第四段 · 自然收口"),
+            ],
+        )
+    )
+
+
+def _format_archetype_block(
+    skeleton: dict[str, Any] | None,
+    *,
+    profile_id: str,
+    opening_markers: str = "",
+    library_meta: dict[str, Any] | None = None,
+    corpus_count: int = 0,
+    total_types: int = 20,
+) -> str:
+    cluster_id, cluster_spec = resolve_corpus_cluster(profile_id)
+    source_label = (
+        f"源自 {corpus_count} 条清洗后实测爆款浓缩的 {total_types} 套可批量内容模板"
+        if corpus_count
+        else f"源自实测爆款浓缩的 {total_types} 套可批量内容模板"
+    )
+    if not isinstance(skeleton, dict) or not (skeleton.get("mechanism") or skeleton.get("copyBlueprint") or skeleton.get("hook_guide")):
+        return (
+            f"【所属区域池：{cluster_spec['name']}】\n"
+            f"- 区域节奏：{cluster_spec['tone_hint']}（{source_label}）"
+        )
+    sid = str(skeleton.get("id") or "").strip()
+    name = str(skeleton.get("name") or skeleton.get("shortTag") or "").strip()
+    theme_id, theme_name, _sub_id, sub_name = _resolve_theme_labels(skeleton, library_meta)
+    dialogue_mode = str(skeleton.get("dialogueMode") or "single").strip()
+    region_fill = opening_markers or "本地"
+
+    def _fill(text: str) -> str:
+        return str(text or "").replace("{地区大名}", region_fill).strip()
+
+    bp = skeleton.get("copyBlueprint") if isinstance(skeleton.get("copyBlueprint"), dict) else {}
+    market_fit = skeleton.get("marketFit") if isinstance(skeleton.get("marketFit"), dict) else {}
+    pool_notes = market_fit.get("poolNotes") if isinstance(market_fit.get("poolNotes"), dict) else {}
+    pool_note = str(pool_notes.get(cluster_id) or "").strip()
+
+    lines = [
+        f"【今日抽中批量内容模板：{sid} · {name}｜{theme_name} → {sub_name}】",
+        f"- 所属区域池：{cluster_spec['name']}（{source_label}；{cluster_spec['tone_hint']}）",
+    ]
+    if dialogue_mode == "dual_rich_lady":
+        lines.append(
+            "- 对白模式：【主理人花花 × 富婆双人对戏】文案必须严格用「富婆：」「花花：」开头标清每一句说话人（富婆短句提问/惊叹，花花接球展示与迎镜收口），两人一问一答绝不混写！"
+        )
+    if bp:
+        slot_defs = _resolve_theme_slots(theme_id, library_meta)
+        for key, label in slot_defs:
+            legacy_key = _LEGACY_SLOT_KEYS.get(key, "")
+            val = _fill(bp.get(key) or (bp.get(legacy_key) if legacy_key else "") or "")
+            if val:
+                lines.append(f"- {label}：{val}")
+    else:
+        hook_guide = _fill(skeleton.get("mechanism") or skeleton.get("hook_guide") or "")
+        guest_logic = skeleton.get("guestLogic") if isinstance(skeleton.get("guestLogic"), dict) else {}
+        focus_parts = [
+            _fill(skeleton.get("focus_guide") or ""),
+            _fill(guest_logic.get("motive") or ""),
+            _fill(guest_logic.get("evidence") or ""),
+        ]
+        focus_guide = "；".join(p for p in focus_parts if p)
+        if hook_guide:
+            lines.append(f"- 开头与心理抓手：{hook_guide}")
+        if focus_guide:
+            lines.append(f"- 中段展开与落点：{focus_guide}")
+    if theme_id == "tvc":
+        lines.append("- TVC 风格要求：电影级克制高级旁白，精炼留白给足画面呼吸感，严禁喊叫卖腔或促销口号。")
+    elif theme_id == "drama":
+        lines.append("- 短剧节奏要求：按四幕戏剧节拍自然推进，冲突→反转→落点清晰利落，生活化真实对白，不硬叫卖。")
+    if pool_note:
+        lines.append(f"- 本地适配：{pool_note}")
+    return "\n".join(lines)
 
 OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
@@ -356,8 +659,8 @@ def build_clean_stage1_prompt(
     *,
     profile: Any,
     role_mode: str,
-    hit_corpus_block: str,
-    playbook_notes: str,
+    hit_corpus_block: str = "",
+    playbook_notes: str = "",
     opening_markers: str,
     duration_rule: str,
     suggested_cta: str,
@@ -370,16 +673,47 @@ def build_clean_stage1_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    skeleton: dict[str, Any] | None = None,
+    copy_angle: dict[str, Any] | None = None,
+    library_meta: dict[str, Any] | None = None,
+    corpus_count: int = 0,
+    total_types: int = 20,
 ) -> str:
-    """Build the clean, plain-Chinese Stage-1 copywriter prompt (zero skeleton/proof templates)."""
-    is_host = role_mode == "host"
-    chosen_beat = dict(showroom_beat) if isinstance(showroom_beat, dict) and showroom_beat.get("id") else pick_showroom_beat()
-    beat_copy_hint = str(chosen_beat.get("copy_hint") or "").strip()
-    role_line = (
-        f"视角：花花作为【拾花集珠宝主理人】出镜，介绍拾花集珠宝，也可以大方介绍展厅、展厅人气与挑货服务。{beat_copy_hint}"
-        if is_host
-        else f"视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲自挑翡翠、欣赏翡翠、上手试戴与听讲解等体验（也可以介绍展厅，不要中途突然自称老板）。{beat_copy_hint}"
+    """Build a de-stiffened, 1-shot Stage-1 copywriter prompt driven by 1 batch-production content template.
+
+    Raw competitor transcripts are NOT pasted into Stage-1; instead, the 69-script corpus is
+    condensed into 3-level mass-production templates (`themes` -> `subThemes` -> `skeletons` with
+    4-slot copyBlueprint + Stage-2 visualBlueprint) managed directly in the App UI.
+    """
+    active_archetype = (
+        skeleton
+        if (isinstance(skeleton, dict) and (skeleton.get("mechanism") or skeleton.get("copyBlueprint") or skeleton.get("hook_guide")))
+        else copy_angle
     )
+    tpl_role = str((active_archetype or {}).get("roleMode") or "").strip().lower()
+    effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
+    is_host = effective_role == "host"
+    dialogue_mode = str((active_archetype or {}).get("dialogueMode") or "single").strip()
+    theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
+
+    chosen_beat = (
+        dict(showroom_beat)
+        if isinstance(showroom_beat, dict) and showroom_beat.get("id")
+        else pick_showroom_beat()
+    )
+    beat_copy_hint = str(chosen_beat.get("copy_hint") or "").strip() if theme_id == "showroom" else ""
+    if dialogue_mode == "dual_rich_lady":
+        role_line = (
+            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在展厅一问一答对戏；"
+            "每句台词必须以「富婆：」或「花花：」开头清晰区分说话人，结尾由花花迎镜收口留口令。"
+        )
+    elif theme_id == "tvc":
+        role_line = "视角：拾花集珠宝【高端 TVC 品牌叙事】，由花花以从容优雅、克制有留白的旁白与迎镜收口演绎。"
+    elif is_host:
+        role_line = f"视角：花花作为【拾花集珠宝主理人】在展厅出镜，自然聊拾花集珠宝，也可以大方介绍展厅现货、人气与挑货服务。{beat_copy_hint}"
+    else:
+        role_line = f"视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲身挑货、试戴与看种水体验（不要自称老板）。{beat_copy_hint}"
+
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
     region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
     prefix_parts = [p for p in (hit_corpus_block, region_rules, playbook_notes) if p]
@@ -389,7 +723,7 @@ def build_clean_stage1_prompt(
     if topic is not None:
         extra_parts.append(f"锁定选题：{json.dumps(topic, ensure_ascii=False)}")
     if recent_history:
-        extra_parts.append(f"近期避重：{json.dumps(recent_history[:3], ensure_ascii=False)}")
+        extra_parts.append(f"近期避重：{json.dumps(recent_history[:4], ensure_ascii=False)}")
     if batch_used_briefs:
         extra_parts.append(f"同批避重：{json.dumps(batch_used_briefs[:4], ensure_ascii=False)}")
     if brand_brief.strip():
@@ -400,27 +734,41 @@ def build_clean_stage1_prompt(
 
     who = f"你是【{agent_title}】，" if agent_title else ""
     hdr = (
-        f"第 1 步 选题与口播｜{who}像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
+        f"第 1 步 选题与口播｜{who}好好说人话，像真人主播一样自然聊天，有情绪、有画面感，绝不写客服念稿腔。仅输出 JSON，不执行命令或读写文件。"
         if topic is None
-        else f"第 2 步 口播文案｜{who}像真人主播一样自然说人话。仅输出 JSON，不执行命令或读写文件。"
+        else f"第 2 步 口播文案｜{who}好好说人话，像真人主播一样自然聊天，有情绪、有画面感。仅输出 JSON，不执行命令或读写文件。"
     )
-    return f"""{hdr}
+    angle_block = _format_archetype_block(
+        active_archetype,
+        profile_id=profile.id,
+        opening_markers=opening_markers,
+        library_meta=library_meta,
+        corpus_count=corpus_count,
+        total_types=total_types,
+    )
+    prefix_section = f"\n\n{prefix}" if prefix else ""
+    if theme_id == "tvc":
+        rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔；开头自然带出地区大名（{opening_markers}）。"
+    elif theme_id == "drama":
+        rule1 = f"1. 按故事短剧四幕结构原创：严格按【今日抽中批量内容模板】的戏剧节拍写生活化真实对白/叙事，冲突与反转利落自然，软带品牌获客；自然带出地区大名（{opening_markers}）。"
+    else:
+        rule1 = f"1. 按展厅模板结构写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创拾花集珠宝文案，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
 
-{prefix}
+    return f"""{hdr}{prefix_section}
 
 ---
+{angle_block}
+
 【本次任务】
 目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}，不要用具体城市名）
 语言口吻：{lang_line}
 {role_line}
-时长要求：{duration_rule}（含末尾 1 秒微笑定格）{extra_block}
+时长节奏：{duration_rule}（含末尾 1 秒微笑定格）{extra_block}
 
-【极简要求】
-1. 好好说人话：像面对面聊天一样句子完整连贯，每条只聊透 1–2 个真看点，不要把卖点切成四字/六字广告标语硬拼。
-2. 开头自然圈人：第一句话自然带出国家/地区大名（{opening_markers}，不用具体城市名）+ 姐姐/姐妹 + 翡翠（至少两样）；提不提「专柜」顺其自然，可以用但不要硬来用。
-3. 品牌与底线：品牌叫「拾花集珠宝」（全片自然提两处，结尾落「{slogan}」）；原料说缅甸翡翠（不说广东源头/四会源头）；不说「同款」、不复读「省快一半/省一半」、不写「免费」、不写阿拉伯数字、不写网购/线上下单。
-4. 收口发图册：自然请姐姐在底下留言口令「{suggested_cta}」，发你最新翡翠图册/画册。
-5. 输出 JSON：先写 title 和一口气说完的整篇 copywriting，再按自然句界原样切分为 guest_copy（开头）/ pivot_line（中段）/ spokesperson_copy（收口），三段直接拼起来等于 copywriting；附 hook（第一句）、cta_keyword（留言词）、duration（整数秒，含末尾 1 秒微笑定格）；并同步输出 english_copywriting（与中文 copywriting 按自然短句 1 对 1 对应的精简电影感英文参考字幕，用换行分隔每句，品牌统一译为 Shihuaji Jewelry，意译自然简练以便 9:16 竖屏显示）。"""
+【写作抓手与极简底线（仅此一次）】
+{rule1}
+2. 唯一底线：品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料说缅甸天然翡翠（不说广东/四会源头），不写同款/省一半/免费/网购/线上下单/阿拉伯数字，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
+3. 输出 JSON：先写 title 和整篇 copywriting，再按自然句界原样拆为 guest_copy / pivot_line / spokesperson_copy（三段直拼等于 copywriting）；附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）及 english_copywriting（按自然短句 1 对 1 对应的精简电影感英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry）。"""
 
 
 def build_clean_stage2_prompt(
@@ -438,9 +786,10 @@ def build_clean_stage2_prompt(
     duration_header: str,
     opening_shot: dict[str, str] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    skeleton: dict[str, Any] | None = None,
     revision_feedback: str = "",
 ) -> str:
-    """Build the clean, transparent Stage-2 video storyboard prompt honoring ONLY user-approved rules."""
+    """Build the clean, template-linked Stage-2 video storyboard prompt (supporting single & dual rich-lady dialogue)."""
     duration = int(item["duration"])
     t1 = timeline["guest_end_sec"]
     t2 = timeline["pivot_end_sec"]
@@ -462,9 +811,22 @@ def build_clean_stage2_prompt(
         showcase_tags.append(f"{tag}（{sref.get('title', '翡翠')}）")
     refs_line = "、".join(ref_parts) + f"、{audio_tag}=花花纯净干声"
 
-    chosen_opening = dict(opening_shot) if opening_shot else pick_opening_shot(
-        seed=sum(ord(c) for c in str(item.get("title") or "1"))
+    sk_meta = skeleton if isinstance(skeleton, dict) else (item.get("skeleton_snapshot") if isinstance(item.get("skeleton_snapshot"), dict) else {})
+    visual_bp = sk_meta.get("visualBlueprint") if isinstance(sk_meta.get("visualBlueprint"), dict) else {}
+    theme_id = str(sk_meta.get("themeId") or "showroom").strip()
+    copy_text = str(item.get("copywriting") or "")
+    is_dual_rich_lady = (
+        str(sk_meta.get("dialogueMode") or "").strip() == "dual_rich_lady"
+        or ("富婆：" in copy_text and "花花：" in copy_text)
     )
+
+    if opening_shot:
+        chosen_opening = dict(opening_shot)
+    elif visual_bp.get("openingShot"):
+        pref_id = str(visual_bp["openingShot"])
+        chosen_opening = next((dict(o) for o in OPENING_SHOT_SKELETONS if o["id"] == pref_id), pick_opening_shot())
+    else:
+        chosen_opening = pick_opening_shot(seed=sum(ord(c) for c in str(item.get("title") or "1")))
     opening_id = chosen_opening.get("id", "")
     opening_name = chosen_opening.get("name", "当地街景地标")
     if opening_id == "showroom_crowd":
@@ -476,17 +838,26 @@ def build_clean_stage2_prompt(
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒先拍{profile.name}当地真实街景与代表性地标实景，随即自然切入{lobby_tag}展厅与 @图片1 花花出镜。"
 
     is_cantonese = profile.id == "hk"
-    voice_line = (
-        f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），跨语种复刻花花本人音色，用地道香港粤语（廣東話）自然演绎。"
-        if is_cantonese
-        else f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），复刻花花本人清亮音色，用华人听得懂的自然国语演绎（可适当带{profile.name}习惯用语）。"
-    )
+    lang_spoken = "地道香港粤语（廣東話）" if is_cantonese else f"华人听得懂的自然国语（可适当带{profile.name}习惯用语）"
+    if is_dual_rich_lady:
+        voice_line = (
+            f"双人对白分工明确（严禁串音叠音）："
+            f"① 标有「花花：」的全部台词由 @图片1 花花演绎，100% 锁定 {audio_tag}（复刻花花本人清亮音色，用{lang_spoken}自然表达）；"
+            f"② 标有「富婆：」的台词由视频模型按{profile.name}当地贵气名媛气质直接文生出镜，由系统自然配温润沉稳的成熟女声（用{lang_spoken}）；"
+            f"③ 镜头严格按「富婆：」「花花：」一问一答分切，两人绝不同时说话，除花花与这位富婆外其他销售和服务员全程闭嘴不出声。"
+        )
+        silence_rule = "- 除 @图片1 花花（锁定原声）与对戏的文生富婆（系统配成熟女声）外，其余销售、顾问和路人全程闭嘴不出声，两人镜头分切、绝不叠音。"
+    else:
+        voice_line = (
+            f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），跨语种复刻花花本人音色，用地道香港粤语（廣東話）自然演绎。"
+            if is_cantonese
+            else f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），复刻花花本人清亮音色，用华人听得懂的自然国语演绎（可适当带{profile.name}习惯用语）。"
+        )
+        silence_rule = "- 销售和服务员全程闭嘴或不出镜（绝不让销售说话），所有说话声音和嘴形都只属于花花。"
 
     is_host = role_mode == "host"
-    copy_text = str(item.get("copywriting") or "")
     tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
     if "茶" in copy_text:
-        # Keep visuals consistent if copy explicitly mentions tea, while capping to at most 1 brief shot
         chosen_beat = dict(tea_beat)
     elif isinstance(showroom_beat, dict) and showroom_beat.get("id"):
         chosen_beat = dict(showroom_beat)
@@ -497,12 +868,28 @@ def build_clean_stage2_prompt(
     beat_name = str(chosen_beat.get("name") or "展柜挑货与窗边看种水")
     beat_guide = str(chosen_beat.get("guide") or "")
 
-    scene_guide = (
-        f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（服务员闭嘴/不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
-        if is_host
-        else f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面。"
-    )
+    if is_dual_rich_lady:
+        scene_guide = (
+            f"主理人花花 × 富婆对戏视角：在{lobby_tag}展厅柜前与窗边自然光区展开一问一答对戏；"
+            f"富婆按{profile.name}高端名媛穿搭文生出镜（举止从容贵气、端详托盘或上手试戴），@图片1 花花微笑接球托盘展示，背景可自然点缀静音挑货素人。"
+        )
+    elif theme_id == "tvc":
+        scene_guide = (
+            f"高端 TVC 电影级视觉：在{lobby_tag}静谧高级的展厅自然光影空间内，用舒缓慢推镜头、浅景深微距光晕与优雅留白构图展现翡翠与 @图片1 花花气质，全程克制高级不嘈杂。"
+        )
+    elif is_host:
+        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（服务员闭嘴/不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
+    else:
+        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面。"
+
     interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
+    template_visual_lines: list[str] = []
+    if visual_bp.get("shotFormula"):
+        template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{sk_meta.get('name', '')}）：{visual_bp['shotFormula']}")
+    if visual_bp.get("productFocus"):
+        template_visual_lines.append(f"- 模板货品展示重点：{visual_bp['productFocus']}")
+    template_visual_block = ("\n" + "\n".join(template_visual_lines)) if template_visual_lines else ""
+
     showcase_guide = (
         f"货品参考图同框：已抽选 {len(showcase_tags)} 张货品参考图（{'、'.join(showcase_tags)}），可直接与展厅（{lobby_tag}）同框展示；其余货品镜头用文生视频描写，全片保持统一的真实自然滤镜与纪实美术风格。"
         if showcase_tags
@@ -517,13 +904,13 @@ def build_clean_stage2_prompt(
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}
-- 可以有花花的迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
-- 销售和服务员全程闭嘴或不出镜（绝不让销售说话），所有说话声音和嘴形都只属于花花。
+- 可以有迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
+{silence_rule}
 
 【画面与场景编排】
 - {opening_line}
 - {scene_guide}
-- {interaction_line}
+- {interaction_line}{template_visual_block}
 - {showcase_guide}
 - 人物与环境贴合{profile.name}当地高端珠宝客群的讲究审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}。进店挑翡翠的客人群像须体面讲究、低调贵气、务实稳重（香港客群更偏富婆名媛贵气奢华感；轻薄高档挺括面料、有剪裁腰线、配精致耳饰/皮质手袋与低跟鞋或乐福鞋，严禁宽松皱感棉麻/亚麻套装、家居睡衣感或平底凉拖）；展厅珠宝顾问着挺括合身的高端珠宝职业套装（@图片1 花花本人严格保持参考图原貌穿搭不变）。
 - 展厅/会所与门头选址定位：必须呈现坐落于{profile.name}核心豪华商业区、顶级奢侈品商圈或高端商业大厦内的开阔奢华旗舰展厅与私享会所，严禁呈现老旧居民小巷、狭窄街铺或破旧老街骑楼感。

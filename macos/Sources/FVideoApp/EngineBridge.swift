@@ -41,6 +41,8 @@ final class AppViewModel: ObservableObject {
     private var wardrobeFileSnapshot: Data?
 
     @Published var narrativeSkeletons: [NarrativeSkeleton] = []
+    @Published var contentThemes: [ContentTheme] = []
+    @Published var contentSubThemes: [ContentSubTheme] = []
     @Published var skeletonMode: SkeletonMode = .random
     @Published var skeletonNextIndex = 0
     @Published var showSkeletonManager = false
@@ -3152,14 +3154,63 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    private static let defaultContentThemes: [ContentTheme] = [
+        ContentTheme(
+            id: "showroom",
+            name: "展厅类",
+            description: "围绕专营翡翠展厅与获客留资",
+            blueprintSlots: [
+                BlueprintSlotDef(key: "slot_1", label: "0–3s 抓停钩子"),
+                BlueprintSlotDef(key: "slot_2", label: "3–10s 破题反差"),
+                BlueprintSlotDef(key: "slot_3", label: "10–20s 展厅/实拍证据"),
+                BlueprintSlotDef(key: "slot_4", label: "结尾获客收口"),
+            ]
+        ),
+        ContentTheme(
+            id: "drama",
+            name: "故事短剧类",
+            description: "剧情冲突、反转与情感代入",
+            blueprintSlots: [
+                BlueprintSlotDef(key: "slot_1", label: "第一幕 · 人物关系与冲突起势"),
+                BlueprintSlotDef(key: "slot_2", label: "第二幕 · 矛盾升级与剧情推进"),
+                BlueprintSlotDef(key: "slot_3", label: "第三幕 · 核心反转或情感爆发"),
+                BlueprintSlotDef(key: "slot_4", label: "第四幕 · 爽点余韵与软带品牌"),
+            ]
+        ),
+        ContentTheme(
+            id: "tvc",
+            name: "TVC类",
+            description: "电影级光影与高端品牌大片",
+            blueprintSlots: [
+                BlueprintSlotDef(key: "slot_1", label: "第一镜 · 开篇视觉意象与氛围定调"),
+                BlueprintSlotDef(key: "slot_2", label: "第二镜 · 光影质感与情绪递进"),
+                BlueprintSlotDef(key: "slot_3", label: "第三镜 · 单品/品牌高光主张"),
+                BlueprintSlotDef(key: "slot_4", label: "第四镜 · 克制落版与品牌印记"),
+            ]
+        ),
+    ]
+
+    private static let defaultContentSubThemes: [ContentSubTheme] = [
+        ContentSubTheme(id: "showroom.host", themeId: "showroom", name: "主理人类", roleMode: "host", description: "花花主理人单人口播及花花×富婆对戏"),
+        ContentSubTheme(id: "showroom.visitor", themeId: "showroom", name: "访客类", roleMode: "visitor", description: "访客逛展对比试戴体验"),
+        ContentSubTheme(id: "drama.reversal", themeId: "drama", name: "买贵反转剧", roleMode: "any", description: "质疑到自然光对比真香"),
+        ContentSubTheme(id: "drama.family_gift", themeId: "drama", name: "送礼传家剧", roleMode: "any", description: "给家人挑礼与传承温情"),
+        ContentSubTheme(id: "drama.social_flex", themeId: "drama", name: "社交名场面剧", roleMode: "any", description: "聚会戴出门全桌追问"),
+        ContentSubTheme(id: "tvc.brand_film", themeId: "tvc", name: "品牌形象大片", roleMode: "any", description: "二十年专注天然翡翠大片"),
+        ContentSubTheme(id: "tvc.macro_couture", themeId: "tvc", name: "单品高定微距", roleMode: "any", description: "单品自然光微距高定"),
+        ContentSubTheme(id: "tvc.oriental_mood", themeId: "tvc", name: "东方美学氛围片", roleMode: "any", description: "留白静谧东方雅韵"),
+    ]
+
     private func useSkeletonSettings(_ config: SkeletonLibrarySettings) {
         narrativeSkeletons = config.skeletons
+        contentThemes = (config.themes?.isEmpty == false) ? (config.themes ?? Self.defaultContentThemes) : Self.defaultContentThemes
+        contentSubThemes = (config.subThemes?.isEmpty == false) ? (config.subThemes ?? Self.defaultContentSubThemes) : Self.defaultContentSubThemes
         skeletonMode = config.mode
         let count = config.skeletons.filter(\.enabled).count
         skeletonNextIndex = count > 0 ? max(0, config.nextSequentialIndex) % count : 0
         nextCustomSkeletonNumber = max(
-            config.nextCustomSkeletonNumber ?? 16,
-            (config.skeletons.compactMap { Int($0.id.dropFirst()) }.max() ?? 15) + 1
+            config.nextCustomSkeletonNumber ?? 27,
+            (config.skeletons.compactMap { Int($0.id.dropFirst()) }.max() ?? 26) + 1
         )
     }
 
@@ -3183,8 +3234,13 @@ final class AppViewModel: ObservableObject {
     }
 
     private func saveSkeletonSettings(
-        items: [NarrativeSkeleton]? = nil, mode: SkeletonMode? = nil, startIndex: Int? = nil,
-        nextCustomNumber: Int? = nil, dismissEditor: Bool = false
+        items: [NarrativeSkeleton]? = nil,
+        mode: SkeletonMode? = nil,
+        startIndex: Int? = nil,
+        nextCustomNumber: Int? = nil,
+        themes: [ContentTheme]? = nil,
+        subThemes: [ContentSubTheme]? = nil,
+        dismissEditor: Bool = false
     ) {
         guard !isSavingSkeletons else { return }
         let updated = items ?? narrativeSkeletons
@@ -3195,7 +3251,9 @@ final class AppViewModel: ObservableObject {
             mode: mode ?? skeletonMode,
             nextSequentialIndex: newEnabled.isEmpty ? 0 : max(0, next) % newEnabled.count,
             skeletons: updated,
-            nextCustomSkeletonNumber: nextCustomNumber ?? nextCustomSkeletonNumber
+            nextCustomSkeletonNumber: nextCustomNumber ?? nextCustomSkeletonNumber,
+            themes: themes ?? contentThemes,
+            subThemes: subThemes ?? contentSubThemes
         )
         isSavingSkeletons = true
         Task {
@@ -3209,9 +3267,58 @@ final class AppViewModel: ObservableObject {
                 try applySkeletonLibrary(raw)
                 if dismissEditor { skeletonDraft = nil }
             } catch {
-                showNotice("骨架库保存失败：\(error.localizedDescription)", isError: true)
+                showNotice("内容模板库保存失败：\(error.localizedDescription)", isError: true)
             }
         }
+    }
+
+    func setThemeEnabled(_ themeId: String, enabled: Bool) {
+        var items = narrativeSkeletons
+        var changed = false
+        for i in items.indices where (items[i].themeId ?? "showroom") == themeId {
+            if items[i].enabled != enabled {
+                items[i].enabled = enabled
+                changed = true
+            }
+        }
+        if changed { saveSkeletonSettings(items: items) }
+    }
+
+    func setSubThemeEnabled(_ subThemeId: String, enabled: Bool) {
+        var items = narrativeSkeletons
+        var changed = false
+        for i in items.indices where (items[i].subThemeId ?? "") == subThemeId {
+            if items[i].enabled != enabled {
+                items[i].enabled = enabled
+                changed = true
+            }
+        }
+        if changed { saveSkeletonSettings(items: items) }
+    }
+
+    func addCustomTheme(name: String, description: String = "", slotLabels: [String] = []) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let newId = "theme_\(Int(Date().timeIntervalSince1970))"
+        let cleanLabels = slotLabels.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let defaultLabels = ["第一段 · 开场引入", "第二段 · 核心展开", "第三段 · 关键亮点", "第四段 · 自然收口"]
+        let slots = (0..<4).map { i in
+            BlueprintSlotDef(key: "slot_\(i + 1)", label: i < cleanLabels.count ? cleanLabels[i] : defaultLabels[i])
+        }
+        var themes = contentThemes
+        themes.append(ContentTheme(id: newId, name: trimmed, description: description.trimmingCharacters(in: .whitespacesAndNewlines), blueprintSlots: slots))
+        var subs = contentSubThemes
+        subs.append(ContentSubTheme(id: "\(newId).default", themeId: newId, name: "通用子类", roleMode: "any"))
+        saveSkeletonSettings(themes: themes, subThemes: subs)
+    }
+
+    func addCustomSubTheme(themeId: String, name: String, roleMode: String = "any") {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let newId = "\(themeId).sub_\(Int(Date().timeIntervalSince1970))"
+        var subs = contentSubThemes
+        subs.append(ContentSubTheme(id: newId, themeId: themeId, name: trimmed, roleMode: roleMode))
+        saveSkeletonSettings(subThemes: subs)
     }
 
     func setSkeletonMode(_ mode: SkeletonMode) {

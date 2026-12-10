@@ -347,7 +347,7 @@ class NarrativeEngine:
                     profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
                     batch_used_briefs=batch_used_briefs, brand_brief=self.brand_brief, revision_feedback=feedback,
                 ),
-                lambda item: validate_narrative_topic(item, profile, skeleton),
+                lambda item: [] if str(item.get("title") or "").strip() else ["title 不能为空"],
                 draft.setdefault("topic_attempt", {}), checkpoint,
             )
             _record_draft_timing(draft, "topic_sec", time.monotonic() - t0)
@@ -369,6 +369,7 @@ class NarrativeEngine:
                 load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
             )
             t0 = time.monotonic()
+            draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
             if topic is None:
                 # 2-step fast path: 一遍直出不打回重审（仅静默顺掉机械小错、校验三段非空，出来什么就是什么）
                 def _clean_and_accept_stage1(candidate: dict[str, Any]) -> list[str]:
@@ -387,6 +388,7 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
                         showroom_beat=draft.get("showroom_beat"),
+                        corpus_seed=draft_seed,
                     ),
                     _clean_and_accept_stage1,
                     draft.setdefault("stage1", {}),
@@ -399,10 +401,10 @@ class NarrativeEngine:
                         "scene": f"{profile.name}展厅与源头现货",
                         "trigger": str(item.get("hook") or item.get("title") or "")[:40],
                         "tension": str(skeleton.get("name") or ""),
-                        "evidence": str(act2_info.get("name") or "缅甸源头直供"),
-                        "emotion_arc": "抓停→省钱背书→免费领画册",
-                        "turning_reason": "缅甸源头直营一手价",
-                        "promise": "免费发最新翡翠画册",
+                        "evidence": str(act2_info.get("name") or "缅甸天然翡翠"),
+                        "emotion_arc": "抓停→展厅实看→领画册",
+                        "turning_reason": "缅甸天然翡翠源头直营",
+                        "promise": "发最新翡翠画册",
                         "trust_levers": ["缅甸源头直供", "一物一证"],
                         "cta_intent": "brochure",
                         "local_cues": [profile.name],
@@ -426,6 +428,7 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                         showroom_beat=draft.get("showroom_beat"),
+                        corpus_seed=draft_seed,
                     ),
                     _clean_and_accept_stage1_legacy,
                     draft.setdefault("stage1", {}),
@@ -594,25 +597,58 @@ async def plan_narrative_batch(
         pool = state.get("skeleton_pool")
         start_index = state.get("skeleton_start_index")
         task_skeleton = state.get("task_skeleton")
-        if task_skeleton:
-            picked, next_index = [task_skeleton], library["nextSequentialIndex"]
-        else:
-            picked, next_index = await asyncio.to_thread(
-                reserve_skeletons_for_batch, library, library["skeletons"] if pool is None else pool,
-                [profile.id for _, profile, _ in slots], mode, start_index, workspace,
-            )
-        if len(picked) != len(slots):
-            raise NarrativeDraftError("叙事骨架库没有启用项，请先启用至少一套")
-        state["skeleton_mode"] = mode
-        state["skeleton_library_snapshot"] = library
-        if mode == "sequential":
-            state["skeleton_next_index"] = next_index
         host_share = clamp_host_share_tenths(state.get("host_share_tenths"))
         pinned_role = str(state.get("task_role_mode") or "").strip()
         if pinned_role in {"host", "visitor"} and len(slots) == 1:
             role_modes = [pinned_role]
         else:
             role_modes = assign_role_modes(len(slots), host_share)
+        if task_skeleton:
+            picked, next_index = [task_skeleton], library["nextSequentialIndex"]
+        else:
+            active_pool = [s for s in (library["skeletons"] if pool is None else pool) if s.get("enabled", True)]
+            host_pool = [s for s in active_pool if str(s.get("roleMode") or "any") in ("host", "any")]
+            visitor_pool = [s for s in active_pool if str(s.get("roleMode") or "any") in ("visitor", "any")]
+            has_split_roles = (
+                mode == "random"
+                and any(s.get("roleMode") == "host" for s in active_pool)
+                and any(s.get("roleMode") == "visitor" for s in active_pool)
+                and bool(host_pool)
+                and bool(visitor_pool)
+            )
+            if has_split_roles:
+                # Honor host/visitor slider ratio strictly by drawing host slots from host/any templates
+                # and visitor slots from visitor/any templates (zero role contradiction!).
+                host_indices = [i for i, rm in enumerate(role_modes) if rm == "host"]
+                visitor_indices = [i for i, rm in enumerate(role_modes) if rm != "host"]
+                picked = [None] * len(slots)  # type: ignore[list-item]
+                next_index = library["nextSequentialIndex"]
+                if host_indices:
+                    h_picked, _ = await asyncio.to_thread(
+                        reserve_skeletons_for_batch, library, host_pool,
+                        [slots[i][1].id for i in host_indices], "random", None, workspace,
+                    )
+                    for idx, sk in zip(host_indices, h_picked, strict=True):
+                        picked[idx] = sk
+                if visitor_indices:
+                    v_picked, _ = await asyncio.to_thread(
+                        reserve_skeletons_for_batch, library, visitor_pool,
+                        [slots[i][1].id for i in visitor_indices], "random", None, workspace,
+                    )
+                    for idx, sk in zip(visitor_indices, v_picked, strict=True):
+                        picked[idx] = sk
+                picked = [p for p in picked if p is not None]
+            else:
+                picked, next_index = await asyncio.to_thread(
+                    reserve_skeletons_for_batch, library, library["skeletons"] if pool is None else pool,
+                    [profile.id for _, profile, _ in slots], mode, start_index, workspace,
+                )
+        if len(picked) != len(slots):
+            raise NarrativeDraftError("内容模板库没有启用项，请先启用至少一套模板")
+        state["skeleton_mode"] = mode
+        state["skeleton_library_snapshot"] = library
+        if mode == "sequential":
+            state["skeleton_next_index"] = next_index
         pinned_opening = state.get("task_opening_shot")
         if isinstance(pinned_opening, dict) and pinned_opening.get("id") and len(slots) == 1:
             opening_shots = [dict(pinned_opening)]
@@ -628,8 +664,10 @@ async def plan_narrative_batch(
             slots, picked, role_modes, opening_shots, showroom_beats, strict=True
         ):
             sk_copy = dict(skeleton)
-            sk_copy["role_mode"] = role_mode
-            sk_copy["assigned_narrative_mode"] = "direct_online" if role_mode == "host" else "guest_then_spokesperson"
+            tpl_role = str(sk_copy.get("roleMode") or "").strip().lower()
+            effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
+            sk_copy["role_mode"] = effective_role
+            sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
             draft_records.append(
                 {
                     "key": f"r{region_idx + 1}_v{variant}",
@@ -637,7 +675,7 @@ async def plan_narrative_batch(
                     "region": profile.name,
                     "variant": variant,
                     "region_index": region_idx,
-                    "role_mode": role_mode,
+                    "role_mode": effective_role,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
                 }
