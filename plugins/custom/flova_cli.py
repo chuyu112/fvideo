@@ -645,6 +645,14 @@ class FlovaCLIProvider(BaseProvider):
                 "（仅生成静态图片参考产物，不要生成视频、音频或时间线。）"
             )
 
+        credits_before: float | None = None
+        try:
+            auth_before = await asyncio.to_thread(check_flova_auth, self.configured_binary)
+            if auth_before.get("credits_balance") is not None:
+                credits_before = float(auth_before["credits_balance"])
+        except Exception:
+            credits_before = None
+
         run_data = await self.run_agent(
             project_id,
             content,
@@ -653,6 +661,19 @@ class FlovaCLIProvider(BaseProvider):
             skill_share_code=str(payload.get("skill_share_code") or "").strip() or None,
             timeout_sec=timeout_sec,
         )
+        credits_used: float | None = None
+        if credits_before is not None:
+            try:
+                auth_after = await asyncio.to_thread(check_flova_auth, self.configured_binary)
+                if auth_after.get("credits_balance") is not None:
+                    diff = round(credits_before - float(auth_after["credits_balance"]), 2)
+                    if diff >= 0:
+                        credits_used = diff
+            except Exception:
+                credits_used = None
+        if credits_used is not None:
+            run_data = dict(run_data)
+            run_data["credits_used"] = credits_used
         project_url = str(run_data.get("project_url") or project_url)
         stream_chat_id = str(run_data.get("stream_chat_id") or "")
 
@@ -710,6 +731,7 @@ class FlovaCLIProvider(BaseProvider):
                 "artifacts": safe_artifacts,
                 "reply_text": "\n".join(texts).strip(),
                 "model_name": "Flova Agent",
+                "credits_used": credits_used,
             },
             artifact_uri=saved_path,
         )

@@ -1,0 +1,110 @@
+"""Persistent Studio App settings (credit unit price, per-model credit rates, preferences)."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from plugins.custom.libtv_cli import (
+    DEFAULT_CREDIT_UNIT_PRICE_CNY,
+    default_model_credit_rates,
+)
+
+_ROOT = Path(__file__).resolve().parent.parent
+
+
+def settings_path(workspace_dir: Path | None = None) -> Path:
+    base = workspace_dir or Path(
+        os.environ.get("FVIDEO_APP_WORKSPACE") or (_ROOT / "workspace" / "fvideo_app")
+    )
+    return base / "app_settings.json"
+
+
+def default_studio_settings() -> dict[str, Any]:
+    return {
+        "credit_unit_price_cny": dict(DEFAULT_CREDIT_UNIT_PRICE_CNY),
+        "model_credit_rates": default_model_credit_rates(),
+        "default_host_share_tenths": 5,
+        "auto_export_subtitles": True,
+    }
+
+
+def _merge_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
+    merged = default_studio_settings()
+    if not isinstance(raw, dict):
+        return merged
+
+    raw_prices = raw.get("credit_unit_price_cny")
+    if isinstance(raw_prices, dict):
+        for plat, val in raw_prices.items():
+            try:
+                fval = float(val)
+                if fval >= 0:
+                    merged["credit_unit_price_cny"][str(plat)] = round(fval, 6)
+            except (TypeError, ValueError):
+                pass
+
+    raw_rates = raw.get("model_credit_rates")
+    if isinstance(raw_rates, dict):
+        for mid, res_map in raw_rates.items():
+            if not isinstance(res_map, dict):
+                continue
+            target = merged["model_credit_rates"].setdefault(str(mid), {})
+            for res_key, val in res_map.items():
+                try:
+                    fval = float(val)
+                    if fval >= 0:
+                        target[str(res_key).lower()] = round(fval, 3)
+                except (TypeError, ValueError):
+                    pass
+
+    if "default_host_share_tenths" in raw:
+        try:
+            merged["default_host_share_tenths"] = max(1, min(9, int(raw["default_host_share_tenths"])))
+        except (TypeError, ValueError):
+            pass
+
+    if "auto_export_subtitles" in raw:
+        merged["auto_export_subtitles"] = bool(raw["auto_export_subtitles"])
+
+    return merged
+
+
+def load_studio_settings(workspace_dir: Path | None = None) -> dict[str, Any]:
+    path = settings_path(workspace_dir)
+    if not path.is_file():
+        return default_studio_settings()
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default_studio_settings()
+    return _merge_settings(raw)
+
+
+def save_studio_settings(payload: dict[str, Any], workspace_dir: Path | None = None) -> dict[str, Any]:
+    current = load_studio_settings(workspace_dir)
+    combined = dict(current)
+    if isinstance(payload.get("credit_unit_price_cny"), dict):
+        combined["credit_unit_price_cny"] = {
+            **current["credit_unit_price_cny"],
+            **payload["credit_unit_price_cny"],
+        }
+    if isinstance(payload.get("model_credit_rates"), dict):
+        merged_rates = {k: dict(v) for k, v in current["model_credit_rates"].items()}
+        for mid, res_map in payload["model_credit_rates"].items():
+            if isinstance(res_map, dict):
+                merged_rates.setdefault(str(mid), {}).update(res_map)
+        combined["model_credit_rates"] = merged_rates
+    for k in ("default_host_share_tenths", "auto_export_subtitles"):
+        if k in payload:
+            combined[k] = payload[k]
+
+    validated = _merge_settings(combined)
+    path = settings_path(workspace_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(validated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return validated

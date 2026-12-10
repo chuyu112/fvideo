@@ -71,6 +71,7 @@ from server.director_tasks import (
     read_json,
     release_director_queue,
 )
+from server.studio_settings import load_studio_settings, save_studio_settings
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows import region_agents, wardrobe_catalog
@@ -925,6 +926,7 @@ def build_studio_router() -> APIRouter:
             "llm_models": list_llm_models(active_router_providers=active_providers),
             "master_templates": list_master_template_summaries(),
             "skeleton_library": await asyncio.to_thread(load_skeleton_library),
+            "settings": await asyncio.to_thread(load_studio_settings),
             "models": list(LIBTV_MODELS.values()),
             "image_models": list(LIBTV_IMAGE_MODELS.values()),
             "audio_providers": [
@@ -969,6 +971,14 @@ def build_studio_router() -> APIRouter:
             return await asyncio.to_thread(save_skeleton_library, current | payload)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @router.get("/settings")
+    async def studio_get_settings() -> dict[str, Any]:
+        return await asyncio.to_thread(load_studio_settings)
+
+    @router.put("/settings")
+    async def studio_put_settings(payload: dict[str, Any]) -> dict[str, Any]:
+        return await asyncio.to_thread(save_studio_settings, payload)
 
     @router.post("/probe-audio")
     async def studio_probe_audio(req: ProbeAudioReq, request: Request) -> dict[str, Any]:

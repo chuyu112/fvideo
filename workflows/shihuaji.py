@@ -18,6 +18,7 @@ from workflows.clean_script_engine import (
     assign_opening_shots,
     assign_role_modes,
     assign_showroom_beats,
+    assign_showroom_element_sets,
     clamp_host_share_tenths,
     pick_opening_shot,
     pick_showroom_beat,
@@ -388,6 +389,7 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
                         showroom_beat=draft.get("showroom_beat"),
+                        showroom_elements=draft.get("showroom_elements"),
                         corpus_seed=draft_seed,
                     ),
                     _clean_and_accept_stage1,
@@ -428,6 +430,7 @@ class NarrativeEngine:
                         auto_duration=self.auto_duration, min_duration=self.min_duration,
                         brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                         showroom_beat=draft.get("showroom_beat"),
+                        showroom_elements=draft.get("showroom_elements"),
                         corpus_seed=draft_seed,
                     ),
                     _clean_and_accept_stage1_legacy,
@@ -461,6 +464,7 @@ class NarrativeEngine:
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
                 narrative_mode="direct_online" if role_mode == "host" else "guest_then_spokesperson",
                 role_mode=role_mode,
+                showroom_elements=draft.get("showroom_elements"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
                 region=profile.name, variant=draft["variant"],
             )
@@ -522,9 +526,20 @@ class NarrativeEngine:
             if isinstance(draft.get("showroom_beat"), dict)
             else pick_showroom_beat(seed)
         )
+        showroom_elements = (
+            [dict(el) for el in draft["showroom_elements"]]
+            if isinstance(draft.get("showroom_elements"), list) and draft["showroom_elements"]
+            else (
+                [dict(el) for el in item["showroom_elements"]]
+                if isinstance(item.get("showroom_elements"), list) and item["showroom_elements"]
+                else None
+            )
+        )
         draft["showcase_refs"] = showcase_refs
         draft["opening_shot"] = opening_shot
         draft["showroom_beat"] = showroom_beat
+        if showroom_elements:
+            draft["showroom_elements"] = showroom_elements
         t0 = time.monotonic()
 
         def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
@@ -547,6 +562,7 @@ class NarrativeEngine:
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
                 is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
                 showcase_refs=showcase_refs, opening_shot=opening_shot, showroom_beat=showroom_beat,
+                showroom_elements=showroom_elements,
             ),
             _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
@@ -659,9 +675,14 @@ async def plan_narrative_batch(
             showroom_beats = [dict(pinned_beat)]
         else:
             showroom_beats = assign_showroom_beats(len(slots))
+        pinned_elements = state.get("task_showroom_elements")
+        if isinstance(pinned_elements, list) and pinned_elements and len(slots) == 1:
+            showroom_element_sets = [[dict(el) for el in pinned_elements]]
+        else:
+            showroom_element_sets = assign_showroom_element_sets(len(slots), pick_count=3)
         draft_records: list[dict[str, Any]] = []
-        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat in zip(
-            slots, picked, role_modes, opening_shots, showroom_beats, strict=True
+        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat, showroom_elements in zip(
+            slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, strict=True
         ):
             sk_copy = dict(skeleton)
             tpl_role = str(sk_copy.get("roleMode") or "").strip().lower()
@@ -678,6 +699,7 @@ async def plan_narrative_batch(
                     "role_mode": effective_role,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
+                    "showroom_elements": showroom_elements,
                 }
             )
         state["skeleton_drafts"] = draft_records

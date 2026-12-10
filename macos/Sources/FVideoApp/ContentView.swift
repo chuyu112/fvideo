@@ -168,6 +168,13 @@ struct ContentView: View {
                 .controlSize(.small)
                 .help("打开独立 Seed Audio 1.5 视频配乐与音效工具（大模型拆解时间戳 → 声画分离 → 静音视频配乐 → 合回原语音）")
 
+                Button(action: { vm.openSettings() }) {
+                    Label("设置", systemImage: "gearshape.fill")
+                        .font(.caption.bold())
+                }
+                .controlSize(.small)
+                .help("打开设置（配置 LibTV 1 积分单价、各模型每秒积分费率、账号状态与本地目录）")
+
                 Button(action: { vm.openOutputsInFinder() }) {
                     Label("输出目录", systemImage: "folder.fill")
                         .font(.caption)
@@ -235,6 +242,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $vm.showSeedScoringPlugin) {
             SeedScoringPluginView(vm: vm)
+        }
+        .sheet(isPresented: $vm.showSettings) {
+            SettingsSheet(vm: vm)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             vm.refreshWardrobeFromDisk()

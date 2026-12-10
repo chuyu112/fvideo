@@ -485,3 +485,130 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert "线上下单" not in cleaned["copywriting"]
     assert "网购" not in cleaned["title"] and "网购" not in cleaned["hook"]
     assert "拾花集珠宝，拾花集里，拾美好。" in cleaned["spokesperson_copy"]
+
+
+def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
+    from workflows.clean_script_engine import (
+        SHOWROOM_SCENE_ELEMENTS,
+        assign_showroom_element_sets,
+    )
+    from workflows.shihuaji_assets import load_skeleton_library
+
+    assert len(SHOWROOM_SCENE_ELEMENTS) == 10
+    expected_ids = {
+        "grand_lobby",
+        "browsing_customers",
+        "bulk_trays",
+        "hero_piece_closeup",
+        "sales_advisor",
+        "tea_table",
+        "tryon_wearing",
+        "window_natural_light",
+        "appraiser_eval",
+        "inlay_master_custom",
+    }
+    assert {e["id"] for e in SHOWROOM_SCENE_ELEMENTS} == expected_ids
+
+    # Across 4 videos (12 picks), all 10 showroom elements appear cleanly without duplicates inside a video
+    sets = assign_showroom_element_sets(4, pick_count=3, rng=random.Random(99))
+    assert len(sets) == 4
+    seen_all: set[str] = set()
+    for s in sets:
+        assert len(s) == 3
+        ids = {e["id"] for e in s}
+        assert len(ids) == 3
+        seen_all.update(ids)
+    assert seen_all == expected_ids
+
+    lib = load_skeleton_library()
+    sks = lib["skeletons"]
+    sg = get_region_profile("新加坡")
+    s05 = next(s for s in sks if s["id"] == "S05")
+    chosen = [
+        next(e for e in SHOWROOM_SCENE_ELEMENTS if e["id"] == "bulk_trays"),
+        next(e for e in SHOWROOM_SCENE_ELEMENTS if e["id"] == "appraiser_eval"),
+        next(e for e in SHOWROOM_SCENE_ELEMENTS if e["id"] == "inlay_master_custom"),
+    ]
+    p_s1 = build_stage1_copywriter_prompt(
+        profile=sg,
+        skeleton=s05,
+        library_meta=lib,
+        duration=24,
+        showroom_elements=chosen,
+    )
+    assert "必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」" in p_s1
+    assert "批量满盘货盘" in p_s1
+    assert "鉴定师鉴定评估" in p_s1
+    assert "镶嵌师傅定制" in p_s1
+    assert "本条未抽中茶台" in p_s1
+
+    # TVC template does NOT inject showroom mandatory wording
+    s24 = next(s for s in sks if s["id"] == "S24")
+    p_tvc = build_stage1_copywriter_prompt(
+        profile=sg,
+        skeleton=s24,
+        library_meta=lib,
+        duration=24,
+    )
+    assert "必写展厅：" not in p_tvc
+
+    # Stage-2 faithfully films the exact 3 drawn showroom elements (and keeps appraiser/inlay/advisor silent)
+    item = {
+        "title": "新加坡翡翠展厅老客回头",
+        "duration": 24,
+        "copywriting": "新加坡姐妹逛拾花集珠宝翡翠展厅，满盘现货还有鉴定师鉴定和镶嵌师傅定制，留言加一发画册，拾花集珠宝，拾花集里，拾美好。",
+        "guest_copy": "新加坡姐妹逛拾花集珠宝翡翠展厅，满盘现货摆满柜台。",
+        "pivot_line": "现场还有专业鉴定师评估和镶嵌师傅定制。",
+        "spokesperson_copy": "留言加一发画册，拾花集珠宝，拾花集里，拾美好。",
+    }
+    p_s2 = build_stage2_storyboard_prompt(
+        profile=sg,
+        item=item,
+        skeleton=s05,
+        model_name="Seedance 2.5 Flash",
+        ratio="9:16",
+        is_three_ref=False,
+        model_id="seedance_2_5_flash",
+        showcase_refs=[],
+        showroom_elements=chosen,
+    )
+    assert "批量满盘货盘 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
+    assert "不要安排倒茶、端茶或喝茶动作" in p_s2
+    assert "销售顾问、鉴定师、镶嵌师傅与挑货顾客在画面中全程闭嘴不出声" in p_s2
+
+
+def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_path: Path) -> None:
+    from plugins.custom.libtv_cli import LIBTV_MODELS, estimate_video_credits
+    from server.studio_settings import load_studio_settings, save_studio_settings
+    from workflows.shihuaji_assets import normalize_prompt_audio_mentions
+
+    libtv_ids = [mid for mid, spec in LIBTV_MODELS.items() if spec["platform"] == "libtv"]
+    # Primary models come first: seedance_2_5_flash, magi_2, happywan, happywan_prime -> then backup: seedance_2_5, seedance_2_5_draft, wan_3_0
+    assert libtv_ids[:4] == ["seedance_2_5_flash", "magi_2", "happywan", "happywan_prime"]
+    assert libtv_ids[4:] == ["seedance_2_5", "seedance_2_5_draft", "wan_3_0"]
+    assert LIBTV_MODELS["magi_2"]["tier"] == "primary"
+    assert LIBTV_MODELS["magi_2"]["max_ref_audio_sec"] == 30.0
+    assert "@音频1" in normalize_prompt_audio_mentions("声音：@音频1/@音频3 锁定花花", "magi_2")
+
+    # Persistent settings: user edits LibTV 1 credit = ¥0.01 and MAGI-2 rate = 40/sec
+    saved = save_studio_settings(
+        {
+            "credit_unit_price_cny": {"libtv": 0.01},
+            "model_credit_rates": {"magi_2": {"1080p": 40.0}},
+        },
+        workspace_dir=tmp_path,
+    )
+    loaded = load_studio_settings(workspace_dir=tmp_path)
+    assert loaded["credit_unit_price_cny"]["libtv"] == 0.01
+    assert loaded["model_credit_rates"]["magi_2"]["1080p"] == 40.0
+
+    est = estimate_video_credits(
+        "magi_2",
+        "1080p",
+        20,
+        1,
+        model_credit_rates=saved["model_credit_rates"],
+        credit_unit_price_cny=saved["credit_unit_price_cny"],
+    )
+    assert est["credits"] == 800.0
+    assert est["cost_cny"] == 8.0

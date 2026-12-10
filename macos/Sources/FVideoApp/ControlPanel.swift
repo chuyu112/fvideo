@@ -381,6 +381,38 @@ struct ControlPanel: View {
                 }
 
                 let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion
+                let estDuration = vm.autoDuration ? min(vm.duration, max(vm.currentModelSpec.minDuration, 24)) : vm.duration
+                let perVideoCredits = vm.estimateVideoCredits(
+                    modelId: vm.selectedModelId,
+                    resolution: vm.resolution,
+                    duration: estDuration,
+                    count: vm.generateCount
+                )
+                let unitPrice = vm.creditUnitPriceCNY(forPlatform: vm.activeVideoPlatform)
+                let perVideoCny = perVideoCredits * unitPrice
+                let batchCredits = perVideoCredits * Double(max(1, totalCount))
+                let batchCny = perVideoCny * Double(max(1, totalCount))
+                HStack(spacing: 6) {
+                    Image(systemName: "bitcoinsign.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                    Text(
+                        totalCount > 1
+                            ? String(format: "单条约 %.0f 积分(¥%.2f)｜%d 条合计 %.0f 积分(¥%.2f)", perVideoCredits, perVideoCny, totalCount, batchCredits, batchCny)
+                            : String(format: "预计消耗：%.0f 积分（≈ ¥%.2f）", perVideoCredits, perVideoCny)
+                    )
+                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    Spacer(minLength: 2)
+                    Button("调单价") { vm.openSettings() }
+                        .buttonStyle(.link)
+                        .font(.system(size: 10.5))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+
                 let draftDisabled = totalCount == 0 || vm.isCreatingVideoTasks
                 Button(action: { vm.createVideoTasks() }) {
                     Label(totalCount > 0 ? "创建 \(totalCount) 个任务" : "创建任务", systemImage: "doc.text.fill")

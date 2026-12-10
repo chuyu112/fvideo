@@ -1111,6 +1111,38 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     job["task_id"] = vid_res.data.get("task_id") or job.get("task_id")
                     job["node_id"] = vid_res.data.get("node_id") or job.get("node_id")
                     job["node_fp"] = job_fp
+                    try:
+                        from plugins.custom.libtv_cli import estimate_video_credits
+                        from server.studio_settings import load_studio_settings
+
+                        st_cfg = load_studio_settings()
+                        actual_credits = vid_res.data.get("credits_used")
+                        if actual_credits is not None:
+                            cr_val = round(float(actual_credits), 2)
+                            unit_p = float(
+                                (st_cfg.get("credit_unit_price_cny") or {}).get(video_platform, 0.01)
+                            )
+                            job["credits_used"] = cr_val
+                            job["credits_source"] = "actual"
+                            job["cost_cny"] = round(cr_val * unit_p, 2)
+                        elif vid_res.cached:
+                            job["credits_used"] = 0.0
+                            job["credits_source"] = "cached"
+                            job["cost_cny"] = 0.0
+                        else:
+                            est = estimate_video_credits(
+                                model_id,
+                                resolution,
+                                job_duration,
+                                count,
+                                model_credit_rates=st_cfg.get("model_credit_rates"),
+                                credit_unit_price_cny=st_cfg.get("credit_unit_price_cny"),
+                            )
+                            job["credits_used"] = est["credits"]
+                            job["credits_source"] = "estimated"
+                            job["cost_cny"] = est["cost_cny"]
+                    except Exception:
+                        pass
 
                     if normalize_loudness:
                         norm_paths: list[str] = []

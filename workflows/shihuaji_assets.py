@@ -1340,6 +1340,7 @@ def detect_prompt_ref_slots(video_prompt: str) -> list[str]:
 
 _WAN_AUDIO_ONE_MODELS = {
     "wan_3_0",
+    "magi_2",
     "happywan",
     "happywan_prime",
     "dreamina_happywan",
@@ -2590,21 +2591,32 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                     needs_fmt = (
                         bool(builtin.get("adFormats")) and not local_lib.get("adFormats")
                     ) or any(
-                        not s.get("adFormat") and s["id"] in builtin_by_id and builtin_by_id[s["id"]].get("adFormat")
+                        (not s.get("adFormat") and s["id"] in builtin_by_id and builtin_by_id[s["id"]].get("adFormat"))
+                        or (
+                            s["id"] in builtin_by_id
+                            and isinstance((builtin_by_id[s["id"]].get("marketFit") or {}).get("poolNotes"), dict)
+                            and not (s.get("marketFit") or {}).get("poolNotes")
+                        )
                         for s in local_lib["skeletons"]
                     )
                     if missing or needs_fmt:
                         merged = dict(local_lib)
                         if builtin.get("adFormats") and not merged.get("adFormats"):
                             merged["adFormats"] = builtin["adFormats"]
-                        merged["skeletons"] = [
-                            (
-                                dict(s, adFormat=builtin_by_id[s["id"]]["adFormat"])
-                                if not s.get("adFormat") and s["id"] in builtin_by_id and builtin_by_id[s["id"]].get("adFormat")
-                                else s
-                            )
-                            for s in local_lib["skeletons"]
-                        ] + missing
+                        merged_skeletons: list[dict[str, Any]] = []
+                        for s in local_lib["skeletons"]:
+                            item = dict(s)
+                            ref = builtin_by_id.get(s["id"])
+                            if ref:
+                                if not item.get("adFormat") and ref.get("adFormat"):
+                                    item["adFormat"] = ref["adFormat"]
+                                ref_notes = (ref.get("marketFit") or {}).get("poolNotes")
+                                if isinstance(ref_notes, dict) and not (item.get("marketFit") or {}).get("poolNotes"):
+                                    mf = dict(item.get("marketFit") or {})
+                                    mf["poolNotes"] = dict(ref_notes)
+                                    item["marketFit"] = mf
+                            merged_skeletons.append(item)
+                        merged["skeletons"] = merged_skeletons + missing
                         merged["nextCustomSkeletonNumber"] = max(
                             int(local_lib.get("nextCustomSkeletonNumber", 21)),
                             int(builtin.get("nextCustomSkeletonNumber", 21)),
@@ -3387,6 +3399,7 @@ def build_stage1_copywriter_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    showroom_elements: list[dict[str, str]] | None = None,
     copy_angle: dict[str, Any] | None = None,
     corpus_seed: int | None = None,
 ) -> str:
@@ -3485,6 +3498,7 @@ def build_stage1_copywriter_prompt(
         revision_feedback=revision_feedback,
         topic=topic,
         showroom_beat=showroom_beat,
+        showroom_elements=showroom_elements,
         skeleton=resolved_skeleton,
         copy_angle=copy_angle,
         library_meta=library_meta if isinstance(library_meta, dict) and library_meta else load_skeleton_library(),
@@ -3988,6 +4002,7 @@ def build_stage2_storyboard_prompt(
     showcase_refs: list[dict[str, str]] | None = None,
     opening_shot: dict[str, str] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    showroom_elements: list[dict[str, str]] | None = None,
 ) -> str:
     from workflows.clean_script_engine import build_clean_stage2_prompt, select_showcase_ref_images_200
 
@@ -4028,6 +4043,7 @@ def build_stage2_storyboard_prompt(
         duration_header=duration_header,
         opening_shot=opening_shot,
         showroom_beat=showroom_beat,
+        showroom_elements=showroom_elements,
         skeleton=skeleton,
         revision_feedback=revision_feedback,
     )

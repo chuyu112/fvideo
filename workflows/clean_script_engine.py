@@ -471,6 +471,115 @@ def pick_opening_shot(seed: int | None = None) -> dict[str, str]:
     return dict(gen.choice(OPENING_SHOT_SKELETONS))
 
 
+SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
+    {
+        "id": "grand_lobby",
+        "name": "气派展厅大厅",
+        "copy_hint": "带出开阔气派的专营翡翠展厅大厅实景，让人一眼感受到当地难得一见的专业翡翠大空间。",
+        "visual_guide": "展厅开阔大厅实景：挑高大气、灯光通透、成排展柜纵深感强，体现专业旗舰翡翠展厅气场。",
+    },
+    {
+        "id": "browsing_customers",
+        "name": "挑货顾客群像",
+        "copy_hint": "顺口带出展厅里不少本地爱翠顾客在展柜前挑货选款的热闹人气与口碑氛围。",
+        "visual_guide": "大厅里多位体面优雅的本地素人顾客在展柜前认真挑翡翠（群像全程静音不出声），营造真实人气。",
+    },
+    {
+        "id": "bulk_trays",
+        "name": "批量满盘货盘",
+        "copy_hint": "突出一排排黑绒货盘、几十只同圈口手镯或挂件批量摆开横向对比的爽感。",
+        "visual_guide": "满盘批量货盘实拍：成排黑绒托盘整齐码放几十只同品类手镯/挂件，方便一眼横向对比种水。",
+    },
+    {
+        "id": "hero_piece_closeup",
+        "name": "单独大货特写",
+        "copy_hint": "重点夸一两件单拎出来细看的高冰、满绿或精品大货，呈现压得住场子的顶级成色。",
+        "visual_guide": "单独大货精品特写：近景慢移展示单件高冰或满绿大货的通透起光与厚实工艺（静止摆放不自转不发光）。",
+    },
+    {
+        "id": "sales_advisor",
+        "name": "服务销售顾问",
+        "copy_hint": "自然提到展厅销售顾问一对一耐心拿货盘、按手围和预算帮忙挑选的贴心服务。",
+        "visual_guide": "展厅销售顾问着合身高端职业套装稳托黑绒托盘一对一耐心展示（顾问全程闭嘴不出声，只用手势与托盘）。",
+    },
+    {
+        "id": "tea_table",
+        "name": "专门茶台品茶",
+        "copy_hint": "顺口带出展厅专门设有茶台，可以坐下来喝杯茶、不慌不忙慢慢赏翠的松弛体验（轻带一句，重心仍在翡翠）。",
+        "visual_guide": "展厅专属茶台轻松赏翠（整条最多轻带 1 个镜头，严禁连续反复写倒茶、端茶、喝茶动作，主体仍聚焦翡翠）。",
+    },
+    {
+        "id": "tryon_wearing",
+        "name": "柜前上手试戴",
+        "copy_hint": "写出在展厅柜前直接上手试戴手镯、耳饰或吊坠，一眼看出贴肤显白与圈口舒适度的真实体验。",
+        "visual_guide": "柜前近景上手试戴手镯/吊坠/耳饰，自然光下清晰呈现贴肤显白与合手质感（单手腕只戴一只手镯）。",
+    },
+    {
+        "id": "window_natural_light",
+        "name": "窗边自然光看货",
+        "copy_hint": "强调把翡翠拿到展厅落地窗边自然光下细看真实水头、起胶与厚薄，不靠强灯滤镜。",
+        "visual_guide": "展厅落地窗边自然日光看货特写，手托翡翠在自然光下清晰展现真实通透水头与底子细节。",
+    },
+    {
+        "id": "appraiser_eval",
+        "name": "鉴定师鉴定评估",
+        "copy_hint": "自然带出展厅有专业鉴定师现场看货鉴定评估，每件配权威鉴定证书，一物一证安心踏实。",
+        "visual_guide": "展厅专业鉴定师在工作台用放大镜安静看货评估、并呈现一物一证权威鉴定证书细节（鉴定师全程闭嘴不出声）。",
+    },
+    {
+        "id": "inlay_master_custom",
+        "name": "镶嵌师傅定制",
+        "copy_hint": "带出展厅有专业镶嵌师傅驻场，可以根据手围、款式喜好现场定制或微调镶嵌。",
+        "visual_guide": "展厅驻场镶嵌师傅安静专注地比对戒面/吊坠做高定镶嵌或微调细节（师傅全程闭嘴不出声）。",
+    },
+)
+
+
+def assign_showroom_element_sets(
+    total_count: int,
+    *,
+    pick_count: int = 3,
+    rng: random.Random | None = None,
+) -> list[list[dict[str, str]]]:
+    """Randomly draw `pick_count` distinct showroom elements per video from the 10-element pool.
+
+    Uses a shuffled bag across the batch so all 10 elements rotate evenly without clumping or repeating identical sets.
+    """
+    n = max(1, int(total_count))
+    k = max(1, min(len(SHOWROOM_SCENE_ELEMENTS), int(pick_count or 3)))
+    gen = rng or random.Random()
+    bag: list[dict[str, str]] = []
+    sets: list[list[dict[str, str]]] = []
+    for _ in range(n):
+        picked: list[dict[str, str]] = []
+        picked_ids: set[str] = set()
+        while len(picked) < k:
+            if not bag:
+                bag = [dict(el) for el in SHOWROOM_SCENE_ELEMENTS]
+                gen.shuffle(bag)
+            candidate = bag.pop()
+            if candidate["id"] in picked_ids:
+                # Re-insert at bottom and grab another distinct element
+                bag.insert(0, candidate)
+                continue
+            picked.append(candidate)
+            picked_ids.add(candidate["id"])
+        sets.append(picked)
+    return sets
+
+
+def pick_showroom_elements(
+    count: int = 3,
+    *,
+    seed: int | None = None,
+) -> list[dict[str, str]]:
+    k = max(1, min(len(SHOWROOM_SCENE_ELEMENTS), int(count or 3)))
+    gen = random.Random(seed) if seed is not None else random.Random()
+    pool = [dict(el) for el in SHOWROOM_SCENE_ELEMENTS]
+    gen.shuffle(pool)
+    return pool[:k]
+
+
 SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
     {
         "id": "tray_and_window_light",
@@ -673,6 +782,7 @@ def build_clean_stage1_prompt(
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    showroom_elements: list[dict[str, str]] | None = None,
     skeleton: dict[str, Any] | None = None,
     copy_angle: dict[str, Any] | None = None,
     library_meta: dict[str, Any] | None = None,
@@ -683,7 +793,7 @@ def build_clean_stage1_prompt(
 
     Raw competitor transcripts are NOT pasted into Stage-1; instead, the 69-script corpus is
     condensed into 3-level mass-production templates (`themes` -> `subThemes` -> `skeletons` with
-    4-slot copyBlueprint + Stage-2 visualBlueprint) managed directly in the App UI.
+    per-theme blueprintSlots + Stage-2 visualBlueprint) managed directly in the App UI.
     """
     active_archetype = (
         skeleton
@@ -696,23 +806,45 @@ def build_clean_stage1_prompt(
     dialogue_mode = str((active_archetype or {}).get("dialogueMode") or "single").strip()
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
 
-    chosen_beat = (
-        dict(showroom_beat)
-        if isinstance(showroom_beat, dict) and showroom_beat.get("id")
-        else pick_showroom_beat()
-    )
-    beat_copy_hint = str(chosen_beat.get("copy_hint") or "").strip() if theme_id == "showroom" else ""
+    drawn_elements: list[dict[str, str]] = []
+    if theme_id == "showroom":
+        if isinstance(showroom_elements, list) and showroom_elements:
+            drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
+        else:
+            el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{effective_role}")
+            drawn_elements = pick_showroom_elements(count=3, seed=el_seed)
+
     if dialogue_mode == "dual_rich_lady":
         role_line = (
-            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在展厅一问一答对戏；"
+            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在拾花集珠宝翡翠展厅一问一答对戏；"
             "每句台词必须以「富婆：」或「花花：」开头清晰区分说话人，结尾由花花迎镜收口留口令。"
         )
     elif theme_id == "tvc":
         role_line = "视角：拾花集珠宝【高端 TVC 品牌叙事】，由花花以从容优雅、克制有留白的旁白与迎镜收口演绎。"
     elif is_host:
-        role_line = f"视角：花花作为【拾花集珠宝主理人】在展厅出镜，自然聊拾花集珠宝，也可以大方介绍展厅现货、人气与挑货服务。{beat_copy_hint}"
+        role_line = "视角：花花作为【拾花集珠宝主理人】在自家翡翠展厅出镜，大方介绍拾花集珠宝翡翠展厅的现货、人气与专业服务。"
     else:
-        role_line = f"视角：花花作为【爱翡翠的访客】逛拾花集珠宝展厅，分享亲身挑货、试戴与看种水体验（不要自称老板）。{beat_copy_hint}"
+        role_line = "视角：花花作为【爱翡翠的访客】亲自逛拾花集珠宝翡翠展厅，分享亲身挑货、对比与看种水体验（不要自称老板）。"
+
+    showroom_pool_block = ""
+    if theme_id == "showroom" and drawn_elements:
+        has_tea = any(el.get("id") == "tea_table" for el in drawn_elements)
+        el_lines = "\n".join(
+            f"- {idx}. {el['name']}：{el.get('copy_hint', '')}"
+            for idx, el in enumerate(drawn_elements, start=1)
+        )
+        tea_note = (
+            "（本条抽中了茶台品茶，可自然轻带一句坐茶台赏翠的松弛氛围）"
+            if has_tea
+            else "（本条未抽中茶台，无需提喝茶，聚焦上面抽中的展厅要素即可）"
+        )
+        showroom_pool_block = (
+            f"\n\n【本条展厅必写核心 + 随机抽中的 {len(drawn_elements)} 个展厅要素】\n"
+            f"- 必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」（至少 1 处），"
+            f"把当地专营翡翠展厅稀缺的诱惑力直接说出口，绝不能只含糊写成「进门 / 展柜 / 来拾花集」！\n"
+            f"{el_lines}\n"
+            f"- 融入方式：自然把上述 {len(drawn_elements)} 个要素揉进真人聊天里{tea_note}。"
+        )
 
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
     region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
@@ -752,12 +884,12 @@ def build_clean_stage1_prompt(
     elif theme_id == "drama":
         rule1 = f"1. 按故事短剧四幕结构原创：严格按【今日抽中批量内容模板】的戏剧节拍写生活化真实对白/叙事，冲突与反转利落自然，软带品牌获客；自然带出地区大名（{opening_markers}）。"
     else:
-        rule1 = f"1. 按展厅模板结构写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创拾花集珠宝文案，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
+        rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，正文必须明确说出「翡翠展厅 / 拾花集珠宝展厅」并自然融入本条抽中的展厅要素，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
 
     return f"""{hdr}{prefix_section}
 
 ---
-{angle_block}
+{angle_block}{showroom_pool_block}
 
 【本次任务】
 目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜开口喊国家/地区大名：{opening_markers}，不要用具体城市名）
@@ -786,6 +918,7 @@ def build_clean_stage2_prompt(
     duration_header: str,
     opening_shot: dict[str, str] | None = None,
     showroom_beat: dict[str, str] | None = None,
+    showroom_elements: list[dict[str, str]] | None = None,
     skeleton: dict[str, Any] | None = None,
     revision_feedback: str = "",
 ) -> str:
@@ -883,6 +1016,30 @@ def build_clean_stage2_prompt(
         scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面。"
 
     interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
+    active_elements = (
+        [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
+        if isinstance(showroom_elements, list) and showroom_elements
+        else (
+            [dict(el) for el in (item.get("showroom_elements") or []) if isinstance(el, dict) and el.get("name")]
+            if isinstance(item.get("showroom_elements"), list)
+            else []
+        )
+    )
+    if active_elements:
+        el_summary = "；".join(
+            f"【{el['name']}】{el.get('visual_guide') or el.get('copy_hint') or ''}"
+            for el in active_elements
+        )
+        has_tea_el = any(el.get("id") == "tea_table" for el in active_elements) or ("茶" in copy_text)
+        tea_guard = (
+            "（已抽中茶台品茶：最多轻带 1 个展厅茶席落座赏翠的轻松镜头，严禁连续多个镜头反复写倒茶、端茶、喝茶动作）"
+            if has_tea_el
+            else "（本条未抽中茶台，不要安排倒茶、端茶或喝茶动作）"
+        )
+        interaction_line = (
+            f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
+            "（销售顾问、鉴定师、镶嵌师傅与挑货顾客在画面中全程闭嘴不出声，绝不抢声）"
+        )
     template_visual_lines: list[str] = []
     if visual_bp.get("shotFormula"):
         template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{sk_meta.get('name', '')}）：{visual_bp['shotFormula']}")

@@ -103,6 +103,7 @@ struct NarrativeSkeleton: Identifiable, Codable, Equatable, Hashable {
         var avoid: [String]? = []
         var note: String?
         var noLocalShowroomAdapt: String?
+        var poolNotes: [String: String]?
     }
 
     struct Params: Codable, Equatable, Hashable {
@@ -569,10 +570,64 @@ struct RegionOption: Identifiable, Codable, Hashable {
     ]
 }
 
+struct StudioAppSettings: Codable, Equatable {
+    var creditUnitPriceCny: [String: Double]
+    var modelCreditRates: [String: [String: Double]]
+    var defaultHostShareTenths: Int
+    var autoExportSubtitles: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case creditUnitPriceCny = "credit_unit_price_cny"
+        case modelCreditRates = "model_credit_rates"
+        case defaultHostShareTenths = "default_host_share_tenths"
+        case autoExportSubtitles = "auto_export_subtitles"
+    }
+
+    static let defaults = StudioAppSettings(
+        creditUnitPriceCny: [
+            "libtv": 0.008,
+            "dreamina": 0.01,
+            "flova": 0.05,
+        ],
+        modelCreditRates: [
+            "seedance_2_5_flash": ["480p": 12, "720p": 24],
+            "magi_2": ["1080p": 35],
+            "happywan": ["480p": 10, "720p": 20, "1080p": 35],
+            "happywan_prime": ["480p": 8, "720p": 16, "1080p": 28],
+            "seedance_2_5": ["480p": 20, "720p": 40, "1080p": 70, "4k": 120],
+            "seedance_2_5_draft": ["480p": 6],
+            "wan_3_0": ["480p": 10, "720p": 20, "1080p": 35],
+        ],
+        defaultHostShareTenths: 5,
+        autoExportSubtitles: true
+    )
+
+    init(
+        creditUnitPriceCny: [String: Double] = StudioAppSettings.defaults.creditUnitPriceCny,
+        modelCreditRates: [String: [String: Double]] = StudioAppSettings.defaults.modelCreditRates,
+        defaultHostShareTenths: Int = 5,
+        autoExportSubtitles: Bool = true
+    ) {
+        self.creditUnitPriceCny = creditUnitPriceCny
+        self.modelCreditRates = modelCreditRates
+        self.defaultHostShareTenths = defaultHostShareTenths
+        self.autoExportSubtitles = autoExportSubtitles
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        creditUnitPriceCny = (try? c.decode([String: Double].self, forKey: .creditUnitPriceCny)) ?? Self.defaults.creditUnitPriceCny
+        modelCreditRates = (try? c.decode([String: [String: Double]].self, forKey: .modelCreditRates)) ?? Self.defaults.modelCreditRates
+        defaultHostShareTenths = (try? c.decode(Int.self, forKey: .defaultHostShareTenths)) ?? 5
+        autoExportSubtitles = (try? c.decode(Bool.self, forKey: .autoExportSubtitles)) ?? true
+    }
+}
+
 struct VideoModelSpec: Identifiable, Codable, Hashable {
     let id: String
     let platform: String
     let platformLabel: String
+    let tier: String?
     let key: String
     let name: String
     let label: String
@@ -584,21 +639,24 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
     let counts: [Int]
     let supportsSoundToggle: Bool
     let supportsPortraitCheck: Bool
+    let creditsPerSec: [String: Double]?
 
     enum CodingKeys: String, CodingKey {
-        case id, platform, key, name, label, resolutions, ratios, counts
+        case id, platform, tier, key, name, label, resolutions, ratios, counts
         case platformLabel = "platform_label"
         case defaultResolution = "default_resolution"
         case minDuration = "min_duration"
         case maxDuration = "max_duration"
         case supportsSoundToggle = "supports_sound_toggle"
         case supportsPortraitCheck = "supports_portrait_check"
+        case creditsPerSec = "credits_per_sec"
     }
 
     init(
         id: String,
         platform: String = "libtv",
         platformLabel: String = "LibTV",
+        tier: String? = nil,
         key: String,
         name: String,
         label: String,
@@ -609,11 +667,13 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         ratios: [String],
         counts: [Int],
         supportsSoundToggle: Bool,
-        supportsPortraitCheck: Bool
+        supportsPortraitCheck: Bool,
+        creditsPerSec: [String: Double]? = nil
     ) {
         self.id = id
         self.platform = platform
         self.platformLabel = platformLabel
+        self.tier = tier
         self.key = key
         self.name = name
         self.label = label
@@ -625,6 +685,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         self.counts = counts
         self.supportsSoundToggle = supportsSoundToggle
         self.supportsPortraitCheck = supportsPortraitCheck
+        self.creditsPerSec = creditsPerSec
     }
 
     init(from decoder: Decoder) throws {
@@ -641,6 +702,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         platform = (try? c.decode(String.self, forKey: .platform)) ?? inferredPlatform
         let fallbackPlatformLabel = platform == "dreamina" ? "即梦 (Dreamina)" : (platform == "flova" ? "Flova" : "LibTV")
         platformLabel = (try? c.decode(String.self, forKey: .platformLabel)) ?? fallbackPlatformLabel
+        tier = try? c.decode(String.self, forKey: .tier)
         key = try c.decode(String.self, forKey: .key)
         name = try c.decode(String.self, forKey: .name)
         label = try c.decode(String.self, forKey: .label)
@@ -652,81 +714,19 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         counts = (try? c.decode([Int].self, forKey: .counts)) ?? [1, 2, 4]
         supportsSoundToggle = (try? c.decode(Bool.self, forKey: .supportsSoundToggle)) ?? true
         supportsPortraitCheck = (try? c.decode(Bool.self, forKey: .supportsPortraitCheck)) ?? false
+        creditsPerSec = try? c.decode([String: Double].self, forKey: .creditsPerSec)
     }
 
     static let defaults: [VideoModelSpec] = [
-        // LibTV
-        VideoModelSpec(
-            id: "wan_3_0",
-            platform: "libtv",
-            platformLabel: "LibTV",
-            key: "wanx3.0",
-            name: "Wan 3.0",
-            label: "Wan 3.0（480P 默认 · 2–30s）",
-            resolutions: ["480P", "720P", "1080P"],
-            defaultResolution: "480P",
-            minDuration: 2,
-            maxDuration: 30,
-            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
-            supportsPortraitCheck: false
-        ),
-        VideoModelSpec(
-            id: "happywan",
-            platform: "libtv",
-            platformLabel: "LibTV",
-            key: "happywan",
-            name: "HappyWan",
-            label: "HappyWan（480P/720P/1080P · 2–45s）",
-            resolutions: ["480P", "720P", "1080P"],
-            defaultResolution: "480P",
-            minDuration: 2,
-            maxDuration: 45,
-            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
-            supportsPortraitCheck: false
-        ),
-        VideoModelSpec(
-            id: "happywan_prime",
-            platform: "libtv",
-            platformLabel: "LibTV",
-            key: "happywan-prime",
-            name: "HappyWan-Prime",
-            label: "HappyWan-Prime（更快 · 480P/720P/1080P · 2–45s）",
-            resolutions: ["480P", "720P", "1080P"],
-            defaultResolution: "480P",
-            minDuration: 2,
-            maxDuration: 45,
-            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
-            supportsPortraitCheck: false
-        ),
-        VideoModelSpec(
-            id: "seedance_2_5",
-            platform: "libtv",
-            platformLabel: "LibTV",
-            key: "star-video2.5",
-            name: "Seedance 2.5",
-            label: "Seedance 2.5（全能参考）",
-            resolutions: ["480p", "720p", "1080p", "4k"],
-            defaultResolution: "480p",
-            minDuration: 4,
-            maxDuration: 30,
-            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
-            supportsPortraitCheck: true
-        ),
+        // LibTV（主力 → 替补）
         VideoModelSpec(
             id: "seedance_2_5_flash",
             platform: "libtv",
             platformLabel: "LibTV",
+            tier: "primary",
             key: "star-video2.5-flash",
             name: "Seedance 2.5 Flash",
-            label: "Seedance 2.5 Flash（高性价比）",
+            label: "【主力】Seedance 2.5 Flash（高性价比）",
             resolutions: ["480p", "720p"],
             defaultResolution: "480p",
             minDuration: 4,
@@ -734,31 +734,17 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
             counts: [1, 2, 4],
             supportsSoundToggle: true,
-            supportsPortraitCheck: true
-        ),
-        VideoModelSpec(
-            id: "seedance_2_5_draft",
-            platform: "libtv",
-            platformLabel: "LibTV",
-            key: "star-video2.5-draft",
-            name: "Seedance 2.5（样片模式）",
-            label: "Seedance 2.5 样片（480P）",
-            resolutions: ["480p"],
-            defaultResolution: "480p",
-            minDuration: 4,
-            maxDuration: 30,
-            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
-            counts: [1, 2, 4],
-            supportsSoundToggle: true,
-            supportsPortraitCheck: true
+            supportsPortraitCheck: true,
+            creditsPerSec: ["480p": 12, "720p": 24]
         ),
         VideoModelSpec(
             id: "magi_2",
             platform: "libtv",
             platformLabel: "LibTV",
+            tier: "primary",
             key: "magi-2",
             name: "MAGI-2",
-            label: "MAGI-2（1080P）",
+            label: "【主力】MAGI-2（1080P · 4–30s）",
             resolutions: ["1080p"],
             defaultResolution: "1080p",
             minDuration: 4,
@@ -766,7 +752,98 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             ratios: ["16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
             counts: [1, 2, 4],
             supportsSoundToggle: false,
-            supportsPortraitCheck: false
+            supportsPortraitCheck: false,
+            creditsPerSec: ["1080p": 35]
+        ),
+        VideoModelSpec(
+            id: "happywan",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            tier: "primary",
+            key: "happywan",
+            name: "HappyWan",
+            label: "【主力】HappyWan（480P/720P/1080P · 2–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 45,
+            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false,
+            creditsPerSec: ["480p": 10, "720p": 20, "1080p": 35]
+        ),
+        VideoModelSpec(
+            id: "happywan_prime",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            tier: "primary",
+            key: "happywan-prime",
+            name: "HappyWan-Prime",
+            label: "【主力】HappyWan-Prime（更快 · 2–45s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 45,
+            ratios: ["adaptive", "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false,
+            creditsPerSec: ["480p": 8, "720p": 16, "1080p": 28]
+        ),
+        VideoModelSpec(
+            id: "seedance_2_5",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            tier: "backup",
+            key: "star-video2.5",
+            name: "Seedance 2.5",
+            label: "【替补】Seedance 2.5（全能参考）",
+            resolutions: ["480p", "720p", "1080p", "4k"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: true,
+            creditsPerSec: ["480p": 20, "720p": 40, "1080p": 70, "4k": 120]
+        ),
+        VideoModelSpec(
+            id: "seedance_2_5_draft",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            tier: "backup",
+            key: "star-video2.5-draft",
+            name: "Seedance 2.5（样片模式）",
+            label: "【替补】Seedance 2.5 样片（480P）",
+            resolutions: ["480p"],
+            defaultResolution: "480p",
+            minDuration: 4,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: true,
+            creditsPerSec: ["480p": 6]
+        ),
+        VideoModelSpec(
+            id: "wan_3_0",
+            platform: "libtv",
+            platformLabel: "LibTV",
+            tier: "backup",
+            key: "wanx3.0",
+            name: "Wan 3.0",
+            label: "【替补】Wan 3.0（480P/720P/1080P · 2–30s）",
+            resolutions: ["480P", "720P", "1080P"],
+            defaultResolution: "480P",
+            minDuration: 2,
+            maxDuration: 30,
+            ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4"],
+            counts: [1, 2, 4],
+            supportsSoundToggle: true,
+            supportsPortraitCheck: false,
+            creditsPerSec: ["480p": 10, "720p": 20, "1080p": 35]
         ),
         // 即梦 (Dreamina)
         VideoModelSpec(
@@ -1018,6 +1095,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var guestCopy: String?
     var pivotLine: String?
     var spokespersonCopy: String?
+    var creditsUsed: Double?
+    var creditsSource: String?
+    var costCny: Double?
 
     var isDrafting: Bool { status == "drafting" }
     var isScored: Bool {
@@ -1078,6 +1158,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case guestCopy = "guest_copy"
         case pivotLine = "pivot_line"
         case spokespersonCopy = "spokesperson_copy"
+        case creditsUsed = "credits_used"
+        case creditsSource = "credits_source"
+        case costCny = "cost_cny"
     }
 }
 

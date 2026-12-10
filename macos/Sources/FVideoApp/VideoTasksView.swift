@@ -323,6 +323,8 @@ struct VideoTasksView: View {
             maxDuration: spec.maxDuration,
             videoMetaBadge: row.run.videoParamSummary(durationOverride: editableJob(row).duration),
             copyMetaBadge: row.run.copyModelSummary,
+            creditMetaBadge: vm.jobCreditBadge(editableJob(row), in: row.run, durationOverride: editableJob(row).duration),
+            onOpenSettings: { vm.openSettings() },
             wardrobeOutfits: vm.wardrobeOutfits,
             isOutfitBlocked: { vm.wardrobeOutfitIsBlocked($0.path) },
             skeletons: vm.enabledSkeletons,
@@ -502,6 +504,8 @@ private struct JobCardView: View {
     let maxDuration: Int
     let videoMetaBadge: String
     let copyMetaBadge: String
+    let creditMetaBadge: String
+    let onOpenSettings: () -> Void
     let wardrobeOutfits: [WardrobeOutfit]
     let isOutfitBlocked: (WardrobeOutfit) -> Bool
     let skeletons: [NarrativeSkeleton]
@@ -737,6 +741,20 @@ private struct JobCardView: View {
                         .foregroundColor(.purple)
                         .clipShape(Capsule())
                         .lineLimit(1)
+                }
+                if !creditMetaBadge.isEmpty {
+                    Button(action: onOpenSettings) {
+                        Label(creditMetaBadge, systemImage: "bitcoinsign.circle")
+                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Color.orange.opacity(0.12))
+                            .foregroundColor(.orange)
+                            .clipShape(Capsule())
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .help("点击打开设置调整 1 积分单价或模型每秒积分费率")
                 }
                 Spacer(minLength: 0)
             }

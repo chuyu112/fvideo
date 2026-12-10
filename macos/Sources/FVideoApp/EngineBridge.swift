@@ -43,6 +43,9 @@ final class AppViewModel: ObservableObject {
     @Published var narrativeSkeletons: [NarrativeSkeleton] = []
     @Published var contentThemes: [ContentTheme] = []
     @Published var contentSubThemes: [ContentSubTheme] = []
+    @Published var showSettings = false
+    @Published var isSavingSettings = false
+    @Published var studioSettings: StudioAppSettings = .defaults
     @Published var skeletonMode: SkeletonMode = .random
     @Published var skeletonNextIndex = 0
     @Published var showSkeletonManager = false
@@ -119,7 +122,7 @@ final class AppViewModel: ObservableObject {
 
     // LibTV video model & exact LibTV settings (lowest-cost defaults: Wan 3.0 + 9:16 + 480P + Sound ON + 2-30s)
     @Published var models: [VideoModelSpec] = VideoModelSpec.defaults
-    @Published var selectedModelId: String = "wan_3_0" {
+    @Published var selectedModelId: String = "seedance_2_5_flash" {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var ratio: String = "9:16" {
@@ -2759,6 +2762,11 @@ final class AppViewModel: ObservableObject {
             if let raw = obj["skeleton_library"] as? [String: Any], !isSavingSkeletons {
                 try? applySkeletonLibrary(raw)
             }
+            if let rawSettings = obj["settings"] as? [String: Any], !isSavingSettings,
+               let sData = try? JSONSerialization.data(withJSONObject: rawSettings),
+               let decodedSettings = try? JSONDecoder().decode(StudioAppSettings.self, from: sData) {
+                studioSettings = decodedSettings
+            }
             if let tools = obj["tools"] as? [String: Any] {
                 if let mk = tools["microkernel"] as? [String: Any] {
                     health.adkReady = (mk["ok"] as? Bool) ?? false
@@ -3375,6 +3383,90 @@ final class AppViewModel: ObservableObject {
     func deleteCustomSkeleton(_ id: String) {
         guard narrativeSkeletons.contains(where: { $0.id == id && $0.isCustom }) else { return }
         saveSkeletonSettings(items: narrativeSkeletons.filter { $0.id != id })
+    }
+
+    // MARK: - Studio Settings & Credit Cost Calculator
+
+    func openSettings() {
+        showSettings = true
+        Task { await refreshStudioSettings() }
+    }
+
+    func refreshStudioSettings() async {
+        guard !isSavingSettings,
+              let raw = try? await apiRequest(method: "GET", path: "/api/v1/studio/settings"),
+              let data = try? JSONSerialization.data(withJSONObject: raw),
+              let decoded = try? JSONDecoder().decode(StudioAppSettings.self, from: data) else { return }
+        studioSettings = decoded
+    }
+
+    func saveStudioSettings(_ updated: StudioAppSettings) {
+        guard !isSavingSettings else { return }
+        studioSettings = updated
+        hostShareTenths = min(9, max(1, updated.defaultHostShareTenths))
+        isSavingSettings = true
+        Task {
+            defer { isSavingSettings = false }
+            do {
+                let data = try JSONEncoder().encode(updated)
+                guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw URLError(.cannotDecodeContentData)
+                }
+                let raw = try await apiRequest(method: "PUT", path: "/api/v1/studio/settings", body: body)
+                if let rData = try? JSONSerialization.data(withJSONObject: raw),
+                   let saved = try? JSONDecoder().decode(StudioAppSettings.self, from: rData) {
+                    studioSettings = saved
+                }
+                showNotice("设置已保存，积分与单价已实时生效", isError: false)
+            } catch {
+                showNotice("保存设置失败：\(error.localizedDescription)", isError: true)
+            }
+        }
+    }
+
+    func creditsPerSecond(modelId: String, resolution: String) -> Double {
+        let resKey = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let customMap = studioSettings.modelCreditRates[modelId] {
+            if let v = customMap[resKey] ?? customMap[resKey.uppercased()] { return v }
+            if let first = customMap.values.first { return first }
+        }
+        if let spec = models.first(where: { $0.id == modelId }), let specMap = spec.creditsPerSec {
+            if let v = specMap[resKey] ?? specMap[resKey.uppercased()] { return v }
+            if let first = specMap.values.first { return first }
+        }
+        return 12.0
+    }
+
+    func creditUnitPriceCNY(forPlatform platform: String) -> Double {
+        studioSettings.creditUnitPriceCny[platform] ?? (platform == "libtv" ? 0.008 : 0.01)
+    }
+
+    func estimateVideoCredits(modelId: String, resolution: String, duration: Int, count: Int = 1) -> Double {
+        let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
+        return (rate * Double(max(1, duration)) * Double(max(1, count)) * 10).rounded() / 10.0
+    }
+
+    func jobCreditBadge(_ job: BatchJob, in run: BatchRecord, durationOverride: Int? = nil) -> String {
+        let spec = models.first(where: { $0.id == run.modelId }) ?? currentModelSpec
+        let platform = spec.platform
+        let unitPrice = creditUnitPriceCNY(forPlatform: platform)
+        if job.status == "done" && job.cached && (job.creditsSource == "cached" || job.creditsUsed == 0) {
+            return "0 积分 · 缓存复用"
+        }
+        if let actual = job.creditsUsed, job.creditsSource == "actual" {
+            let cny = actual * unitPrice
+            return String(format: "实扣 %.0f 积分 · ¥%.2f", actual, cny)
+        }
+        let dur = durationOverride ?? job.duration ?? run.duration
+        let credits = estimateVideoCredits(modelId: run.modelId, resolution: run.resolution, duration: dur, count: run.count ?? 1)
+        let cny = credits * unitPrice
+        let prefix = job.status == "done" ? "" : "预估 "
+        return String(format: "%@%.0f 积分 · ¥%.2f", prefix, credits, cny)
+    }
+
+    func openProjectSubfolder(_ relativePath: String) {
+        let target = projectRoot.appendingPathComponent(relativePath)
+        NSWorkspace.shared.activateFileViewerSelecting([target])
     }
 
     func regenerateJobWithSkeleton(jobId: String, skeletonId: String? = nil, onlyStage2: Bool = false) {
