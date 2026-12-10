@@ -99,6 +99,7 @@ from workflows.shihuaji_assets import (
     DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
     MIN_AD_DURATION_SEC,
+    resolve_effective_min_duration,
     MIN_VARIANTS_PER_REGION,
     SHIHUAJI_BRAND_ORIGIN,
     SHIHUAJI_SHOWROOM_RULES,
@@ -2794,11 +2795,19 @@ def build_studio_router() -> APIRouter:
         sync_warning = ""
         if req.sync_prompt and str(job.get("copywriting") or "").strip():
             if copy_changed and auto_dur and not duration_explicitly_changed:
-                eff_min = max(range_min, MIN_AD_DURATION_SEC if cap_dur >= MIN_AD_DURATION_SEC else range_min)
+                sk_snap = job.get("skeleton_snapshot") if isinstance(job.get("skeleton_snapshot"), dict) else {}
+                is_fast_15s = bool(sk_snap.get("fast_15s")) or int(job.get("duration") or 24) <= 16
+                eff_cap = min(cap_dur, 18) if is_fast_15s else cap_dur
+                eff_min = resolve_effective_min_duration(
+                    min_duration=range_min,
+                    max_duration=eff_cap,
+                    auto_duration=True,
+                    is_fast_15s=is_fast_15s,
+                )
                 est_dur = estimate_copywriting_duration_sec(
                     str(job["copywriting"]),
                     min_duration=eff_min,
-                    max_duration=cap_dur,
+                    max_duration=eff_cap,
                 )
                 if est_dur != job.get("duration"):
                     job["duration"] = est_dur

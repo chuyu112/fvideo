@@ -1081,6 +1081,32 @@ def get_region_codenames(profile: RegionProfile) -> list[dict[str, str]]:
     return out
 
 
+def get_prioritized_region_codenames(profile: RegionProfile, *, limit: int = 4) -> list[str]:
+    """Return top localized super-codenames prioritized for the target region (honoring Trad/Simp)."""
+    available = {c["id"]: c["name"] for c in get_region_codenames(profile)}
+    region_prefs: dict[str, tuple[str, ...]] = {
+        "tw": ("mixue", "pxmart", "costco", "pangdonglai", "sams"),
+        "hk": ("sams", "costco", "mixue", "pangdonglai", "donki"),
+        "jp": ("donki", "uniqlo", "sams", "mixue", "costco"),
+        "us": ("costco", "sams", "outlets", "mixue", "ikea"),
+        "ca": ("costco", "sams", "outlets", "mixue", "ikea"),
+        "au": ("costco", "sams", "outlets", "mixue", "ikea"),
+        "nz": ("costco", "sams", "outlets", "mixue", "ikea"),
+        "uk": ("ikea", "costco", "outlets", "sams", "mixue"),
+        "de": ("ikea", "outlets", "sams", "mixue", "decathlon"),
+        "ch": ("ikea", "outlets", "sams", "mixue", "decathlon"),
+    }
+    prefs = region_prefs.get(profile.id, ("mixue", "sams", "costco", "pangdonglai", "donki"))
+    picked: list[str] = []
+    for cid in prefs:
+        if cid in available and available[cid] not in picked:
+            picked.append(available[cid])
+    for name in available.values():
+        if name not in picked:
+            picked.append(name)
+    return picked[: max(1, int(limit))]
+
+
 def _pick_codename(profile: RegionProfile, preferred_id: str, fallback_id: str = "sams") -> str:
     available = {c["id"]: c["name"] for c in get_region_codenames(profile)}
     if preferred_id in available:
@@ -3046,6 +3072,27 @@ def build_narrative_topic_prompt(
 
 MIN_AD_DURATION_SEC = 14
 
+
+def resolve_effective_min_duration(
+    *,
+    min_duration: int,
+    max_duration: int,
+    auto_duration: bool = True,
+    is_fast_15s: bool = False,
+) -> int:
+    """Single source of truth for effective duration floor across generation, copy-edit save, and validation.
+
+    - Fixed-duration mode (`auto_duration=False`): floor equals `max_duration`.
+    - 15s ultra-fast slot (or explicit `max_duration <= 16`): allows down to 14s (`MIN_AD_DURATION_SEC`).
+    - Normal auto-duration slot (`max_duration >= 20`): keeps the 20s floor so edits never silently shrink to 14s.
+    """
+    if not auto_duration:
+        return max_duration
+    if is_fast_15s or max_duration <= 16:
+        return min(max_duration, max(4, min(min_duration, MIN_AD_DURATION_SEC)))
+    normal_floor = 20 if max_duration >= 20 else MIN_AD_DURATION_SEC
+    return min(max_duration, max(min_duration, normal_floor))
+
 AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     "breaking_announce": {
         "name": "官宣热闻体",
@@ -3439,14 +3486,12 @@ def build_stage1_copywriter_prompt(
         fast_hi = min(max(14, duration), 16)
         fast_lo = min(fast_hi, max(13, min_duration if min_duration <= 15 else 14))
         duration_rule = (
-            f"⚡【15 秒极速快节奏版】（总时长严格落在 {fast_lo}–{fast_hi} 秒，含末尾 1 秒微笑定格，约 65–88 字）："
-            f"把当前模板浓缩成 3–4 句极短大白话，0–3s 直接抛最强钩子，中段 1 句核心卖点/对比，结尾 1 句干脆留口令，零废话零铺垫！"
+            f"⚡【15 秒极速快节奏版】（总时长目标 {fast_lo}–{fast_hi} 秒，含末尾 1 秒微笑定格，发声字数控制在约 60–75 字）："
+            f"把当前模板浓缩成 3 句极短大白话，0–3s 直接抛最强钩子，中段 1 句核心卖点/对比，结尾 1 句干脆留口令，零废话零铺垫！"
         )
     elif auto_duration:
-        normal_floor = 20 if duration >= 20 else MIN_AD_DURATION_SEC
-        hard_floor = min(
-            duration,
-            max(min_duration, normal_floor),
+        hard_floor = resolve_effective_min_duration(
+            min_duration=min_duration, max_duration=duration, auto_duration=True, is_fast_15s=False,
         )
         target_hi = min(duration, max(hard_floor, 28))
         target_lo = min(target_hi, max(hard_floor, 20))
@@ -3768,14 +3813,15 @@ def validate_stage1_copy(
         issues.append("三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容")
     spoken_chars = _count_spoken_chars(copy)
     if duration is not None:
-        hard_floor = min(
-            duration,
-            max(min_duration, MIN_AD_DURATION_SEC if duration >= MIN_AD_DURATION_SEC else min_duration),
+        is_fast_15s = bool(skeleton.get("fast_15s")) or duration <= 16
+        eff_max_dur = min(duration, 18) if (is_fast_15s and auto_duration) else duration
+        hard_floor = resolve_effective_min_duration(
+            min_duration=min_duration, max_duration=eff_max_dur, auto_duration=auto_duration, is_fast_15s=is_fast_15s,
         )
         floor = hard_floor if auto_duration else duration
         lo, _ = _target_char_range(floor)
-        _, hi = _target_char_range(duration)
-        est_sec = estimate_copywriting_duration_sec(copy, min_duration=4, max_duration=max(duration, 60))
+        _, hi = _target_char_range(eff_max_dur)
+        est_sec = estimate_copywriting_duration_sec(copy, min_duration=4, max_duration=max(eff_max_dur, 60))
         if auto_duration and hard_floor >= MIN_AD_DURATION_SEC and est_sec < hard_floor:
             min_chars_for_floor = max(lo, round((hard_floor - 2) * 5.2))
             issues.append(

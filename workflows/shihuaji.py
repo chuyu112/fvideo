@@ -50,6 +50,7 @@ from workflows.shihuaji_assets import (
     load_skeleton_library,
     normalize_skeleton_mode,
     reserve_skeletons_for_batch,
+    resolve_effective_min_duration,
     resolve_llm_route,
     sanitize_stage1_copy,
     skeleton_brief_summary,
@@ -443,27 +444,19 @@ class NarrativeEngine:
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item["copywriting"] = combine_skeleton_copy(item)
             is_fast_15s = bool(skeleton.get("fast_15s")) or self.duration <= 16
-            if is_fast_15s:
-                fast_max = min(self.duration, 16) if self.auto_duration else self.duration
-                fast_min = min(fast_max, max(4, min(self.min_duration, 14))) if self.auto_duration else self.duration
-                item["duration"] = (
-                    estimate_copywriting_duration_sec(
-                        item["copywriting"], min_duration=fast_min, max_duration=fast_max,
-                    )
-                    if self.auto_duration else self.duration
+            eff_max_duration = min(self.duration, 18) if (is_fast_15s and self.auto_duration) else self.duration
+            effective_min_duration = resolve_effective_min_duration(
+                min_duration=self.min_duration,
+                max_duration=eff_max_duration,
+                auto_duration=self.auto_duration,
+                is_fast_15s=is_fast_15s,
+            )
+            item["duration"] = (
+                estimate_copywriting_duration_sec(
+                    item["copywriting"], min_duration=effective_min_duration, max_duration=eff_max_duration,
                 )
-            else:
-                normal_floor = 20 if self.duration >= 20 else MIN_AD_DURATION_SEC
-                effective_min_duration = (
-                    max(self.min_duration, normal_floor)
-                    if self.auto_duration else self.duration
-                )
-                item["duration"] = (
-                    estimate_copywriting_duration_sec(
-                        item["copywriting"], min_duration=effective_min_duration, max_duration=self.duration,
-                    )
-                    if self.auto_duration else self.duration
-                )
+                if self.auto_duration else self.duration
+            )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
             role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or (
@@ -694,8 +687,13 @@ async def plan_narrative_batch(
             showroom_element_sets = [[dict(el) for el in pinned_elements]]
         else:
             showroom_element_sets = assign_showroom_element_sets(len(slots), pick_count=3)
+        single_showroom_mask = [
+            str(sk.get("themeId") or "showroom").strip() == "showroom"
+            and str(sk.get("dialogueMode") or "single").strip() != "dual_rich_lady"
+            for sk in picked
+        ]
         fast_15s_flags = (
-            assign_fast_15s_flags(len(slots))
+            assign_fast_15s_flags(len(slots), eligible_mask=single_showroom_mask)
             if (engine.auto_duration and engine.min_duration <= 16 and engine.duration >= 18)
             else [engine.duration <= 16] * len(slots)
         )
@@ -708,7 +706,7 @@ async def plan_narrative_batch(
             effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
             sk_copy["role_mode"] = effective_role
             sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
-            if want_fast_15s and str(sk_copy.get("themeId") or "showroom") != "tvc":
+            if want_fast_15s:
                 sk_copy["fast_15s"] = True
             slot_elements = showroom_elements
             if str(sk_copy.get("dialogueMode") or "").strip() == "dual_rich_lady":

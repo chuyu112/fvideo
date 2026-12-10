@@ -384,8 +384,20 @@ def _format_archetype_block(
     dialogue_mode = str(skeleton.get("dialogueMode") or "single").strip()
     region_fill = opening_markers or "本地"
 
+    region_codenames: list[str] = []
+    if skeleton.get("allowSuperCodename"):
+        from workflows.shihuaji_assets import get_prioritized_region_codenames, get_region_profile
+        region_codenames = get_prioritized_region_codenames(get_region_profile(profile_id), limit=4)
+
+    primary_codename = region_codenames[0] if region_codenames else "翡翠界山姆"
+
     def _fill(text: str) -> str:
-        return str(text or "").replace("{地区大名}", region_fill).strip()
+        return (
+            str(text or "")
+            .replace("{地区大名}", region_fill)
+            .replace("{超级类比}", primary_codename)
+            .strip()
+        )
 
     bp = skeleton.get("copyBlueprint") if isinstance(skeleton.get("copyBlueprint"), dict) else {}
     market_fit = skeleton.get("marketFit") if isinstance(skeleton.get("marketFit"), dict) else {}
@@ -400,18 +412,11 @@ def _format_archetype_block(
         lines.append(
             "- 对白模式：【主理人花花 × 富婆双人对戏（纯净双人场）】文案必须严格用「富婆：」「花花：」开头标清每一句说话人（富婆短句提问/惊叹，花花亲自接球端盘展示与迎镜收口），两人一问一答绝不混写；全片只允许出现花花与富婆 2 人，严禁写入销售、顾问、鉴定师、镶嵌师傅或第三人对话。"
         )
-    if skeleton.get("allowSuperCodename"):
-        try:
-            from workflows.shihuaji_assets import super_codenames_for_region, get_region_profile
-            _prof = get_region_profile(profile_id)
-            _codes = super_codenames_for_region(_prof)[:4]
-        except Exception:
-            _codes = ["翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界胖东来"]
-        if _codes:
-            _sample = " / ".join(f"「{c}」" for c in _codes)
-            lines.append(
-                f"- 超级类比爆款加分（强烈鼓励选 1 个，全篇最多 1 个）：如 {_sample}，用大众 0.5 秒秒懂的国民品牌类比直接打穿“好逛、海量、高性价比”心智。"
-            )
+    if region_codenames:
+        _sample = " / ".join(f"「{c}」" for c in region_codenames)
+        lines.append(
+            f"- 超级类比爆款加分（强烈鼓励选 1 个，全篇最多 1 个）：如 {_sample}，用大众 0.5 秒秒懂的国民品牌类比直接打穿“好逛、海量、高性价比”心智。"
+        )
     if bp:
         slot_defs = _resolve_theme_slots(theme_id, library_meta)
         for key, label in slot_defs:
@@ -617,17 +622,28 @@ def assign_fast_15s_flags(
     total_count: int,
     *,
     ratio: float = 0.22,
+    eligible_mask: list[bool] | None = None,
     rng: random.Random | None = None,
 ) -> list[bool]:
-    """Randomly tag ~20% of slots in any batch as 15s ultra-fast tries across all templates."""
+    """Randomly tag ~20% of eligible single-speaker slots in batches (n >= 3) as 15s ultra-fast tries.
+
+    - Small runs (`n < 3`) stay normal duration unless user manually sets `duration <= 16`.
+    - When `eligible_mask` is provided, only eligible indices (e.g. single-speaker showroom templates) can be picked.
+    """
     n = max(1, int(total_count))
+    if n < 3:
+        return [False] * n
+    eligible_indices = (
+        [i for i, ok in enumerate(eligible_mask[:n]) if ok]
+        if eligible_mask is not None
+        else list(range(n))
+    )
+    if not eligible_indices:
+        return [False] * n
     gen = rng or random.Random()
-    if n <= 2:
-        return [gen.random() < ratio for _ in range(n)]
-    target = max(1, round(n * ratio))
-    flags = [True] * target + [False] * max(0, n - target)
-    gen.shuffle(flags)
-    return flags[:n]
+    target = min(len(eligible_indices), max(1, round(n * ratio)))
+    picked = set(gen.sample(eligible_indices, target))
+    return [i in picked for i in range(n)]
 
 
 def pick_showroom_elements(

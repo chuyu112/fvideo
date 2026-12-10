@@ -461,18 +461,32 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert "【服务销售顾问】" not in p_s33_s2 and "【鉴定师鉴定评估】" not in p_s33_s2
     assert "绝对闭嘴" in p_s33_s2
 
-    # Universal 15s ultra-fast mode works on ANY template (e.g. S02) & S01 super-codename is unlocked
+    # Universal 15s ultra-fast mode works on ANY template (60–75 chars) & random roll applies to single-speaker batches (n >= 3)
+    from workflows.shihuaji_assets import resolve_effective_min_duration
     p_fast_15 = build_stage1_copywriter_prompt(
         profile=sg, skeleton={**s02, "fast_15s": True}, library_meta=lib, duration=26, auto_duration=True, min_duration=15,
     )
-    assert "15 秒极速快节奏版" in p_fast_15 and "65–88 字" in p_fast_15
-    assert sum(assign_fast_15s_flags(5, rng=random.Random(7))) == 1
+    assert "15 秒极速快节奏版" in p_fast_15 and "60–75 字" in p_fast_15
+    assert assign_fast_15s_flags(1) == [False]
+    assert assign_fast_15s_flags(2) == [False, False]
+    # eligible_mask: only indices 0, 2, 4 are single-speaker showroom; indices 1, 3 (dual/drama) must NEVER be picked
+    picked_flags = assign_fast_15s_flags(5, eligible_mask=[True, False, True, False, True], rng=random.Random(7))
+    assert sum(picked_flags) == 1 and not picked_flags[1] and not picked_flags[3]
+    # Shared duration floor keeps normal video at 20s and fast_15s at 14s
+    assert resolve_effective_min_duration(min_duration=15, max_duration=28, auto_duration=True, is_fast_15s=False) == 20
+    assert resolve_effective_min_duration(min_duration=15, max_duration=18, auto_duration=True, is_fast_15s=True) == 14
+
+    # Localized super-codename resolution (real per-region Trad/Simp + local brands, NOT hardcoded fallback!)
     s01 = next(s for s in sks if s["id"] == "S01")
     assert s01["allowSuperCodename"] is True
-    p_s01_tw = build_stage1_copywriter_prompt(
-        profile=get_region_profile("台湾"), skeleton=s01, library_meta=lib, duration=26,
-    )
-    assert "翡翠界蜜雪冰城" in p_s01_tw
+    p_s01_tw = build_stage1_copywriter_prompt(profile=get_region_profile("台湾"), skeleton=s01, library_meta=lib, duration=26)
+    assert "翡翠界蜜雪冰城" in p_s01_tw and "翡翠界全聯" in p_s01_tw and "翡翠界胖東來" in p_s01_tw
+    p_s01_hk = build_stage1_copywriter_prompt(profile=get_region_profile("香港"), skeleton=s01, library_meta=lib, duration=26)
+    assert "翡翠界山姆" in p_s01_hk and "翡翠界胖東來" in p_s01_hk and "胖东来" not in p_s01_hk
+    p_s01_jp = build_stage1_copywriter_prompt(profile=get_region_profile("日本"), skeleton=s01, library_meta=lib, duration=26)
+    assert "翡翠界唐吉诃德" in p_s01_jp
+    p_s01_us = build_stage1_copywriter_prompt(profile=get_region_profile("美国"), skeleton=s01, library_meta=lib, duration=26)
+    assert "翡翠界好市多" in p_s01_us and "翡翠界奥特莱斯" in p_s01_us
 
     # Drama template (S22) uses its own 4-act drama slots (NOT showroom slots!)
     s22 = next(s for s in sks if s["id"] == "S22")
