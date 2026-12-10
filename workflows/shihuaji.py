@@ -15,11 +15,13 @@ from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
 from workflows.clean_script_engine import (
+    assign_fast_15s_flags,
     assign_opening_shots,
     assign_role_modes,
     assign_showroom_beats,
     assign_showroom_element_sets,
     clamp_host_share_tenths,
+    filter_dual_safe_showroom_elements,
     pick_opening_shot,
     pick_showroom_beat,
     select_showcase_ref_images_200,
@@ -440,16 +442,28 @@ class NarrativeEngine:
                 item.update(topic)
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item["copywriting"] = combine_skeleton_copy(item)
-            effective_min_duration = (
-                max(self.min_duration, MIN_AD_DURATION_SEC if self.duration >= MIN_AD_DURATION_SEC else self.min_duration)
-                if self.auto_duration else self.duration
-            )
-            item["duration"] = (
-                estimate_copywriting_duration_sec(
-                    item["copywriting"], min_duration=effective_min_duration, max_duration=self.duration,
+            is_fast_15s = bool(skeleton.get("fast_15s")) or self.duration <= 16
+            if is_fast_15s:
+                fast_max = min(self.duration, 16) if self.auto_duration else self.duration
+                fast_min = min(fast_max, max(4, min(self.min_duration, 14))) if self.auto_duration else self.duration
+                item["duration"] = (
+                    estimate_copywriting_duration_sec(
+                        item["copywriting"], min_duration=fast_min, max_duration=fast_max,
+                    )
+                    if self.auto_duration else self.duration
                 )
-                if self.auto_duration else self.duration
-            )
+            else:
+                normal_floor = 20 if self.duration >= 20 else MIN_AD_DURATION_SEC
+                effective_min_duration = (
+                    max(self.min_duration, normal_floor)
+                    if self.auto_duration else self.duration
+                )
+                item["duration"] = (
+                    estimate_copywriting_duration_sec(
+                        item["copywriting"], min_duration=effective_min_duration, max_duration=self.duration,
+                    )
+                    if self.auto_duration else self.duration
+                )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
             role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or (
@@ -680,15 +694,27 @@ async def plan_narrative_batch(
             showroom_element_sets = [[dict(el) for el in pinned_elements]]
         else:
             showroom_element_sets = assign_showroom_element_sets(len(slots), pick_count=3)
+        fast_15s_flags = (
+            assign_fast_15s_flags(len(slots))
+            if (engine.auto_duration and engine.min_duration <= 16 and engine.duration >= 18)
+            else [engine.duration <= 16] * len(slots)
+        )
         draft_records: list[dict[str, Any]] = []
-        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat, showroom_elements in zip(
-            slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, strict=True
+        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat, showroom_elements, want_fast_15s in zip(
+            slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, fast_15s_flags, strict=True
         ):
             sk_copy = dict(skeleton)
             tpl_role = str(sk_copy.get("roleMode") or "").strip().lower()
             effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
             sk_copy["role_mode"] = effective_role
             sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
+            if want_fast_15s and str(sk_copy.get("themeId") or "showroom") != "tvc":
+                sk_copy["fast_15s"] = True
+            slot_elements = showroom_elements
+            if str(sk_copy.get("dialogueMode") or "").strip() == "dual_rich_lady":
+                slot_elements = filter_dual_safe_showroom_elements(
+                    showroom_elements, count=3, seed=region_idx * 31 + variant
+                )
             draft_records.append(
                 {
                     "key": f"r{region_idx + 1}_v{variant}",
@@ -699,7 +725,7 @@ async def plan_narrative_batch(
                     "role_mode": effective_role,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
-                    "showroom_elements": showroom_elements,
+                    "showroom_elements": slot_elements,
                 }
             )
         state["skeleton_drafts"] = draft_records

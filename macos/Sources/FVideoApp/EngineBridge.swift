@@ -128,7 +128,7 @@ final class AppViewModel: ObservableObject {
     @Published var ratio: String = "9:16" {
         didSet { persistSeparatedModelSelections() }
     }
-    @Published var minDurationSetting: Int = 20
+    @Published var minDurationSetting: Int = 15
     @Published var duration: Int = 28 {
         didSet { persistSeparatedModelSelections() }
     }
@@ -827,7 +827,7 @@ final class AppViewModel: ObservableObject {
             ratio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
         }
         duration = min(28, spec.maxDuration)
-        minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 20 ? 20 : spec.minDuration))
+        minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 15 ? 15 : spec.minDuration))
         autoDuration = true
         generateCount = 1
         variantsPerRegion = min(20, max(1, variantsPerRegion))
@@ -3217,7 +3217,7 @@ final class AppViewModel: ObservableObject {
         let count = config.skeletons.filter(\.enabled).count
         skeletonNextIndex = count > 0 ? max(0, config.nextSequentialIndex) % count : 0
         nextCustomSkeletonNumber = max(
-            config.nextCustomSkeletonNumber ?? 33,
+            config.nextCustomSkeletonNumber ?? 35,
             (config.skeletons.compactMap { Int($0.id.dropFirst()) }.max() ?? 26) + 1
         )
     }

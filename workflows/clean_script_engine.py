@@ -398,8 +398,20 @@ def _format_archetype_block(
     ]
     if dialogue_mode == "dual_rich_lady":
         lines.append(
-            "- 对白模式：【主理人花花 × 富婆双人对戏】文案必须严格用「富婆：」「花花：」开头标清每一句说话人（富婆短句提问/惊叹，花花接球展示与迎镜收口），两人一问一答绝不混写！"
+            "- 对白模式：【主理人花花 × 富婆双人对戏（纯净双人场）】文案必须严格用「富婆：」「花花：」开头标清每一句说话人（富婆短句提问/惊叹，花花亲自接球端盘展示与迎镜收口），两人一问一答绝不混写；全片只允许出现花花与富婆 2 人，严禁写入销售、顾问、鉴定师、镶嵌师傅或第三人对话。"
         )
+    if skeleton.get("allowSuperCodename"):
+        try:
+            from workflows.shihuaji_assets import super_codenames_for_region, get_region_profile
+            _prof = get_region_profile(profile_id)
+            _codes = super_codenames_for_region(_prof)[:4]
+        except Exception:
+            _codes = ["翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界胖东来"]
+        if _codes:
+            _sample = " / ".join(f"「{c}」" for c in _codes)
+            lines.append(
+                f"- 超级类比爆款加分（强烈鼓励选 1 个，全篇最多 1 个）：如 {_sample}，用大众 0.5 秒秒懂的国民品牌类比直接打穿“好逛、海量、高性价比”心智。"
+            )
     if bp:
         slot_defs = _resolve_theme_slots(theme_id, library_meta)
         for key, label in slot_defs:
@@ -566,6 +578,56 @@ def assign_showroom_element_sets(
             picked_ids.add(candidate["id"])
         sets.append(picked)
     return sets
+
+
+THIRD_PERSON_SHOWROOM_ELEMENT_IDS: frozenset[str] = frozenset({
+    "sales_advisor",
+    "browsing_customers",
+    "appraiser_eval",
+    "inlay_master_custom",
+})
+
+
+def filter_dual_safe_showroom_elements(
+    elements: list[dict[str, str]] | None,
+    *,
+    count: int = 3,
+    seed: int | None = None,
+) -> list[dict[str, str]]:
+    """Keep only pure 2-person-safe showroom elements (no sales/advisor/customers/appraiser/inlay master)."""
+    safe_pool = [dict(el) for el in SHOWROOM_SCENE_ELEMENTS if el["id"] not in THIRD_PERSON_SHOWROOM_ELEMENT_IDS]
+    kept: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for el in (elements or []):
+        if isinstance(el, dict) and el.get("id") not in THIRD_PERSON_SHOWROOM_ELEMENT_IDS and el.get("name"):
+            eid = str(el.get("id") or el["name"])
+            if eid not in seen:
+                kept.append(dict(el))
+                seen.add(eid)
+    k = max(1, min(len(safe_pool), int(count or 3)))
+    if len(kept) < k:
+        gen = random.Random(seed) if seed is not None else random.Random()
+        rem = [el for el in safe_pool if el["id"] not in seen]
+        gen.shuffle(rem)
+        kept.extend(rem[: k - len(kept)])
+    return kept[:k]
+
+
+def assign_fast_15s_flags(
+    total_count: int,
+    *,
+    ratio: float = 0.22,
+    rng: random.Random | None = None,
+) -> list[bool]:
+    """Randomly tag ~20% of slots in any batch as 15s ultra-fast tries across all templates."""
+    n = max(1, int(total_count))
+    gen = rng or random.Random()
+    if n <= 2:
+        return [gen.random() < ratio for _ in range(n)]
+    target = max(1, round(n * ratio))
+    flags = [True] * target + [False] * max(0, n - target)
+    gen.shuffle(flags)
+    return flags[:n]
 
 
 def pick_showroom_elements(
@@ -808,16 +870,19 @@ def build_clean_stage1_prompt(
 
     drawn_elements: list[dict[str, str]] = []
     if theme_id == "showroom":
+        el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{effective_role}")
         if isinstance(showroom_elements, list) and showroom_elements:
             drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         else:
-            el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{effective_role}")
             drawn_elements = pick_showroom_elements(count=3, seed=el_seed)
+        if dialogue_mode == "dual_rich_lady":
+            drawn_elements = filter_dual_safe_showroom_elements(drawn_elements, count=3, seed=el_seed)
 
     if dialogue_mode == "dual_rich_lady":
         role_line = (
-            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在拾花集珠宝翡翠展厅一问一答对戏；"
-            "每句台词必须以「富婆：」或「花花：」开头清晰区分说话人，结尾由花花迎镜收口留口令。"
+            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在拾花集珠宝翡翠展厅纯净双人一问一答对戏；"
+            "每句台词必须以「富婆：」或「花花：」开头清晰区分说话人，结尾由花花迎镜收口留口令；"
+            "全片只写花花与富婆两人互动，绝不写入销售、顾问、鉴定师、镶嵌师傅或其他顾客/访客，由花花亲自端盘展示。"
         )
     elif theme_id == "tvc":
         role_line = "视角：拾花集珠宝【高端 TVC 品牌叙事】，由花花以从容优雅、克制有留白的旁白与迎镜收口演绎。"
@@ -962,7 +1027,12 @@ def build_clean_stage2_prompt(
         chosen_opening = pick_opening_shot(seed=sum(ord(c) for c in str(item.get("title") or "1")))
     opening_id = chosen_opening.get("id", "")
     opening_name = chosen_opening.get("name", "当地街景地标")
-    if opening_id == "showroom_crowd":
+    if is_dual_rich_lady and opening_id == "showroom_crowd":
+        opening_line = (
+            f"开场画面骨架【纯净双人展厅实景】：0–3 秒直接进{lobby_tag}安静雅致的拾花集珠宝展厅柜前，"
+            f"前景画面中只有 @图片1 花花与 1 位文生当地贵气富婆共 2 人，不安排第三人站到两人身边。"
+        )
+    elif opening_id == "showroom_crowd":
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒直接进{lobby_tag}展厅热闹人气实景，大厅众多本地素人买家在展柜前挑翡翠，@图片1 花花自然站在人群中开口。"
     elif opening_id == "storefront_direct":
         sf_ref = f"{storefront_tag}门头" if storefront_tag else f"{lobby_tag}展厅门头入口"
@@ -974,19 +1044,24 @@ def build_clean_stage2_prompt(
     lang_spoken = "地道香港粤语（廣東話）" if is_cantonese else f"华人听得懂的自然国语（可适当带{profile.name}习惯用语）"
     if is_dual_rich_lady:
         voice_line = (
-            f"双人对白分工明确（严禁串音叠音）："
+            f"【双人对白严格分切与纯净双人场铁律】（严禁串音叠音、严禁第三人入戏）："
             f"① 标有「花花：」的全部台词由 @图片1 花花演绎，100% 锁定 {audio_tag}（复刻花花本人清亮音色，用{lang_spoken}自然表达）；"
-            f"② 标有「富婆：」的台词由视频模型按{profile.name}当地贵气名媛气质直接文生出镜，由系统自然配温润沉稳的成熟女声（用{lang_spoken}）；"
-            f"③ 镜头严格按「富婆：」「花花：」一问一答分切，两人绝不同时说话，除花花与这位富婆外其他销售和服务员全程闭嘴不出声。"
+            f"② 标有「富婆：」的台词由视频模型按{profile.name}当地贵气名媛气质直接文生 1 位女顾客出镜，由系统自然配温润沉稳的成熟女声（用{lang_spoken}）；"
+            f"③ 前景与近景镜头严格只拍花花与这位富婆共 2 人，绝不混入第三人（绝不安排销售、顾问、服务员、鉴定师、镶嵌师傅站在两人身边或插话）；"
+            f"④ 两人镜头严格按「富婆：」「花花：」一问一答分切，绝不同时开口。"
         )
-        silence_rule = "- 除 @图片1 花花（锁定原声）与对戏的文生富婆（系统配成熟女声）外，其余销售、顾问和路人全程闭嘴不出声，两人镜头分切、绝不叠音。"
+        silence_rule = (
+            "- 【严禁第三人入戏 + 全员绝对闭嘴铁律】前景只允许出现 @图片1 花花与对戏的文生富婆共 2 人，由花花亲自端黑绒托盘、迎光展示与讲解；"
+            "画面中绝不混入销售、顾问、鉴定师、镶嵌师傅等第三人，若远景空间偶有虚化背景人员（任何销售、顾客、访客、鉴定师、镶嵌师傅），"
+            "一律全程绝对闭嘴闭口不出声、严禁张嘴做说话状、严禁抢音！"
+        )
     else:
         voice_line = (
             f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），跨语种复刻花花本人音色，用地道香港粤语（廣東話）自然演绎。"
             if is_cantonese
             else f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），复刻花花本人清亮音色，用华人听得懂的自然国语演绎（可适当带{profile.name}习惯用语）。"
         )
-        silence_rule = "- 销售和服务员全程闭嘴或不出镜（绝不让销售说话），所有说话声音和嘴形都只属于花花。"
+        silence_rule = "- 销售、顾客、访客、鉴定师、镶嵌师傅等所有其余人员全程绝对闭嘴不出声、绝不张嘴抢麦，全片所有说话声音和嘴形都只属于花花。"
 
     is_host = role_mode == "host"
     tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
@@ -1003,17 +1078,18 @@ def build_clean_stage2_prompt(
 
     if is_dual_rich_lady:
         scene_guide = (
-            f"主理人花花 × 富婆对戏视角：在{lobby_tag}展厅柜前与窗边自然光区展开一问一答对戏；"
-            f"富婆按{profile.name}高端名媛穿搭文生出镜（举止从容贵气、端详托盘或上手试戴），@图片1 花花微笑接球托盘展示，背景可自然点缀静音挑货素人。"
+            f"纯净双人主理人花花 × 富婆对戏视角：在{lobby_tag}安静高级的展厅柜前与窗边自然光区，"
+            f"仅由 @图片1 花花与 1 位{profile.name}高端名媛气质文生富婆面对面一问一答对戏；"
+            f"富婆从容端详托盘或上手试戴，@图片1 花花亲自微笑端托盘迎光展示与讲解，前景绝不混入销售、顾问、鉴定师、镶嵌师傅或其他路人。"
         )
     elif theme_id == "tvc":
         scene_guide = (
             f"高端 TVC 电影级视觉：在{lobby_tag}静谧高级的展厅自然光影空间内，用舒缓慢推镜头、浅景深微距光晕与优雅留白构图展现翡翠与 @图片1 花花气质，全程克制高级不嘈杂。"
         )
     elif is_host:
-        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（服务员闭嘴/不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
+        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
     else:
-        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花讲解翡翠（销售闭嘴或不出镜，绝不让销售出声）、大厅素人选货等活人画面。"
+        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声）、大厅素人选货等活人画面。"
 
     interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
     active_elements = (
@@ -1025,6 +1101,12 @@ def build_clean_stage2_prompt(
             else []
         )
     )
+    if is_dual_rich_lady and active_elements:
+        active_elements = filter_dual_safe_showroom_elements(
+            active_elements,
+            count=3,
+            seed=sum(ord(c) for c in f"dual:{item.get('title') or '1'}"),
+        )
     if active_elements:
         el_summary = "；".join(
             f"【{el['name']}】{el.get('visual_guide') or el.get('copy_hint') or ''}"
@@ -1036,10 +1118,16 @@ def build_clean_stage2_prompt(
             if has_tea_el
             else "（本条未抽中茶台，不要安排倒茶、端茶或喝茶动作）"
         )
-        interaction_line = (
-            f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
-            "（销售顾问、鉴定师、镶嵌师傅与挑货顾客在画面中全程闭嘴不出声，绝不抢声）"
-        )
+        if is_dual_rich_lady:
+            interaction_line = (
+                f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
+                "（全片前景仅花花与富婆 2 人互动，严禁混入销售、顾问、访客、鉴定师、镶嵌师傅等第三人；远景如偶有人影全程绝对闭嘴闭口不出声）"
+            )
+        else:
+            interaction_line = (
+                f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
+                "（所有销售、顾客、访客、鉴定师、镶嵌师傅在画面中全程绝对闭嘴不出声，绝不张嘴抢声）"
+            )
     template_visual_lines: list[str] = []
     if visual_bp.get("shotFormula"):
         template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{sk_meta.get('name', '')}）：{visual_bp['shotFormula']}")

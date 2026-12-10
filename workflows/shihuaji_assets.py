@@ -2568,10 +2568,12 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                     custom_threshold = 21
                 elif local_rev in (4, 5):
                     custom_threshold = 27
+                elif local_rev == 6:
+                    custom_threshold = 33
                 else:
-                    custom_threshold = int(builtin.get("nextCustomSkeletonNumber", 33))
+                    custom_threshold = int(builtin.get("nextCustomSkeletonNumber", 35))
                 builtin_ids = {s["id"] for s in builtin["skeletons"]}
-                next_free = int(builtin.get("nextCustomSkeletonNumber", 33))
+                next_free = int(builtin.get("nextCustomSkeletonNumber", 35))
                 user_customs = []
                 for s in local_lib["skeletons"]:
                     num = int(s["id"][1:]) if s["id"][1:].isdigit() else 0
@@ -3042,7 +3044,7 @@ def build_narrative_topic_prompt(
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免数字、问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
 
 
-MIN_AD_DURATION_SEC = 20
+MIN_AD_DURATION_SEC = 14
 
 AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
     "breaking_announce": {
@@ -3432,10 +3434,19 @@ def build_stage1_copywriter_prompt(
     )
     role_mode = "host" if is_host else "visitor"
     theme_id = str(skeleton.get("themeId") or "showroom").strip()
-    if auto_duration:
+    is_fast_15s = bool(skeleton.get("fast_15s")) or duration <= 16
+    if is_fast_15s:
+        fast_hi = min(max(14, duration), 16)
+        fast_lo = min(fast_hi, max(13, min_duration if min_duration <= 15 else 14))
+        duration_rule = (
+            f"⚡【15 秒极速快节奏版】（总时长严格落在 {fast_lo}–{fast_hi} 秒，含末尾 1 秒微笑定格，约 65–88 字）："
+            f"把当前模板浓缩成 3–4 句极短大白话，0–3s 直接抛最强钩子，中段 1 句核心卖点/对比，结尾 1 句干脆留口令，零废话零铺垫！"
+        )
+    elif auto_duration:
+        normal_floor = 20 if duration >= 20 else MIN_AD_DURATION_SEC
         hard_floor = min(
             duration,
-            max(min_duration, MIN_AD_DURATION_SEC if duration >= MIN_AD_DURATION_SEC else min_duration),
+            max(min_duration, normal_floor),
         )
         target_hi = min(duration, max(hard_floor, 28))
         target_lo = min(target_hi, max(hard_floor, 20))
@@ -3864,8 +3875,6 @@ def validate_stage1_copy(
         )
     if not _has_first_3s_region_marker(copy, hook, profile):
         issues.append(f"开头前十六个发声字及 hook 须含【{profile.name}】地区或城市标识")
-    if "翡翠界" in spoken and not skeleton.get("allowSuperCodename"):
-        issues.append("本骨架未授权使用翡翠界超级代号")
     if copy.count("翡翠界") > 1:
         issues.append("全篇最多使用一个超级代号")
     if fact_issue := showroom_fact_issue(dict(item, copywriting=copy), profile):

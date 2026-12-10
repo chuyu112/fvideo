@@ -147,7 +147,7 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "@图片4=货品参考图" in prompt and "@图片5=货品参考图" in prompt and "@图片6=货品参考图" in prompt
     assert "@音频1=花花纯净干声" in prompt
     assert "不要 BGM" in prompt
-    assert "销售和服务员全程闭嘴或不出镜" in prompt
+    assert "销售、顾客、访客、鉴定师、镶嵌师傅等所有其余人员全程绝对闭嘴不出声" in prompt
     assert "不自转、不发光" in prompt
     assert "末尾留 1 秒微笑定格" in prompt
     assert "展厅互动重心" in prompt
@@ -330,26 +330,28 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     # 3-level Content Template Library (一级母题 -> 二级母题 -> 可批量内容模板)
     lib = load_skeleton_library()
     sks = lib["skeletons"]
-    assert lib["catalogRevision"] == 6
-    assert lib["nextCustomSkeletonNumber"] == 33
+    assert lib["catalogRevision"] == 7
+    assert lib["nextCustomSkeletonNumber"] == 35
     assert [t["id"] for t in lib["themes"]] == ["showroom", "drama", "tvc"]
     assert all(len(t.get("blueprintSlots") or []) == 4 for t in lib["themes"])
     assert len(lib["subThemes"]) == 8
-    assert len(sks) == 32
+    assert len(sks) == 34
     showroom_host = [s for s in sks if s.get("subThemeId") == "showroom.host"]
     showroom_visitor = [s for s in sks if s.get("subThemeId") == "showroom.visitor"]
     drama_tpls = [s for s in sks if s.get("themeId") == "drama"]
     tvc_tpls = [s for s in sks if s.get("themeId") == "tvc"]
-    assert len(showroom_host) == 14 and all(s["enabled"] for s in showroom_host)
+    assert len(showroom_host) == 16 and all(s["enabled"] for s in showroom_host)
     assert len(showroom_visitor) == 9 and all(s["enabled"] for s in showroom_visitor)
     assert len(drama_tpls) == 6 and len(tvc_tpls) == 3
+    enabled_dual = [s for s in showroom_host if s.get("dialogueMode") == "dual_rich_lady"]
+    assert {s["id"] for s in enabled_dual} == {"S11", "S33", "S34"}
     for s in sks:
         assert isinstance(s.get("copyBlueprint"), dict) and s["copyBlueprint"].get("slot_1")
         assert isinstance(s.get("visualBlueprint"), dict) and s["visualBlueprint"].get("shotFormula")
 
-    # Zero competitor names or outdated rules inside the 32 mass-production templates
+    # Zero competitor names inside the 34 mass-production templates (super-codenames like 蜜雪冰城 ARE allowed!)
     serialized = json.dumps(sks, ensure_ascii=False)
-    for bad in ("锦蝉", "錦蟬", "老彭", "张圆圆", "張圓圓", "老苏", "老蘇", "蜜雪冰城", "广东四会", "廣東四會", "免费领", "免費領"):
+    for bad in ("锦蝉", "錦蟬", "老彭", "张圆圆", "張圓圓", "老苏", "老蘇", "广东四会", "廣東四會", "免费领", "免費領"):
         assert bad not in serialized
 
     # Legacy local workspace skeletons.json (catalogRevision missing/old) upgrades cleanly while preserving custom S51+
@@ -360,12 +362,12 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     legacy_local["skeletons"] = [dict(sks[0]), custom_s51]
     (tmp_path / "skeletons.json").write_text(json.dumps(legacy_local, ensure_ascii=False), encoding="utf-8")
     upgraded = load_skeleton_library(workspace_dir=tmp_path)
-    assert upgraded["catalogRevision"] == 6
+    assert upgraded["catalogRevision"] == 7
     assert upgraded["mode"] == "sequential"
-    assert len(upgraded["skeletons"]) == 33
+    assert len(upgraded["skeletons"]) == 35
     assert any(s["id"] == "S51" and s["name"] == "自定义爆款" for s in upgraded["skeletons"])
 
-    # Rev-5 local workspace with user custom S27 upgrades cleanly to Rev-6, auto-renumbering custom S27 -> S33
+    # Rev-5 local workspace with user custom S27 upgrades cleanly to Rev-7, auto-renumbering custom S27 -> S35
     rev5_local = dict(lib)
     rev5_local["catalogRevision"] = 5
     rev5_local["nextCustomSkeletonNumber"] = 28
@@ -373,11 +375,11 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     rev5_local["skeletons"] = [dict(s) for s in sks[:26]] + [custom_s27]
     (tmp_path / "skeletons.json").write_text(json.dumps(rev5_local, ensure_ascii=False), encoding="utf-8")
     upgraded_r5 = load_skeleton_library(workspace_dir=tmp_path)
-    assert upgraded_r5["catalogRevision"] == 6
-    assert len(upgraded_r5["skeletons"]) == 33
-    assert upgraded_r5["nextCustomSkeletonNumber"] == 34
+    assert upgraded_r5["catalogRevision"] == 7
+    assert len(upgraded_r5["skeletons"]) == 35
+    assert upgraded_r5["nextCustomSkeletonNumber"] == 36
     assert any(s["id"] == "S27" and s["name"] == "小活也接的匠心服务" for s in upgraded_r5["skeletons"])
-    assert any(s["id"] == "S33" and s["name"] == "我的自建模板" for s in upgraded_r5["skeletons"])
+    assert any(s["id"] == "S35" and s["name"] == "我的自建模板" for s in upgraded_r5["skeletons"])
 
     # Copy-only playbook strips visual/camera section from Stage-1
     copy_only_pb = load_copy_brain_playbook_notes(section="copy")
@@ -435,10 +437,42 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
         model_id="happywan",
         showcase_refs=[],
     )
-    assert "双人对白分工明确" in p_dual_s2
+    assert "双人对白严格分切" in p_dual_s2
+    assert "绝不混入销售、顾问、鉴定师、镶嵌师傅" in p_dual_s2
     assert "标有「富婆：」的台词" in p_dual_s2
     assert "标有「花花：」的全部台词" in p_dual_s2
     assert "模板配套镜头公式" in p_dual_s2
+
+    # Dual-speaker Stage-1 & Stage-2 automatically strip 3rd-person showroom elements (sales/appraiser/customers/inlay)
+    from workflows.clean_script_engine import SHOWROOM_SCENE_ELEMENTS, assign_fast_15s_flags
+    third_person_els = [
+        e for e in SHOWROOM_SCENE_ELEMENTS
+        if e["id"] in {"sales_advisor", "appraiser_eval", "inlay_master_custom"}
+    ]
+    s33 = next(s for s in sks if s["id"] == "S33")
+    p_s33_s1 = build_stage1_copywriter_prompt(
+        profile=sg, skeleton=s33, library_meta=lib, duration=24, showroom_elements=third_person_els,
+    )
+    assert "服务销售顾问" not in p_s33_s1 and "鉴定师鉴定评估" not in p_s33_s1 and "镶嵌师傅定制" not in p_s33_s1
+    p_s33_s2 = build_stage2_storyboard_prompt(
+        profile=sg, item=dual_item, skeleton=s33, model_name="HappyWan", ratio="9:16",
+        is_three_ref=False, model_id="happywan", showcase_refs=[], showroom_elements=third_person_els,
+    )
+    assert "【服务销售顾问】" not in p_s33_s2 and "【鉴定师鉴定评估】" not in p_s33_s2
+    assert "绝对闭嘴" in p_s33_s2
+
+    # Universal 15s ultra-fast mode works on ANY template (e.g. S02) & S01 super-codename is unlocked
+    p_fast_15 = build_stage1_copywriter_prompt(
+        profile=sg, skeleton={**s02, "fast_15s": True}, library_meta=lib, duration=26, auto_duration=True, min_duration=15,
+    )
+    assert "15 秒极速快节奏版" in p_fast_15 and "65–88 字" in p_fast_15
+    assert sum(assign_fast_15s_flags(5, rng=random.Random(7))) == 1
+    s01 = next(s for s in sks if s["id"] == "S01")
+    assert s01["allowSuperCodename"] is True
+    p_s01_tw = build_stage1_copywriter_prompt(
+        profile=get_region_profile("台湾"), skeleton=s01, library_meta=lib, duration=26,
+    )
+    assert "翡翠界蜜雪冰城" in p_s01_tw
 
     # Drama template (S22) uses its own 4-act drama slots (NOT showroom slots!)
     s22 = next(s for s in sks if s["id"] == "S22")
@@ -595,7 +629,7 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
     )
     assert "批量现货横比 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
     assert "不要安排倒茶、端茶或喝茶动作" in p_s2
-    assert "销售顾问、鉴定师、镶嵌师傅与挑货顾客在画面中全程闭嘴不出声" in p_s2
+    assert "所有销售、顾客、访客、鉴定师、镶嵌师傅在画面中全程绝对闭嘴不出声" in p_s2
 
 
 def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_path: Path) -> None:
