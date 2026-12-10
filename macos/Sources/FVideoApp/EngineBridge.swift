@@ -2401,7 +2401,75 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let requiredBackendBuild = "2026.12.10.1"
+    private static let backendWatchDirs = ["server", "workflows", "transports", "kernel", "plugins"]
+    private static let backendWatchExts: Set<String> = ["py", "yaml", "yml"]
+
+    /// Deterministically compute `YYYY.MM.DD·<sha256[:6]>` matching `server/build_info.py`.
+    /// Any edit to backend `.py`/`.yaml`/`.yml` files changes this build tag and triggers auto-restart.
+    private func expectedBackendBuild() -> String {
+        if let override = ProcessInfo.processInfo.environment["FVIDEO_API_BUILD_OVERRIDE"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !override.isEmpty {
+            return override
+        }
+        let fm = FileManager.default
+        let rootURL = projectRoot.standardizedFileURL.resolvingSymlinksInPath()
+        let rootPrefix = rootURL.path.hasSuffix("/") ? rootURL.path : rootURL.path + "/"
+        var entries: [(rel: String, url: URL)] = []
+
+        for sub in Self.backendWatchDirs {
+            let baseURL = rootURL.appendingPathComponent(sub, isDirectory: true)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: baseURL.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            guard let enumerator = fm.enumerator(
+                at: baseURL,
+                includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey],
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+
+            for case let fileURL as URL in enumerator {
+                let name = fileURL.lastPathComponent
+                if name.hasPrefix(".") || name == "__pycache__" {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                let vals = try? fileURL.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+                if vals?.isDirectory == true { continue }
+                guard vals?.isRegularFile == true else { continue }
+                let ext = fileURL.pathExtension.lowercased()
+                guard Self.backendWatchExts.contains(ext) else { continue }
+                let stdPath = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
+                guard stdPath.hasPrefix(rootPrefix) else { continue }
+                let rel = String(stdPath.dropFirst(rootPrefix.count))
+                entries.append((rel: rel, url: fileURL))
+            }
+        }
+
+        entries.sort { $0.rel.utf8.lexicographicallyPrecedes($1.rel.utf8) }
+
+        var hasher = SHA256()
+        var maxMtime: Int = 0
+        let newline = Data([0x0A])
+        for entry in entries {
+            guard let data = try? Data(contentsOf: entry.url) else { continue }
+            if let attrs = try? fm.attributesOfItem(atPath: entry.url.path),
+               let mdate = attrs[.modificationDate] as? Date {
+                let sec = Int(mdate.timeIntervalSince1970)
+                if sec > maxMtime { maxMtime = sec }
+            }
+            hasher.update(data: Data((entry.rel + "\n").utf8))
+            hasher.update(data: data)
+            hasher.update(data: newline)
+        }
+
+        let digestHex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        let shortHex = String(digestHex.prefix(6))
+        let dt = maxMtime > 0 ? Date(timeIntervalSince1970: TimeInterval(maxMtime)) : Date()
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.timeZone = TimeZone.current
+        fmt.dateFormat = "yyyy.MM.dd"
+        return "\(fmt.string(from: dt))·\(shortHex)"
+    }
 
     private func fetchServerHealthBuild() async -> (alive: Bool, apiBuild: String) {
         var req = URLRequest(url: serverBaseURL.appendingPathComponent("api/v1/health"))
@@ -2419,24 +2487,29 @@ final class AppViewModel: ObservableObject {
         return (false, "")
     }
 
-    private func pingServerHealth() async -> Bool {
+    private func pingServerHealth(expectedBuild: String? = nil) async -> Bool {
+        let isLocal = serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost"
         let status = await fetchServerHealthBuild()
         health.backendBuild = status.apiBuild
-        return status.alive && status.apiBuild == Self.requiredBackendBuild
+        guard status.alive else { return false }
+        if !isLocal { return true }
+        let target = expectedBuild ?? expectedBackendBuild()
+        return status.apiBuild == target
     }
 
     func ensureMicrokernelServerRunning() async {
         let isLocal = serverBaseURL.host == "127.0.0.1" || serverBaseURL.host == "localhost"
+        let targetBuild = isLocal ? expectedBackendBuild() : ""
         let current = await fetchServerHealthBuild()
         health.backendBuild = current.apiBuild
-        if current.alive && (!isLocal || current.apiBuild == Self.requiredBackendBuild) {
+        if current.alive && (!isLocal || current.apiBuild == targetBuild) {
             return
         }
         guard isLocal else {
             showNotice("无法连接远程 FMcore 控制面：\(serverBaseURL.absoluteString)", isError: true)
             return
         }
-        let needsReplace = current.alive && current.apiBuild != Self.requiredBackendBuild
+        let needsReplace = current.alive && current.apiBuild != targetBuild
         if needsReplace || managedServerProcess == nil || !(managedServerProcess?.isRunning ?? false) {
             let port = serverBaseURL.port ?? 18765
             let daemonScript = projectRoot.appendingPathComponent("scripts/start_microkernel_daemon.py")
@@ -2481,7 +2554,7 @@ final class AppViewModel: ObservableObject {
         }
 
         for _ in 0..<40 {
-            if await pingServerHealth() {
+            if await pingServerHealth(expectedBuild: targetBuild) {
                 return
             }
             try? await Task.sleep(nanoseconds: 250_000_000)

@@ -28,6 +28,7 @@ from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, R
 from kernel.router import CapabilityRouter
 from kernel.store import StateStore
 from plugins.custom.libtv_cli import find_libtv_checkpoints
+from server.build_info import compute_backend_build
 from server.director_tasks import release_director_queue
 from server.studio_api import build_studio_router
 from server.worker import default_poll_checker, webhook_alert_hook
@@ -35,7 +36,7 @@ from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
 from workflows import register_all_workflows
 
-STUDIO_API_BUILD = "2026.12.10.1"
+STUDIO_API_BUILD = compute_backend_build()
 
 
 _RESTART_INTERRUPT_MESSAGE = "后台已重启，这次生成被中断。请重新出文案。"
