@@ -51,8 +51,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": true,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/my/storefront_my_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/my/showroom_my_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -62,8 +66,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": true,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/th/storefront_th_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/th/showroom_th_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -73,8 +81,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": true,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/vn/storefront_vn_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/vn/showroom_vn_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -84,8 +96,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/us/storefront_us_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/us/showroom_us_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -95,8 +111,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/ca/storefront_ca_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/ca/showroom_ca_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -106,8 +126,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/au/storefront_au_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/au/showroom_au_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -117,8 +141,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/nz/storefront_nz_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/nz/showroom_nz_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -128,8 +156,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/uk/storefront_uk_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/uk/showroom_uk_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -139,8 +171,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/jp/storefront_jp_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/jp/showroom_jp_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
@@ -150,8 +186,12 @@
       "wardrobe_outfit_ids": [],
       "exclude_winter_outfits": false,
       "scenes": {
-        "storefront": [],
-        "showroom": [],
+        "storefront": [
+          "assets_library/region_scenes/global/storefront_global_nb3.png"
+        ],
+        "showroom": [
+          "assets_library/region_scenes/global/showroom_global_nb3.png"
+        ],
         "clubhouse": [],
         "extra_scenes": []
       }
