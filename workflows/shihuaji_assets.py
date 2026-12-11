@@ -1558,6 +1558,8 @@ def validate_sop_item(
     hook = str(item.get("hook") or "")
     prompt = str(item.get("video_prompt") or "")
     title = str(item.get("title") or "")
+    if speaker_issue := huahua_speaker_issue(copy, prompt):
+        issues.append(speaker_issue)
     forbidden_origins = ("广东源头", "廣東源頭", "四会源头", "四會源頭")
     combined_origin_text = f"{title}\n{hook}\n{copy}\n{prompt}"
     hit_origins = [tok for tok in forbidden_origins if tok in combined_origin_text]
@@ -1965,6 +1967,7 @@ def build_shihuaji_director_prompt(
 - 品牌与供货来源：{SHIHUAJI_BRAND_ORIGIN}
 - 创作总心法：**写文案要带脑子，懂常识，懂人性，不浮夸！** 叙事结构必须多元化随机（绝不是每条都写成“访客去逛展厅”），说人话、讲真细节、让人听着舒服放心。
 - 主角人设：**花花**，大陆专业做翡翠二十年的珠宝团队真诚分享者（说话大方舒服、绝不刻意硬装台湾人或新加坡人、不堆砌夸张口癖）；来客在玻璃柜台外侧自然逛展，主理人推荐时展示实拍货盘；绝不写死花花具体衣服款式（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
+- {_HUAHUA_SPEAKER_LOCK} 配角的提问与反应由花花转述，即使母版原有配角台词也按这一条重新编排。
 {ref_section}
 
 ================ 二、目标地区【{profile.name}】全域本土化契约（⚠️地区决定文案、决定提示词、决定生成视频内容！） ================
@@ -2615,6 +2618,12 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                         user_customs.append(item)
                 upgraded = dict(builtin)
                 upgraded["mode"] = normalize_skeleton_mode(local_lib.get("mode"))
+                if local_rev == 7:
+                    enabled_by_id = {s["id"]: s.get("enabled", True) for s in local_lib["skeletons"]}
+                    upgraded["skeletons"] = [
+                        dict(s, enabled=enabled_by_id.get(s["id"], s.get("enabled", True))) for s in builtin["skeletons"]
+                    ]
+                    upgraded["nextSequentialIndex"] = local_lib["nextSequentialIndex"]
                 builtin_theme_ids = {t["id"] for t in (builtin.get("themes") or []) if isinstance(t, dict)}
                 extra_themes = [t for t in (local_lib.get("themes") or []) if isinstance(t, dict) and t.get("id") not in builtin_theme_ids]
                 if extra_themes:
@@ -2624,7 +2633,7 @@ def load_skeleton_library(workspace_dir: Path | None = None) -> dict[str, Any]:
                 if extra_subs:
                     upgraded["subThemes"] = list(builtin.get("subThemes") or []) + extra_subs
                 if user_customs:
-                    upgraded["skeletons"] = list(builtin["skeletons"]) + user_customs
+                    upgraded["skeletons"] = list(upgraded["skeletons"]) + user_customs
                     max_num = max(int(s["id"][1:]) for s in upgraded["skeletons"] if s["id"][1:].isdigit())
                     upgraded["nextCustomSkeletonNumber"] = max(int(builtin.get("nextCustomSkeletonNumber", 33)), max_num + 1)
                 return _validate_skeleton_library(upgraded)
@@ -4090,6 +4099,11 @@ _CANTONESE_VOICE_LOCK = (
     "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
     "用地道香港繁体粤语（廣東話）自然口播。"
 )
+_HUAHUA_SPEAKER_LOCK = (
+    "【花花独播】@图片1 花花是唯一说话人。同步对白只对花花的口型，画面只露出花花的嘴部。"
+    "花花画外音覆盖手部、托盘、商品或环境，画面中无人口型跟读。"
+    "顾客、顾问等配角只做无声动作，台词进行时配角嘴部保持在画外。"
+)
 
 
 def _has_cantonese_voice_lock(video_prompt: str) -> bool:
@@ -4099,12 +4113,19 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
 ) -> str:
-    if video_prompt.strip() and is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
+    if not video_prompt.strip():
+        return video_prompt
+    voice_notes = []
+    if _HUAHUA_SPEAKER_LOCK not in video_prompt:
+        voice_notes.append(_HUAHUA_SPEAKER_LOCK)
+    if is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
         audio = _storyboard_ref_tags(is_three_ref, model_id)[-1]
+        voice_notes.append(f"聲音總控與各段畫外音只鎖定 {audio}。{_CANTONESE_VOICE_LOCK}")
+    if voice_notes:
         video_prompt = video_prompt.lstrip()
         header = _DURATION_HEADER_RE.match(video_prompt)
         start = header.end() if header else 0
-        return f"{video_prompt[:start]}聲音總控與各段畫外音只鎖定 {audio}。{_CANTONESE_VOICE_LOCK}\n\n{video_prompt[start:]}"
+        return f"{video_prompt[:start]}{' '.join(voice_notes)}\n\n{video_prompt[start:]}"
     return video_prompt
 
 
@@ -4204,6 +4225,39 @@ _SPEECH_TIMELINE_RE = re.compile(
     r"(?im)^[ \t]*(?:[#*【\[]+[ \t]*)?(?:(?:口播|[台臺][词詞]|旁白)[时時][间間][轴軸]|(?:dialogue|voice-over|voiceover) timeline)\b"
 )
 _COPY_SPEAKER_RE = re.compile(r"(花花|富婆)\s*[：:]")
+_SUPPORTING_SPEECH_LABEL_RE = re.compile(
+    r"(?:富婆|[顾顧]客|(?:珠[宝寶]|[销銷]售)?[顾顧][问問]|店[员員]|[鉴鑑]定[师師]|"
+    r"[镶鑲]嵌[师師]傅|配角)(?P<voice>同步[对對]白|[对對]白|[画畫]外音|旁白|台[词詞])?"
+    r"[ \t]*[：:][ \t]*(?P<quote>[「“\"])?"
+)
+_SUPPORTING_SHOT_RE = re.compile(r"双人|雙人|两人同框|兩人同框|[顾顧][问問]|[顾顧]客|富婆|店[员員]|配角|[鉴鑑]定[师師]|[镶鑲]嵌[师師]傅")
+_SUPPORTING_MOUTH_OFFSCREEN_RE = re.compile(
+    r"(?:嘴部|口部|脸部|臉部|下半[张張][脸臉])(?:始[终終])?(?:在[画畫]外|不入[镜鏡])|"
+    r"(?:仅|僅|只)(?:露出?|拍|保留)(?:配角|[顾顧][问問]|[顾顧]客)?(?:的)?(?:手|背影|肩)|"
+    r"(?:配角|[顾顧][问問]|[顾顧]客)不入[镜鏡]"
+)
+
+
+def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:
+    if _SUPPORTING_SPEECH_LABEL_RE.search(copy):
+        return "请将配角台词改成花花的转述，拾花集口播由花花一人完成"
+    for line in prompt.splitlines():
+        label = _SUPPORTING_SPEECH_LABEL_RE.match(line.lstrip(" \t-*【"))
+        if label and (label["voice"] or label["quote"]):
+            return "请将配角的对白或旁白改成花花口播，配角在镜头里只做无声动作"
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if heading:
+        shots = prompt[heading.end():]
+        blocks = list(_SHOT_HEADING_RE.finditer(shots))
+        for index, block in enumerate(blocks):
+            end = blocks[index + 1].start() if index + 1 < len(blocks) else len(shots)
+            shot = shots[block.start():end]
+            voice = _SHOT_SPEECH_RE.search(shot)
+            if voice:
+                picture = shot[:voice.start()]
+                if _SUPPORTING_SHOT_RE.search(picture) and not _SUPPORTING_MOUTH_OFFSCREEN_RE.search(picture):
+                    return f"镜头 {index + 1} 有花花口播和配角入画，请写清配角嘴部在画外，只拍手部、托盘或背影"
+    return None
 
 
 def _shot_dialogue_text(text: str) -> str:

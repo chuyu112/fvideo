@@ -330,7 +330,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     # 3-level Content Template Library (一级母题 -> 二级母题 -> 可批量内容模板)
     lib = load_skeleton_library()
     sks = lib["skeletons"]
-    assert lib["catalogRevision"] == 7
+    assert lib["catalogRevision"] == 8
     assert lib["nextCustomSkeletonNumber"] == 35
     assert [t["id"] for t in lib["themes"]] == ["showroom", "drama", "tvc"]
     assert all(len(t.get("blueprintSlots") or []) == 4 for t in lib["themes"])
@@ -343,8 +343,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert len(showroom_host) == 16 and all(s["enabled"] for s in showroom_host)
     assert len(showroom_visitor) == 9 and all(s["enabled"] for s in showroom_visitor)
     assert len(drama_tpls) == 6 and len(tvc_tpls) == 3
-    enabled_dual = [s for s in showroom_host if s.get("dialogueMode") == "dual_rich_lady"]
-    assert {s["id"] for s in enabled_dual} == {"S11", "S33", "S34"}
+    assert all(s.get("dialogueMode") == "single" for s in sks)
     for s in sks:
         assert isinstance(s.get("copyBlueprint"), dict) and s["copyBlueprint"].get("slot_1")
         assert isinstance(s.get("visualBlueprint"), dict) and s["visualBlueprint"].get("shotFormula")
@@ -362,12 +361,12 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     legacy_local["skeletons"] = [dict(sks[0]), custom_s51]
     (tmp_path / "skeletons.json").write_text(json.dumps(legacy_local, ensure_ascii=False), encoding="utf-8")
     upgraded = load_skeleton_library(workspace_dir=tmp_path)
-    assert upgraded["catalogRevision"] == 7
+    assert upgraded["catalogRevision"] == 8
     assert upgraded["mode"] == "sequential"
     assert len(upgraded["skeletons"]) == 35
     assert any(s["id"] == "S51" and s["name"] == "自定义爆款" for s in upgraded["skeletons"])
 
-    # Rev-5 local workspace with user custom S27 upgrades cleanly to Rev-7, auto-renumbering custom S27 -> S35
+    # A rev-5 custom S27 is retained under the first available custom ID.
     rev5_local = dict(lib)
     rev5_local["catalogRevision"] = 5
     rev5_local["nextCustomSkeletonNumber"] = 28
@@ -375,7 +374,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     rev5_local["skeletons"] = [dict(s) for s in sks[:26]] + [custom_s27]
     (tmp_path / "skeletons.json").write_text(json.dumps(rev5_local, ensure_ascii=False), encoding="utf-8")
     upgraded_r5 = load_skeleton_library(workspace_dir=tmp_path)
-    assert upgraded_r5["catalogRevision"] == 7
+    assert upgraded_r5["catalogRevision"] == 8
     assert len(upgraded_r5["skeletons"]) == 35
     assert upgraded_r5["nextCustomSkeletonNumber"] == 36
     assert any(s["id"] == "S27" and s["name"] == "小活也接的匠心服务" for s in upgraded_r5["skeletons"])
@@ -407,29 +406,24 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     for raw_marker in ("|台湾]", "|新加坡]", "|香港]", "锦蝉", "錦蟬", "老彭"):
         assert raw_marker not in p_sg
 
-    # Dual-speaker Rich Lady x Huahua template (S11): Stage-1 & Stage-2 clearly separate 富婆： vs 花花：
+    # The customer story retains silent interaction and one speaking voice.
     s11 = next(s for s in sks if s["id"] == "S11")
-    p_dual_s1 = build_stage1_copywriter_prompt(
+    p_s11 = build_stage1_copywriter_prompt(
         profile=sg, skeleton=s11, library_meta=lib, duration=26,
     )
-    assert "主理人花花 × 富婆双人对戏" in p_dual_s1
-    assert "富婆：" in p_dual_s1 and "花花：" in p_dual_s1
+    assert "全部口播由花花一人完成" in p_s11
+    assert "富婆：" not in p_s11
 
-    dual_item = {
-        "title": "新加坡展厅富婆对戏",
+    item = {
+        "title": "新加坡展厅挑镯",
         "duration": 24,
-        "copywriting": (
-            "富婆：我在新加坡逛了这么多年商场，头一回见这么多天然手镯摆一块比。"
-            "花花：姐您到窗边自然光看水头，拾花集珠宝专营缅甸天然翡翠，每件带权威证书。"
-            "花花：喜欢同系列现货的姐妹留言加一，发你最新翡翠画册，拾花集珠宝，拾花集里，拾美好。"
-        ),
-        "guest_copy": "富婆：我在新加坡逛了这么多年商场，头一回见这么多天然手镯摆一块比。",
-        "pivot_line": "花花：姐您到窗边自然光看水头，拾花集珠宝专营缅甸天然翡翠，每件带权威证书。",
-        "spokesperson_copy": "花花：喜欢同系列现货的姐妹留言加一，发你最新翡翠画册，拾花集珠宝，拾花集里，拾美好。",
+        "guest_copy": "我在新加坡逛了这么多年商场，头一回见这么多天然手镯摆一块比。",
+        "pivot_line": "顾问问我手围和几百新币预算，端盘陪我挑。",
+        "spokesperson_copy": "喜欢同系列现货的姐妹留言加一，发你最新翡翠画册，拾花集珠宝，拾花集里，拾美好。",
     }
-    p_dual_s2 = build_stage2_storyboard_prompt(
+    p_s11_s2 = build_stage2_storyboard_prompt(
         profile=sg,
-        item=dual_item,
+        item=item,
         skeleton=s11,
         model_name="HappyWan",
         ratio="9:16",
@@ -437,13 +431,12 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
         model_id="happywan",
         showcase_refs=[],
     )
-    assert "双人对白严格分切" in p_dual_s2
-    assert "绝不混入销售、顾问、鉴定师、镶嵌师傅" in p_dual_s2
-    assert "标有「富婆：」的台词" in p_dual_s2
-    assert "标有「花花：」的全部台词" in p_dual_s2
-    assert "模板配套镜头公式" in p_dual_s2
+    assert "@图片1 花花是全片唯一说话人" in p_s11_s2
+    assert "配角的嘴部必须在画外" in p_s11_s2
+    assert "拍顾问的手和托盘" in p_s11_s2
+    assert "模板配套镜头公式" in p_s11_s2
 
-    # Dual-speaker Stage-1 & Stage-2 automatically strip 3rd-person showroom elements (sales/appraiser/customers/inlay)
+    # The advisor shot keeps the customer's copy but frames the hands and tray.
     from workflows.clean_script_engine import SHOWROOM_SCENE_ELEMENTS, assign_fast_15s_flags
     third_person_els = [
         e for e in SHOWROOM_SCENE_ELEMENTS
@@ -453,13 +446,13 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     p_s33_s1 = build_stage1_copywriter_prompt(
         profile=sg, skeleton=s33, library_meta=lib, duration=24, showroom_elements=third_person_els,
     )
-    assert "服务销售顾问" not in p_s33_s1 and "鉴定师鉴定评估" not in p_s33_s1 and "镶嵌师傅定制" not in p_s33_s1
+    assert "服务销售顾问" in p_s33_s1
     p_s33_s2 = build_stage2_storyboard_prompt(
-        profile=sg, item=dual_item, skeleton=s33, model_name="HappyWan", ratio="9:16",
+        profile=sg, item=item, skeleton=s33, model_name="HappyWan", ratio="9:16",
         is_three_ref=False, model_id="happywan", showcase_refs=[], showroom_elements=third_person_els,
     )
-    assert "【服务销售顾问】" not in p_s33_s2 and "【鉴定师鉴定评估】" not in p_s33_s2
-    assert "绝对闭嘴" in p_s33_s2
+    assert "顾问下半张脸始终在画外" in p_s33_s2
+    assert item["pivot_line"] in p_s33_s2
 
     # Universal 15s ultra-fast mode works on ANY template (60–75 chars) & random roll applies to single-speaker batches (n >= 3)
     from workflows.shihuaji_assets import resolve_effective_min_duration
@@ -469,7 +462,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert "15 秒极速快节奏版" in p_fast_15 and "60–75 字" in p_fast_15
     assert assign_fast_15s_flags(1) == [False]
     assert assign_fast_15s_flags(2) == [False, False]
-    # eligible_mask: only indices 0, 2, 4 are single-speaker showroom; indices 1, 3 (dual/drama) must NEVER be picked
+    # Only eligible showroom slots are picked.
     picked_flags = assign_fast_15s_flags(5, eligible_mask=[True, False, True, False, True], rng=random.Random(7))
     assert sum(picked_flags) == 1 and not picked_flags[1] and not picked_flags[3]
     # Shared duration floor keeps normal video at 20s and fast_15s at 14s
@@ -497,14 +490,14 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     assert "第一幕 · 人物关系与冲突起势" in p_drama and "第四幕 · 爽点余韵与软带品牌" in p_drama
     assert "0–3s 抓停钩子" not in p_drama
 
-    # Newly added templates (S27 showroom.host, S30 dual-speaker drama) render cleanly into Stage-1
+    # The vacation story is narrated by Huahua.
     s27 = next(s for s in sks if s["id"] == "S27")
     p_s27 = build_stage1_copywriter_prompt(profile=sg, skeleton=s27, library_meta=lib, duration=24)
     assert "S27 · 小活也接的匠心服务｜展厅类 → 主理人类" in p_s27
     s30 = next(s for s in sks if s["id"] == "S30")
     p_s30 = build_stage1_copywriter_prompt(profile=sg, skeleton=s30, library_meta=lib, duration=26)
     assert "S30 · 度假老客连线留货｜故事短剧类 → 送礼传家剧" in p_s30
-    assert "富婆：" in p_s30 and "花花：" in p_s30
+    assert "花花转述当地老客" in p_s30 and "富婆：" not in p_s30
 
     # TVC template (S24) uses its own 4-shot cinema slots & sparse-narration pacing (NOT showroom broadcast!)
     s24 = next(s for s in sks if s["id"] == "S24")

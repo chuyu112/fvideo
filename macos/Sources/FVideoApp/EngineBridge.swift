@@ -3199,7 +3199,7 @@ final class AppViewModel: ObservableObject {
     ]
 
     private static let defaultContentSubThemes: [ContentSubTheme] = [
-        ContentSubTheme(id: "showroom.host", themeId: "showroom", name: "主理人类", roleMode: "host", description: "花花主理人单人口播及花花×富婆对戏"),
+        ContentSubTheme(id: "showroom.host", themeId: "showroom", name: "主理人类", roleMode: "host", description: "花花主理人视角，介绍展厅与挑货体验"),
         ContentSubTheme(id: "showroom.visitor", themeId: "showroom", name: "访客类", roleMode: "visitor", description: "访客逛展对比试戴体验"),
         ContentSubTheme(id: "drama.reversal", themeId: "drama", name: "买贵反转剧", roleMode: "any", description: "质疑到自然光对比真香"),
         ContentSubTheme(id: "drama.family_gift", themeId: "drama", name: "送礼传家剧", roleMode: "any", description: "给家人挑礼与传承温情"),

@@ -21,7 +21,6 @@ from workflows.clean_script_engine import (
     assign_showroom_beats,
     assign_showroom_element_sets,
     clamp_host_share_tenths,
-    filter_dual_safe_showroom_elements,
     pick_opening_shot,
     pick_showroom_beat,
     select_showcase_ref_images_200,
@@ -45,6 +44,7 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_ad_format_spec,
     get_region_profile,
+    huahua_speaker_issue,
     get_skeleton_ad_format,
     load_recent_skeleton_history,
     load_skeleton_library,
@@ -381,6 +381,8 @@ class NarrativeEngine:
                     candidate.update(sanitize_stage1_copy(candidate, profile))
                     if not all(str(candidate.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
                         return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
+                    if issue := huahua_speaker_issue(combine_skeleton_copy(candidate)):
+                        return [issue]
                     return []
 
                 item = await self._stage(
@@ -422,6 +424,8 @@ class NarrativeEngine:
                     candidate.update({k: v for k, v in merged.items() if k in candidate or k in ("copywriting", "hook")})
                     if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
                         return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
+                    if issue := huahua_speaker_issue(combine_skeleton_copy(merged)):
+                        return [issue]
                     return []
 
                 item = await self._stage(
@@ -555,6 +559,8 @@ class NarrativeEngine:
             if not raw:
                 return ["video_prompt 不能为空"]
             copy = str(item.get("copywriting") or combine_skeleton_copy(item))
+            if issue := huahua_speaker_issue(copy, raw):
+                return [issue]
             if issues := validate_shot_dialogue(raw, copy):
                 return issues
             result["video_prompt"] = complete_stage2_storyboard_voice(
@@ -693,7 +699,6 @@ async def plan_narrative_batch(
             showroom_element_sets = assign_showroom_element_sets(len(slots), pick_count=3)
         single_showroom_mask = [
             str(sk.get("themeId") or "showroom").strip() == "showroom"
-            and str(sk.get("dialogueMode") or "single").strip() != "dual_rich_lady"
             for sk in picked
         ]
         fast_15s_flags = (
@@ -712,11 +717,6 @@ async def plan_narrative_batch(
             sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
             if want_fast_15s:
                 sk_copy["fast_15s"] = True
-            slot_elements = showroom_elements
-            if str(sk_copy.get("dialogueMode") or "").strip() == "dual_rich_lady":
-                slot_elements = filter_dual_safe_showroom_elements(
-                    showroom_elements, count=3, seed=region_idx * 31 + variant
-                )
             draft_records.append(
                 {
                     "key": f"r{region_idx + 1}_v{variant}",
@@ -727,7 +727,7 @@ async def plan_narrative_batch(
                     "role_mode": effective_role,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
-                    "showroom_elements": slot_elements,
+                    "showroom_elements": showroom_elements,
                 }
             )
         state["skeleton_drafts"] = draft_records

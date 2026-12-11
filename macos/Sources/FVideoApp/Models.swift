@@ -178,7 +178,6 @@ struct NarrativeSkeleton: Identifiable, Codable, Equatable, Hashable {
     var structure: String?
 
     var isCustom: Bool { (Int(id.dropFirst()) ?? 0) >= 27 }
-    var isDualDialogue: Bool { dialogueMode == "dual_rich_lady" }
     var chipTitle: String { "\(family)·\(id) \(shortTag)" }
 }
 

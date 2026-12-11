@@ -381,7 +381,7 @@ def _format_archetype_block(
     sid = str(skeleton.get("id") or "").strip()
     name = str(skeleton.get("name") or skeleton.get("shortTag") or "").strip()
     theme_id, theme_name, _sub_id, sub_name = _resolve_theme_labels(skeleton, library_meta)
-    dialogue_mode = str(skeleton.get("dialogueMode") or "single").strip()
+    legacy_dual = skeleton.get("dialogueMode") == "dual_rich_lady"
     region_fill = opening_markers or "本地"
 
     region_codenames: list[str] = []
@@ -408,16 +408,14 @@ def _format_archetype_block(
         f"【今日抽中批量内容模板：{sid} · {name}｜{theme_name} → {sub_name}】",
         f"- 所属区域池：{cluster_spec['name']}（{source_label}；{cluster_spec['tone_hint']}）",
     ]
-    if dialogue_mode == "dual_rich_lady":
-        lines.append(
-            "- 对白模式：【主理人花花 × 富婆双人对戏（纯净双人场）】文案必须严格用「富婆：」「花花：」开头标清每一句说话人（富婆短句提问/惊叹，花花亲自接球端盘展示与迎镜收口），两人一问一答绝不混写；全片只允许出现花花与富婆 2 人，严禁写入销售、顾问、鉴定师、镶嵌师傅或第三人对话。"
-        )
     if region_codenames:
         _sample = " / ".join(f"「{c}」" for c in region_codenames)
         lines.append(
             f"- 超级类比爆款加分（强烈鼓励选 1 个，全篇最多 1 个）：如 {_sample}，用大众 0.5 秒秒懂的国民品牌类比直接打穿“好逛、海量、高性价比”心智。"
         )
-    if bp:
+    if legacy_dual:
+        lines.append("- 沿用模板名称对应的情境，由花花用自己的话讲，顾客以动作呈现反应。")
+    elif bp:
         slot_defs = _resolve_theme_slots(theme_id, library_meta)
         for key, label in slot_defs:
             legacy_key = _LEGACY_SLOT_KEYS.get(key, "")
@@ -440,7 +438,7 @@ def _format_archetype_block(
     if theme_id == "tvc":
         lines.append("- TVC 风格要求：电影级克制高级旁白，精炼留白给足画面呼吸感，严禁喊叫卖腔或促销口号。")
     elif theme_id == "drama":
-        lines.append("- 短剧节奏要求：按四幕戏剧节拍自然推进，冲突→反转→落点清晰利落，生活化真实对白，不硬叫卖。")
+        lines.append("- 短剧节奏要求：按四幕戏剧节拍自然推进，冲突→反转→落点清晰利落，花花用自然口语讲述故事。")
     if pool_note:
         lines.append(f"- 本地适配：{pool_note}")
     return "\n".join(lines)
@@ -454,7 +452,7 @@ OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
         "id": "showroom_crowd",
         "name": "展厅热闹人气·花花在人群中",
-        "guide": "开场 0–3 秒直接进展厅热闹人气实景，大厅里众多本地素人买家在展柜前挑翡翠，花花自然站在人群中开口。",
+        "guide": "开场 0–3 秒先带出展厅挑货人气，再切花花单人近景开口。顾客安静选货。",
     },
     {
         "id": "storefront_direct",
@@ -517,7 +515,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "sales_advisor",
         "name": "服务销售顾问",
         "copy_hint": "自然提到展厅销售顾问一对一耐心拿货盘、按手围和预算帮忙挑选的贴心服务。",
-        "visual_guide": "展厅销售顾问着合身高端职业套装稳托黑绒托盘一对一耐心展示（顾问全程闭嘴不出声，只用手势与托盘）。",
+        "visual_guide": "柜台手部特写：顾问稳托黑绒托盘轻放在花花面前，用手势指给花花看，顾问下半张脸始终在画外。",
     },
     {
         "id": "tea_table",
@@ -583,39 +581,6 @@ def assign_showroom_element_sets(
             picked_ids.add(candidate["id"])
         sets.append(picked)
     return sets
-
-
-THIRD_PERSON_SHOWROOM_ELEMENT_IDS: frozenset[str] = frozenset({
-    "sales_advisor",
-    "browsing_customers",
-    "appraiser_eval",
-    "inlay_master_custom",
-})
-
-
-def filter_dual_safe_showroom_elements(
-    elements: list[dict[str, str]] | None,
-    *,
-    count: int = 3,
-    seed: int | None = None,
-) -> list[dict[str, str]]:
-    """Keep only pure 2-person-safe showroom elements (no sales/advisor/customers/appraiser/inlay master)."""
-    safe_pool = [dict(el) for el in SHOWROOM_SCENE_ELEMENTS if el["id"] not in THIRD_PERSON_SHOWROOM_ELEMENT_IDS]
-    kept: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for el in (elements or []):
-        if isinstance(el, dict) and el.get("id") not in THIRD_PERSON_SHOWROOM_ELEMENT_IDS and el.get("name"):
-            eid = str(el.get("id") or el["name"])
-            if eid not in seen:
-                kept.append(dict(el))
-                seen.add(eid)
-    k = max(1, min(len(safe_pool), int(count or 3)))
-    if len(kept) < k:
-        gen = random.Random(seed) if seed is not None else random.Random()
-        rem = [el for el in safe_pool if el["id"] not in seen]
-        gen.shuffle(rem)
-        kept.extend(rem[: k - len(kept)])
-    return kept[:k]
 
 
 def assign_fast_15s_flags(
@@ -881,7 +846,6 @@ def build_clean_stage1_prompt(
     tpl_role = str((active_archetype or {}).get("roleMode") or "").strip().lower()
     effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
     is_host = effective_role == "host"
-    dialogue_mode = str((active_archetype or {}).get("dialogueMode") or "single").strip()
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
 
     drawn_elements: list[dict[str, str]] = []
@@ -891,16 +855,7 @@ def build_clean_stage1_prompt(
             drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         else:
             drawn_elements = pick_showroom_elements(count=3, seed=el_seed)
-        if dialogue_mode == "dual_rich_lady":
-            drawn_elements = filter_dual_safe_showroom_elements(drawn_elements, count=3, seed=el_seed)
-
-    if dialogue_mode == "dual_rich_lady":
-        role_line = (
-            "视角：花花作为【拾花集珠宝主理人】与【当地贵气富婆顾客】在拾花集珠宝翡翠展厅纯净双人一问一答对戏；"
-            "每句台词必须以「富婆：」或「花花：」开头清晰区分说话人，结尾由花花迎镜收口留口令；"
-            "全片只写花花与富婆两人互动，绝不写入销售、顾问、鉴定师、镶嵌师傅或其他顾客/访客，由花花亲自端盘展示。"
-        )
-    elif theme_id == "tvc":
+    if theme_id == "tvc":
         role_line = "视角：拾花集珠宝【高端 TVC 品牌叙事】，由花花以从容优雅、克制有留白的旁白与迎镜收口演绎。"
     elif is_host:
         role_line = "视角：花花作为【拾花集珠宝主理人】在自家翡翠展厅出镜，大方介绍拾花集珠宝翡翠展厅的现货、人气与专业服务。"
@@ -963,7 +918,7 @@ def build_clean_stage1_prompt(
     if theme_id == "tvc":
         rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔；开头自然带出地区大名（{opening_markers}）。"
     elif theme_id == "drama":
-        rule1 = f"1. 按故事短剧四幕结构原创：严格按【今日抽中批量内容模板】的戏剧节拍写生活化真实对白/叙事，冲突与反转利落自然，软带品牌获客；自然带出地区大名（{opening_markers}）。"
+        rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客；自然带出地区大名（{opening_markers}）。"
     else:
         rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，正文必须明确说出「翡翠展厅 / 拾花集珠宝展厅」并自然融入本条抽中的展厅要素，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
 
@@ -976,6 +931,7 @@ def build_clean_stage1_prompt(
 目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜自然带出国家/地区名：{opening_markers}，不要用具体城市名）
 语言口吻：{lang_line}
 {role_line}
+全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。
 时长节奏：{duration_rule}（含末尾 1 秒微笑定格）{extra_block}
 
 【写作抓手与极简底线（仅此一次）】
@@ -1003,7 +959,7 @@ def build_clean_stage2_prompt(
     skeleton: dict[str, Any] | None = None,
     revision_feedback: str = "",
 ) -> str:
-    """Build the clean, template-linked Stage-2 video storyboard prompt (supporting single & dual rich-lady dialogue)."""
+    """Build the template-linked video storyboard instructions for Huahua's solo narration."""
     duration = int(item["duration"])
     t1 = timeline["guest_end_sec"]
     t2 = timeline["pivot_end_sec"]
@@ -1029,10 +985,6 @@ def build_clean_stage2_prompt(
     visual_bp = sk_meta.get("visualBlueprint") if isinstance(sk_meta.get("visualBlueprint"), dict) else {}
     theme_id = str(sk_meta.get("themeId") or "showroom").strip()
     copy_text = str(item.get("copywriting") or "")
-    is_dual_rich_lady = (
-        str(sk_meta.get("dialogueMode") or "").strip() == "dual_rich_lady"
-        or ("富婆：" in copy_text and "花花：" in copy_text)
-    )
 
     if opening_shot:
         chosen_opening = dict(opening_shot)
@@ -1043,13 +995,8 @@ def build_clean_stage2_prompt(
         chosen_opening = pick_opening_shot(seed=sum(ord(c) for c in str(item.get("title") or "1")))
     opening_id = chosen_opening.get("id", "")
     opening_name = chosen_opening.get("name", "当地街景地标")
-    if is_dual_rich_lady and opening_id == "showroom_crowd":
-        opening_line = (
-            f"开场画面骨架【纯净双人展厅实景】：0–3 秒直接进{lobby_tag}安静雅致的拾花集珠宝展厅柜前，"
-            f"前景画面中只有 @图片1 花花与 1 位文生当地贵气富婆共 2 人，不安排第三人站到两人身边。"
-        )
-    elif opening_id == "showroom_crowd":
-        opening_line = f"开场画面骨架【{opening_name}】：0–3 秒直接进{lobby_tag}展厅热闹人气实景，大厅众多本地素人买家在展柜前挑翡翠，@图片1 花花自然站在人群中开口。"
+    if opening_id == "showroom_crowd":
+        opening_line = f"开场画面骨架【{opening_name}】：0–3 秒直接进{lobby_tag}展厅热闹人气实景，大厅众多本地素人买家在展柜前安静挑翡翠，切 @图片1 花花单人近景开口。"
     elif opening_id == "storefront_direct":
         sf_ref = f"{storefront_tag}门头" if storefront_tag else f"{lobby_tag}展厅门头入口"
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒 @图片1 花花直接迎镜开口说话，背后是{sf_ref}实景。"
@@ -1058,26 +1005,8 @@ def build_clean_stage2_prompt(
 
     is_cantonese = profile.id == "hk"
     lang_spoken = "地道香港粤语（廣東話）" if is_cantonese else f"华人听得懂的自然国语（可适当带{profile.name}习惯用语）"
-    if is_dual_rich_lady:
-        voice_line = (
-            f"【双人对白严格分切与纯净双人场铁律】（严禁串音叠音、严禁第三人入戏）："
-            f"① 标有「花花：」的全部台词由 @图片1 花花演绎，100% 锁定 {audio_tag}（复刻花花本人清亮音色，用{lang_spoken}自然表达）；"
-            f"② 标有「富婆：」的台词由视频模型按{profile.name}当地贵气名媛气质直接文生 1 位女顾客出镜，由系统自然配温润沉稳的成熟女声（用{lang_spoken}）；"
-            f"③ 前景与近景镜头严格只拍花花与这位富婆共 2 人，绝不混入第三人（绝不安排销售、顾问、服务员、鉴定师、镶嵌师傅站在两人身边或插话）；"
-            f"④ 两人镜头严格按「富婆：」「花花：」一问一答分切，绝不同时开口。"
-        )
-        silence_rule = (
-            "- 【严禁第三人入戏 + 全员绝对闭嘴铁律】前景只允许出现 @图片1 花花与对戏的文生富婆共 2 人，由花花亲自端黑绒托盘、迎光展示与讲解；"
-            "画面中绝不混入销售、顾问、鉴定师、镶嵌师傅等第三人，若远景空间偶有虚化背景人员（任何销售、顾客、访客、鉴定师、镶嵌师傅），"
-            "一律全程绝对闭嘴闭口不出声、严禁张嘴做说话状、严禁抢音！"
-        )
-    else:
-        voice_line = (
-            f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），跨语种复刻花花本人音色，用地道香港粤语（廣東話）自然演绎。"
-            if is_cantonese
-            else f"全片所有说话声音与口型 100% 只属于花花（锁定 {audio_tag}），复刻花花本人清亮音色，用华人听得懂的自然国语演绎（可适当带{profile.name}习惯用语）。"
-        )
-        silence_rule = "- 销售、顾客、访客、鉴定师、镶嵌师傅等所有其余人员全程绝对闭嘴不出声、绝不张嘴抢麦，全片所有说话声音和嘴形都只属于花花。"
+    voice_binding = "跨语种复刻" if is_cantonese else "复刻"
+    voice_line = f"@图片1 花花是全片唯一说话人，{voice_binding} {audio_tag} 的花花本人音色，用{lang_spoken}自然演绎全部口播。"
 
     is_host = role_mode == "host"
     tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
@@ -1092,18 +1021,12 @@ def build_clean_stage2_prompt(
     beat_name = str(chosen_beat.get("name") or "展柜挑货与窗边看种水")
     beat_guide = str(chosen_beat.get("guide") or "")
 
-    if is_dual_rich_lady:
-        scene_guide = (
-            f"纯净双人主理人花花 × 富婆对戏视角：在{lobby_tag}安静高级的展厅柜前与窗边自然光区，"
-            f"仅由 @图片1 花花与 1 位{profile.name}高端名媛气质文生富婆面对面一问一答对戏；"
-            f"富婆从容端详托盘或上手试戴，@图片1 花花亲自微笑端托盘迎光展示与讲解，前景绝不混入销售、顾问、鉴定师、镶嵌师傅或其他路人。"
-        )
-    elif theme_id == "tvc":
+    if theme_id == "tvc":
         scene_guide = (
             f"高端 TVC 电影级视觉：在{lobby_tag}静谧高级的展厅自然光影空间内，用舒缓慢推镜头、浅景深微距光晕与优雅留白构图展现翡翠与 @图片1 花花气质，全程克制高级不嘈杂。"
         )
     elif is_host:
-        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝，也可大方介绍展厅（{lobby_tag}）；自然穿插大厅本地素人挑选翡翠、服务员给素人讲解翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声，只用手势与托盘展示）、花花在展厅迎镜自然介绍等活人画面。"
+        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝及展厅（{lobby_tag}），穿插顾客静默挑货、服务员用托盘和手势展示翡翠、花花单人迎镜介绍。"
     else:
         scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声）、大厅素人选货等活人画面。"
 
@@ -1117,12 +1040,6 @@ def build_clean_stage2_prompt(
             else []
         )
     )
-    if is_dual_rich_lady and active_elements:
-        active_elements = filter_dual_safe_showroom_elements(
-            active_elements,
-            count=3,
-            seed=sum(ord(c) for c in f"dual:{item.get('title') or '1'}"),
-        )
     if active_elements:
         el_summary = "；".join(
             f"【{el['name']}】{el.get('visual_guide') or el.get('copy_hint') or ''}"
@@ -1134,18 +1051,9 @@ def build_clean_stage2_prompt(
             if has_tea_el
             else "（本条未抽中茶台，不要安排倒茶、端茶或喝茶动作）"
         )
-        if is_dual_rich_lady:
-            interaction_line = (
-                f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
-                "（全片前景仅花花与富婆 2 人互动，严禁混入销售、顾问、访客、鉴定师、镶嵌师傅等第三人；远景如偶有人影全程绝对闭嘴闭口不出声）"
-            )
-        else:
-            interaction_line = (
-                f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
-                "（所有销售、顾客、访客、鉴定师、镶嵌师傅在画面中全程绝对闭嘴不出声，绝不张嘴抢声）"
-            )
+        interaction_line = f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
     template_visual_lines: list[str] = []
-    if visual_bp.get("shotFormula"):
+    if visual_bp.get("shotFormula") and sk_meta.get("dialogueMode") != "dual_rich_lady":
         template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{sk_meta.get('name', '')}）：{visual_bp['shotFormula']}")
     if visual_bp.get("productFocus"):
         template_visual_lines.append(f"- 模板货品展示重点：{visual_bp['productFocus']}")
@@ -1187,7 +1095,7 @@ def build_clean_stage2_prompt(
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}
 - 可以有迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
-{silence_rule}
+- 配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
 
 【画面与场景编排】
 - {opening_line}
@@ -1210,8 +1118,8 @@ def build_clean_stage2_prompt(
 - 格式示例，正式输出使用本条实际画面、时长和定稿：
   镜头 1{example_range}：街景中景，跟拍走到门头。
   花花画外音：「本镜的原文」
-- 出镜开口用「花花同步对白」或「富婆同步对白」，按台词对口型。切到街景、货品或证书时，用「花花画外音」或「富婆画外音」接续原话，保持同一声线。无口播单写「无台词」，末镜闭唇定格一秒。
-- 按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序。给每句留足自然说完的时间，长句可拆到相邻镜头。两人轮流说时按说话人切镜。
+- 出镜的台词一律写「花花同步对白」，让镜头对准花花的脸。画外的台词一律写「花花画外音」。凡是花花口播时有配角入画，须在该镜画面描述中写清「配角嘴部在画外」。例如花花说到顾问如何帮忙时，只拍顾问的手和托盘，由花花在画外转述。无口播单写「无台词」，末镜闭唇定格一秒。
+- 按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序。给每句留足自然说完的时间，长句可拆到相邻镜头。
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：

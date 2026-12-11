@@ -11,10 +11,6 @@ private let skeletonCTAs = [
     ("brochure", "要画册"), ("location", "要地址"), ("quote", "要报价"),
     ("guide", "帮挑选"), ("city", "留城市"), ("category", "留品类")
 ]
-private let dialogueModeOptions = [
-    ("single", "花花单人口播"),
-    ("dual_rich_lady", "主理人花花 × 富婆对戏"),
-]
 private let roleModeOptions = [
     ("host", "主理人"),
     ("visitor", "访客"),
@@ -109,10 +105,7 @@ struct SkeletonPanelCard: View {
                     HStack(spacing: 5) {
                         ForEach(vm.enabledSkeletons) { skeleton in
                             Button { vm.openSkeletonManager() } label: {
-                                SkeletonChip(
-                                    text: skeleton.isDualDialogue ? "\(skeleton.chipTitle)·双人" : skeleton.chipTitle,
-                                    family: skeleton.family
-                                )
+                                SkeletonChip(text: skeleton.chipTitle, family: skeleton.family)
                             }
                             .buttonStyle(.plain)
                             .help(skeleton.mechanism)
@@ -385,14 +378,6 @@ private struct SkeletonManagerSheet: View {
             .toggleStyle(.checkbox)
             .labelsHidden()
             SkeletonChip(text: "\(skeleton.id) \(skeleton.name)", family: skeleton.family)
-            if skeleton.isDualDialogue {
-                Text("双人对戏")
-                    .font(.system(size: 10, weight: .semibold))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .foregroundStyle(.indigo)
-                    .background(Color.indigo.opacity(0.12), in: Capsule())
-            }
             Text(skeleton.copyBlueprint?.slot_1.isEmpty == false ? (skeleton.copyBlueprint?.slot_1 ?? skeleton.mechanism) : skeleton.mechanism)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -482,12 +467,6 @@ private struct SkeletonEditor: View {
                         }
                     )) {
                         ForEach(matchingSubThemes) { st in Text(st.name).tag(st.id) }
-                    }
-                    Picker("对白模式", selection: Binding(
-                        get: { skeleton.dialogueMode ?? "single" },
-                        set: { skeleton.dialogueMode = $0 }
-                    )) {
-                        ForEach(dialogueModeOptions, id: \.0) { id, label in Text(label).tag(id) }
                     }
                     Picker("角色视角", selection: Binding(
                         get: { skeleton.roleMode ?? "any" },

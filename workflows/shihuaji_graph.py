@@ -57,6 +57,7 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_master_template,
     get_region_profile,
+    huahua_speaker_issue,
     is_cantonese_profile,
     normalize_prompt_audio_mentions,
     normalize_wardrobe_items,
@@ -1047,6 +1048,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 has_cloud_ckpt = video_platform == "libtv" and bool(
                     find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
                 )
+                if not has_cloud_ckpt and (issue := huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)):
+                    job.update(status="failed", error=issue, detail="请先更新花花独播提示词")
+                    await checkpoint()
+                    return
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
