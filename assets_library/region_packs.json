@@ -7,10 +7,10 @@
       "exclude_winter_outfits": false,
       "scenes": {
         "storefront": [
-          "assets_library/reference_backups/storefront/30 台湾台北信义 · 豪华商业大道繁体门头.png"
+          "assets_library/region_scenes/tw/storefront_台湾台北信义豪华门头.png"
         ],
         "showroom": [
-          "assets_library/reference_backups/lobby/27 台湾台北信义 · 豪华商业区轻奢展厅.png"
+          "assets_library/region_scenes/tw/showroom_台湾台北信义轻奢展厅.png"
         ],
         "clubhouse": [],
         "extra_scenes": []
@@ -22,10 +22,10 @@
       "exclude_winter_outfits": false,
       "scenes": {
         "storefront": [
-          "assets_library/reference_backups/storefront/31 香港中环广东道 · 墨绿石材高珠旗舰门头.png"
+          "assets_library/region_scenes/hk/storefront_香港中环广东道高珠门头.png"
         ],
         "showroom": [
-          "assets_library/reference_backups/lobby/26 香港中环维港 · 高层奢华私享会所.png"
+          "assets_library/region_scenes/hk/showroom_香港中环维港高层会所.png"
         ],
         "clubhouse": [],
         "extra_scenes": []
@@ -37,10 +37,10 @@
       "exclude_winter_outfits": true,
       "scenes": {
         "storefront": [
-          "assets_library/reference_backups/storefront/29 新加坡乌节路 · 豪华商业区旗舰门头.png"
+          "assets_library/region_scenes/sg/storefront_新加坡乌节路旗舰门头.png"
         ],
         "showroom": [
-          "assets_library/reference_backups/lobby/25 新加坡乌节路 · 豪华商业区轻奢展厅.png"
+          "assets_library/region_scenes/sg/showroom_新加坡乌节路轻奢展厅.png"
         ],
         "clubhouse": [],
         "extra_scenes": []

@@ -190,6 +190,21 @@ class RegionExpertAgent:
                 pool = summer_only
         return pool
 
+    def missing_scene_files(self, *, root: Path | None = None) -> list[str]:
+        """Configured scene paths that do not exist on disk (e.g. image not synced to this machine).
+
+        When a region has configured scenes but none resolve, callers must fail loudly instead of
+        silently falling back to the global default (which is Taiwan's storefront/lobby).
+        """
+        base = (root or _REPO_ROOT).resolve()
+        scenes = self.asset_pack(base).get("scenes") or {}
+        missing: list[str] = []
+        for slot in ("storefront", "showroom", "clubhouse"):
+            entries = [str(x) for x in (scenes.get(slot) or []) if str(x).strip()]
+            if entries and not any(_resolve_existing_path(raw, base) for raw in entries):
+                missing.extend(entries)
+        return missing
+
     def pick_scene_references(
         self,
         *,

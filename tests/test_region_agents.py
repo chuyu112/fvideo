@@ -104,6 +104,23 @@ def test_region_agent_wardrobe_filter_and_scene_pool_lock(tmp_path: Path) -> Non
         assert [o["id"] for o in filtered] == ["outfit_tw_1"]
 
 
+def test_region_scene_missing_files_detected_and_repo_scenes_exist() -> None:
+    # Every configured region scene in the repo must be tracked & present (else other Macs fall back to Taiwan's)
+    for rid in ("sg", "hk", "tw"):
+        agent = ra.get_region_agent(rid)
+        assert agent.missing_scene_files() == [], rid
+        picked = agent.pick_scene_references(seed=0)
+        assert f"region_scenes/{rid}/" in picked["storefront"]
+        assert f"region_scenes/{rid}/" in picked["lobby"]
+
+
+def test_region_scene_missing_detected_in_tmp_root(tmp_path: Path) -> None:
+    ra.update_region_agent_config(
+        "sg", scenes={"storefront": ["assets_library/region_scenes/sg/nope.png"]}, root=tmp_path
+    )
+    assert ra.get_region_agent("sg").missing_scene_files(root=tmp_path) == ["assets_library/region_scenes/sg/nope.png"]
+
+
 def test_studio_region_agents_api_list_and_patch(tmp_path: Path) -> None:
     registry = tmp_path / "registry.yaml"
     registry.write_text("routes:\n  llm.structured: [agy.neon4]\n", encoding="utf-8")

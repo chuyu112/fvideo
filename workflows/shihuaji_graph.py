@@ -867,6 +867,13 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             if j.get("status") == "done" and j.get("output_path") and Path(str(j["output_path"])).is_file():
                 continue
             r_agent = get_region_agent(str(j.get("region") or ""))
+            r_missing = r_agent.missing_scene_files()
+            if r_missing:
+                # Never silently fall back to the global (Taiwan) storefront/lobby for another region
+                j["status"] = "failed"
+                j["error"] = f"{r_agent.name}专属门头/展厅图缺失（{Path(r_missing[0]).name}），已拦截以免误用其他地区场景，请同步 assets_library/region_scenes"
+                j["detail"] = "地区场景图缺失"
+                continue
             r_seed = sum(ord(ch) for ch in f"{ctx.run_id}:{j.get('id', '')}")
             r_scenes = r_agent.pick_scene_references(seed=r_seed)
             slot_map: dict[str, tuple[str, str]] = {}
