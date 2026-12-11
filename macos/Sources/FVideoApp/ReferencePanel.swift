@@ -5,10 +5,7 @@ import UniformTypeIdentifiers
 struct ReferencePanel: View {
     @ObservedObject var vm: AppViewModel
 
-    private let imageColumns = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
-    ]
+    @State private var showAllScenes = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -28,11 +25,20 @@ struct ReferencePanel: View {
             // 1. Protagonist Wardrobe (花花衣柜 — multi-outfit + Seedream AI Try-On + sequential/random)
             WardrobePanelCard(vm: vm)
 
-            // 2. Shared Scene Image Slots (门头 + 大厅)
-            LazyVGrid(columns: imageColumns, spacing: 10) {
-                ReferenceSlotCard(slot: .storefront, vm: vm)
-                ReferenceSlotCard(slot: .lobby, vm: vm)
+            RegionalScenePanel(vm: vm, showAll: $showAllScenes)
+
+            DisclosureGroup("公共默认图与备份") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("未配置地区配图时使用公共默认图。备份需手动选用。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    HStack(alignment: .top, spacing: 8) {
+                        ReferenceSlotCard(slot: .storefront, vm: vm)
+                        ReferenceSlotCard(slot: .lobby, vm: vm)
+                    }
+                }
             }
+            .font(.subheadline)
 
             // 3. Shared Reference Audio Slot (full-width compact row)
             AudioReferenceCard(vm: vm)
@@ -44,6 +50,9 @@ struct ReferencePanel: View {
             RoundedRectangle(cornerRadius: 12)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+        .sheet(isPresented: $showAllScenes) {
+            RegionalSceneOverview(vm: vm)
+        }
         .sheet(isPresented: $vm.showWardrobeManager) {
             WardrobeManagerSheet(vm: vm)
         }
@@ -1826,18 +1835,16 @@ private struct ReferenceSlotCard: View {
     private var isTargeted: Bool { vm.targetedSlot == slot }
 
     var body: some View {
-        let regional = vm.regionalScenePreviews(for: slot)
-        let displayed = regional.first?.reference ?? locked
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: slot.sfSymbol)
-                    .foregroundColor(displayed != nil ? .accentColor : .secondary)
+                    .foregroundColor(locked != nil ? .accentColor : .secondary)
                     .font(.caption)
                 Text(slot.title)
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
-                if displayed != nil {
+                if locked != nil {
                     Image(systemName: "lock.fill")
                         .font(.caption2)
                         .foregroundColor(.green)
@@ -1851,28 +1858,12 @@ private struct ReferenceSlotCard: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(
-                                isTargeted ? Color.accentColor : (displayed != nil ? Color.green.opacity(0.45) : Color.secondary.opacity(0.25)),
-                                style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: displayed == nil ? [4] : [])
+                                isTargeted ? Color.accentColor : (locked != nil ? Color.green.opacity(0.45) : Color.secondary.opacity(0.25)),
+                                style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: locked == nil ? [4] : [])
                             )
                     )
 
-                if regional.count > 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
-                            ForEach(regional, id: \.region) { item in
-                                VStack(spacing: 1) {
-                                    referenceImage(item.reference)
-                                        .frame(height: 54)
-                                    Text(item.region).font(.caption2).lineLimit(1)
-                                }
-                                .frame(width: 99)
-                                .help(item.reference.filename)
-                            }
-                        }
-                        .padding(.horizontal, 3)
-                    }
-                    .frame(height: 74)
-                } else if let ref = displayed {
+                if let ref = locked {
                     referenceImage(ref)
                         .accessibilityLabel(ref.filename)
                         .help(ref.filename)
@@ -1888,7 +1879,7 @@ private struct ReferenceSlotCard: View {
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture { if regional.isEmpty { openFilePicker() } }
+            .onTapGesture { openFilePicker() }
             .onDrop(
                 of: [UTType.fileURL],
                 isTargeted: Binding(
@@ -1906,14 +1897,10 @@ private struct ReferenceSlotCard: View {
             }
 
             HStack {
-                Text(regional.count > 1 ? "各地区独立配图" : regional.first.map { "\($0.region) · 自动匹配" } ?? slot.subtitle)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                Spacer()
                 ReferenceBackupButton(slot: slot, vm: vm)
+                Spacer()
                 if locked != nil {
-                    Button(regional.isEmpty ? "更换" : "默认图") { openFilePicker() }
+                    Button("更换") { openFilePicker() }
                         .font(.system(size: 10))
                         .buttonStyle(.link)
                 }

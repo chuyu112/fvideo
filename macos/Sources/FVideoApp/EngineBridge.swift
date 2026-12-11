@@ -932,7 +932,7 @@ final class AppViewModel: ObservableObject {
         })
     }
 
-    private func reloadRegionalSceneIndex() {
+    func reloadRegionalSceneIndex() {
         let candidates = [assetsLibraryDir, workspaceDir]
         regionalSceneIndex = candidates.lazy.compactMap { directory in
             let url = directory.appendingPathComponent("region_packs.json")
@@ -941,17 +941,20 @@ final class AppViewModel: ObservableObject {
         }.first
     }
 
-    func regionalScenePreviews(for slot: ReferenceSlot) -> [(region: String, reference: LockedReference)] {
+    func sceneChoices(regionID: String, slot: ReferenceSlot) -> RegionSceneChoices {
+        let scenes = regionalSceneIndex?.regions[regionID]?.scenes ?? [:]
         let keys = slot == .lobby ? ["showroom", "clubhouse"] : [slot.rawValue]
-        return orderedSelectedRegions.compactMap { name in
-            let id = presetRegions.first(where: { $0.name == name })?.id ?? name
-            guard let scenes = regionalSceneIndex?.regions[id]?.scenes,
-                  let path = keys.flatMap({ scenes[$0] ?? [] }).lazy
-                    .map({ self.resolveAssetPath($0) })
-                    .first(where: { FileManager.default.fileExists(atPath: $0) }) else { return nil }
-            let filename = URL(fileURLWithPath: path).lastPathComponent
-            return (name, LockedReference(path: path, filename: filename, durationSec: nil, warning: nil))
+        var candidates: [URL] = []
+        for key in keys {
+            let paths = (scenes[key] ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let available = paths.map { URL(fileURLWithPath: $0, relativeTo: projectRoot).standardizedFileURL }.filter {
+                (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            }
+            // The workflow blocks a configured group when every file in that group is missing.
+            if !paths.isEmpty && available.isEmpty { return .missing(paths) }
+            candidates.append(contentsOf: available)
         }
+        return candidates.isEmpty ? .sharedDefault(lockedRefs[slot]) : .regional(candidates)
     }
 
     func openReferenceBackups(for slot: ReferenceSlot) {

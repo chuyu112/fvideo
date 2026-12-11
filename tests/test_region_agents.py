@@ -13,6 +13,7 @@ from workflows.shihuaji_assets import (
     build_stage2_storyboard_prompt,
     get_region_profile,
     load_hit_originals_101,
+    list_preset_regions,
 )
 
 
@@ -106,7 +107,8 @@ def test_region_agent_wardrobe_filter_and_scene_pool_lock(tmp_path: Path) -> Non
 
 def test_region_scene_missing_files_detected_and_repo_scenes_exist() -> None:
     # Every configured region scene in the repo must be tracked & present (else other Macs fall back to Taiwan's)
-    for rid in ("sg", "hk", "tw"):
+    for region in list_preset_regions():
+        rid = region["id"]
         agent = ra.get_region_agent(rid)
         assert agent.missing_scene_files() == [], rid
         picked = agent.pick_scene_references(seed=0)
