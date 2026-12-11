@@ -57,6 +57,7 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     sync_prompt_duration_spec,
     validate_narrative_topic,
+    validate_shot_dialogue,
 )
 
 SKELETON_JOB_FIELDS = (
@@ -553,6 +554,9 @@ class NarrativeEngine:
             raw = str(result.get("video_prompt") or "").strip()
             if not raw:
                 return ["video_prompt 不能为空"]
+            copy = str(item.get("copywriting") or combine_skeleton_copy(item))
+            if issues := validate_shot_dialogue(raw, copy):
+                return issues
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 raw,
                 profile,

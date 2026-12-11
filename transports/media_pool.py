@@ -2080,7 +2080,9 @@ class MediaProcessPool:
             cmd.extend(
                 [
                     "-af",
-                    f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11",
+                    # Some FFmpeg builds emit non-finite samples when normalizing silence.
+                    f"loudnorm=I={target_lufs}:TP={true_peak}:LRA=11,"
+                    "aeval='if(isnan(val(ch))+isinf(val(ch)),0,val(ch))':c=same",
                     "-c:a",
                     "aac",
                     "-b:a",
@@ -2093,7 +2095,7 @@ class MediaProcessPool:
         cmd.extend(["-movflags", "+faststart", str(out)])
         code, _, stderr = await self._run_cmd(cmd, timeout_sec=300.0 if upscale_1080p else 180.0)
         if code != 0 or not out.is_file() or out.stat().st_size == 0:
-            raise NonRetryableTransportError(f"normalize_video_loudness failed: {stderr.strip()[:300]}")
+            raise NonRetryableTransportError(f"normalize_video_loudness failed: {stderr.strip()[-600:]}")
         meta = await self.probe(out)
         return {
             "output_path": str(out),

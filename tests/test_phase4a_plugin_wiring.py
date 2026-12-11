@@ -38,10 +38,13 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     for expected in (
         "codex.local",
         "agy.neon4",
+        "kimi.vision",
         "jimeng.seed_audio_15",
+        "doubao.tts_2_0",
         "libtv.seedream",
         "libtv.seedance25",
         "libtv.magi2",
+        "dreamina.video",
         "flova.cli",
         "local.ffmpeg_pool",
         "grok.build",
@@ -70,10 +73,12 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     assert "--no-auto-update" not in grok.command
     assert "--always-approve" not in grok.command
     assert grok.command[grok.command.index("-m") + 1] == "grok-4.6"
-    assert routes["vision.analyze"] == ["agy.neon4"]
+    assert routes["vision.analyze"] == [
+        "agy.neon4", "agy.hydrogen", "agy.carbon", "agy.orchestrator", "kimi.vision",
+    ]
     assert routes["image.generate"] == ["libtv.seedream", "flova.cli"]
     assert routes["video.generate"] == ["libtv.seedance25", "libtv.magi2", "dreamina.video", "flova.cli"]
-    assert routes["audio.generate"] == ["jimeng.seed_audio_15", "libtv.cli"]
+    assert routes["audio.generate"] == ["jimeng.seed_audio_15", "doubao.tts_2_0", "libtv.cli"]
     assert routes["audio.dub"] == ["jimeng.seed_audio_15", "libtv.cli"]
     assert routes["media.process"] == ["local.ffmpeg_pool"]
 

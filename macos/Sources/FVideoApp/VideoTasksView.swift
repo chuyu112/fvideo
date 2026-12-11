@@ -322,7 +322,7 @@ struct VideoTasksView: View {
     private func submitSingleVideo(_ row: TaskRow) {
         if hasUnsavedEdits(row) {
             let draft = editableJob(row)
-            let shouldSyncPrompt = hasCopyEdits(row) && !hasPromptEdits(row)
+            let shouldSyncPrompt = hasCopyEdits(row)
             Task {
                 let ok = await vm.saveJobEdits(
                     runId: row.run.id,
@@ -1059,6 +1059,7 @@ private struct JobCardView: View {
                         }
                     }
                     TextEditor(text: $job.copywriting)
+                        .disabled(isSaving)
                         .help("直接编辑完整口播文案")
                         .font(.callout)
                         .frame(height: 76)
@@ -1081,6 +1082,7 @@ private struct JobCardView: View {
                         }
                     }
                     TextEditor(text: $job.videoPrompt)
+                        .disabled(isSaving)
                         .font(.caption.monospaced())
                         .frame(height: 220)
                         .padding(4)

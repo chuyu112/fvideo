@@ -1053,6 +1053,7 @@ class DreaminaVideoProvider(JimengAudioProvider):
         runner: CommandRunner | None = None,
     ) -> None:
         super().__init__(
+            name=self.name,
             binary=binary,
             profile=profile,
             region=region,

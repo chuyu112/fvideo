@@ -3,6 +3,24 @@ import SwiftUI
 struct PiChatPanel: View {
     @ObservedObject var vm: AppViewModel
 
+    private struct CreativeGuide: Identifiable {
+        let title: String
+        let icon: String
+        let prompt: String
+
+        var id: String { title }
+    }
+
+    private let creativeGuides: [CreativeGuide] = [
+        .init(title: "生图指导", icon: "photo", prompt: "引导我写生图提示词。帮我确定主体、构图、光线和参考图用途，先给我一个可套用的例子。"),
+        .init(title: "生视频指导", icon: "film", prompt: "引导我写视频生成提示词。帮我明确时长、镜头运动、人物动作和画面连续性，先示范一条单镜头提示词。"),
+        .init(title: "音频制作", icon: "waveform", prompt: "引导我设计配音、配乐和音效。给我一个带时间点的音频方案示例，以及可以直接用的提示词。"),
+        .init(title: "声音复刻", icon: "mic", prompt: "引导我准备用于声音复刻的本人或已授权样音。请给出录音要求、试读文本和试听验收方法。"),
+        .init(title: "剧本创作", icon: "doc.text", prompt: "引导我把一个想法写成可拍摄的剧本。用一小场戏示范场景、动作和台词怎么写。"),
+        .init(title: "分镜设计", icon: "rectangle.split.3x1", prompt: "引导我把剧本拆成分镜。给我一个包含时间、画面、景别、机位、运镜和声音的短分镜示例。"),
+        .init(title: "摄影与走位", icon: "camera.viewfinder", prompt: "引导我设计摄影与走位。用一场双人戏示范怎么选机位、景深、视角、焦点和人物走位，并说清怎样保持视线和轴线。"),
+    ]
+
     private let quickPrompts = [
         "翡翠种水怎么讲才算强信任",
         "现在文案侧用的是什么模型",
@@ -22,6 +40,21 @@ struct PiChatPanel: View {
                         .lineLimit(1)
                 }
                 Spacer()
+                if !vm.piMessages.isEmpty {
+                    Menu {
+                        ForEach(creativeGuides) { guide in
+                            Button(action: { vm.sendPiMessage(guide.prompt) }) {
+                                Label(guide.title, systemImage: guide.icon)
+                            }
+                        }
+                    } label: {
+                        Label("创作引导", systemImage: "sparkles")
+                            .font(.caption)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .disabled(vm.isPiThinking)
+                }
                 Button(action: { vm.resetPiContext() }) {
                     Image(systemName: "trash")
                         .font(.caption)
@@ -74,14 +107,29 @@ struct PiChatPanel: View {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if vm.piMessages.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("你好，我是导演台。")
+                                Text("有什么想问的？")
                                     .font(.subheadline.bold())
-                                Text("平时只在这里聊天。要改左侧设置、查询批次，或按拾花集批量出片，我会先说清楚再去做。花钱的操作会先给出确认卡。")
+                                Text("任何问题都可以直接问，也可以从下面的创作示例开始。生成媒体前会先请你确认。")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
 
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                    ForEach(creativeGuides) { guide in
+                                        Button(action: { vm.sendPiMessage(guide.prompt) }) {
+                                            Label(guide.title, systemImage: guide.icon)
+                                                .font(.caption.weight(.medium))
+                                                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                                                .padding(.horizontal, 8)
+                                                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(vm.isPiThinking)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text("快捷指令：")
+                                    Text("工作台快捷指令")
                                         .font(.caption2.bold())
                                         .foregroundColor(.secondary)
                                     ForEach(quickPrompts, id: \.self) { prompt in
@@ -136,7 +184,7 @@ struct PiChatPanel: View {
 
             // Composer
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("问种水、问规则，或说清市场和条数再出片…", text: $vm.piInput, axis: .vertical)
+                TextField("直接提问，或说说你想做什么…", text: $vm.piInput, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .font(.callout)

@@ -9,6 +9,7 @@ import json
 import os
 import random
 import re
+import unicodedata
 from collections import Counter, deque
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -4188,6 +4189,109 @@ _STORYBOARD_SEGMENT_SUFFIX = re.compile(
     rf"[\s*｜|：:]*({_STORYBOARD_SEGMENT})(?=$|[\s*】\]）)：:。；;｜|])"
 )
 _STORYBOARD_INLINE_SHOT = re.compile(rf"[。；;]\s*{_STORYBOARD_RANGE}(?=\s*[,，：:｜|、])")
+SHOT_STORYBOARD_HEADING = "【逐镜分镜】"
+SHOT_STORYBOARD_HEADING_RE = re.compile(r"(?m)^[ \t]*【逐[镜鏡]分[镜鏡]】[ \t]*$")
+_SHOT_HEADING_RE = re.compile(
+    rf"(?m)^[ \t]*(?:[-*#]+[ \t]*)?[镜鏡][头頭][ \t]*\d+[ \t]*"
+    rf"(?:[（(\[][ \t]*{_STORYBOARD_RANGE}[ \t]*[）)\]][ \t]*)?[：:][ \t]*\S"
+)
+_SHOT_SPEECH_RE = re.compile(
+    r"(?m)^[ \t]*(?P<speaker>花花|富婆)[ \t]*(?:同步[对對]白|[画畫]外音|旁白)"
+    r'[ \t]*[：:][ \t]*[「“"](?P<text>[^\n]+)[」”"][ \t]*$'
+)
+_SHOT_NO_SPEECH_RE = re.compile(r"(?m)^[ \t]*[无無]台[词詞][。.]?[ \t]*$")
+_SPEECH_TIMELINE_RE = re.compile(
+    r"(?im)^[ \t]*(?:[#*【\[]+[ \t]*)?(?:(?:口播|[台臺][词詞]|旁白)[时時][间間][轴軸]|(?:dialogue|voice-over|voiceover) timeline)\b"
+)
+_COPY_SPEAKER_RE = re.compile(r"(花花|富婆)\s*[：:]")
+
+
+def _shot_dialogue_text(text: str) -> str:
+    return "".join(char for char in text if unicodedata.category(char)[0] in "LMN")
+
+
+def _spoken_turns(copy: str) -> list[tuple[str, str]]:
+    turns: list[tuple[str, str]] = []
+    speaker = "花花"
+    start = 0
+    for match in _COPY_SPEAKER_RE.finditer(copy):
+        if text := copy[start:match.start()].strip():
+            turns.append((speaker, text))
+        speaker, start = match[1], match.end()
+    if text := copy[start:].strip():
+        turns.append((speaker, text))
+    return [
+        (role, "".join(text for _, text in group))
+        for role, group in itertools.groupby(turns, key=lambda turn: turn[0])
+    ]
+
+
+def validate_shot_dialogue(prompt: str, copy: str) -> list[str]:
+    """Check only the written shot dialogue, not a rendered video's audio."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return ["请用【逐镜分镜】，把每镜台词写在对应画面下面"]
+    shots = prompt[heading.end():]
+    blocks = list(_SHOT_HEADING_RE.finditer(shots))
+    if not blocks or shots[:blocks[0].start()].strip():
+        return ["请按顺序编号列出镜头，并把每镜台词写在对应画面下面"]
+    if _SHOT_SPEECH_RE.search(prompt, 0, heading.start()) or _SPEECH_TIMELINE_RE.search(prompt):
+        return ["只在对应镜头下列台词，去掉镜头之外的口播总表"]
+
+    spoken: list[tuple[str, str]] = []
+    for index, block in enumerate(blocks):
+        end = blocks[index + 1].start() if index + 1 < len(blocks) else len(shots)
+        body = shots[block.end():end]
+        voices = list(_SHOT_SPEECH_RE.finditer(body))
+        silent = list(_SHOT_NO_SPEECH_RE.finditer(body))
+        if len(voices) + len(silent) != 1 or (index == len(blocks) - 1 and voices):
+            return [f"镜头 {index + 1} 须有一行对应的对白、画外音或无台词，结尾定格写无台词"]
+        if voices:
+            spoken.append((voices[0]["speaker"], voices[0]["text"]))
+
+    actual = [
+        (role, _shot_dialogue_text("".join(text for _, text in group)))
+        for role, group in itertools.groupby(spoken, key=lambda turn: turn[0])
+    ]
+    expected = [(role, _shot_dialogue_text(text)) for role, text in _spoken_turns(copy)]
+    return [] if actual and actual == expected else ["各镜台词合起来须和定稿逐字一致，保持顺序与说话人，不漏句、不重复"]
+
+
+def replace_shot_dialogue(prompt: str, copy: str) -> str | None:
+    """Project edits onto existing shot boundaries, preserving the speaker in each shot."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    lines = itertools.groupby(_SHOT_SPEECH_RE.finditer(prompt, heading.end()), key=lambda line: line["speaker"])
+    groups = [(role, list(group)) for role, group in lines]
+    turns = _spoken_turns(copy)
+    if [role for role, _ in groups] != [role for role, _ in turns]:
+        return None
+    replacements: list[tuple[int, int, str]] = []
+    for (_, matches), (_, text) in zip(groups, turns, strict=True):
+        text = re.sub(r"\s*\n\s*", " ", text).strip()
+        old_parts = [line["text"] for line in matches]
+        old_text = "".join(old_parts)
+        opcodes = SequenceMatcher(None, old_text, text, autojunk=False).get_opcodes()
+        cuts = [0]
+        offset = 0
+        for part in old_parts[:-1]:
+            offset += len(part)
+            for _, old_start, old_end, new_start, new_end in opcodes:
+                if old_start <= offset <= old_end and old_start < old_end:
+                    fraction = (offset - old_start) / (old_end - old_start)
+                    cuts.append(round(new_start + fraction * (new_end - new_start)))
+                    break
+        cuts.append(len(text))
+        for match, (left, right) in zip(matches, itertools.pairwise(cuts), strict=True):
+            part = text[left:right].strip()
+            if _shot_dialogue_text(part):
+                replacements.append((*match.span("text"), part))
+            else:
+                replacements.append((*match.span(), "无台词"))
+    for a, b, text in reversed(replacements):
+        prompt = prompt[:a] + text + prompt[b:]
+    return prompt if not validate_shot_dialogue(prompt, copy) else None
 
 
 def _storyboard_time_windows(video_prompt: str) -> list[tuple[float, float]]:

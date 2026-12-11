@@ -3579,12 +3579,11 @@ final class AppViewModel: ObservableObject {
         var body: [String: Any] = [
             "title": job.title,
             "copywriting": job.copywriting,
+            "video_prompt": job.videoPrompt,
             "sync_prompt": syncPrompt
         ]
         if syncPrompt {
             body["sync_mode"] = syncMode
-        } else {
-            body["video_prompt"] = job.videoPrompt
         }
         if let dur = job.duration {
             body["duration"] = dur

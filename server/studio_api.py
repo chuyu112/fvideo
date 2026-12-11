@@ -21,6 +21,7 @@ import shutil
 import time
 import uuid
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Literal
@@ -103,6 +104,7 @@ from workflows.shihuaji_assets import (
     MIN_VARIANTS_PER_REGION,
     SHIHUAJI_BRAND_ORIGIN,
     SHIHUAJI_SHOWROOM_RULES,
+    SHOT_STORYBOARD_HEADING_RE,
     apply_skeleton_copy_edits,
     build_wardrobe_tryon_prompt,
     calculate_stage2_timeline,
@@ -119,11 +121,13 @@ from workflows.shihuaji_assets import (
     reserve_skeletons_for_batch,
     resolve_llm_route,
     resolve_skeleton_pool,
+    replace_shot_dialogue,
     save_skeleton_library,
     select_skeletons_for_batch,
     skeleton_brief_summary,
     skeleton_workspace,
     sync_prompt_duration_spec,
+    validate_shot_dialogue,
 )
 from workflows.wardrobe_quality import (
     REVIEW_BATCH_SIZE,
@@ -443,7 +447,7 @@ class EditJobReq(BaseModel):
     copywriting: str | None = None
     video_prompt: str | None = None
     duration: int | None = Field(default=None, ge=4)
-    sync_prompt: bool = False
+    sync_prompt: bool | None = None
     sync_mode: Literal["auto", "inplace", "rewrite"] = "auto"
 
 
@@ -490,7 +494,12 @@ class DoubaoTTSConfigReq(BaseModel):
 
 
 _PROMPT_DURATION_HEADER_LINE_RE = re.compile(r"^\s*【本条视频总时长：[^\n】]*】\s*")
-_QUOTE_FLEX_CHARS = frozenset("「」『』“”\"'")
+_QUOTE_FLEX_CHARS = frozenset("「」『』“”‘’\"'")
+_COPY_COMPARE = str.maketrans({**dict.fromkeys(_QUOTE_FLEX_CHARS, '"'), ":": "："})
+_TIMED_DIALOGUE_LINE_RE = re.compile(r"(?m)^[\d.]+\s*[-–—]\s*[\d.]+\s*秒\s*[｜|]\s*(.+)$")
+_PROMPT_TIME_RANGE_RE = re.compile(
+    r"(?<![\d.])(\d+(?:\.\d+)?)(\s*(?:秒|s)?\s*[-–—~～至−]\s*)(\d+(?:\.\d+)?)(?=\s*(?:秒|s\b))"
+)
 _LABELED_SPOKEN_LINE_RE = re.compile(
     r"(?m)^([ \t\-*•]*(?:本段完整口播|声音与口播|完整口播|同步对白|口播台词|画外音台词)"
     r"(?:[（(][^）)\n]*[）)])?[：:])[ \t]*([^\n]+)$"
@@ -505,6 +514,55 @@ _QUOTED_SPOKEN_PREFIX_RE = re.compile(
 def strip_prompt_duration_header(prompt: str) -> str:
     """Return prompt body with the auto-managed leading duration header removed."""
     return _PROMPT_DURATION_HEADER_LINE_RE.sub("", prompt or "").strip()
+
+
+def _copy_key(text: str) -> str:
+    return re.sub(r"\s+", "", text.translate(_COPY_COMPARE))
+
+
+def _speaker_lines(copy: str) -> list[str]:
+    parts = [
+        match[0].strip()
+        for match in re.finditer(r"(?:花花|富婆)[：:].*?(?=(?:花花|富婆)[：:]|\Z)", copy, re.DOTALL)
+    ]
+    return parts if len(parts) > 1 and _copy_key("".join(parts)) == _copy_key(copy) else []
+
+
+def _prompt_has_copy(prompt: str, copy: str, parts: list[str]) -> bool:
+    if SHOT_STORYBOARD_HEADING_RE.search(prompt):
+        return not validate_shot_dialogue(prompt, copy)
+    normalized = _copy_key(prompt)
+    if copy and _copy_key(copy) in normalized:
+        return True
+    end = 0
+    for part in _speaker_lines(copy) or parts:
+        key = _copy_key(part)
+        start = normalized.find(key, end)
+        if not key or start < 0:
+            return False
+        end = start + len(key)
+    return bool(end)
+
+
+def _fit_prompt_duration(prompt: str, previous_duration: int | None, duration: int) -> str:
+    if isinstance(previous_duration, int) and previous_duration >= 4 and previous_duration != duration:
+        old_end, new_end = previous_duration - 1, duration - 1
+
+        def shift(value: str) -> str:
+            seconds = float(value)
+            if seconds <= old_end:
+                return f"{seconds * new_end / old_end:.1f}"
+            if seconds <= previous_duration:
+                return f"{seconds + duration - previous_duration:.1f}"
+            return value
+
+        prompt = _PROMPT_TIME_RANGE_RE.sub(lambda m: f"{shift(m[1])}{m[2]}{shift(m[3])}", prompt)
+        prompt = re.sub(r"(?<![\d.])(\d+(?:\.\d+)?)(?=\s*秒(?:前|，切|，转|切))", lambda m: shift(m[1]), prompt)
+        prompt = re.sub(
+            r"((?:总长|總長|总时长|總時長)[：:\s]*)(\d+(?:\.\d+)?)(?=\s*秒)",
+            lambda m: f"{m[1]}{shift(m[2])}", prompt,
+        )
+    return sync_prompt_duration_spec(prompt, duration)
 
 
 def split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
@@ -659,6 +717,14 @@ def sync_prompt_voiceover_inplace(
     """
     updated = (video_prompt or "").strip()
     new_copy = str(new_job.get("copywriting") or "").strip()
+    if SHOT_STORYBOARD_HEADING_RE.search(updated):
+        duration = new_job.get("duration")
+        if isinstance(duration, int) and duration >= 4:
+            updated = _fit_prompt_duration(updated, old_job.get("duration"), duration)
+        if not validate_shot_dialogue(updated, new_copy):
+            return updated, True
+        synced = replace_shot_dialogue(updated, new_copy)
+        return (synced, True) if synced is not None else ((video_prompt or "").strip(), False)
     new_parts = [
         str(new_job.get("guest_copy") or "").strip(),
         str(new_job.get("pivot_line") or "").strip(),
@@ -672,11 +738,14 @@ def sync_prompt_voiceover_inplace(
         str(old_job.get("spokesperson_copy") or "").strip(),
     ]
     old_copy = str(old_job.get("copywriting") or "").strip()
+    old_speakers, new_speakers = _speaker_lines(old_copy), _speaker_lines(new_copy)
+    if old_speakers and len(old_speakers) == len(new_speakers):
+        old_parts, new_parts = old_speakers, new_speakers
 
-    replaced = False
+    replaced = _prompt_has_copy(updated, new_copy, new_parts)
 
     # Pass 1: Quote-flexible per-act replacement (handles Stage-2 「 -> 『 normalization cleanly)
-    if updated and all(new_parts) and any(old_parts):
+    if not replaced and updated and all(new_parts) and any(old_parts):
         working = updated
         matched_indices: set[int] = set()
         for idx, (old_p, new_p) in enumerate(zip(old_parts, new_parts, strict=True)):
@@ -689,10 +758,28 @@ def sync_prompt_voiceover_inplace(
                 rep = _adapt_inner_quotes(new_p, prev_ch if prev_ch in {"「", "“"} else "")
                 working = f"{working[:m.start()]}{rep}{working[m.end():]}"
                 matched_indices.add(idx)
-        if len(matched_indices) == 3:
+            elif len(_copy_key(old_p)) >= 8:
+                # Some stored prompts paraphrase a small part of the original script.
+                candidates = [
+                    (line.start(1), line.end(1), "") for line in _TIMED_DIALOGUE_LINE_RE.finditer(working)
+                ]
+                candidates.extend(_find_dialogue_slots(working))
+                for quote in re.finditer(r'「((?:[^「」\n]|「[^「」\n]*」)+)」|『([^』\n]+)』|“([^”\n]+)”', working):
+                    group = next(i for i, part in enumerate(quote.groups(), 1) if part is not None)
+                    start, stop = quote.span(group)
+                    candidates.append((start, stop, working[quote.start()]))
+                ranked = sorted(
+                    (SequenceMatcher(None, _copy_key(old_p), _copy_key(working[a:b]), autojunk=False).ratio(), a, b, outer)
+                    for a, b, outer in set(candidates)
+                )
+                if ranked and ranked[-1][0] >= 0.78 and (len(ranked) == 1 or ranked[-1][0] - ranked[-2][0] >= 0.08):
+                    _, a, b, outer = ranked[-1]
+                    working = working[:a] + _adapt_inner_quotes(new_p, outer) + working[b:]
+                    matched_indices.add(idx)
+        if len(matched_indices) == len(old_parts):
             updated = working
             replaced = True
-        elif matched_indices:
+        elif matched_indices and len(new_parts) == 3:
             # If 1–2 acts matched verbatim and prompt has 3 structural slots, sync the remaining act(s) by slot index
             slots = _find_dialogue_slots(working)
             if len(slots) == 3:
@@ -715,7 +802,7 @@ def sync_prompt_voiceover_inplace(
     # Pass 3: Structural dialogue slot replacement (labeled lines or balanced quoted speech)
     if not replaced and updated and new_copy:
         slots = _find_dialogue_slots(updated)
-        if slots:
+        if len(slots) > 1 or (slots and len(old_parts) == 1):
             segments = _distribute_copy_across_slots(new_copy, new_parts, len(slots))
             working = updated
             for (s_start, s_end, open_q), seg in reversed(list(zip(slots, segments, strict=True))):
@@ -725,16 +812,14 @@ def sync_prompt_voiceover_inplace(
             replaced = True
 
     # Pass 4: Fallback ONLY when prompt had zero dialogue lines (e.g. visual-only custom prompt)
-    if not replaced and new_copy:
-        if updated:
-            updated = f"{updated}\n画外音「{_adapt_inner_quotes(new_copy, '「')}」"
-        else:
-            updated = f"画外音「{_adapt_inner_quotes(new_copy, '「')}」"
+    if not replaced and new_copy and not _find_dialogue_slots(updated) and not _PROMPT_TIME_RANGE_RE.search(updated):
+        updated = f"{updated}\n画外音「{_adapt_inner_quotes(new_copy, '「')}」".lstrip()
+        replaced = True
 
     dur = new_job.get("duration")
     if isinstance(dur, int) and dur >= 4 and updated:
-        updated = sync_prompt_duration_spec(updated, dur)
-    return updated, replaced
+        updated = _fit_prompt_duration(updated, old_job.get("duration"), dur)
+    return updated, replaced and _prompt_has_copy(updated, new_copy, new_parts)
 
 
 class DoubaoTTSRedubReq(BaseModel):
@@ -2531,11 +2616,13 @@ def build_studio_router() -> APIRouter:
                     )
                 if copy_changed_in_patch and not prompt_manually_changed and str(job.get("video_prompt") or "").strip():
                     # 用户改了口播文案但未手动改提示词就点「生视频」：自动把最新台词与时长同步进提示词
-                    synced_prompt, _ = sync_prompt_voiceover_inplace(
+                    synced_prompt, replaced_ok = sync_prompt_voiceover_inplace(
                         str(job["video_prompt"]),
                         old_job_snapshot,
                         job,
                     )
+                    if not replaced_ok:
+                        raise HTTPException(status_code=422, detail="提示词里的台词还没有同步，请核对后再生成视频")
                     job["video_prompt"] = synced_prompt
                     try:
                         job["storyboard_timeline"] = calculate_stage2_timeline(job)
@@ -2739,6 +2826,9 @@ def build_studio_router() -> APIRouter:
         changed_fields: list[str] = []
         copy_changed = False
         duration_explicitly_changed = False
+        original_prompt = str(job.get("video_prompt") or "").strip()
+        draft_prompt = req.video_prompt.strip() if req.video_prompt is not None else original_prompt
+        prompt_manually_changed = strip_prompt_duration_header(draft_prompt) != strip_prompt_duration_header(original_prompt)
 
         if req.title is not None:
             new_title = req.title.strip()
@@ -2760,10 +2850,10 @@ def build_studio_router() -> APIRouter:
                             mapped = apply_skeleton_copy_edits(
                                 dict(job, copywriting=orig_copy), {"copywriting": new_copy},
                             )
-                            for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
-                                if seg_key in mapped:
+                            if _copy_key(str(mapped["copywriting"])) == _copy_key(new_copy):
+                                for seg_key in ("guest_copy", "pivot_line", "spokesperson_copy"):
                                     job[seg_key] = mapped[seg_key]
-                            mapped_ok = True
+                                mapped_ok = True
                         except ValueError:
                             pass
                     if not mapped_ok:
@@ -2775,7 +2865,8 @@ def build_studio_router() -> APIRouter:
                     if guest_txt:
                         job["hook"] = re.split(r"[，。！；\n]", guest_txt, maxsplit=1)[0] or guest_txt[:16]
 
-        if req.video_prompt is not None and not req.sync_prompt:
+        sync_prompt = req.sync_prompt if req.sync_prompt is not None else copy_changed and not prompt_manually_changed
+        if req.video_prompt is not None and not sync_prompt:
             new_prompt = req.video_prompt.strip()
             if new_prompt != str(job.get("video_prompt") or ""):
                 job["video_prompt"] = new_prompt
@@ -2787,13 +2878,15 @@ def build_studio_router() -> APIRouter:
                 duration_explicitly_changed = True
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
-                if not req.sync_prompt and req.video_prompt is None and str(job.get("video_prompt") or "").strip():
+                if not sync_prompt and req.video_prompt is None and str(job.get("video_prompt") or "").strip():
                     job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_dur)
 
         prompt_synced = False
         sync_mode_used = ""
         sync_warning = ""
-        if req.sync_prompt and str(job.get("copywriting") or "").strip():
+        if sync_prompt:
+            if not str(job.get("copywriting") or "").strip():
+                raise HTTPException(status_code=422, detail="口播文案不能为空，请填好文案后再同步提示词")
             if copy_changed and auto_dur and not duration_explicitly_changed:
                 sk_snap = job.get("skeleton_snapshot") if isinstance(job.get("skeleton_snapshot"), dict) else {}
                 is_fast_15s = bool(sk_snap.get("fast_15s")) or int(job.get("duration") or 24) <= 16
@@ -2822,7 +2915,7 @@ def build_studio_router() -> APIRouter:
                 job["pivot_line"] = p_act
                 job["spokesperson_copy"] = s_act
 
-            existing_prompt = str(job.get("video_prompt") or "").strip()
+            existing_prompt = draft_prompt
             want_inplace_first = req.sync_mode in {"inplace", "auto"} and bool(existing_prompt)
 
             if want_inplace_first:
@@ -2831,7 +2924,7 @@ def build_studio_router() -> APIRouter:
                     old_job,
                     job,
                 )
-                if replaced_ok or state.get("use_fallback_planner"):
+                if replaced_ok:
                     job["video_prompt"] = synced_prompt
                     try:
                         job["storyboard_timeline"] = calculate_stage2_timeline(job)
@@ -2842,7 +2935,7 @@ def build_studio_router() -> APIRouter:
 
             if not prompt_synced:
                 regenerated_ok = False
-                if not state.get("use_fallback_planner"):
+                if (req.sync_mode == "rewrite" or not prompt_manually_changed) and not state.get("use_fallback_planner"):
                     workspace = skeleton_workspace()
                     library = await asyncio.to_thread(load_skeleton_library, workspace)
                     current_sk_id = job.get("skeleton_id")
@@ -2876,10 +2969,13 @@ def build_studio_router() -> APIRouter:
                             async def _sync_checkpoint() -> None:
                                 await rt.store.put_fact("studio.skeleton_revision", job_id, draft, run_id=run_id)
 
-                            storyboard = await engine.write_storyboard(draft, _sync_checkpoint)
-                            job.update(**storyboard)
-                            regenerated_ok = True
-                            sync_mode_used = "rewrite"
+                            timeout = 180 if req.sync_mode == "rewrite" else 40
+                            storyboard = await asyncio.wait_for(engine.write_storyboard(draft, _sync_checkpoint), timeout)
+                            parts = [str(job.get(k) or "") for k in ("guest_copy", "pivot_line", "spokesperson_copy")]
+                            if _prompt_has_copy(str(storyboard.get("video_prompt") or ""), str(job["copywriting"]), parts):
+                                job.update(storyboard)
+                                regenerated_ok = True
+                                sync_mode_used = "rewrite"
                         except Exception as exc:
                             logger.warning("edit_job write_storyboard failed for %s/%s: %s", run_id, job_id, exc)
                             sync_warning = str(exc)
@@ -2888,11 +2984,16 @@ def build_studio_router() -> APIRouter:
                             regenerating.discard(run_id)
 
                 if not regenerated_ok:
-                    synced_prompt, _ = sync_prompt_voiceover_inplace(
+                    synced_prompt, replaced_ok = sync_prompt_voiceover_inplace(
                         existing_prompt,
                         old_job,
                         job,
                     )
+                    if not replaced_ok:
+                        raise HTTPException(
+                            status_code=422,
+                            detail="未能把新口播对齐到现有分镜，文案和提示词尚未保存。请核对提示词中的台词后再保存。",
+                        )
                     job["video_prompt"] = synced_prompt
                     try:
                         job["storyboard_timeline"] = calculate_stage2_timeline(job)
@@ -2901,7 +3002,7 @@ def build_studio_router() -> APIRouter:
                     sync_mode_used = "inplace_fallback" if sync_warning else "inplace"
                 prompt_synced = True
 
-            if "提示词" not in changed_fields:
+            if job.get("video_prompt") != original_prompt:
                 changed_fields.append("提示词")
 
         if job.get("status") == "drafting" and str(job.get("video_prompt") or "").strip():
@@ -2920,6 +3021,9 @@ def build_studio_router() -> APIRouter:
         jobs[target_idx] = job
         state["jobs"] = jobs
 
+        current = await rt.store.get_run(run_id)
+        if not current or current["updated_at"] != rec["updated_at"]:
+            raise HTTPException(status_code=409, detail="任务已在后台更新，请重新打开该任务后再保存")
         await rt.store.update_run(
             run_id,
             status=RunStatus(rec["status"]),

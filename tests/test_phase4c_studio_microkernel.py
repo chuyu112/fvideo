@@ -1232,6 +1232,84 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert client.get(f"/api/v1/studio/batches/{sel_run_id}").status_code == 404
 
 
+@pytest.mark.parametrize("edit_case", ["copy_only", "both", "speakers", "older_prompt", "unmatched"])
+def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> None:
+    from kernel.models import RunStatus
+    from kernel.store import StateStore
+
+    db_path = tmp_path / "edit.db"
+    old_parts = ("香港姊妹，揀翡翠睇水頭。", "窗口有自然光。", "留言「畫冊」，我發畀你。")
+    new_parts = ("香港姊妹，試戴前先睇種水。", "窗邊自然光先見真色。", "留言「新款」，我發畀你。")
+    if edit_case == "speakers":
+        old_parts = ("富婆：香港姊妹，揀翡翠睇水頭。", "花花：窗口有自然光。", "富婆：留言「畫冊」，我發畀你。")
+        new_parts = ("富婆：香港姊妹，試戴前先睇種水。", "花花：窗邊自然光先見真色。", "富婆：留言「新款」，我發畀你。")
+        prompt = f"0.0–6.0 秒｜展廳廣角。\n{old_parts[0]}\n6.0–9.0 秒｜手腕特寫。\n{old_parts[1]}\n9.0–19.0 秒｜迎鏡。\n{old_parts[2]}"
+    else:
+        pivot = old_parts[1]
+        if edit_case == "older_prompt":
+            old_parts = (old_parts[0], "本地展廳落地窗入嚟，睇到自然光底下嘅真色。", old_parts[2])
+            pivot = "本地展廳落地窗入去，睇到自然光底下嘅真色。"
+        prompt = (
+            f"0.0–6.0 秒｜展廳廣角。台詞「{old_parts[0]}」\n"
+            f"6.0–9.0 秒｜手腕特寫。逐字口播「{pivot}」\n"
+            f"9.0–19.0 秒｜迎鏡。畫外音由 @音頻1 演繹。『{old_parts[2]}』"
+        )
+        if edit_case == "unmatched":
+            prompt = "0.0–19.0 秒｜展廳廣角。旁白「一段完全不同的旁白。」"
+    prompt += "\n19.0–20.0 秒｜闭唇定格。"
+
+    old_copy = "\n".join(old_parts)
+    new_copy = "\n".join(new_parts)
+    job = {
+        "id": "job-copy",
+        "region": "香港",
+        "title": "窗邊試翡翠",
+        "status": "planned",
+        "skeleton_id": "S01",
+        "copywriting": old_copy,
+        "guest_copy": old_parts[0],
+        "pivot_line": old_parts[1],
+        "spokesperson_copy": old_parts[2],
+        "video_prompt": prompt,
+        "duration": 20,
+    }
+    state = {
+        "regions": ["香港"], "plan_only": True, "batch_status": "planned",
+        "use_fallback_planner": True, "auto_duration": False, "jobs": [job],
+    }
+
+    async def seed() -> str:
+        store = StateStore(db_path=db_path)
+        await store.init()
+        run_id = await store.create_run("shihuaji", "prepare_plan", state)
+        await store.update_run(run_id, status=RunStatus.DONE, current_node=None, state=state)
+        return run_id
+
+    run_id = asyncio.run(seed())
+    app = create_control_plane_app(db_path=db_path, memory_dir=tmp_path / "memory", enable_heartbeat=False)
+    batch_url = f"/api/v1/studio/batches/{run_id}"
+    payload: dict[str, Any] = {"copywriting": new_copy}
+    if edit_case == "both":
+        payload.update(sync_prompt=True, video_prompt=prompt.replace("展廳廣角", "落地窗跟拍"), duration=24)
+    with TestClient(app) as client:
+        response = client.patch(f"{batch_url}/jobs/{job['id']}", json=payload)
+        stored = client.get(batch_url).json()["batch"]["jobs"][0]
+        if edit_case == "unmatched":
+            assert response.status_code == 422
+            assert stored["copywriting"] == old_copy and stored["video_prompt"] == prompt
+            return
+
+        assert response.status_code == 200, response.text
+        assert response.json()["prompt_synced"] is True
+        assert stored["copywriting"] == new_copy
+        assert all(part in stored["video_prompt"] for part in new_parts)
+        assert all(part not in stored["video_prompt"] for part in old_parts)
+        assert "手腕特寫" in stored["video_prompt"]
+        if edit_case == "both":
+            assert "落地窗跟拍" in stored["video_prompt"]
+            assert "23.0–24.0 秒｜闭唇定格" in stored["video_prompt"]
+
+
 @pytest.mark.parametrize("new_submission_times_out", [False, True])
 def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, new_submission_times_out: bool,

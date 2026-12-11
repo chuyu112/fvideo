@@ -118,7 +118,7 @@ export function createDirectorTools(host) {
     {
       name: "propose_media",
       label: "提出单次媒体生成",
-      description: "用户要单张图片、一条视频或一段音频，而不是左侧整批出片时调用。只生成确认卡，确认前不调用供应商。",
+      description: "仅在用户明确要求实际生成单张图片、一条视频或一段配音时调用。提示词、录音指导、剧本、分镜、摄影方案等直接用文字答复。此工具只接收文字，先生成确认卡。",
       parameters: Type.Object({
         kind: Type.String({ description: "image | video | audio" }),
         prompt: Type.String(),

@@ -1159,6 +1159,27 @@ def build_clean_stage2_prompt(
 
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
     region_block = f"\n【{profile.name}万事通 · 当地画面与地标规则】\n{region_rules}\n" if region_rules else ""
+    target_model = "".join(c for c in (model_id or model_name).lower() if c.isalnum())
+    timed_shots = any(model in target_model for model in ("seedance25", "magi2", "happywan", "wan30"))
+    example_range = "（0.0–3.0 秒）" if timed_shots else ""
+    model_notes = "按镜头编号写清先后与切镜方式。模型或平台支持分镜时长时可标注时间，时间须覆盖成片。"
+    if "happywan" in target_model:
+        model_notes = (
+            f"HappyWan 按「概要、参考素材绑定、整体设定、分镜」编排，用中文描述画面。{audio_tag}只参考花花本人音色，"
+            "台词使用本次定稿。用镜头编号和连续时间区间交代动作、运镜、声音，保持人物站位、动作方向与光线连续。"
+            "给台词、停顿和动作留足时间。引号内只放要念的话，标明说话人、语种或方言，必要时注明语气。"
+        )
+    elif "magi2" in target_model:
+        model_notes = (
+            "MAGI-2 每镜标起止秒数，写清开场画面、景别、机位与动作终点，动作或视线由下一镜接住。"
+            "持续环境声只交代一次，局部音效与逐句台词写在触发它的镜头内。"
+        )
+    elif "wan30" in target_model:
+        model_notes = "Wan 3.0 按统一时间格式逐镜写明起止秒数和切镜。先写动作，再写景别和一个主要运镜，局部声音随镜头。"
+    elif "seedance25" in target_model:
+        model_notes = "Seedance 2.5 系列用编号和起止秒数规划节奏，逐镜写画面、运镜、说话人和本镜原话，切到商品时原声接续。"
+    elif "kling" in target_model:
+        model_notes = "Kling 按镜头编号分块，每镜只写一个主动作，并写明切镜和说话人。平台支持自定义分镜时再按接口设置镜头时长。"
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
     return f"""第 3 步 视频提示词。你是【{profile.name}万事通 Agent】，为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 {region_block}
@@ -1183,7 +1204,17 @@ def build_clean_stage2_prompt(
 4. 末尾留 1 秒微笑定格（无台词）。
 
 {duration_header}
-按以下时间轴编排镜头（每段内自由切镜），每个发声段的台词完整逐字保留一次，不得改写或删节：
+【逐镜写法】
+- 最终 video_prompt 用自然语言。开头一句概括内容，再简述参考用途和全片共用的画面与声音设定，随后单列「【逐镜分镜】」。每镜先写主要画面与运镜，再另起一行写本镜台词。只在各镜头写一遍台词，不另列口播总表，也不在画面描述中复述台词。
+- {model_notes}
+- 格式示例，正式输出使用本条实际画面、时长和定稿：
+  镜头 1{example_range}：街景中景，跟拍走到门头。
+  花花画外音：「本镜的原文」
+- 出镜开口用「花花同步对白」或「富婆同步对白」，按台词对口型。切到街景、货品或证书时，用「花花画外音」或「富婆画外音」接续原话，保持同一声线。无口播单写「无台词」，末镜闭唇定格一秒。
+- 按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序。给每句留足自然说完的时间，长句可拆到相邻镜头。两人轮流说时按说话人切镜。
+- 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
+
+下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：
 第一段（0.0–{t1:.1f}秒）｜台词：{item['guest_copy']}
 第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{item['pivot_line']}
 第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{item['spokesperson_copy']}

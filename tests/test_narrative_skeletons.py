@@ -4,6 +4,7 @@ import asyncio
 import copy
 import json
 import random
+import re
 import time
 from collections import Counter
 from itertools import pairwise
@@ -506,16 +507,97 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
 
 def _storyboard_from_prompt(prompt: str) -> str:
     lines = prompt.splitlines()
-    return "\n".join(
-        line for line in lines
-        if line.startswith((
-            "参考绑定：", "声音与对白规则：",
-            "第一段（", "第二段（", "第三段（", "结尾定格（",
-            "第一段·抓人开场（", "第二段·实力背书与货品快切（", "第三段·埋钩子收口（",
-            "客人段（", "转身镜头（", "代言段（",
-            "开场直推段（", "自然衔接段（", "保障与收口段（", "定格（", "画外音：",
-        ))
+    result = [line for line in lines if line.startswith(("参考绑定：", "声音与对白规则："))]
+    result.append(assets.SHOT_STORYBOARD_HEADING)
+    sections = [line for line in lines if line.startswith(("第一段（", "第二段（", "第三段（", "结尾定格（"))]
+    for index, line in enumerate(sections, start=1):
+        timing, _, audio = line.partition("）")
+        seconds = timing.split("（", 1)[1]
+        result.append(f"镜头 {index}（{seconds}）：展厅纪实")
+        result.append(f"花花画外音：「{audio.removeprefix('｜台词：')}」" if index < 4 else "无台词")
+    return "\n".join(result)
+
+
+def test_shot_dialogue_checks_lines_and_speakers_without_changing_the_shots() -> None:
+    from server.studio_api import sync_prompt_voiceover_inplace
+
+    prompt = """【逐镜分镜】
+镜头 1（0–3 秒）：富婆看向窗边。
+富婆同步对白：「我想看看自然光。」
+镜头 2（3–6 秒）：翡翠手镯特写。
+富婆画外音：「这样看得清棉絮。」
+镜头 3（6–9 秒）：花花和手镯同框。
+花花同步对白：「件件有证书。」
+镜头 4（9–10 秒）：闭唇定格。
+无台词"""
+    copy = "富婆：我想看看自然光。这样看得清棉絮。花花：件件有证书。"
+    assert assets.validate_shot_dialogue(prompt, copy) == []
+    for bad in (
+        prompt.replace("这样看得清棉絮。", ""),
+        prompt.replace("件件有证书。", "件件有证书。件件有证书。"),
+        prompt.replace("富婆画外音", "花花画外音"),
+        "口播時間軸\n" + copy + "\n" + prompt,
+    ):
+        assert assets.validate_shot_dialogue(bad, copy)
+
+    edited = copy.replace("看得清棉絮", "看种水更清楚")
+    updated, synced = sync_prompt_voiceover_inplace(
+        prompt, {"copywriting": copy, "duration": 10}, {"copywriting": edited, "duration": 10},
     )
+    assert synced and assets.validate_shot_dialogue(updated, edited) == []
+    assert "富婆画外音：「这样看种水更清楚。」" in updated
+    assert "镜头 2（3–6 秒）：翡翠手镯特写。" in updated
+    untimed = re.sub(r"（[^）]+）", "", prompt)
+    assert assets.validate_shot_dialogue(untimed, copy) == []
+    assert assets.validate_shot_dialogue(prompt + "\n旁白时间轴\n" + copy, copy)
+
+
+def test_happywan_shots_keep_spoken_language_and_sync_edits() -> None:
+    from server.studio_api import sync_prompt_voiceover_inplace
+
+    prompt = """【逐鏡分鏡】
+鏡頭 1（0–3 秒）：富婆指向窗邊的手鐲。
+富婆同步對白：「呢隻靚喎。」
+鏡頭 2（3–5 秒）：手鐲特寫。
+花花畫外音：「你睇下個水頭。」
+鏡頭 3（5–6 秒）：花花閉唇微笑。
+無台詞。"""
+    copy = "富婆：呢隻靚喎。花花：你睇下個水頭。"
+    assert assets.validate_shot_dialogue(prompt, copy) == []
+    assert assets.validate_shot_dialogue(prompt.replace("你睇下個水頭。", "Look at the clarity."), copy)
+    assert assets.validate_shot_dialogue(prompt.replace("富婆同步對白", "花花同步對白"), copy)
+
+    revised = copy.replace("你睇下個水頭", "你睇下幾通透")
+    updated, synced = sync_prompt_voiceover_inplace(
+        prompt, {"copywriting": copy, "duration": 6}, {"copywriting": revised, "duration": 7},
+    )
+    assert synced and assets.validate_shot_dialogue(updated, revised) == []
+    assert updated.startswith("【本条视频总时长：7秒")
+    assert "花花畫外音：「你睇下幾通透。」" in updated
+    assert "鏡頭 3（6.0–7.0 秒）" in updated
+
+
+@pytest.mark.parametrize(
+    ("model_id", "wording"),
+    [
+        ("seedance_2_5_flash", "用编号和起止秒数规划节奏"),
+        ("magi_2", "动作或视线由下一镜接住"),
+        ("flova_happywan", "@音频1只参考花花本人音色"),
+        ("dreamina_wan_3_0_prime", "逐镜写明起止秒数和切镜"),
+        ("kling", "平台支持自定义分镜时再按接口设置镜头时长"),
+    ],
+)
+def test_storyboard_instructions_match_target_video_model(library: dict, model_id: str, wording: str) -> None:
+    skeleton = library["skeletons"][2]
+    item = _copy(skeleton, market="hk")
+    prompt = assets.build_stage2_storyboard_prompt(
+        profile=assets.get_region_profile("hk"), item=item, model_name=model_id, model_id=model_id,
+        skeleton=skeleton, ratio="9:16", is_three_ref=False, showcase_refs=[],
+    )
+    assert wording in prompt
+    assert "只在各镜头写一遍台词" in prompt
+    assert "不必照搬三段切点" in prompt
+    assert item["pivot_line"] in prompt
 
 
 @pytest.fixture
