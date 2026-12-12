@@ -24,13 +24,16 @@ asr = ["mlx-whisper>=0.4.0"]
 dev = ["pytest>=8.3.0", "pytest-asyncio>=0.24.0", "ruff>=0.6.0"]
 
 [tool.setuptools.packages.find]
-include = ["kernel*", "transports*", "server*", "evals*", "workflows*", "copy_brain*"]
+include = ["kernel*", "transports*", "server*", "evals*", "workflows*", "copy_brain*", "showroom_copy*"]
+
+[tool.setuptools.package-data]
+showroom_copy = ["*.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
-testpaths = ["tests"]
+testpaths = ["tests", "showroom_copy"]
 
 [tool.ruff]
 line-length = 120

@@ -27,6 +27,16 @@
 3. 左侧锁定 **主人公·花花**、**门头**、**大厅** 和 **参考音频**。
 4. 勾选地区，选画幅和时长，选文案导演模型，点 **「一键出文案」** 或 **「一键出文案生视频」**。
 
+## 在另一台 Mac 上使用素材
+
+在另一台 Mac 上检出包含本次改动的分支，货品图、配套分镜、门头和展厅会随 Git 一起下载。首次安装运行 `bash scripts/setup_new_mac.sh`。已有环境更新代码后，退出旧版 App，运行 `bash scripts/build_macos_app.sh`，再打开仓库根目录的 FVideo.app。
+
+运行 `.venv-platform/bin/python scripts/verify_reference_assets.py` 可核对 200 张货品图、每张图的分镜和 13 个地区的当前场景。程序按文案从图库选 2～3 张图用于制片。货品图与两份索引存放在 `assets_library/product_showcase_reference_200/`。
+
+在「地区配图」里点门头或展厅下的「更换」，可导入多张备选，或从共用图库选择。点「设为当前」后，新任务会使用选中的图。同一地区的门头和展厅可以分开恢复默认。后续新导入的图片和选择保存在当前机器，跨机器共享时需要一起提交图片和 `assets_library/region_packs.json`。
+
+[展厅文案与视频提示词模块](showroom_copy/README.md)可独立运行。它基于[锦蝉营销案例](docs/锦蝉母题/INDEX.md)整理文案和镜头两套骨架。App 的原有文案按钮仍使用原工作流。
+
 ## 开发与测试
 
 ```bash
