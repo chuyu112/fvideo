@@ -912,10 +912,10 @@ final class AppViewModel: ObservableObject {
             .appendingPathComponent(slot.rawValue, isDirectory: true)
     }
 
-    private func referenceBackupFiles(for slot: ReferenceSlot) -> [ReferenceBackup] {
+    func referenceBackupFiles(for slot: ReferenceSlot, directory: URL? = nil) -> [ReferenceBackup] {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
         let files = (try? FileManager.default.contentsOfDirectory(
-            at: referenceBackupDirectory(for: slot), includingPropertiesForKeys: keys, options: .skipsHiddenFiles
+            at: directory ?? referenceBackupDirectory(for: slot), includingPropertiesForKeys: keys, options: .skipsHiddenFiles
         )) ?? []
         return files.filter { url in
             guard let type = UTType(filenameExtension: url.pathExtension),
@@ -962,7 +962,7 @@ final class AppViewModel: ObservableObject {
         referenceBackupSlot = slot
     }
 
-    private func storeReferenceBackup(slot: ReferenceSlot, source: URL, filename: String? = nil) throws -> ReferenceBackup {
+    func storeReferenceBackup(slot: ReferenceSlot, source: URL, filename: String? = nil, in folder: URL? = nil) throws -> ReferenceBackup {
         if slot.isAudio {
             guard try AVAudioPlayer(contentsOf: source).duration > 0 else {
                 throw CocoaError(.fileReadCorruptFile)
@@ -978,13 +978,13 @@ final class AppViewModel: ObservableObject {
         }
         let contents = try Data(contentsOf: source, options: .mappedIfSafe)
         let digest = SHA256.hash(data: contents)
-        for backup in referenceBackupFiles(for: slot) {
+        for backup in referenceBackupFiles(for: slot, directory: folder) {
             let size = try? backup.url.resourceValues(forKeys: [.fileSizeKey]).fileSize
             guard size == contents.count, let bytes = try? Data(contentsOf: backup.url, options: .mappedIfSafe) else { continue }
             if SHA256.hash(data: bytes) == digest { return backup }
         }
 
-        let directory = referenceBackupDirectory(for: slot)
+        let directory = folder ?? referenceBackupDirectory(for: slot)
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let basename = filename.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
@@ -998,19 +998,19 @@ final class AppViewModel: ObservableObject {
         return ReferenceBackup(url: destination)
     }
 
-    func importReferenceBackups(slot: ReferenceSlot, urls: [URL]) {
+    func importReferenceBackups(slot: ReferenceSlot, urls: [URL], into folder: URL? = nil) {
         guard slot.supportsBackups, !urls.isEmpty else { return }
-        let before = referenceBackupFiles(for: slot).count
+        let before = referenceBackupFiles(for: slot, directory: folder).count
         var failures = 0
         for url in urls {
             do {
-                _ = try storeReferenceBackup(slot: slot, source: url)
+                _ = try storeReferenceBackup(slot: slot, source: url, in: folder)
             } catch {
                 failures += 1
             }
         }
         reloadReferenceBackups()
-        let added = (referenceBackups[slot]?.count ?? 0) - before
+        let added = referenceBackupFiles(for: slot, directory: folder).count - before
         let failureText = failures == 0 ? "" : "，\(failures) 个文件无法导入"
         showNotice("「\(slot.title)」新增 \(added) 个备份\(failureText)", isError: failures > 0)
     }

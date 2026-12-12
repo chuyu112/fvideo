@@ -94,11 +94,7 @@ private struct RegionSceneTable: View {
             .frame(width: countryWidth, alignment: .leading)
 
             ForEach([ReferenceSlot.storefront, .lobby]) { slot in
-                RegionSceneCell(
-                    choices: vm.sceneChoices(regionID: region.id, slot: slot),
-                    label: "\(region.name) · \(slot == .lobby ? "展厅" : "门头")",
-                    expanded: expanded
-                )
+                SceneSelector(vm: vm, region: region, slot: slot, expanded: expanded)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -118,7 +114,7 @@ private struct RegionSceneCell: View {
             case .regional(let urls):
                 if urls.count == 1, let url = urls.first {
                     thumbnail(url)
-                    Text("固定首选 · 无次选")
+                    Text("使用中")
                 } else {
                     ScrollView(.horizontal, showsIndicators: true) {
                         HStack(spacing: 4) {
@@ -163,5 +159,177 @@ private struct RegionSceneCell: View {
                 .frame(height: height)
                 .help(url.lastPathComponent)
         }
+    }
+}
+
+private struct SceneSelector: View {
+    @ObservedObject var vm: AppViewModel
+    let region: RegionOption
+    let slot: ReferenceSlot
+    let expanded: Bool
+    @State private var selecting = false
+
+    var body: some View {
+        let title = region.name + " · " + (slot == .lobby ? "展厅" : "门头")
+        VStack(spacing: 2) {
+            RegionSceneCell(choices: vm.sceneChoices(regionID: region.id, slot: slot),
+                            label: title, expanded: expanded)
+            Button("更换") {
+                vm.reloadReferenceBackups()
+                vm.reloadRegionalSceneIndex()
+                selecting = true
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+            .accessibilityLabel("更换" + title)
+        }
+        .sheet(isPresented: $selecting) {
+            RegionalBackupPicker(vm: vm, region: region, slot: slot, title: title)
+        }
+    }
+}
+
+private struct RegionalBackupPicker: View {
+    @ObservedObject var vm: AppViewModel
+    let region: RegionOption
+    let slot: ReferenceSlot
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var message = ""
+    @State private var search = ""
+
+    private var store: RegionSceneStore { RegionSceneStore(root: vm.projectRoot) }
+
+    @State private var shared = false
+    @State private var imported: [ReferenceBackup] = []
+
+    private var directory: URL? {
+        RegionSceneStore.folder(region: region.id, slot: slot.rawValue).map {
+            vm.projectRoot.appendingPathComponent($0, isDirectory: true)
+        }
+    }
+
+    private func reloadImported() {
+        guard let directory else { return }
+        imported = vm.referenceBackupFiles(for: slot, directory: directory)
+    }
+
+    private var backups: [ReferenceBackup] {
+        // Keep the existing flat library accessible. New imports are scoped by folder, regardless of filename.
+        let names = vm.presetRegions.map(\.name)
+        let legacy = (vm.referenceBackups[slot] ?? []).filter { file in
+            if shared { return !names.contains(where: { file.filename.contains($0) }) }
+            return file.filename.contains(region.name) && !imported.contains(where: {
+                $0.filename == file.filename && FileManager.default.contentsEqual(atPath: $0.id, andPath: file.id)
+            })
+        }
+        return ((shared ? [] : imported) + legacy).filter {
+            search.isEmpty || $0.filename.localizedCaseInsensitiveContains(search)
+        }
+    }
+
+    private func importImages() {
+        guard let directory else { return }
+        let panel = NSOpenPanel()
+        panel.title = "导入" + title + "备选图"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        vm.importReferenceBackups(slot: slot, urls: panel.urls, into: directory)
+        shared = false
+        search = ""
+        message = ""
+        reloadImported()
+    }
+
+    private var current: [URL] {
+        switch vm.sceneChoices(regionID: region.id, slot: slot) {
+        case .regional(let urls): return urls
+        case .sharedDefault(let ref): return ref.map { [URL(fileURLWithPath: $0.path)] } ?? []
+        case .missing: return []
+        }
+    }
+
+    private func choose(_ url: URL?) {
+        do {
+            if let url, AppViewModel.cachedThumbnail(path: url.path, maxPixel: 560) == nil {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            guard let directory else { throw CocoaError(.fileWriteInvalidFileName) }
+            var selected = url
+            if let url, url.deletingLastPathComponent().standardizedFileURL.path != directory.standardizedFileURL.path {
+                selected = try vm.storeReferenceBackup(slot: slot, source: url, in: directory).url
+            }
+            try store.apply(region: region.id, slot: slot.rawValue, backup: selected)
+            vm.reloadRegionalSceneIndex()
+            vm.showNotice(title + (url == nil ? "已恢复默认" : "已更换"), isError: false)
+            dismiss()
+        } catch {
+            message = "无法更换配图，" + error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        let active = current
+        let files = backups
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.title2.bold())
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            HStack(spacing: 14) {
+                RegionSceneCell(choices: vm.sceneChoices(regionID: region.id, slot: slot),
+                                label: title, expanded: true).frame(width: 210)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(active.map(\.lastPathComponent).joined(separator: "、"))
+                        .lineLimit(2).font(.callout.bold())
+                    Text("可一次导入多张。点「设为当前」后，新任务固定使用这张图，原图保留。")
+                        .font(.caption).foregroundColor(.secondary)
+                    if store.canRestore(region.id, slot.rawValue) {
+                        Button("恢复地区默认") { choose(nil) }
+                    }
+                }
+                Spacer()
+            }
+            Divider()
+            HStack {
+                Picker("备选图库", selection: $shared) {
+                    Text(region.name + "备选").tag(false)
+                    Text("公共图库").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).frame(width: 225)
+                Spacer()
+                TextField("搜索文件名", text: $search).frame(width: 180)
+                Button("导入到" + region.name + "备选") { importImages() }
+                    .disabled(directory == nil)
+            }
+            if !message.isEmpty { Text(message).foregroundColor(.red) }
+            ScrollView {
+                if files.isEmpty { Text(search.isEmpty ? "暂无备选图，可一次导入多张" : "没有匹配的图片").foregroundColor(.secondary).padding() }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 16) {
+                    ForEach(files) { file in
+                        VStack(spacing: 6) {
+                            if let image = AppViewModel.cachedThumbnail(path: file.url.path, maxPixel: 560) {
+                                Image(nsImage: image).resizable().scaledToFit()
+                                    .frame(maxWidth: .infinity).frame(height: 112)
+                                    .background(Color.secondary.opacity(0.06)).cornerRadius(6)
+                            } else {
+                                Text("图片无法读取").frame(height: 112)
+                            }
+                            Text(file.url.deletingPathExtension().lastPathComponent)
+                                .font(.caption).lineLimit(1).truncationMode(.middle).help(file.filename)
+                            if active.count == 1 && active[0].standardizedFileURL.path == file.url.standardizedFileURL.path {
+                                Label("使用中", systemImage: "checkmark.circle.fill").foregroundColor(.green)
+                            } else {
+                                Button("设为当前") { choose(file.url) }
+                                    .accessibilityLabel("设为当前 · " + file.filename)
+                            }
+                        }
+                    }
+                }.padding(.trailing, 8)
+            }
+        }
+        .padding(20).frame(width: 760, height: 610)
+        .onAppear { reloadImported() }
     }
 }

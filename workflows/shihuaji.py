@@ -25,6 +25,7 @@ from workflows.clean_script_engine import (
     pick_showroom_beat,
     select_showcase_ref_images_200,
 )
+from workflows.region_agents import get_region_agent
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -514,6 +515,11 @@ class NarrativeEngine:
             skeleton["role_mode"] = draft["role_mode"]
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
         seed = sum(ord(c) for c in f"{self.ctx.run_id}:{draft['key']}:{item.get('title', '')}")
+        # A regional storefront is sufficient even if the optional shared storefront is empty.
+        # Keep image numbering in sync with the actual upload order for this job.
+        is_three_ref = self.is_three_ref and "storefront" not in get_region_agent(
+            profile.id
+        ).pick_scene_references(seed=seed)
         existing_refs = draft.get("showcase_refs") or item.get("showcase_refs")
         if isinstance(existing_refs, list) and existing_refs:
             showcase_refs = [dict(r) for r in existing_refs if isinstance(r, dict) and r.get("path")]
@@ -566,7 +572,7 @@ class NarrativeEngine:
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 raw,
                 profile,
-                is_three_ref=False if showcase_refs else self.is_three_ref,
+                is_three_ref=False if showcase_refs else is_three_ref,
                 model_id=self.model_id,
             )
             return []
@@ -577,7 +583,7 @@ class NarrativeEngine:
             STAGE2_STORYBOARD_SCHEMA,
             lambda feedback: build_stage2_storyboard_prompt(
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
-                is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
+                is_three_ref=is_three_ref, revision_feedback=feedback, model_id=self.model_id,
                 showcase_refs=showcase_refs, opening_shot=opening_shot, showroom_beat=showroom_beat,
                 showroom_elements=showroom_elements,
             ),
@@ -593,7 +599,7 @@ class NarrativeEngine:
             "opening_shot": opening_shot,
             "opening_shot_id": opening_shot["id"],
             "opening_shot_name": opening_shot["name"],
-            "is_three_ref": self.is_three_ref,
+            "is_three_ref": is_three_ref,
         }
         draft["storyboard"] = storyboard
         await checkpoint()

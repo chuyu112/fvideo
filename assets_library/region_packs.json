@@ -7,10 +7,10 @@
       "exclude_winter_outfits": false,
       "scenes": {
         "storefront": [
-          "assets_library/region_scenes/tw/storefront_台湾台北信义豪华门头.png"
+          "assets_library/region_scenes/tw/alternatives/storefront/拾花集珠寶金色弧形门头.png"
         ],
         "showroom": [
-          "assets_library/region_scenes/tw/showroom_台湾台北信义轻奢展厅.png"
+          "assets_library/region_scenes/tw/alternatives/lobby/拾花集珠寶金色拱顶展厅.png"
         ],
         "clubhouse": [],
         "extra_scenes": []

@@ -21,7 +21,7 @@ enum ReferenceSlot: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .protagonist: return "图1 · 锁定花花五官服装吊坠"
         case .storefront: return "图2 · 锁定拾花集旗舰大楼门头"
-        case .lobby: return "图3 · 锁定3000㎡拱顶大展厅"
+        case .lobby: return "图3 · 锁定展厅参考图"
         case .referenceAudio: return "音频1 · 锁定花花干声（2–30s）"
         }
     }
