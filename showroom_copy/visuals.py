@@ -6,7 +6,7 @@ from collections import Counter
 
 from .catalog import VISUAL, choose
 from .styles import SIMPLIFY
-from .wording import check_wording
+from .wording import check_wording, first_sentence
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -36,8 +36,9 @@ def visual_choice(text, products, used, rng, visual_id=None):
 
 
 def _lines(copy, n):
-    # Choose existing punctuation boundaries, with enough remaining for later beats.
-    cuts = [m.end() for m in re.finditer(r"[。！？!?，,；：…]+[」”’）]*", copy) if m.end() < len(copy)]
+    # Keep the opening in one continuous take even if later sentences need to share a shot.
+    opening_end = len(first_sentence(copy))
+    cuts = [m.end() for m in re.finditer(r"[。！？!?，,；：…]+[」”’）]*", copy) if opening_end <= m.end() < len(copy)]
     sentences = [pos for pos in cuts if re.search(r"[。！？!?][」”’）]*$", copy[:pos])]
     if len(sentences) >= n - 1:
         cuts = sentences

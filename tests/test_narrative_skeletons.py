@@ -170,17 +170,9 @@ def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -
         assert bad not in raw, f"act2_proofs.json 残留风险词：{bad}"
     assert not any(ch.isdigit() for p in proofs for ch in (p["name"] + p["proofAngle"] + p["talkingHint"] + "".join(p["keyClaims"])))
 
-    # Direct-online mode excludes showroom-only cards (44 universal cards rotate with zero repeats)
-    ca_direct = assets.select_act2_proofs_for_batch(
-        proofs, ["ca"] * 44, ["direct_online"] * 44, mode="random", rng=random.Random(7),
-    )
-    assert len({p["id"] for p in ca_direct}) == 44
-    assert all(not p["requiresShowroom"] for p in ca_direct)
-    assert all(a["family"] != b["family"] for a, b in pairwise(ca_direct))
-
     # Any global region (including Canada / Taiwan) can host local showrooms / pop-up exhibitions: all 50 cards unlock!
     ca_all50 = assets.select_act2_proofs_for_batch(
-        proofs, ["ca"] * 50, ["guest_then_spokesperson"] * 50, mode="random", rng=random.Random(9),
+        proofs, ["ca"] * 50, mode="random", rng=random.Random(9),
     )
     assert len({p["id"] for p in ca_all50}) == 50
     assert any(p["requiresShowroom"] for p in ca_all50)
@@ -191,11 +183,7 @@ def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -
         library["skeletons"], 20, mode="random", region_id="ca", rng=random.Random(21),
     )
     assert len({s["assigned_act2_proof"]["id"] for s in batch}) == 20
-    assert all(
-        not s["assigned_act2_proof"]["requiresShowroom"]
-        for s in batch
-        if s["assigned_narrative_mode"] == "direct_online"
-    )
+    assert all("assigned_narrative_mode" not in s for s in batch)
 
 
 @pytest.mark.parametrize(
@@ -1062,33 +1050,27 @@ def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> Non
     assert explicit["request"]["skeleton_start_index"] == 7
 
 
-def test_diversified_direct_online_narrative_mode(library: dict) -> None:
+def test_both_roles_can_use_a_showroom_in_every_market(library: dict) -> None:
+    from workflows.region_agents import CORE_REGION_AGENTS
+
+    for market in CORE_REGION_AGENTS:
+        profile = assets.get_region_profile(market)
+        for role in ("host", "visitor"):
+            skeleton = dict(library["skeletons"][0], role_mode=role)
+            prompt = assets.build_stage1_copywriter_prompt(
+                profile=profile, skeleton=skeleton, library_meta=library, duration=24,
+            )
+            assert "拾花集珠宝可以在全球各地开展厅" in prompt
+            assert "主理人和访客都可以介绍当地展厅" in prompt
+            assert assets.showroom_fact_issue({"title": f"拾花集珠宝在{profile.name}开展厅"}, profile) is None
     tw = assets.get_region_profile("tw")
-
-    # 1. Batch selection diversifies narrative modes (never 6/6 all visitor-only)
-    picked_tw, _ = assets.select_skeletons_for_batch(
-        library["skeletons"], 6, mode="random", region_id="tw", rng=random.Random(7),
-    )
-    modes_tw = {sk["assigned_narrative_mode"] for sk in picked_tw}
-    assert modes_tw == {"direct_online", "guest_then_spokesperson"}
-
-    picked_sg, _ = assets.select_skeletons_for_batch(
-        library["skeletons"], 6, mode="random", region_id="sg", rng=random.Random(7),
-    )
-    assert {sk["assigned_narrative_mode"] for sk in picked_sg} == {"direct_online", "guest_then_spokesperson"}
-
-    picked_ca, _ = assets.select_skeletons_for_batch(
-        library["skeletons"], 6, mode="random", region_id="ca", rng=random.Random(7),
-    )
-    assert sum(sk["assigned_narrative_mode"] == "direct_online" for sk in picked_ca) >= 2
-
     # 2. Host mode introduces Shihuaji freely and allows showroom + live crowd scenes
-    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online", role_mode="host")  # S13
+    sk_direct = dict(library["skeletons"][12], role_mode="host")  # S13
     prompt_direct = assets.build_stage1_copywriter_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
     )
     assert "拾花集珠宝主理人" in prompt_direct
-    assert "也可以大方介绍展厅" in prompt_direct
+    assert "主理人和访客都可以介绍当地展厅" in prompt_direct
     assert "曼谷" not in prompt_direct
     assert "繁體中文" in prompt_direct
     assert "主理人花花视角" in assets.build_narrative_topic_prompt(
@@ -1113,9 +1095,13 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     online_item = dict(direct_item, spokesperson_copy="妳在網路上挑好。" + direct_item["spokesperson_copy"])
     online_item["copywriting"] = assets.combine_skeleton_copy(online_item)
 
-    # Host mode freely permits mentioning showroom (user explicitly confirmed both perspectives can show showroom)
+    assert "禁用词" in assets.showroom_fact_issue(online_item, tw)
+
+    # A host can invite visitors to the showroom.
     with_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")
     with_showroom["copywriting"] = assets.combine_skeleton_copy(with_showroom)
+
+    assert assets.showroom_fact_issue(with_showroom, tw) is None
 
     # Stage 2 storyboard adapts cleanly to host mode with showroom & live crowd scenes
     s2_prompt = assets.build_stage2_storyboard_prompt(
@@ -1123,8 +1109,8 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
         ratio="9:16", is_three_ref=True,
     )
     assert "主理人花花视角" in s2_prompt
-    assert "大厅很多本地素人挑选翡翠" in s2_prompt
-    assert "第一段（0.0–" in s2_prompt and "第二段（" in s2_prompt
+    assert "顾客静默挑货" in s2_prompt
+    assert "【逐镜分镜】" in s2_prompt
     assert "转身镜头" not in s2_prompt
 
 
@@ -1387,7 +1373,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     )
     three_act_item["copywriting"] = assets.combine_skeleton_copy(three_act_item)
     ca = assets.get_region_profile("ca")
-    sk_ca = dict(sk_punch, assigned_narrative_mode="direct_online", role_mode="host", assigned_act2_proof=proof_b)
+    sk_ca = dict(sk_punch, role_mode="host", assigned_act2_proof=proof_b)
     tl = assets.calculate_stage2_timeline(three_act_item)
     act2_len = round(tl["pivot_end_sec"] - tl["guest_end_sec"], 1)
     assert 7.5 <= act2_len <= 11.5, tl

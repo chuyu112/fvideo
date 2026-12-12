@@ -12,7 +12,7 @@ from pathlib import Path
 from .catalog import COPY, choose
 from .styles import SIMPLIFY, TRAD, parse_style
 from .visuals import video_prompt
-from .wording import SHOWROOM_WORDING, check_wording
+from .wording import OPENING_LINE_RULE, SHOWROOM_WORDING, check_wording, opening_issue
 
 ROOT = Path(__file__).resolve().parent
 MARKETS = json.loads((ROOT / "markets.json").read_text())
@@ -146,7 +146,7 @@ def _prompt(batch, brief):
 本地称呼可用{local}。{("有明确报价时才用" + currency + "。") if currency else ""}
 访客用自己的选购体验分享，不能冒充店方接单。
 主理人以店方第一人称接待、帮挑、讲清选款的理由，不假装第一次到店。
-每条都在展厅场景中，口播不必说出展厅二字。先写吸引该市场观众的开头，让人有理由继续听。
+每条都在展厅场景中，口播不必说出展厅二字。{OPENING_LINE_RULE}
 每条围绕分配的思路写一个购买动机，保留关键转折，开头只借语气，不要照搬示例。每个必讲款式都要明确说出名称并融入选购理由，不能把别的品类写成主角。
 自然带出拾花集珠宝。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
 没有本次资料支持的价格、折扣、产地、数量、面积、销量、开幕日期、客户证言、赠品、鉴定及物流承诺均不可编造。
@@ -160,6 +160,8 @@ def _check(text, task):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("没有生成正文")
     check_wording(text)
+    if issue := opening_issue(text):
+        raise ValueError(issue)
     flat = re.sub(r"\s+", "", text.translate(SIMPLIFY))
     for label in task.products:
         for part in label.translate(SIMPLIFY).split("和"):

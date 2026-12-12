@@ -85,6 +85,7 @@ from workflows.clean_script_engine import (
     assign_showroom_beats,
     clamp_host_share_tenths,
 )
+from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -2419,9 +2420,6 @@ def build_studio_router() -> APIRouter:
                 opening_shot = assign_opening_shots(1)[0]
                 sk_regen = dict(picked[0])
                 sk_regen["role_mode"] = role_mode
-                sk_regen["assigned_narrative_mode"] = (
-                    "direct_online" if role_mode == "host" else "guest_then_spokesperson"
-                )
                 draft["skeleton"] = sk_regen
                 draft["role_mode"] = role_mode
                 draft["opening_shot"] = opening_shot
@@ -4977,11 +4975,11 @@ def build_studio_router() -> APIRouter:
                 f"{selection}\n"
                 "【拾花集 2.1 SOP 核心规范】\n"
                 f"- 品牌来源与展厅规则：{SHIHUAJI_BRAND_ORIGIN}{SHIHUAJI_SHOWROOM_RULES}\n"
-                "- 新文案按所选地区生成。口播不要每条都写展厅，也不要把国家名接在「展厅」前面。"
+                "- 新文案按所选地区生成。"
                 "修改已有文案时，以该任务的地区为准，校正写错的地点与面积。\n"
                 "- 品类铁律：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈"
                 "（口播严禁出现爱玉/玉友/买玉/挑好玉/玉石）。\n"
-                "- 活人口播：第一句必须带国家/地区大名，一口气连着说完，不要切成短句或中途停顿；"
+                f"- {SHOWROOM_WORDING}{OPENING_LINE_RULE}"
                 "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
                 "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
                 "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"

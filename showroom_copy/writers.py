@@ -59,7 +59,7 @@ def codex_write(prompt, count):
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError("文案模型超时，请检查连接或使用离线模式。") from exc
         if result.returncode or not out.is_file():
-            msg = "生成失败，请检查 Codex CLI 版本、登录状态和网络。"
+            msg = "生成失败，请检查 Codex CLI 版本、登录状态和连接。"
             if "quota" in result.stderr.lower() or "usage limit" in result.stderr.lower():
                 msg = "文案模型额度不足。"
             raise RuntimeError(msg)
@@ -88,13 +88,12 @@ def offline_write(task, shape, rng, seen):
         if task.role == "host"
         else ("我嚟睇" if locale == "hk" else "我來看" if locale == "tw" else "我来看")
     )
-    lead = f"{market}{brand}，{prefix}{names}。"
+    lead = f"{brand}，{prefix}{names}。"
     for text in (
         opening + clause + body + sample["end"],
         opening + clause + body,
         opening + lead + sample["end"],
         opening + lead,
-        lead + sample["end"],
     ):
         if re.sub(r"\W", "", text) not in seen and len(text) <= task.seconds * 5.6:
             return text

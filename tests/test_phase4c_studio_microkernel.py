@@ -442,7 +442,7 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
     assert not any("四会" in issue or "四會" in issue for issue in fair_issues)
 
 
-def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
+def test_us_showroom_is_allowed_in_both_roles() -> None:
     profile = get_region_profile("美国")
     instruction = build_shihuaji_director_prompt(
         profile=profile,
@@ -454,11 +454,12 @@ def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
         revision_feedback="",
     )
     assert "拱顶大展厅" in instruction
-    assert "禁止把「美国」直接接在「展厅」前面" in instruction
+    assert "拾花集珠宝可以在美国开展厅" in instruction
+    assert "主理人和访客都可以介绍当地展厅" in instruction
     assert "@图片2=美国展厅" not in instruction
     assert "@图片3=美国展厅" not in instruction
     items = build_fallback_sop_items(profile, 3, 28, "9:16")
-    assert all("美国展厅" not in item["copywriting"] for item in items)
+    assert all("美国" in item["hook"] for item in items)
 
 
 def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:

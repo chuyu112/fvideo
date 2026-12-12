@@ -52,7 +52,7 @@ async def test_generated_wording_retries_once_and_blocks_bad_rewrites(tmp_path, 
     from workflows.shihuaji_assets import get_region_profile, showroom_fact_issue
 
     invalid = {field: f"在{phrase}看翡翠"}
-    valid = {field: "自然光下看底子和通透"}
+    valid = {field: "我在台湾挑翡翠原本只想看颜色，换到自然光下看底子和通透才改了主意。"}
     assert "禁用词" in showroom_fact_issue(invalid, get_region_profile("台湾"))
     assert showroom_fact_issue(valid, get_region_profile("台湾")) is None
 

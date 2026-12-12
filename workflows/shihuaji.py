@@ -14,7 +14,7 @@ from weakref import WeakValueDictionary
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
-from showroom_copy.wording import draft_wording_issue
+from showroom_copy.wording import draft_wording_issue, opening_issue
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -65,7 +65,7 @@ from workflows.shihuaji_assets import (
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
     "act2_proof_id", "act2_proof_name", "act2_proof_family",
-    "pivot_device", "focus_category", "narrative_mode", "role_mode",
+    "pivot_device", "focus_category", "role_mode",
     "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
     "creative_brief", "guest_copy", "pivot_line",
     "spokesperson_copy", "cta_keyword", "english_copywriting",
@@ -318,6 +318,8 @@ class NarrativeEngine:
                 issues = validate(item)
                 if issue := draft_wording_issue(item):
                     issues.append(issue)
+                if item.get("copywriting") and (issue := opening_issue(item["copywriting"])):
+                    issues.append(issue)
                 if not issues:
                     return item
                 feedback = "；".join(issues)
@@ -470,9 +472,7 @@ class NarrativeEngine:
             )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
-            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or (
-                "host" if skeleton.get("assigned_narrative_mode") == "direct_online" else "visitor"
-            ))
+            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or "visitor")
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
@@ -480,7 +480,6 @@ class NarrativeEngine:
                 act2_proof_id=act2_proof.get("id"), act2_proof_name=act2_proof.get("name"),
                 act2_proof_family=act2_proof.get("family"),
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
-                narrative_mode="direct_online" if role_mode == "host" else "guest_then_spokesperson",
                 role_mode=role_mode,
                 showroom_elements=draft.get("showroom_elements"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
@@ -727,10 +726,7 @@ async def plan_narrative_batch(
             slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, fast_15s_flags, strict=True
         ):
             sk_copy = dict(skeleton)
-            tpl_role = str(sk_copy.get("roleMode") or "").strip().lower()
-            effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
-            sk_copy["role_mode"] = effective_role
-            sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
+            sk_copy["role_mode"] = role_mode
             if want_fast_15s:
                 sk_copy["fast_15s"] = True
             draft_records.append(
@@ -740,7 +736,7 @@ async def plan_narrative_batch(
                     "region": profile.name,
                     "variant": variant,
                     "region_index": region_idx,
-                    "role_mode": effective_role,
+                    "role_mode": role_mode,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
                     "showroom_elements": showroom_elements,
@@ -828,7 +824,7 @@ async def plan_narrative_batch(
                 "skeleton_family": skeleton.get("family"),
                 "pivot_device": skeleton.get("assigned_pivot_device"),
                 "focus_category": skeleton.get("focus_category"),
-                "narrative_mode": skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
+                "role_mode": draft.get("role_mode", "visitor"),
                 "skeleton_snapshot": skeleton,
                 "market_fit_note": skeleton.get("market_fit_note"),
                 "draft_failed": True,

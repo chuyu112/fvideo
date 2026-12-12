@@ -15,7 +15,7 @@ import random
 from pathlib import Path
 from typing import Any
 
-from showroom_copy.wording import SHOWROOM_WORDING
+from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING
 
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
@@ -845,14 +845,14 @@ def build_clean_stage1_prompt(
         if (isinstance(skeleton, dict) and (skeleton.get("mechanism") or skeleton.get("copyBlueprint") or skeleton.get("hook_guide")))
         else copy_angle
     )
-    tpl_role = str((active_archetype or {}).get("roleMode") or "").strip().lower()
-    effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
-    is_host = effective_role == "host"
+    is_host = role_mode == "host"
+    if active_archetype and active_archetype.get("themeId", "showroom") == "showroom":
+        active_archetype = {**active_archetype, "roleMode": role_mode, "subThemeId": f"showroom.{role_mode}"}
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
 
     drawn_elements: list[dict[str, str]] = []
     if theme_id == "showroom":
-        el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{effective_role}")
+        el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{role_mode}")
         if isinstance(showroom_elements, list) and showroom_elements:
             drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         else:
@@ -916,8 +916,6 @@ def build_clean_stage1_prompt(
         total_types=total_types,
     )
     prefix_section = f"\n\n{prefix}" if prefix else ""
-    from workflows.shihuaji_assets import OPENING_LINE_RULE
-
     opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
     if theme_id == "tvc":
         rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔。{opening_rule}"
@@ -1119,6 +1117,7 @@ def build_clean_stage2_prompt(
 
 {duration_header}
 【逐镜写法】
+- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。
 - 最终 video_prompt 用自然语言。开头一句概括内容，再简述参考用途和全片共用的画面与声音设定，随后单列「【逐镜分镜】」。每镜先写主要画面与运镜，再另起一行写本镜台词。只在各镜头写一遍台词，不另列口播总表，也不在画面描述中复述台词。
 - {model_notes}
 - 格式示例，正式输出使用本条实际画面、时长和定稿：

@@ -46,6 +46,25 @@ class ShowroomTests(unittest.TestCase):
         folder = ROOT.parent / "docs" / "锦蝉母题"
         self.assertEqual(compile_library(folder), LIBRARY)
 
+    def test_opening_requires_a_connected_sentence_and_a_payoff(self):
+        from .visuals import _lines
+        from .wording import first_sentence, opening_issue
+
+        good = "台湾发生了两件大事，第一件是拾花集珠宝的展厅开了，可以买到源头天然翡翠。"
+        for prefix in ("姐姐你好，", "台湾姐姐。", "新加坡姐姐，", "台灣的姐姐們，", "大家好！", "台湾，", "台灣姐姐\n"):
+            self.assertTrue(opening_issue(prefix + good))
+        for empty in ("新加坡发生了一件大事！", "台湾今天有一件非常非常重要的事情我一定要告诉大家。", "我在新加坡买翡翠。"):
+            self.assertTrue(opening_issue(empty))
+        self.assertIsNone(opening_issue(good))
+        self.assertEqual(first_sentence(good + "第二件是……"), good)
+        self.assertEqual(_lines(good + "第二件事也和试戴有关。", 4)[0], good)
+        for example in COPY.values():
+            for locale in example["examples"].values():
+                for role in ("host", "visitor"):
+                    opening = locale[role].replace("{地}", "台灣")
+                    self.assertEqual(first_sentence(opening), opening)
+                    self.assertIsNone(opening_issue(opening), opening)
+
     def test_example(self):
         result = generate(EXAMPLE, seed=18)
         self.assertEqual(len(result), 10)
@@ -97,17 +116,17 @@ class ShowroomTests(unittest.TestCase):
 
     def test_model_review_is_atomic_across_groups(self):
         calls = []
-        intros = ["试圈口", "先问预算", "看看颜色", "今天逛展厅", "选礼物", "戴给自己"]
+        intros = [v["examples"]["zh"]["visitor"].replace("{地}", "新加坡") for v in list(COPY.values())[:6]]
 
         def fake(prompt, count):
             calls.append(prompt)
             which = range(5) if count == 5 else [0 if len(calls) == 2 else 5]
-            return [intros[i] + "。拾花集珠宝的手镯、吊坠和戒指都想试。" for i in which]
+            return [intros[i] + "拾花集珠宝的手镯、吊坠和戒指都想试。" for i in which]
 
         rows = generate(dict(SIMPLE, variants_per_region=6), writer=fake, seed=12)
         self.assertEqual(len(calls), 3)
         self.assertIn("同批文案重复", calls[2])
-        self.assertEqual([_intro(r["copywriting"]) for r in rows], intros)
+        self.assertEqual([_intro(r["copywriting"]) for r in rows], [_intro(i) for i in intros])
 
     def test_old_inputs(self):
         old = {
@@ -242,7 +261,7 @@ class ShowroomTests(unittest.TestCase):
             video_prompt(base, region="新加坡", role="host", products=["窗边展示手镯"], seconds=16)
 
     def test_forbidden_wording_retry_then_stop(self):
-        good = "来拾花集珠宝试手镯、吊坠和戒指。"
+        good = "在新加坡拾花集珠宝把手镯、吊坠和戒指放在一起试戴，才发现浅色最衬我。"
         calls = []
 
         def retry(prompt, count):
@@ -266,8 +285,8 @@ class ShowroomTests(unittest.TestCase):
             if len(calls) == 1:
                 return ["只写手镯", "只写手镯"]
             return [
-                "逛拾花集珠宝，手镯、吊坠、戒指都想试一试。",
-                "先选什么好？拾花集珠宝的手镯、吊坠、戒指值得比较。",
+                "我在新加坡逛拾花集珠宝展厅才发现，单看最亮眼的戒指跟手镯、吊坠搭起来却太抢眼。",
+                "在新加坡送妈妈翡翠最怕尺寸不对，拾花集珠宝的吊坠比手镯和戒指容易挑。",
             ]
 
         rows = generate(dict(SIMPLE, variants_per_region=2, brand_brief="节日送礼"), writer=fake)
@@ -286,7 +305,7 @@ class ShowroomTests(unittest.TestCase):
 
         def repeat(prompt, count):
             calls.append(prompt)
-            return ["试试拾花集珠宝。手镯吊坠戒指都很美。", "试试拾花集珠宝。吊坠手镯戒指怎么挑？"]
+            return ["新加坡拾花集珠宝这两件翡翠摆在一起才看得出哪件更通透。手镯吊坠戒指都很美。", "新加坡拾花集珠宝这两件翡翠摆在一起才看得出哪件更通透。吊坠手镯戒指怎么挑？"]
 
         with self.assertRaisesRegex(ValueError, "重复"):
             generate(dict(SIMPLE, variants_per_region=2), writer=repeat)
@@ -297,7 +316,7 @@ class ShowroomTests(unittest.TestCase):
             self.assertIn("read-only", cmd)
             self.assertIn("新加坡", kwargs["input"])
             Path(cmd[cmd.index("--output-last-message") + 1]).write_text(
-                json.dumps({"copies": ["来拾花集珠宝看看手镯、吊坠和戒指。"]})
+                json.dumps({"copies": ["在新加坡挑翡翠最怕搭错颜色，去拾花集珠宝把手镯、吊坠和戒指一起试就清楚了。"]})
             )
             return subprocess.CompletedProcess(cmd, 0)
 
