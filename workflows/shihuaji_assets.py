@@ -1721,14 +1721,19 @@ def build_shihuaji_director_prompt(
         f"「{c['name']}」（{c['signal']}）" for c in get_region_codenames(profile)
     )
     variant_list_str = ", ".join(str(v) for v in target_variants)
-    market_guard = (
-        f"【{profile.name}展厅】访客分享选款体验，主理人展示货品并帮顾客试戴。"
-        "只用已确认的展厅信息，不拼接国家名与展厅，不编造门店、地址或行程。"
-    )
-    if profile.id in {"th", "tw", "hk"}:
-        market_guard += f"展厅在{profile.showroom_location}。"
-    if profile.id == "tw":
-        market_guard += TAIWAN_COPY_RULE
+    if profile.id == "th":
+        market_guard = f"展厅在{profile.showroom_location}，访客视角主打曼谷到店逛展。"
+    elif profile.id in {"tw", "hk"}:
+        market_guard = f"展廳在{profile.showroom_location}。"
+        if profile.id == "tw":
+            market_guard += TAIWAN_COPY_RULE
+    elif profile.id == "global":
+        market_guard = "面向全球华人，只提已确认的展厅信息，不编造门店、地址或行程。"
+    else:
+        market_guard = (
+            f"禁止把「{profile.name}」直接接在「展厅」前面。"
+            "地区名用于称呼当地顾客，不编造当地门店、地址或行程。"
+        )
     slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
     timeline_guide = build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
