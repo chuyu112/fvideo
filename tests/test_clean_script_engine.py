@@ -320,9 +320,9 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
         sanitize_stage1_copy,
     )
 
-    # Curated source corpus keeps exact 99 valid finished-jade scripts (zero rough-stone/gambling)
+    # Finished-jade corpus after dropping the raw-stone entry and adding three recovered scripts.
     corpus = load_hit_originals_101()
-    assert len(corpus) == 99
+    assert len(corpus) == 101
     corpus_text = "\n".join(str(e.get("text") or "") for e in corpus)
     assert "幾百公斤小料子" not in corpus_text and "赌一把" not in corpus_text
     assert "老苏" not in corpus_text and "老蘇" not in corpus_text
