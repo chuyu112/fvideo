@@ -228,6 +228,35 @@ class ShowroomTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _check("我第一次来逛拾花集手镯吊坠戒指", replace(t, role="host"))
 
+    def test_wording_applies_to_spoken_text_and_shot_directions(self):
+        base = "拾花集珠宝的手镯、吊坠、戒指，在自然光下看底子和通透。"
+        task = plan(SIMPLE)[0]
+        self.assertEqual(_check(base, task), base)
+        for phrase in ("线上", "网络", "网上", "窗边", "線上", "網絡", "網路", "網上", "窗邊", "窗 邊", "网\u200b上"):
+            with self.subTest(phrase=phrase):
+                with self.assertRaisesRegex(ValueError, "禁用词"):
+                    _check(base + phrase, task)
+                with self.assertRaisesRegex(ValueError, "禁用词"):
+                    video_prompt(base + phrase, region="新加坡", role="host", products=["手镯"], seconds=16)
+        with self.assertRaisesRegex(ValueError, "禁用词"):
+            video_prompt(base, region="新加坡", role="host", products=["窗边展示手镯"], seconds=16)
+
+    def test_forbidden_wording_retry_then_stop(self):
+        good = "来拾花集珠宝试手镯、吊坠和戒指。"
+        calls = []
+
+        def retry(prompt, count):
+            calls.append(prompt)
+            return ["网上挑款。" + good if len(calls) == 1 else good]
+
+        result = generate(SIMPLE, writer=retry, with_prompts=True)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("禁用词", calls[1])
+        self.assertEqual(result[0]["copywriting"], good)
+        self.assertNotIn("网上", result[0]["video_prompt"])
+        with self.assertRaisesRegex(ValueError, "禁用词"):
+            generate(SIMPLE, writer=lambda *_: ["窗边试戴。" + good])
+
     def test_retry_selection_and_privacy(self):
         calls = []
 

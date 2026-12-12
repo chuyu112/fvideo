@@ -43,3 +43,34 @@ def test_natural_light_does_not_require_a_window():
     for pool in (SHOWROOM_SCENE_ELEMENTS, SHOWROOM_INTERACTION_BEATS):
         assert any("自然光下看底子和通透" in item["name"] for item in pool)
         assert all("窗边" not in str(item) for item in pool)
+
+
+@pytest.mark.parametrize("field, phrase", [("title", "線上"), ("copywriting", "网络"), ("video_prompt", "窗邊")])
+async def test_generated_wording_retries_once_and_blocks_bad_rewrites(tmp_path, field, phrase):
+    from unittest.mock import AsyncMock
+
+    from workflows.shihuaji_assets import get_region_profile, showroom_fact_issue
+
+    invalid = {field: f"在{phrase}看翡翠"}
+    valid = {field: "自然光下看底子和通透"}
+    assert "禁用词" in showroom_fact_issue(invalid, get_region_profile("台湾"))
+    assert showroom_fact_issue(valid, get_region_profile("台湾")) is None
+
+    execute = AsyncMock()
+    ctx = SimpleNamespace(
+        run_id="test", state={}, executor=SimpleNamespace(execute=execute),
+        store=SimpleNamespace(emit_trace=AsyncMock()), budget=None,
+    )
+    engine = shihuaji.NarrativeEngine(ctx, {"visualSplit": {}}, tmp_path)
+
+    def run_stage():
+        return engine._stage("draft", "生成", {}, lambda feedback: "重写" + feedback, lambda _: [], {}, AsyncMock())
+
+    execute.side_effect = [SimpleNamespace(status="completed", data=data) for data in (invalid, valid)]
+    assert await run_stage() == valid
+    assert execute.await_count == 2
+    assert "禁用词" in execute.await_args.args[0].payload["prompt"]
+    execute.side_effect = [SimpleNamespace(status="completed", data=invalid) for _ in range(2)]
+    with pytest.raises(shihuaji.NarrativeDraftError, match="禁用词"):
+        await run_stage()
+    assert execute.await_count == 4

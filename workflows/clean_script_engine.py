@@ -15,6 +15,8 @@ import random
 from pathlib import Path
 from typing import Any
 
+from showroom_copy.wording import SHOWROOM_WORDING
+
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
 _REF200_CACHE: tuple[float, list[dict[str, str]]] | None = None
@@ -938,7 +940,8 @@ def build_clean_stage1_prompt(
 
 【写作抓手与极简底线（仅此一次）】
 {rule1}
-2. 唯一底线：品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
+2. {SHOWROOM_WORDING}
+品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
 3. 输出 JSON：先写 title 和整篇 copywriting，再按自然句界原样拆为 guest_copy / pivot_line / spokesperson_copy（三段直拼等于 copywriting）；附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）及 english_copywriting（按自然短句 1 对 1 对应的精简电影感英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry）。"""
 
 
@@ -1093,6 +1096,7 @@ def build_clean_stage2_prompt(
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
     return f"""第 3 步 视频提示词。你是【{profile.name}万事通 Agent】，为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 {region_block}
+{SHOWROOM_WORDING}
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}

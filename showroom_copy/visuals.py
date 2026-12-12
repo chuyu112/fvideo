@@ -6,6 +6,7 @@ from collections import Counter
 
 from .catalog import VISUAL, choose
 from .styles import SIMPLIFY
+from .wording import check_wording
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -69,6 +70,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         or not region.strip()
     ):
         raise ValueError("分镜需要定稿、身份、款式和有效时长")
+    check_wording(copy)
     chosen = visual_choice(
         copy,
         products,
@@ -131,4 +133,4 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
 
         intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{line}」")
     intro.append(f"{seconds - 1}–{seconds} 秒　保持末镜构图，花花闭唇自然微笑，无台词。")
-    return "\n\n".join(intro)
+    return check_wording("\n\n".join(intro))

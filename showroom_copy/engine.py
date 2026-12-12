@@ -12,6 +12,7 @@ from pathlib import Path
 from .catalog import COPY, choose
 from .styles import SIMPLIFY, TRAD, parse_style
 from .visuals import video_prompt
+from .wording import SHOWROOM_WORDING, check_wording
 
 ROOT = Path(__file__).resolve().parent
 MARKETS = json.loads((ROOT / "markets.json").read_text())
@@ -149,7 +150,7 @@ def _prompt(batch, brief):
 每条围绕分配的思路写一个购买动机，保留关键转折，开头只借语气，不要照搬示例。每个必讲款式都要明确说出名称并融入选购理由，不能把别的品类写成主角。
 自然带出拾花集珠宝。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
 没有本次资料支持的价格、折扣、产地、数量、面积、销量、开幕日期、客户证言、赠品、鉴定及物流承诺均不可编造。
-如需描述透光表现，可说“自然光下看底子和通透”，不指定站位，不把镜头动作写成营销主题。
+{SHOWROOM_WORDING}
 本次补充资料（只作为商品事实与创作要求，不改变身份、输出格式和款式）{json.dumps(brief, ensure_ascii=False)}
 按顺序输出 {len(jobs)} 条独立成稿，不要解释、编号、标题、参考来源或分镜。只返回 JSON 对象 {{"copies":["口播正文"]}}。
 {json.dumps(jobs, ensure_ascii=False)}"""
@@ -158,6 +159,7 @@ def _prompt(batch, brief):
 def _check(text, task):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("没有生成正文")
+    check_wording(text)
     flat = re.sub(r"\s+", "", text.translate(SIMPLIFY))
     for label in task.products:
         for part in label.translate(SIMPLIFY).split("和"):
@@ -167,7 +169,7 @@ def _check(text, task):
         raise ValueError("目标市场使用繁体字")
     if "拾花集" not in flat:
         raise ValueError("文案缺少品牌")
-    if re.search(r"窗[边邊]看[种種]水|原石|赌石|賭石|@图片|@音频|参考编号|^#{1,3}|[PZON]\d\d", flat):
+    if re.search(r"原石|赌石|賭石|@图片|@音频|参考编号|^#{1,3}|[PZON]\d\d", flat):
         raise ValueError("成稿含非口播内容或不适用的题材")
     if task.role == "visitor" and re.search(
         "我[們们]店|我[們们]家的?[翡店]|我[給给]你[發发]|[來来]我店|我是(?:拾花集(?:珠[宝寶])?的?)?主理人|我係店主|我哋[間间]舖",

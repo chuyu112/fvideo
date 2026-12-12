@@ -14,6 +14,7 @@ from weakref import WeakValueDictionary
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
+from showroom_copy.wording import draft_wording_issue
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -315,6 +316,8 @@ class NarrativeEngine:
                     raise ValueError("模型未返回有效结果")
                 item = dict(result.data)
                 issues = validate(item)
+                if issue := draft_wording_issue(item):
+                    issues.append(issue)
                 if not issues:
                     return item
                 feedback = "；".join(issues)
@@ -336,6 +339,8 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         if "topic" in draft:
+            if issue := draft_wording_issue(draft["topic"]):
+                raise NarrativeDraftError(issue)
             return draft["topic"]
         if "copy" in draft:
             # Older checkpoints already persisted both the topic and the copy together.
@@ -377,7 +382,7 @@ class NarrativeEngine:
             t0 = time.monotonic()
             draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
             if topic is None:
-                # 2-step fast path: 一遍直出不打回重审（仅静默顺掉机械小错、校验三段非空，出来什么就是什么）
+                # Two-step path. Check narration, speaker and shared wording before saving.
                 def _clean_and_accept_stage1(candidate: dict[str, Any]) -> list[str]:
                     candidate.update(sanitize_stage1_copy(candidate, profile))
                     if not all(str(candidate.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
@@ -485,6 +490,8 @@ class NarrativeEngine:
             await checkpoint()
 
         item = draft["copy"]
+        if issue := draft_wording_issue(item):
+            raise NarrativeDraftError(issue)
         if not draft.get("history_written"):
             lock = _history_locks.setdefault((self.workspace.resolve(), skeleton["id"]), asyncio.Lock())
             async with lock:
@@ -506,9 +513,13 @@ class NarrativeEngine:
         draft: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
-        if "storyboard" in draft:
-            return draft["storyboard"]
         item = draft["copy"]
+        if issue := draft_wording_issue(item):
+            raise NarrativeDraftError(issue)
+        if "storyboard" in draft:
+            if issue := draft_wording_issue(draft["storyboard"]):
+                raise NarrativeDraftError(issue)
+            return draft["storyboard"]
         profile = get_region_profile(draft["region"])
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
