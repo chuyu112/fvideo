@@ -531,9 +531,9 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
     },
     {
         "id": "window_natural_light",
-        "name": "窗边自然光看货",
-        "copy_hint": "强调把翡翠拿到展厅落地窗边自然光下细看真实水头、起胶与厚薄，不靠强灯滤镜。",
-        "visual_guide": "展厅落地窗边自然日光看货特写，手托翡翠在自然光下清晰展现真实通透水头与底子细节。",
+        "name": "自然光下看底子和通透",
+        "copy_hint": "自然光下看底子和通透，不靠强灯或滤镜。",
+        "visual_guide": "展厅内手托翡翠，近景拍出自然光下的底子和通透度。",
     },
     {
         "id": "appraiser_eval",
@@ -626,9 +626,9 @@ def pick_showroom_elements(
 SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
     {
         "id": "tray_and_window_light",
-        "name": "展柜挑货与窗边看种水",
-        "copy_hint": "画面重点围绕展柜满盘挑翡翠、窗边自然光下细看种水与大厅选货氛围，无需提喝茶。",
-        "guide": "重点穿插展柜满盘挑翡翠、窗边自然光下细看起光水头、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
+        "name": "展柜挑货，自然光下看底子和通透",
+        "copy_hint": "画面重点围绕展柜满盘挑翡翠、自然光下看底子和通透、大厅选货氛围，无需提喝茶。",
+        "guide": "重点穿插展柜满盘挑翡翠、自然光下看底子和通透、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
     },
     {
         "id": "tryon_and_cert",
@@ -1020,7 +1020,7 @@ def build_clean_stage2_prompt(
         chosen_beat = pick_showroom_beat(
             seed=sum(ord(c) for c in f"beat:{item.get('title') or '1'}")
         )
-    beat_name = str(chosen_beat.get("name") or "展柜挑货与窗边看种水")
+    beat_name = str(chosen_beat.get("name") or "展柜挑货，自然光下看底子和通透")
     beat_guide = str(chosen_beat.get("guide") or "")
 
     if theme_id == "tvc":
@@ -1030,7 +1030,7 @@ def build_clean_stage2_prompt(
     elif is_host:
         scene_guide = f"主理人花花视角：花花介绍拾花集珠宝及展厅（{lobby_tag}），穿插顾客静默挑货、服务员用托盘和手势展示翡翠、花花单人迎镜介绍。"
     else:
-        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声）、大厅素人选货等活人画面。"
+        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠、大厅素人选货等活人画面。"
 
     interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
     active_elements = (
@@ -1097,7 +1097,7 @@ def build_clean_stage2_prompt(
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}
 - 可以有迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
-- 配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
+- 除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
 
 【画面与场景编排】
 - {opening_line}
