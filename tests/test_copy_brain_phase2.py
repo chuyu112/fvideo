@@ -509,8 +509,8 @@ async def test_reflection_hybrid_and_auto_modes_and_safety_block(tmp_path: Path)
     assert len(unsafe_prov.calls) == 3  # initial + 2 safety retries
     assert store.current_playbook_version() == "v0001"
 
-    # Verify validate_playbook_proposal directly catches both forbidden terms
-    assert validate_playbook_proposal("拾花集 广东源头", cfg)
+    # 广东/四会源头 is no longer a playbook red line. Jade mix-up still is.
+    assert not validate_playbook_proposal("拾花集 广东源头", cfg)
     assert validate_playbook_proposal("拾花集 和田玉", cfg)
     assert not validate_playbook_proposal("# OK\n拾花集珠宝缅甸源头翡翠。", cfg)
 

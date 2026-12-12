@@ -875,11 +875,10 @@ def build_clean_stage1_prompt(
             else "（本条未抽中茶台，无需提喝茶，聚焦上面抽中的展厅要素即可）"
         )
         showroom_pool_block = (
-            f"\n\n【本条展厅必写核心 + 随机抽中的 {len(drawn_elements)} 个展厅要素】\n"
-            f"- 必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」（至少 1 处），"
-            f"把当地专营翡翠展厅稀缺的诱惑力直接说出口，绝不能只含糊写成「进门 / 展柜 / 来拾花集」！\n"
+            f"\n\n【本条可选的 {len(drawn_elements)} 个展厅要素】\n"
+            f"口播不必每条都写展厅。只有这条本来就要写到店逛展时，才把下面的要素揉进聊天。\n"
             f"{el_lines}\n"
-            f"- 融入方式：自然把上述 {len(drawn_elements)} 个要素揉进真人聊天里{tea_note}。"
+            f"- 融入方式：需要写逛展时，自然带出上述要素{tea_note}。"
         )
 
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
@@ -915,12 +914,15 @@ def build_clean_stage1_prompt(
         total_types=total_types,
     )
     prefix_section = f"\n\n{prefix}" if prefix else ""
+    from workflows.shihuaji_assets import OPENING_LINE_RULE
+
+    opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
     if theme_id == "tvc":
-        rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔；开头自然带出地区大名（{opening_markers}）。"
+        rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔。{opening_rule}"
     elif theme_id == "drama":
-        rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客；自然带出地区大名（{opening_markers}）。"
+        rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客。{opening_rule}"
     else:
-        rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，正文必须明确说出「翡翠展厅 / 拾花集珠宝展厅」并自然融入本条抽中的展厅要素，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
+        rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，聚焦短视频获客留资。口播不必每条都写展厅。{opening_rule} 提不提「专柜」顺其自然。"
 
     return f"""{hdr}{prefix_section}
 

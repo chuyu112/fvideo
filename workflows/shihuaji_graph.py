@@ -55,7 +55,6 @@ from workflows.shihuaji_assets import (
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
     estimate_copywriting_duration_sec,
-    get_master_template,
     get_region_profile,
     huahua_speaker_issue,
     is_cantonese_profile,
@@ -228,8 +227,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         ratio = normalize_ratio(model_id, str(ctx.state.get("ratio") or "9:16"))
         model_name = str(LIBTV_MODELS[model_id]["name"])
         brand_brief = str(ctx.state.get("brand_brief") or "")
-        template_id = str(ctx.state.get("template_id") or "").strip()
-        direct_load_tw = bool(ctx.state.get("direct_load_taiwan_template", True))
         use_fallback = bool(ctx.state.get("use_fallback_planner", False))
 
         llm_model = str(ctx.state.get("llm_model") or DEFAULT_LLM_MODEL)
@@ -241,54 +238,10 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             skill_doc = skill_loader.activate("shihuaji_21_sop").render_for_context()
         except Exception:
             skill_doc = ""
-        master_tpl = get_master_template(template_id) if template_id else None
         draft_sem = asyncio.Semaphore(4)
-
-        async def _direct_item(region_name: str, r_idx: int) -> dict[str, Any] | None:
-            profile = get_region_profile(region_name)
-
-            # 0-latency verified Taiwan master template load when no overrides requested
-            tpl_dur = int(master_tpl["duration"]) if master_tpl is not None else max_dur_cap
-            dur_compatible = (min_dur <= tpl_dur <= max_dur_cap) if auto_duration else (abs(max_dur_cap - tpl_dur) <= 2)
-            if (
-                master_tpl is not None
-                and direct_load_tw
-                and profile.id == "tw"
-                and variants == 1
-                and not brand_brief.strip()
-                and dur_compatible
-            ):
-                direct_item = {
-                    "region": profile.name,
-                    "variant": 1,
-                    "duration": tpl_dur,
-                    "title": f"[{master_tpl['id']}] {master_tpl['title']}",
-                    "hook": master_tpl["hook"],
-                    "copywriting": master_tpl["copywriting"],
-                    "video_prompt": sync_prompt_duration_spec(master_tpl["video_prompt"], tpl_dur),
-                    "template_id": master_tpl["id"],
-                }
-                if not showroom_fact_issue(direct_item, profile):
-                    note = f"0秒直载已验证 2.1 台湾终版母版 [{master_tpl['id']}]（{tpl_dur}s）"
-                    await ctx.store.emit_trace(
-                        ctx.run_id,
-                        "studio_stage",
-                        node_name=f"draft_r{r_idx}",
-                        detail={"message": f"【{profile.name}】{note}"},
-                    )
-                    return direct_item
-            return None
-
-        direct_items = {
-            index: item for index, region in enumerate(regions)
-            if (item := await _direct_item(region, index + 1)) is not None
-        }
 
         async def _draft_single_region(region_name: str, r_idx: int) -> tuple[str, list[dict[str, Any]], str]:
             profile = get_region_profile(region_name)
-            if direct := direct_items.get(r_idx - 1):
-                return profile.name, [direct], f"0秒直载已验证 2.1 台湾终版母版 [{direct['template_id']}]"
-
             if use_fallback:
                 items = build_fallback_sop_items(
                     profile,
@@ -298,10 +251,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                     auto_duration=auto_duration,
                     min_duration=min_dur,
                 )
-                if master_tpl is not None:
-                    for it in items:
-                        it["title"] = f"[{master_tpl['id']}→{profile.name}] {it['title'][:28]}"
-                        it["template_id"] = master_tpl["id"]
                 return profile.name, items, f"拾花集 2.1 SOP 离线确定性模板通过（共 {len(items)} 条差异化脚本）"
 
             variant_chunks = [
@@ -323,14 +272,13 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                 async with draft_sem:
                     for attempt in range(1, 3):
                         round_hint = "（第 2 轮 SOP 质检精修）" if feedback else ""
-                        tpl_hint = f"（母版 {template_id}）" if template_id else ""
                         await ctx.store.emit_trace(
                             ctx.run_id,
                             "studio_stage",
                             node_name=f"draft_r{r_idx}_c{c_idx}",
                             detail={
                                 "message": (
-                                    f"FMcore 路由 [{llm_label}] 正在按拾花集 2.1 SOP{tpl_hint} "
+                                    f"FMcore 路由 [{llm_label}] 正在按拾花集 2.1 SOP "
                                     f"为【{profile.name}】创作独立活人口播与分镜{progress_tag}{round_hint}…"
                                 )
                             },
@@ -342,7 +290,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             ratio=ratio,
                             brand_brief=brand_brief,
                             model_name=model_name,
-                            master_tpl=master_tpl,
                             revision_feedback=feedback,
                             skill_doc=skill_doc,
                             variant_numbers=chunk_variants,
@@ -376,8 +323,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             it["region"] = profile.name
                             if i_pos < len(chunk_variants):
                                 it["variant"] = chunk_variants[i_pos]
-                            if master_tpl is not None:
-                                it["template_id"] = master_tpl["id"]
                             if auto_duration:
                                 est_dur = estimate_copywriting_duration_sec(
                                     str(it.get("copywriting") or ""),
@@ -460,8 +405,8 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
             return profile.name, all_items, "；".join(notes[:2]) or "拾花集 2.1 SOP 质检通过"
 
         plan_t0 = time.monotonic()
-        if not use_fallback and ctx.state.get("two_stage_copy", True) and len(direct_items) < len(regions):
-            results = await plan_narrative_batch(ctx, regions, variants, direct_items, render_videos)
+        if not use_fallback and ctx.state.get("two_stage_copy", True):
+            results = await plan_narrative_batch(ctx, regions, variants, render_videos)
         else:
             results = await asyncio.gather(
                 *[_draft_single_region(r, i) for i, r in enumerate(regions, start=1)]

@@ -545,7 +545,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     }
     cleaned = sanitize_stage1_copy(raw, sg)
     assert "家人们" not in cleaned["copywriting"] and "A货" not in cleaned["copywriting"]
-    assert "888" not in cleaned["copywriting"] and "八八八" in cleaned["copywriting"]
+    assert "888" in cleaned["copywriting"]
     assert "拾花集珠宝，拾花集里，拾美好。" in cleaned["spokesperson_copy"]
 
 
@@ -598,7 +598,8 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
         duration=24,
         showroom_elements=chosen,
     )
-    assert "必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」" in p_s1
+    assert "翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅" not in p_s1
+    assert "口播不必每条都写展厅" in p_s1
     assert "批量现货横比" in p_s1
     assert "鉴定师鉴定评估" in p_s1
     assert "镶嵌师傅定制" in p_s1

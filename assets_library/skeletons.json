@@ -273,18 +273,7 @@
     "city": "留地区或口令发最新翡翠图册",
     "category": "留喜欢的品类词发对应翡翠画册"
   },
-  "forbiddenClauses": [
-    "广东源头",
-    "廣東源頭",
-    "四会源头",
-    "四會源頭",
-    "免费",
-    "免費",
-    "省一半",
-    "同款",
-    "线上下单",
-    "网购"
-  ],
+  "forbiddenClauses": [],
   "guestSegmentForbiddenSignals": [
     "花花",
     "留言",

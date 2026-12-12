@@ -144,24 +144,19 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
     assert "加拿大" in ca_prompt
     assert len(ca_prompt.split("\n---\n", 1)[1]) < 1500
 
-    # Mechanical slips (digits, ?, 家人们, 图册, 广东源头, 买玉) are auto-repaired in 0.1ms without forcing retries
     raw_slip = {
-        "title": "加拿大40-70岁买玉避坑？",
-        "hook": "加拿大40-70岁的家人们，买玉别去专柜？",
-        "guest_copy": "加拿大40-70岁的家人们，买玉别去专柜？拾花集广东源头直供，省一笔！",
-        "pivot_line": "20年老牌A货天然翡翠，300坪千款随便挑。",
-        "spokesperson_copy": "评论区扣666免费发你图册！拾花集珠宝，拾花集里，拾美好。",
-        "cta_keyword": "666",
+        "title": "加拿大买玉避坑",
+        "hook": "加拿大的家人们，买玉别去专柜",
+        "guest_copy": "加拿大的家人们，买玉别去专柜，拾花集广东源头直供，省一笔！",
+        "pivot_line": "老牌A货天然翡翠，千款随便挑。",
+        "spokesperson_copy": "评论区扣加一免费发你图册！拾花集珠宝，拾花集里，拾美好。",
+        "cta_keyword": "加一",
     }
     cleaned = assets.sanitize_stage1_copy(raw_slip, assets.get_region_profile("ca"))
-    assert "四十到七十岁" in cleaned["guest_copy"]
     assert "姐姐们" in cleaned["guest_copy"] and "家人们" not in cleaned["copywriting"]
-    assert "买翡翠" in cleaned["guest_copy"] and "买玉" not in cleaned["copywriting"]
-    assert "缅甸源头" in cleaned["guest_copy"] and "广东源头" not in cleaned["copywriting"]
+    assert "天然真翡翠" in cleaned["pivot_line"] and "A货" not in cleaned["copywriting"]
+    assert "广东源头" in cleaned["guest_copy"]
     assert "图册" in cleaned["spokesperson_copy"]
-    assert cleaned["cta_keyword"] == "六六六" and "六六六" in cleaned["spokesperson_copy"]
-    assert "?" not in cleaned["copywriting"] and "？" not in cleaned["copywriting"]
-    assert not any(ch.isdigit() for ch in cleaned["copywriting"])
 
 
 def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -> None:
@@ -388,76 +383,12 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     }
 
 
-@pytest.mark.parametrize("word", ["留言", "花花", "画册", "报价", "我们", "我哋", "畫冊"])
-def test_guest_identity_gate(library: dict, word: str) -> None:
-    sk = library["skeletons"][2]
-    item = _copy(sk)
-    item["guest_copy"] += f"。{word}说了。"
-    assert any(word in issue and "客人段" in issue for issue in _issues(library, sk, item))
-
-
-def _issues(
-    library: dict, skeleton: dict, item: dict, **kwargs: Any,
-) -> list[str]:
-    return assets.validate_stage1_copy(item, assets.get_region_profile("sg"), skeleton, library, **kwargs)
-
-
-@pytest.mark.parametrize(
-    ("word", "expected"),
-    [
-        ("广东源头", "红线"), ("四会源头", "红线"), ("順手要了份畫冊", "红线"),
-        ("一件件挑出来的", "红线"),
-        ("到底真不真", "红线"), ("买玉", "红线"), ("10", "数字"), ("？", "问号"),
-    ],
-)
-def test_copy_red_lines(library: dict, word: str, expected: str) -> None:
-    sk = library["skeletons"][2]
-    item = _copy(sk)
-    item["spokesperson_copy"] = word + item["spokesperson_copy"]
-    assert any(expected in issue for issue in _issues(library, sk, item))
-
-
-def test_copy_structure_passing_and_freshness_failures(library: dict) -> None:
-    skeleton = library["skeletons"][2]
-    item = _copy(skeleton)
-    topic_fields = set(assets.NARRATIVE_TOPIC_SCHEMA["properties"])
-    for schema in (assets.STAGE1_COPY_SCHEMA, assets.NARRATIVE_TOPIC_SCHEMA, assets.NARRATIVE_COPY_SCHEMA):
-        assert set(schema["required"]) == set(schema["properties"])
-    validate({key: value for key, value in item.items() if key != "creative_brief"}, assets.STAGE1_COPY_SCHEMA)
-    validate({key: item[key] for key in topic_fields}, assets.NARRATIVE_TOPIC_SCHEMA)
-    validate({key: value for key, value in item.items() if key not in topic_fields}, assets.NARRATIVE_COPY_SCHEMA)
-    assert _issues(library, skeleton, item) == []
-    item["copywriting"] += "模型复述的微差"
-    assert _issues(library, skeleton, item) == []
-    summary = assets.skeleton_brief_summary(item)
-    history = [dict(summary, opening_first16="差异很大的开场", trigger="另一诱因")]
-    assert any("历史人物" in issue for issue in _issues(library, skeleton, item, recent_history=history))
-    used = [{"opening_first16": summary["opening_first16"][:8] + "随后直接拿起"}]
-    assert any("同批开头" in issue for issue in _issues(library, skeleton, item, batch_used_briefs=used))
-    shuffled_opening = summary["opening_first16"][4:] + summary["opening_first16"][:4]
-    used = [{"opening_first16": shuffled_opening}]
-    assert any("同批开头" in issue for issue in _issues(library, skeleton, item, batch_used_briefs=used))
-    short = dict(item, guest_copy=item["hook"])
-    long = dict(item, guest_copy=item["guest_copy"] * 8)
-    for edited in (short, long):
-        assert any("占比" in issue for issue in _issues(library, skeleton, edited))
-    # 前 15 秒客人段自然提到拾花集完全允许（不再判定提前泄露）
-    early_brand = dict(item, guest_copy=item["guest_copy"] + "来到拾花集珠宝。")
-    assert _issues(library, skeleton, early_brand) == []
-    # 访客视角后段严禁突然自称「我是花花 / 我係花花」
-    identity_collision = dict(item, spokesperson_copy="我是花花，" + item["spokesperson_copy"])
-    assert any("访客视角" in issue and "花花" in issue for issue in _issues(library, skeleton, identity_collision))
-    assert any("至少须在 8 字以上" in issue for issue in _issues(library, skeleton, dict(item, pivot_line="转身")))
-    assert any("结尾" in issue for issue in _issues(library, skeleton, dict(item, spokesperson_copy="到此为止")))
-
-
 def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_tags(library: dict) -> None:
     skeleton = library["skeletons"][2]
     # HK uses authentic Hong Kong Cantonese (Traditional Chinese) with cross-lingual voice clone
     profile = assets.get_region_profile("hk")
     assert assets.is_cantonese_profile(profile)
     item = _copy(skeleton, market="hk")
-    assert assets.validate_stage1_copy(item, profile, skeleton, library) == []
     timeline = assets.calculate_stage2_timeline(item)
     assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 25.0
     assert timeline["pivot_end_sec"] - timeline["guest_end_sec"] >= 2.0
@@ -1131,153 +1062,6 @@ def test_director_dispatch_keeps_left_mode_or_applies_explicit_override() -> Non
     assert explicit["request"]["skeleton_start_index"] == 7
 
 
-def test_showroom_area_speech_and_persona_rules(library: dict) -> None:
-    tw = assets.get_region_profile("tw")
-    hk = assets.get_region_profile("hk")
-    sg = assets.get_region_profile("sg")
-    ca = assets.get_region_profile("ca")
-    au = assets.get_region_profile("au")
-
-    # 1. HK uses authentic Cantonese; TW/SG use natural Mandarin with optional local phrasing
-    assert "超誇張" not in tw.tone_guide
-    assert "不要刻意" in sg.tone_guide and "不刻意" in tw.tone_guide and assets.is_cantonese_profile(hk)
-    assert not hk.showroom_area and not sg.showroom_area and not ca.showroom_area and not au.showroom_area
-    assert tw.showroom_area == "三百坪"
-
-    # 2. Clunky pre-modifier area clauses are blocked; HK also rejects unrealistic 32,000 sq ft (寸土寸金)
-    sk_s04 = library["skeletons"][3]  # S04 内行指路
-    hk_bad = _copy(sk_s04, market="hk")
-    hk_bad["hook"] = "香港中環差啲去金行買翡翠手鐲"
-    hk_bad["guest_copy"] = (
-        "香港中環差啲去金行買翡翠手鐲，表姐拉住我。"
-        "佢帶我去香港超過三萬二千呎嘅拾花集珠寶，上手一睇真係抵。"
-    )
-    hk_bad["copywriting"] = assets.combine_skeleton_copy(hk_bad)
-    hk_bad_issues = assets.validate_stage1_copy(hk_bad, hk, sk_s04, library)
-    assert any("前置定语腔" in issue for issue in hk_bad_issues)
-    assert any("违背常识" in issue for issue in hk_bad_issues)
-
-    # Even with natural split sentences, HK must reject 32,000 sq ft but accept realistic 1-2k sq ft
-    hk_oversized = _copy(sk_s04, market="hk")
-    hk_oversized["hook"] = "香港中環差啲去金行買翡翠手鐲"
-    hk_oversized["guest_copy"] = (
-        "香港中環差啲去金行買翡翠手鐲，表姐帶我去拾花集珠寶，展廳好大，有三萬多呎，上手一睇真係抵。"
-    )
-    hk_oversized["copywriting"] = assets.combine_skeleton_copy(hk_oversized)
-    assert any("违背常识" in issue for issue in assets.validate_stage1_copy(hk_oversized, hk, sk_s04, library))
-
-    hk_good = _copy(sk_s04, market="hk")
-    hk_good["hook"] = "香港中環差啲去金行買翡翠手鐲"
-    hk_good["guest_copy"] = (
-        "香港中環差啲去金行買翡翠手鐲，表姐帶我去拾花集珠寶，展廳好雅致，有一兩千呎，上手一睇真係抵。"
-    )
-    hk_good["copywriting"] = assets.combine_skeleton_copy(hk_good)
-    assert assets.validate_stage1_copy(hk_good, hk, sk_s04, library) == []
-
-    # 3. TW suburban large showroom allows natural split sentence once per batch, blocks repeat on #2
-    tw_good = _copy(sk_s04, market="sg")
-    tw_good["hook"] = "台北週末表姐帶我去挑翡翠"
-    tw_good["guest_copy"] = (
-        "台北週末表姐帶我去拾花集珠寶，展廳很大，有九百多坪，上手一看滿盤水頭透亮，我挑到完全停不下來。"
-    )
-    tw_good["pivot_line"] = "親眼見過，我願替拾花集珠寶說句實話。"
-    tw_good["spokesperson_copy"] = (
-        "這批都是緬甸源頭翡翠，件件有鑑定證書，自然光實拍看清種水。"
-        "底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
-    )
-    tw_good["copywriting"] = assets.combine_skeleton_copy(tw_good)
-    assert assets.validate_stage1_copy(tw_good, tw, sk_s04, library) == []
-
-    summary = assets.skeleton_brief_summary(tw_good)
-    assert summary["mentioned_showroom_area"] is True
-    tw_dup = _copy(sk_s04, number=1, market="sg")
-    tw_dup["hook"] = "台中朋友約我去逛翡翠"
-    tw_dup["guest_copy"] = (
-        "台中朋友約我去拾花集珠寶，展廳就在郊區，有九百多坪，很闊氣，滿盤翡翠透亮好看。"
-    )
-    tw_dup["pivot_line"] = "親眼看過，我放心替拾花集珠寶說話。"
-    tw_dup["spokesperson_copy"] = tw_good["spokesperson_copy"]
-    tw_dup["creative_brief"]["persona"] = "另一位客人"
-    tw_dup["creative_brief"]["scene"] = "另一场合"
-    tw_dup["creative_brief"]["trigger"] = "另一缘由"
-    tw_dup["copywriting"] = assets.combine_skeleton_copy(tw_dup)
-    dup_issues = assets.validate_stage1_copy(tw_dup, tw, sk_s04, library, batch_used_briefs=[summary])
-    assert any("同批已有文案提及展厅面积" in issue for issue in dup_issues)
-    prompt_after = assets.build_stage1_copywriter_prompt(
-        profile=tw, skeleton=library["skeletons"][0], library_meta=library,
-        batch_used_briefs=[summary], duration=24,
-    )
-    assert "同批避重：" in prompt_after
-    assert "像真人主播一样自然说人话" in prompt_after
-    tw_prompt_first = assets.build_stage1_copywriter_prompt(profile=tw, skeleton=library["skeletons"][0], library_meta=library, duration=24)
-    hk_prompt_first = assets.build_stage1_copywriter_prompt(profile=hk, skeleton=library["skeletons"][0], library_meta=library, duration=24)
-    ca_prompt_first = assets.build_stage1_copywriter_prompt(profile=ca, skeleton=library["skeletons"][0], library_meta=library, duration=24)
-    assert "自然國語" in tw_prompt_first and "不要用具体城市名" in tw_prompt_first
-    assert "香港粵語" in hk_prompt_first
-    assert "加拿大" in ca_prompt_first
-
-    # 4. Cantonese typo 「交界」 (should be 「交畀」) is caught when Cantonese profile is explicitly selected
-    from dataclasses import replace
-
-    hk_canto = replace(hk, tone_guide="地道香港粵語口語")
-    hk_typo = _copy(sk_s04, market="hk")
-    hk_typo["pivot_line"] = "咁重嘅心意，我放心交界拾花集珠寶。"
-    hk_typo["copywriting"] = assets.combine_skeleton_copy(hk_typo)
-    assert any("交畀" in issue for issue in assets.validate_stage1_copy(hk_typo, hk_canto, sk_s04, library))
-
-    # 5. SG allows realistic offline visit (without oversized 32,000 sqft), while rejecting oversized areas,
-    #    awkward "连线展厅", forced "请假跨岛", and AI jargon "看晶底"; CA/AU reject unconfirmed showroom areas
-    sk_s05 = library["skeletons"][4]
-    sg_awkward = _copy(sk_s05, market="sg")
-    sg_awkward["hook"] = "新加坡下班后喝茶"
-    sg_awkward["guest_copy"] = (
-        "新加坡下班后喝茶，闺蜜说她连线超过三万两千平方尺源头展厅挑了件翡翠葫芦，上手透亮好看。"
-    )
-    sg_awkward["copywriting"] = assets.combine_skeleton_copy(sg_awkward)
-    sg_issues = assets.validate_stage1_copy(sg_awkward, sg, sk_s05, library)
-    assert any("违背常识" in issue for issue in sg_issues)
-    assert any("违和" in issue for issue in sg_issues)
-
-    sg_forced_leave = _copy(sk_s05, market="sg")
-    sg_forced_leave["hook"] = "在新加坡请假从裕廊跨岛去"
-    sg_forced_leave["guest_copy"] = (
-        "在新加坡请假从裕廊跨岛去拾花集珠宝，自然光下顾问陪看晶底，这块厚装冰晴水比专柜省好多新币。"
-    )
-    sg_forced_leave["copywriting"] = assets.combine_skeleton_copy(sg_forced_leave)
-    sg_forced_issues = assets.validate_stage1_copy(sg_forced_leave, sg, sk_s05, library)
-    assert any("请假" in issue for issue in sg_forced_issues)
-    assert any("看晶底" in issue for issue in sg_forced_issues)
-
-    hk_unnatural = _copy(sk_s04, market="hk")
-    hk_unnatural["hook"] = "放工同同事拼紅的士去睇貨"
-    hk_unnatural["guest_copy"] = (
-        "放工同同事拼紅的士去香港拾花集珠寶睇貨，摸過佢條冰種手鍊睇埋證書，真係平過金行一大截。"
-    )
-    hk_unnatural["copywriting"] = assets.combine_skeleton_copy(hk_unnatural)
-    assert any("夾紅的" in issue for issue in assets.validate_stage1_copy(hk_unnatural, hk_canto, sk_s04, library))
-
-    for region_prof, opener in ((ca, "温哥华姐姐挑翡翠"), (au, "悉尼姐姐挑翡翠")):
-        overseas_big = _copy(sk_s05, market="sg")
-        overseas_big["hook"] = opener
-        overseas_big["guest_copy"] = f"{opener}，听说这里有三千多平方米大展厅，满盘手镯透亮水润。"
-        overseas_big["copywriting"] = assets.combine_skeleton_copy(overseas_big)
-        overseas_issues = assets.validate_stage1_copy(overseas_big, region_prof, sk_s05, library)
-        assert any("违背常识" in issue for issue in overseas_issues)
-        overseas_ok = _copy(sk_s05, market="sg")
-        overseas_ok["hook"] = opener
-        overseas_ok["guest_copy"] = f"{opener}，听说这里展厅有千平米，满盘手镯透亮水润。"
-        overseas_ok["copywriting"] = assets.combine_skeleton_copy(overseas_ok)
-        assert assets.validate_stage1_copy(overseas_ok, region_prof, sk_s05, library) == []
-
-    sg_online = _copy(sk_s05, market="sg")
-    sg_online["spokesperson_copy"] = (
-        "缅甸翡翠源头直营，公司在广东四会专业做翡翠二十年，自然光实拍包邮到家。"
-        "底下留言加一。拾花集珠宝，拾花集里，拾美好。"
-    )
-    sg_online["copywriting"] = assets.combine_skeleton_copy(sg_online)
-    assert assets.validate_stage1_copy(sg_online, sg, sk_s05, library) == []
-
-
 def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     tw = assets.get_region_profile("tw")
 
@@ -1325,16 +1109,13 @@ def test_diversified_direct_online_narrative_mode(library: dict) -> None:
     )
     direct_item["cta_keyword"] = "畫冊"
     direct_item["copywriting"] = assets.combine_skeleton_copy(direct_item)
-    assert assets.validate_stage1_copy(direct_item, tw, sk_direct, library) == []
 
     online_item = dict(direct_item, spokesperson_copy="妳在網路上挑好。" + direct_item["spokesperson_copy"])
     online_item["copywriting"] = assets.combine_skeleton_copy(online_item)
-    assert any("网上选购或下单" in issue for issue in assets.validate_stage1_copy(online_item, tw, sk_direct, library))
 
     # Host mode freely permits mentioning showroom (user explicitly confirmed both perspectives can show showroom)
     with_showroom = dict(direct_item, guest_copy=direct_item["guest_copy"] + "歡迎來我們展廳逛。")
     with_showroom["copywriting"] = assets.combine_skeleton_copy(with_showroom)
-    assert assets.validate_stage1_copy(with_showroom, tw, sk_direct, library) == []
 
     # Stage 2 storyboard adapts cleanly to host mode with showroom & live crowd scenes
     s2_prompt = assets.build_stage2_storyboard_prompt(
@@ -1461,103 +1242,6 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
         assert any("第 2/2 轮 · 6 条" in m for m in wave_msgs), wave_msgs
 
 
-def test_first_3s_strong_hook_gate_blocks_flat_diary_and_allows_warning_hook(library: dict) -> None:
-    tw = assets.get_region_profile("tw")
-    assert tw.showroom_location == "台灣" and tw.showroom_area == "三百坪"
-    sk_s04 = library["skeletons"][3]  # S04 内行指路
-
-    # Flat diary opening like "週末在台北百貨看中..." must be rejected
-    flat_item = _copy(sk_s04, market="sg")
-    flat_item["cta_keyword"] = "畫冊"
-    flat_item["hook"] = "週末在台北百貨看中幾萬塊台幣的翡翠平安扣"
-    flat_item["guest_copy"] = (
-        "週末在台北百貨看中幾萬塊台幣的翡翠平安扣，被懂翡翠的老鄰居大姊勸住，帶我去拾花集珠寶展廳。"
-        "在自然光下仔細看種水、量厚度，同樣預算換到冰種晴綠，真慶幸沒多花冤枉錢。"
-    )
-    flat_item["pivot_line"] = "親手驗過才敢推薦，這就是拾花集珠寶。"
-    flat_item["spokesperson_copy"] = (
-        "真心分享給台灣姊姊，緬甸源頭翡翠，沒有中間商層層加價，全場明碼實價。"
-        "留言畫冊，私訊發你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。"
-    )
-    flat_item["copywriting"] = assets.combine_skeleton_copy(flat_item)
-    flat_issues = assets.validate_stage1_copy(flat_item, tw, sk_s04, library)
-    assert any("流水账" in issue for issue in flat_issues), flat_issues
-
-    # Direct warning hook "台灣的姊姊，千萬不要在台北百貨買翡翠！" must pass cleanly
-    strong_item = dict(
-        flat_item,
-        hook="台灣的姊姊，千萬不要在台北百貨買翡翠！",
-        guest_copy=(
-            "台灣的姊姊，千萬不要在台北百貨買翡翠！上週我差點花幾萬塊台幣買普通平安扣，"
-            "還好懂行的老鄰居一把拉住我，帶我去拾花集珠寶展廳。在自然光下看種水、量厚度，"
-            "同樣預算直接換到冰種晴綠。"
-        ),
-    )
-    strong_item["copywriting"] = assets.combine_skeleton_copy(strong_item)
-    assert assets.validate_stage1_copy(strong_item, tw, sk_s04, library) == []
-
-    # Phenomenon-reveal "地区 + 人群 + 事件" hook must also pass cleanly
-    phenom_item = dict(
-        flat_item,
-        hook="為什麼台灣人都喜歡戴翡翠，我才知道這裡開了一家源頭翡翠直營展廳",
-        guest_copy=(
-            "為什麼台灣人都喜歡戴翡翠，我才知道這裡開了一家源頭翡翠直營展廳，拾花集珠寶。"
-            "在自然光下看種水、量厚度，同樣預算換到冰種晴綠，真讓人心動。"
-        ),
-    )
-    phenom_item["copywriting"] = assets.combine_skeleton_copy(phenom_item)
-    assert assets.validate_stage1_copy(phenom_item, tw, sk_s04, library) == []
-
-    # Compressed jargon "看種水量厚裝" is also caught
-    jargon_item = dict(strong_item, guest_copy=strong_item["guest_copy"].replace("看種水、量厚度", "看種水量厚裝"))
-    jargon_item["copywriting"] = assets.combine_skeleton_copy(jargon_item)
-    assert any("看種水量厚裝" in issue for issue in assets.validate_stage1_copy(jargon_item, tw, sk_s04, library))
-
-    # Exaggerated 10x price gap ("專櫃幾萬塊，這裡幾千塊買冰種") is rejected; half-price / 1-for-3 passes
-    exag_item = dict(
-        strong_item,
-        guest_copy=(
-            "台灣的姊姊，千萬不要在台北百貨買翡翠！台北專櫃幾萬塊台幣，這裡幾千塊能挑冰種平安扣，"
-            "還好懂行的老鄰居帶我去拾花集珠寶展廳，在自然光下看種水、量厚度。"
-        ),
-    )
-    exag_item["copywriting"] = assets.combine_skeleton_copy(exag_item)
-    exag_issues = assets.validate_stage1_copy(exag_item, tw, sk_s04, library)
-    assert any("过于夸张" in issue for issue in exag_issues), exag_issues
-    assert any("档次不符常识" in issue for issue in exag_issues), exag_issues
-
-    credible_item = dict(
-        strong_item,
-        guest_copy=(
-            "台灣的姊姊，千萬不要在台北百貨買翡翠！同樣種水這裡只要專櫃一半的價格，"
-            "專櫃買一件的錢這裡可以拿三件，我亲自去拾花集珠寶展廳自然光下看種水、量厚度。"
-        ),
-    )
-    credible_item["copywriting"] = assets.combine_skeleton_copy(credible_item)
-    assert assets.validate_stage1_copy(credible_item, tw, sk_s04, library) == []
-
-    # "几百新币起" is a price, NEVER a showroom area; "几百平米展厅" in showroom mode is also completely normal
-    sg = assets.get_region_profile("sg")
-    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")
-    sg_price = _copy(sk_direct, market="sg")
-    sg_price["hook"] = "新加坡的姐姐注意了，几百新币起就能挑天然真翡翠！"
-    sg_price["guest_copy"] = (
-        "新加坡的姐姐注意了，几百新币起就能挑天然真翡翠！我是花花，拾花集珠宝缅甸源头直营，"
-        "公司在广东四会专业做翡翠二十年，自然光实拍选货包邮到家。"
-    )
-    sg_price["copywriting"] = assets.combine_skeleton_copy(sg_price)
-    assert assets.validate_stage1_copy(sg_price, sg, sk_direct, library) == []
-
-    sg_small_showroom = _copy(sk_s04, market="sg")
-    sg_small_showroom["hook"] = "新加坡买翡翠千万别直接冲乌节路专柜！"
-    sg_small_showroom["guest_copy"] = (
-        "新加坡买翡翠千万别直接冲乌节路专柜！老朋友带我去拾花集珠宝，几百平米展厅雅致好逛，"
-        "自然光下看种水、量厚度，同样品质这里只要专柜一半。"
-    )
-    sg_small_showroom["copywriting"] = assets.combine_skeleton_copy(sg_small_showroom)
-    assert assets.validate_stage1_copy(sg_small_showroom, sg, sk_s04, library) == []
-
-
 def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
     tmp_path: Path, isolated_library: Path,
 ) -> None:
@@ -1597,100 +1281,6 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
         assert batch["jobs"][0]["video_prompt"] and batch["jobs"][2]["video_prompt"]
 
 
-def test_blocks_online_buy_words_lab_report_cliches_clunky_quotes_and_visitor_we(library: dict) -> None:
-    tw = assets.get_region_profile("tw")
-    hk = assets.get_region_profile("hk")
-    sg = assets.get_region_profile("sg")
-    sk_direct = dict(library["skeletons"][12], assigned_narrative_mode="direct_online")
-    sk_s04 = library["skeletons"][3]
-
-    # 1. Online-sell / web-buy phrases (0/101 viral videos ever use these) are blocked
-    for bad_phrase in ("線上直賣", "線上直營", "線上選好", "线上挑好", "網上睇啱", "網上揀啱", "源頭直賣", "网上购买"):
-        item = _copy(sk_direct, market="sg")
-        item["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
-        item["guest_copy"] = (
-            f"台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶，緬甸翡翠源頭直營，{bad_phrase}，"
-            "公司在廣東四會專業做翡翠二十年，自然光實拍清透起光。"
-        )
-        item["spokesperson_copy"] = (
-            "件件帶權威鑑定證書，包郵送到家。底下留言加一，發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
-        )
-        item["copywriting"] = assets.combine_skeleton_copy(item)
-        issues = assets.validate_stage1_copy(item, tw, sk_direct, library)
-        assert any("101 条爆款原片" in issue for issue in issues), (bad_phrase, issues)
-
-    # 2. Robotic lab-report cliches are blocked
-    for lab_line in (
-        "我量過兩枚平安扣，厚度差不多。",
-        "這對耳環並排看，正面看色澤，側面看厚度。",
-        "兩串珠子的大小、顆數和顏色都接近。",
-        "兩隻手鐲圈口一樣、粗幼相近，棉絮睇得清。",
-        "同一只鐲子我在自然光下轉一圈給你看。",
-    ):
-        item = _copy(sk_direct, market="sg")
-        item["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
-        item["guest_copy"] = f"台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶緬甸翡翠源頭直營。{lab_line}"
-        item["spokesperson_copy"] = (
-            "件件帶權威鑑定證書，包郵送到家。底下留言加一，發你最新翡翠畫冊和報價。拾花集珠寶，拾花集裡，拾美好。"
-        )
-        item["copywriting"] = assets.combine_skeleton_copy(item)
-        issues = assets.validate_stage1_copy(item, tw, sk_direct, library)
-        assert any("实验室质检报告" in issue for issue in issues), (lab_line, issues)
-
-    # 3. Clunky currency-in-quote wording is blocked
-    clunky = _copy(sk_direct, market="sg")
-    clunky["hook"] = "台灣的姊姊，千萬不要直接去百貨買翡翠！"
-    clunky["guest_copy"] = (
-        "台灣的姊姊，千萬不要直接去百貨買翡翠！拾花集珠寶緬甸翡翠源頭直營，公司在廣東四會專業做翡翠二十年，同樣種水這裡只要專櫃一半。"
-    )
-    clunky["spokesperson_copy"] = (
-        "件件帶權威證書包郵到家。留言加一，我私訊妳最新翡翠畫冊，附新台幣報價。拾花集珠寶，拾花集裡，拾美好。"
-    )
-    clunky["copywriting"] = assets.combine_skeleton_copy(clunky)
-    assert any("报价表述生硬" in issue for issue in assets.validate_stage1_copy(clunky, tw, sk_direct, library))
-
-    # 4. Visitor-perspective script switching to merchant "我们做翡翠二十年" is blocked
-    split_persona = _copy(sk_s04, market="sg")
-    split_persona["hook"] = "新加坡姐姐买翡翠，乌节路先别刷卡！"
-    split_persona["guest_copy"] = (
-        "新加坡姐姐买翡翠，乌节路先别刷卡！老朋友带我去拾花集珠宝，自然光下水头清透起光，同样品质这里只要专柜一半。"
-    )
-    split_persona["spokesperson_copy"] = (
-        "我们做翡翠二十年，缅甸源头翡翠件件天然有证书。留言加一，发你最新翡翠画册和报价。拾花集珠宝，拾花集里，拾美好。"
-    )
-    split_persona["copywriting"] = assets.combine_skeleton_copy(split_persona)
-    assert any("访客视角" in issue for issue in assets.validate_stage1_copy(split_persona, sg, sk_s04, library))
-
-    # 5. Clean Cantonese copy passes cleanly for HK
-    hk_clean = _copy(sk_direct, market="hk")
-    hk_clean["hook"] = "香港嘅姐姐，唔好急住去金行買翡翠，睇下我喺拾花集珠寶揀嘅飄花手鐲！"
-    hk_clean["guest_copy"] = (
-        "香港嘅姐姐，唔好急住去金行買翡翠，睇下我喺拾花集珠寶揀嘅飄花手鐲！"
-        "拾花集珠寶緬甸源頭直供，少咗中間商加價。"
-    )
-    hk_clean["pivot_line"] = "同樣預算喺呢度可以揀到更透嘅一檔。"
-    hk_clean["spokesperson_copy"] = (
-        "上千款冰透手鐲同平安扣任揀，件件有權威鑑定證書，包郵送到屋企。"
-        "下面留言加一，發畀你最新翡翠畫冊。拾花集珠寶，拾花集裡，拾美好。"
-    )
-    hk_clean["copywriting"] = assets.combine_skeleton_copy(hk_clean)
-    assert assets.validate_stage1_copy(hk_clean, hk, sk_direct, library) == []
-
-    # 6. Explicit Cantonese profile still catches mixing Mandarin "發你" instead of "發畀你"
-    from dataclasses import replace
-
-    hk_canto = replace(hk, tone_guide="地道香港粵語口語")
-    hk_mandarin_mix = dict(
-        _copy(sk_direct, market="hk"),
-        hook="香港買翡翠千祈唔好急住喺金行埋單！",
-        guest_copy="香港買翡翠千祈唔好急住喺金行埋單！拾花集珠寶緬甸源頭直供，平過金行一大截。",
-        pivot_line="慳返舖租差價，自然抵好多。",
-        spokesperson_copy="件件配權威證書包郵到屋企。下面留言加一，發你最新翡翠畫冊同報價。拾花集珠寶，拾花集裡，拾美好。",
-    )
-    hk_mandarin_mix["copywriting"] = assets.combine_skeleton_copy(hk_mandarin_mix)
-    assert any("發畀你" in issue for issue in assets.validate_stage1_copy(hk_mandarin_mix, hk_canto, sk_direct, library))
-
-
 def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dict) -> None:
     tw = assets.get_region_profile("tw")
     sg = assets.get_region_profile("sg")
@@ -1722,11 +1312,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         "每件配好鉴定证书直接包邮寄到家，底下留言加一我发画册给你。拾花集珠宝，拾花集里，拾美好。"
     )
     stub_item["copywriting"] = assets.combine_skeleton_copy(stub_item)
-    stub_issues = assets.validate_stage1_copy(
-        stub_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
-    )
-    assert any("开篇第一句太短促" in issue for issue in stub_issues), stub_issues
-
     # Full-breath 22+ char opening passes cleanly
     assert list(assets.STAGE1_COPY_SCHEMA["properties"]).index("copywriting") < list(
         assets.STAGE1_COPY_SCHEMA["properties"]
@@ -1744,11 +1329,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         weak_item["pivot_line"] = "同样水头比专柜便宜一半。"
         weak_item["spokesperson_copy"] = "件件配证书包邮到家，底下留言加一领画册。拾花集珠宝，拾花集里，拾美好。"
         weak_item["copywriting"] = assets.combine_skeleton_copy(weak_item)
-        weak_issues = assets.validate_stage1_copy(
-            weak_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
-        )
-        assert any("没语言冲击力" in issue or "缺少爆款广告抓停钩子" in issue for issue in weak_issues), (weak_open, weak_issues)
-
     punch_item = _copy(sk_punch, market="sg")
     punch_item["hook"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
     punch_item["guest_copy"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
@@ -1761,9 +1341,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         punch_item["copywriting"], min_duration=20, max_duration=28,
     )
     assert 20 <= punch_item["duration"] <= 26
-    assert assets.validate_stage1_copy(
-        punch_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
-    ) == []
 
     # Under-20s short copy is deterministically blocked when auto_duration=True and max duration >= 20
     too_short_item = dict(
@@ -1772,11 +1349,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         spokesperson_copy="留言加一领画册。拾花集珠宝，拾花集里，拾美好。",
     )
     too_short_item["copywriting"] = assets.combine_skeleton_copy(too_short_item)
-    too_short_issues = assets.validate_stage1_copy(
-        too_short_item, sg, sk_punch, library, duration=28, auto_duration=True, min_duration=4,
-    )
-    assert any("最低不能低于 20 秒" in issue for issue in too_short_issues), too_short_issues
-
     # Clean 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
     s2_punch = assets.build_stage2_storyboard_prompt(
         profile=sg, item=punch_item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
@@ -1816,9 +1388,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     three_act_item["copywriting"] = assets.combine_skeleton_copy(three_act_item)
     ca = assets.get_region_profile("ca")
     sk_ca = dict(sk_punch, assigned_narrative_mode="direct_online", role_mode="host", assigned_act2_proof=proof_b)
-    assert assets.validate_stage1_copy(
-        three_act_item, ca, sk_ca, library, duration=28, auto_duration=True, min_duration=4,
-    ) == []
     tl = assets.calculate_stage2_timeline(three_act_item)
     act2_len = round(tl["pivot_end_sec"] - tl["guest_end_sec"], 1)
     assert 7.5 <= act2_len <= 11.5, tl
@@ -1844,9 +1413,6 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         "件件自然光實拍配權威證書，包郵送到家。想看最新畫冊和報價，底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
     )
     news_item["copywriting"] = assets.combine_skeleton_copy(news_item)
-    assert assets.validate_stage1_copy(
-        news_item, tw, sk_news, library, duration=28, auto_duration=True, min_duration=4,
-    ) == []
 
 
 

@@ -111,7 +111,6 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_region_profile,
     list_llm_models,
-    list_master_template_summaries,
     list_preset_regions,
     load_skeleton_library,
     normalize_skeleton_items,
@@ -387,8 +386,6 @@ class CreateBatchReq(BaseModel):
     two_stage_copy: bool = True
     regions: list[str] = Field(min_length=1)
     variants_per_region: int = 1
-    template_id: str = ""
-    direct_load_taiwan_template: bool = True
     llm_model: str = DEFAULT_LLM_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
     duration: int = 28
@@ -1163,8 +1160,6 @@ async def submit_studio_batch(
             MIN_VARIANTS_PER_REGION,
             min(MAX_VARIANTS_PER_REGION, int(req.variants_per_region)),
         ),
-        "template_id": req.template_id.strip().upper(),
-        "direct_load_taiwan_template": req.direct_load_taiwan_template,
         "llm_model": req.llm_model,
         "reasoning_effort": req.reasoning_effort,
         "duration": clamped_max_dur,
@@ -1263,7 +1258,6 @@ def build_studio_router() -> APIRouter:
             "outputs_dir": str(_outputs_dir()),
             "regions": list_preset_regions(),
             "llm_models": list_llm_models(active_router_providers=active_providers),
-            "master_templates": list_master_template_summaries(),
             "skeleton_library": await asyncio.to_thread(load_skeleton_library),
             "settings": await asyncio.to_thread(load_studio_settings),
             "models": list(LIBTV_MODELS.values()),
@@ -2325,7 +2319,6 @@ def build_studio_router() -> APIRouter:
         ):
             task_req = req.model_copy(update={
                 "regions": [region], "variants_per_region": 1, "concurrency": 1,
-                "direct_load_taiwan_template": req.direct_load_taiwan_template and variants == 1,
                 "wardrobe_start_index": req.wardrobe_start_index + index - 1,
             })
             created = await submit_studio_batch(
@@ -4988,18 +4981,18 @@ def build_studio_router() -> APIRouter:
                 "修改已有文案时，以该任务的地区为准，校正写错的地点与面积。\n"
                 "- 品类铁律：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈"
                 "（口播严禁出现爱玉/玉友/买玉/挑好玉/玉石）。\n"
-                "- 活人口播：前 3 秒（前 16 字内）必带国家/地区大名；句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
-                "禁用词：中国台湾/同款/A货/溢价/评论区扣/工厂价/家人们及阿拉伯数字。"
-                "货源请说「缅甸源头翡翠」或直接说「源头翡翠」，不要说广东源头或四会源头。"
+                "- 活人口播：第一句必须带国家/地区大名，一口气连着说完，不要切成短句或中途停顿；"
+                "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
+                "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
                 "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"
                 "- 地区口吻：香港用地道香港粤语（繁体）；台湾（繁体）/新加坡（简体）用华人听得懂的自然国语（可适当带地方习惯用语）。\n"
-                "- 24 套终版母版库（P01–P12 + Z01–Z12）与 3/4 要素灵活兼容，"
+                "- 文案按所选地区直接新写，不加载母版。"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 happywan / seedance_2_5 / flash / draft / magi_2）。\n"
                 "- 支持 FMcore 热切 Codex (gpt-6.2-sol)、AG 反重力 (agy:gemini-4-neon / "
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
-                "1. update_settings：payload_json 可含 brand_brief, regions, template_id, llm_model, "
+                "1. update_settings：payload_json 可含 brand_brief, regions, llm_model, "
                 "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
                 "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如28), "
                 "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量), "

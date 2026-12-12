@@ -15,11 +15,7 @@ allowed_origins:
   - 源头翡翠
   - 源頭翡翠
 
-forbidden_origins:
-  - 广东源头
-  - 廣東源頭
-  - 四会源头
-  - 四會源頭
+forbidden_origins: []
 
 # 翡翠与和田玉严格隔离，严禁混称为玉/爱玉/玉友
 forbidden_jade_terms:
@@ -49,8 +45,8 @@ allowed_jade_exceptions:
   - 玉蘭
   - 宝玉石级
 
-# 口播正文禁止阿拉伯数字 0-9（避免 TTS 误读）
-forbid_arabic_digits: true
+# 口播不再禁止阿拉伯数字
+forbid_arabic_digits: false
 
 # 平台投流及地区合规风控词
 compliance_risk_terms:

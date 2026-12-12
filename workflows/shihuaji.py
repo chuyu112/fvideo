@@ -604,7 +604,6 @@ async def plan_narrative_batch(
     ctx: ExecutionContext,
     regions: list[str],
     variants: int,
-    direct_items: dict[int, dict[str, Any]],
     produce: VideoProducer,
 ) -> list[tuple[str, list[dict[str, Any]], str]]:
     started = time.monotonic()
@@ -614,7 +613,7 @@ async def plan_narrative_batch(
     engine = NarrativeEngine(ctx, library, workspace)
     profiles: list[RegionProfile] = [get_region_profile(region) for region in regions]
     slots = [(region_idx, profile, variant) for region_idx, profile in enumerate(profiles)
-             if region_idx not in direct_items for variant in range(1, variants + 1)]
+             for variant in range(1, variants + 1)]
     checkpoint_lock = asyncio.Lock()
 
     async def checkpoint() -> None:
@@ -781,14 +780,14 @@ async def plan_narrative_batch(
     succeeded_count = sum(
         1 for draft in drafts if "copy" in draft and "storyboard" in draft and not draft.get("draft_error")
     )
-    if succeeded_count == 0 and not direct_items:
+    if succeeded_count == 0:
         if first_exc is not None:
             raise first_exc
         first_err = next((str(draft["draft_error"]) for draft in drafts if draft.get("draft_error")), "")
         if first_err:
             raise NarrativeDraftError(first_err)
 
-    buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
+    buckets: list[list[dict[str, Any]]] = [[] for _ in regions]
     for draft in drafts:
         timings = dict(draft.get("timings") or {})
         if draft.get("draft_error") or "copy" not in draft or "storyboard" not in draft:
@@ -829,6 +828,6 @@ async def plan_narrative_batch(
         buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
-        (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "多体裁口播与 2.1 分镜均通过门禁")
+        (profile.name, items, "多体裁口播与 2.1 分镜均通过门禁")
         for i, (profile, items) in enumerate(zip(profiles, buckets, strict=True))
     ]
