@@ -344,7 +344,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     hook = starts[number]
     if market == "hk":
         hook = "香港嗰日收工我去接細妹"
-    guest = f"{hook}，朋友递来一只省一半的飘花手镯。窗边那片绿花透进光里，我换了个角度才看清那几缕花色，站着看了好一阵。"
+    guest = f"{hook}，朋友递来一只省一半的飘花手镯。自然光下看底子和通透，我换了个角度才看清那几缕花色，站着看了好一阵。"
     if skeleton.get("brandRevealPolicy") == "early":
         guest += "我在拾花集珠宝逛到忘了时间。"
     pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
@@ -354,7 +354,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     )
     if market == "hk":
         pivot = "親眼睇過，我願替拾花集珠寶講句實話。"
-        guest = f"{hook}，佢遞畀我一隻平過金行一半嘅飄花手鐲。窗邊嗰片綠花透入光，轉個角度先睇清啲花色，戴上手暖粒粒。"
+        guest = f"{hook}，佢遞畀我一隻平過金行一半嘅飄花手鐲。自然光下睇底子同通透度，轉個角度先睇清啲花色，戴上手暖粒粒。"
         spokesperson = (
             "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
             "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
@@ -363,7 +363,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
     return {
         "creative_brief": {
             "persona": f"人物身份{number}", "scene": f"市内场合{number}", "trigger": f"缘由{number}",
-            "tension": "原本不打算买", "evidence": "窗边透出几缕绿花", "emotion_arc": "随意到心动",
+            "tension": "原本不打算买", "evidence": "自然光下看底子和通透", "emotion_arc": "随意到心动",
             "turning_reason": "看过实物", "promise": "挑到合眼缘的翡翠",
             "trust_levers": ["鉴定证书"], "cta_intent": cta_choices[0],
             "local_cues": [hook],
@@ -374,7 +374,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
         "english_copywriting": (
             "Picked up my sister after work.\n"
             "My friend handed me a floating-flower jadeite bangle at half the counter price.\n"
-            "Sunlight caught the emerald wisps by the window.\n"
+            "I checked the texture and translucency in natural light.\n"
             "Seen it with my own eyes—Shihuaji Jewelry is the real deal.\n"
             "Direct Burmese jadeite, every piece certified.\n"
             "Comment below for the catalog.\n"
@@ -453,7 +453,7 @@ def test_shot_dialogue_checks_lines_and_speakers_without_changing_the_shots() ->
     from server.studio_api import sync_prompt_voiceover_inplace
 
     prompt = """【逐镜分镜】
-镜头 1（0–3 秒）：富婆看向窗边。
+镜头 1（0–3 秒）：富婆看向展柜。
 富婆同步对白：「我想看看自然光。」
 镜头 2（3–6 秒）：翡翠手镯特写。
 富婆画外音：「这样看得清棉絮。」
@@ -506,7 +506,7 @@ def test_happywan_shots_keep_spoken_language_and_sync_edits() -> None:
     from server.studio_api import sync_prompt_voiceover_inplace
 
     prompt = """【逐鏡分鏡】
-鏡頭 1（0–3 秒）：富婆指向窗邊的手鐲。
+鏡頭 1（0–3 秒）：富婆指向櫃上的手鐲。
 富婆同步對白：「呢隻靚喎。」
 鏡頭 2（3–5 秒）：手鐲特寫。
 花花畫外音：「你睇下個水頭。」
@@ -571,7 +571,7 @@ def test_storyboard_timing_ignores_notes_and_nested_segment_headings(timed_shots
 
 def test_storyboard_timing_accepts_leading_ranges_and_inline_shots() -> None:
     prompt = """【0.0–13.0 秒｜開場直推】
-- 0.0–4.0 秒｜街景。4.0–13.0 秒，窗邊選貨。
+- 0.0–4.0 秒｜街景。4.0–13.0 秒，櫃前選貨。
 13.0–14.5 秒｜自然銜接
 【保障與收口 14.5–26.0 秒】
 14.5–20.0 秒　正面中近景。
