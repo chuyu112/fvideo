@@ -1689,7 +1689,6 @@ def build_shihuaji_director_prompt(
     brand_brief: str,
     model_name: str,
     revision_feedback: str,
-    skill_doc: str = "",
     variant_numbers: list[int] | None = None,
     auto_duration: bool = True,
     min_duration: int = 4,
@@ -1778,8 +1777,6 @@ def build_shihuaji_director_prompt(
     ref_section = (
         f"- 4 份锁定参考绑定（@图片1=花花、@图片2=门头、@图片3={showroom_ref}、@音频1=花花纯净干声；请固定写 `@音频1`，绝不写 `@音频1/@音频3` 斜杠混写）"
     )
-    skill_section = f"\n<loaded_skill>\n{skill_doc.strip()}\n</loaded_skill>\n" if skill_doc.strip() else ""
-
     if auto_duration:
         natural_lo = min(
             duration,
@@ -1814,7 +1811,6 @@ def build_shihuaji_director_prompt(
     )
     showcase_section = f"\n{showcase_block}\n" if showcase_block else ""
     return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
-{skill_section}
 请严格按照《拾花集AI视频制作SOP（2.1版）》，专门针对【{profile.name}】市场，直接新写以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。不要加载或照抄任何母版文案。
 
 ================ 一、项目核心定位与参考素材 ================

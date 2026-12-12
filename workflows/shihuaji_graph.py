@@ -3,7 +3,7 @@ Microkernel Workflow D (`shihuaji`): 拾花集珠宝 × 主播花花 2.1 SOP 多
 
 100% decoupled microkernel graph (zero vendor hardcoding, zero Google ADK):
     lock_references (FFmpeg audio probe/trim + SHA-256 lock + structured_facts)
-      -> draft_and_gate_regions (SkillLoader + concurrent LLM_STRUCTURED + 2-round 2.1 SOP quality loop)
+      -> draft_and_gate_regions (concurrent LLM_STRUCTURED + 2-round 2.1 SOP quality loop)
       -> prepare_plan (plan_only stops cleanly here; optional human approval gate before video billing)
       -> produce_videos (flexible 3/4-ref LibTV upload + SHA-256 idempotent VIDEO_GENERATE + FFmpeg gate_check)
 """
@@ -21,7 +21,6 @@ from typing import Any
 from copy_brain.tracker import register_studio_jobs_silently
 from kernel.graph import ExecutionContext, WorkflowGraph
 from kernel.models import CapabilityRequest, CapabilityType, NodeOutcome, RunStatus
-from kernel.skills import SkillLoader
 from plugins.custom.libtv_cli import (
     DEFAULT_ENABLE_SOUND,
     DEFAULT_VIDEO_MODEL_ID,
@@ -80,8 +79,7 @@ def _sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
-def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
-    skill_loader = SkillLoader(skills_dir)
+def build_shihuaji_graph() -> WorkflowGraph:
     graph = WorkflowGraph(name="shihuaji", entry_node="lock_references", max_retries=2)
 
     @graph.node("lock_references")
@@ -234,10 +232,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
         preferred_provider, runtime_model, runtime_effort, llm_label = resolve_llm_route(llm_model, reasoning_effort)
         ctx.state["llm_display"] = llm_label
 
-        try:
-            skill_doc = skill_loader.activate("shihuaji_21_sop").render_for_context()
-        except Exception:
-            skill_doc = ""
         draft_sem = asyncio.Semaphore(4)
 
         async def _draft_single_region(region_name: str, r_idx: int) -> tuple[str, list[dict[str, Any]], str]:
@@ -291,7 +285,6 @@ def build_shihuaji_graph(*, skills_dir: str | Path = "skills") -> WorkflowGraph:
                             brand_brief=brand_brief,
                             model_name=model_name,
                             revision_feedback=feedback,
-                            skill_doc=skill_doc,
                             variant_numbers=chunk_variants,
                             auto_duration=auto_duration,
                             min_duration=min_dur,

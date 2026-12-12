@@ -19,7 +19,7 @@ def register_all_workflows(
         "bgm": build_bgm_graph(skills_dir=skills_dir),
         "dub": build_dub_graph(skills_dir=skills_dir),
         "drama": build_drama_graph(skills_dir=skills_dir),
-        "shihuaji": build_shihuaji_graph(skills_dir=skills_dir),
+        "shihuaji": build_shihuaji_graph(),
     }
     for g in graphs.values():
         scheduler.register_graph(g)
