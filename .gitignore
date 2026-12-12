@@ -38,9 +38,21 @@ workspace/copy_brain/*
 assets_library/product_showcase_approved_170/
 assets_library/product_showcase_review_50/
 assets_library/product_showcase_cleaned_4x3_170/
-assets_library/product_showcase_supplement/
-assets_library/product_showcase_reference_200/
-assets_library/reference_backups/
+assets_library/product_showcase_supplement/*
+!assets_library/product_showcase_supplement/catalog.json
+
+# The app reads the curated PNGs and their manifest on every Mac.
+assets_library/product_showcase_reference_200/*
+!assets_library/product_showcase_reference_200/*.png
+!assets_library/product_showcase_reference_200/index.json
+!assets_library/product_showcase_reference_200/storyboard_prompts.json
+assets_library/reference_backups/*
+!assets_library/reference_backups/lobby/
+!assets_library/reference_backups/storefront/
+assets_library/reference_backups/lobby/*
+assets_library/reference_backups/storefront/*
+!assets_library/reference_backups/lobby/*.png
+!assets_library/reference_backups/storefront/*.png
 
 # Temp & OS files
 output.txt

@@ -13,7 +13,7 @@ DEFAULT_GUARDRAILS: dict[str, Any] = {
     "require_brand_presence": True,
     "min_chars_for_brand_check": 12,
     "allowed_origins": ["缅甸源头翡翠", "緬甸源頭翡翠", "源头翡翠", "源頭翡翠"],
-    "forbidden_origins": ["广东源头", "廣東源頭", "四会源头", "四會源頭"],
+    "forbidden_origins": [],
     "forbidden_jade_terms": [
         "和田玉",
         "爱玉",
@@ -37,7 +37,7 @@ DEFAULT_GUARDRAILS: dict[str, Any] = {
     ],
     "forbid_standalone_jade_char": True,
     "allowed_jade_exceptions": ["玉米", "玉兰", "玉蘭", "宝玉石级"],
-    "forbid_arabic_digits": True,
+    "forbid_arabic_digits": False,
     "compliance_risk_terms": [
         "中国台湾",
         "中國台灣",

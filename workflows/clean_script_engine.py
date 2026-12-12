@@ -15,6 +15,8 @@ import random
 from pathlib import Path
 from typing import Any
 
+from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING
+
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
 _REF200_CACHE: tuple[float, list[dict[str, str]]] | None = None
@@ -144,12 +146,12 @@ REGIONAL_CORPUS_CLUSTERS: dict[str, dict[str, Any]] = {
     "anglo_diaspora": {
         "name": "澳新美加华人池",
         "members": ("au", "nz", "ca", "us"),
-        "tone_hint": "澳大利亚、新西兰、加拿大、美国共享国语爆款节奏池（不含粤语），突出当地专营翡翠展厅稀缺、专柜缺乏可比性、重自然光实拍与权威证书。",
+        "tone_hint": "澳大利亚、新西兰、加拿大、美国共享国语爆款节奏池（不含粤语），学开场钩子与真人聊天节奏，重自然光实拍与权威证书。",
     },
     "europe_continental": {
         "name": "英德瑞欧洲华人池",
         "members": ("uk", "de", "ch", "fr", "it", "nl", "es", "at", "eu", "global"),
-        "tone_hint": "英国、德国、瑞士等欧洲华人市场共享国语爆款节奏池（不含粤语），语气克制雅致，突出欧洲极少专营翡翠展厅、重天然种水与权威证书。",
+        "tone_hint": "英国、德国、瑞士等欧洲华人市场共享国语爆款节奏池（不含粤语），语气克制雅致，学开场钩子与真人聊天节奏，重天然种水与权威证书。",
     },
 }
 
@@ -531,9 +533,9 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
     },
     {
         "id": "window_natural_light",
-        "name": "窗边自然光看货",
-        "copy_hint": "强调把翡翠拿到展厅落地窗边自然光下细看真实水头、起胶与厚薄，不靠强灯滤镜。",
-        "visual_guide": "展厅落地窗边自然日光看货特写，手托翡翠在自然光下清晰展现真实通透水头与底子细节。",
+        "name": "自然光下看底子和通透",
+        "copy_hint": "自然光下看底子和通透，不靠强灯或滤镜。",
+        "visual_guide": "展厅内手托翡翠，近景拍出自然光下的底子和通透度。",
     },
     {
         "id": "appraiser_eval",
@@ -626,9 +628,9 @@ def pick_showroom_elements(
 SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
     {
         "id": "tray_and_window_light",
-        "name": "展柜挑货与窗边看种水",
-        "copy_hint": "画面重点围绕展柜满盘挑翡翠、窗边自然光下细看种水与大厅选货氛围，无需提喝茶。",
-        "guide": "重点穿插展柜满盘挑翡翠、窗边自然光下细看起光水头、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
+        "name": "展柜挑货，自然光下看底子和通透",
+        "copy_hint": "画面重点围绕展柜满盘挑翡翠、自然光下看底子和通透、大厅选货氛围，无需提喝茶。",
+        "guide": "重点穿插展柜满盘挑翡翠、自然光下看底子和通透、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
     },
     {
         "id": "tryon_and_cert",
@@ -843,14 +845,14 @@ def build_clean_stage1_prompt(
         if (isinstance(skeleton, dict) and (skeleton.get("mechanism") or skeleton.get("copyBlueprint") or skeleton.get("hook_guide")))
         else copy_angle
     )
-    tpl_role = str((active_archetype or {}).get("roleMode") or "").strip().lower()
-    effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
-    is_host = effective_role == "host"
+    is_host = role_mode == "host"
+    if active_archetype and active_archetype.get("themeId", "showroom") == "showroom":
+        active_archetype = {**active_archetype, "roleMode": role_mode, "subThemeId": f"showroom.{role_mode}"}
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
 
     drawn_elements: list[dict[str, str]] = []
     if theme_id == "showroom":
-        el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{effective_role}")
+        el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{role_mode}")
         if isinstance(showroom_elements, list) and showroom_elements:
             drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         else:
@@ -858,9 +860,9 @@ def build_clean_stage1_prompt(
     if theme_id == "tvc":
         role_line = "视角：拾花集珠宝【高端 TVC 品牌叙事】，由花花以从容优雅、克制有留白的旁白与迎镜收口演绎。"
     elif is_host:
-        role_line = "视角：花花作为【拾花集珠宝主理人】在自家翡翠展厅出镜，大方介绍拾花集珠宝翡翠展厅的现货、人气与专业服务。"
+        role_line = "视角：花花作为【拾花集珠宝主理人】出镜，介绍货品、人气与专业服务。口播不必每条都写展厅。"
     else:
-        role_line = "视角：花花作为【爱翡翠的访客】亲自逛拾花集珠宝翡翠展厅，分享亲身挑货、对比与看种水体验（不要自称老板）。"
+        role_line = "视角：花花作为来看货的访客，分享亲身挑货与看种水的体验。口播不必每条都写展厅，不要自称老板。"
 
     showroom_pool_block = ""
     if theme_id == "showroom" and drawn_elements:
@@ -875,11 +877,10 @@ def build_clean_stage1_prompt(
             else "（本条未抽中茶台，无需提喝茶，聚焦上面抽中的展厅要素即可）"
         )
         showroom_pool_block = (
-            f"\n\n【本条展厅必写核心 + 随机抽中的 {len(drawn_elements)} 个展厅要素】\n"
-            f"- 必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」（至少 1 处），"
-            f"把当地专营翡翠展厅稀缺的诱惑力直接说出口，绝不能只含糊写成「进门 / 展柜 / 来拾花集」！\n"
+            f"\n\n【本条可选的 {len(drawn_elements)} 个展厅要素】\n"
+            f"口播不必每条都写展厅。只有这条本来就要写到店逛展时，才把下面的要素揉进聊天。\n"
             f"{el_lines}\n"
-            f"- 融入方式：自然把上述 {len(drawn_elements)} 个要素揉进真人聊天里{tea_note}。"
+            f"- 融入方式：需要写逛展时，自然带出上述要素{tea_note}。"
         )
 
     lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
@@ -915,12 +916,13 @@ def build_clean_stage1_prompt(
         total_types=total_types,
     )
     prefix_section = f"\n\n{prefix}" if prefix else ""
+    opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
     if theme_id == "tvc":
-        rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔；开头自然带出地区大名（{opening_markers}）。"
+        rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔。{opening_rule}"
     elif theme_id == "drama":
-        rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客；自然带出地区大名（{opening_markers}）。"
+        rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客。{opening_rule}"
     else:
-        rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，正文必须明确说出「翡翠展厅 / 拾花集珠宝展厅」并自然融入本条抽中的展厅要素，聚焦短视频获客留资；第一句自然带出地区大名（{opening_markers}）即可，不必每条套「XX姐姐你好」；提不提「专柜」顺其自然。"
+        rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，聚焦短视频获客留资。口播不必每条都写展厅。{opening_rule} 提不提「专柜」顺其自然。"
 
     return f"""{hdr}{prefix_section}
 
@@ -936,7 +938,8 @@ def build_clean_stage1_prompt(
 
 【写作抓手与极简底线（仅此一次）】
 {rule1}
-2. 唯一底线：品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
+2. {SHOWROOM_WORDING}
+品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
 3. 输出 JSON：先写 title 和整篇 copywriting，再按自然句界原样拆为 guest_copy / pivot_line / spokesperson_copy（三段直拼等于 copywriting）；附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）及 english_copywriting（按自然短句 1 对 1 对应的精简电影感英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry）。"""
 
 
@@ -1018,7 +1021,7 @@ def build_clean_stage2_prompt(
         chosen_beat = pick_showroom_beat(
             seed=sum(ord(c) for c in f"beat:{item.get('title') or '1'}")
         )
-    beat_name = str(chosen_beat.get("name") or "展柜挑货与窗边看种水")
+    beat_name = str(chosen_beat.get("name") or "展柜挑货，自然光下看底子和通透")
     beat_guide = str(chosen_beat.get("guide") or "")
 
     if theme_id == "tvc":
@@ -1028,7 +1031,7 @@ def build_clean_stage2_prompt(
     elif is_host:
         scene_guide = f"主理人花花视角：花花介绍拾花集珠宝及展厅（{lobby_tag}），穿插顾客静默挑货、服务员用托盘和手势展示翡翠、花花单人迎镜介绍。"
     else:
-        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠（所有销售、顾客、访客、鉴定师、镶嵌师傅全程绝对闭嘴不出声）、大厅素人选货等活人画面。"
+        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠、大厅素人选货等活人画面。"
 
     interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
     active_elements = (
@@ -1091,11 +1094,12 @@ def build_clean_stage2_prompt(
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
     return f"""第 3 步 视频提示词。你是【{profile.name}万事通 Agent】，为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
 {region_block}
+{SHOWROOM_WORDING}
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}
 - 可以有迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
-- 配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
+- 除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
 
 【画面与场景编排】
 - {opening_line}
@@ -1113,6 +1117,7 @@ def build_clean_stage2_prompt(
 
 {duration_header}
 【逐镜写法】
+- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。
 - 最终 video_prompt 用自然语言。开头一句概括内容，再简述参考用途和全片共用的画面与声音设定，随后单列「【逐镜分镜】」。每镜先写主要画面与运镜，再另起一行写本镜台词。只在各镜头写一遍台词，不另列口播总表，也不在画面描述中复述台词。
 - {model_notes}
 - 格式示例，正式输出使用本条实际画面、时长和定稿：

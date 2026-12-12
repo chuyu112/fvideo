@@ -14,6 +14,7 @@ from weakref import WeakValueDictionary
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
+from showroom_copy.wording import draft_wording_issue, opening_issue
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -25,6 +26,7 @@ from workflows.clean_script_engine import (
     pick_showroom_beat,
     select_showcase_ref_images_200,
 )
+from workflows.region_agents import get_region_agent
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
@@ -63,7 +65,7 @@ from workflows.shihuaji_assets import (
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
     "act2_proof_id", "act2_proof_name", "act2_proof_family",
-    "pivot_device", "focus_category", "narrative_mode", "role_mode",
+    "pivot_device", "focus_category", "role_mode",
     "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
     "creative_brief", "guest_copy", "pivot_line",
     "spokesperson_copy", "cta_keyword", "english_copywriting",
@@ -314,6 +316,10 @@ class NarrativeEngine:
                     raise ValueError("模型未返回有效结果")
                 item = dict(result.data)
                 issues = validate(item)
+                if issue := draft_wording_issue(item):
+                    issues.append(issue)
+                if item.get("copywriting") and (issue := opening_issue(item["copywriting"])):
+                    issues.append(issue)
                 if not issues:
                     return item
                 feedback = "；".join(issues)
@@ -335,6 +341,8 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         if "topic" in draft:
+            if issue := draft_wording_issue(draft["topic"]):
+                raise NarrativeDraftError(issue)
             return draft["topic"]
         if "copy" in draft:
             # Older checkpoints already persisted both the topic and the copy together.
@@ -376,7 +384,7 @@ class NarrativeEngine:
             t0 = time.monotonic()
             draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
             if topic is None:
-                # 2-step fast path: 一遍直出不打回重审（仅静默顺掉机械小错、校验三段非空，出来什么就是什么）
+                # Two-step path. Check narration, speaker and shared wording before saving.
                 def _clean_and_accept_stage1(candidate: dict[str, Any]) -> list[str]:
                     candidate.update(sanitize_stage1_copy(candidate, profile))
                     if not all(str(candidate.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
@@ -464,9 +472,7 @@ class NarrativeEngine:
             )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
-            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or (
-                "host" if skeleton.get("assigned_narrative_mode") == "direct_online" else "visitor"
-            ))
+            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or "visitor")
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
@@ -474,7 +480,6 @@ class NarrativeEngine:
                 act2_proof_id=act2_proof.get("id"), act2_proof_name=act2_proof.get("name"),
                 act2_proof_family=act2_proof.get("family"),
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
-                narrative_mode="direct_online" if role_mode == "host" else "guest_then_spokesperson",
                 role_mode=role_mode,
                 showroom_elements=draft.get("showroom_elements"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
@@ -484,6 +489,8 @@ class NarrativeEngine:
             await checkpoint()
 
         item = draft["copy"]
+        if issue := draft_wording_issue(item):
+            raise NarrativeDraftError(issue)
         if not draft.get("history_written"):
             lock = _history_locks.setdefault((self.workspace.resolve(), skeleton["id"]), asyncio.Lock())
             async with lock:
@@ -505,15 +512,24 @@ class NarrativeEngine:
         draft: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
-        if "storyboard" in draft:
-            return draft["storyboard"]
         item = draft["copy"]
+        if issue := draft_wording_issue(item):
+            raise NarrativeDraftError(issue)
+        if "storyboard" in draft:
+            if issue := draft_wording_issue(draft["storyboard"]):
+                raise NarrativeDraftError(issue)
+            return draft["storyboard"]
         profile = get_region_profile(draft["region"])
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
             skeleton["role_mode"] = draft["role_mode"]
         skeleton["visualSplit"] = dict(self.library["visualSplit"], **skeleton.get("visualSplit", {}))
         seed = sum(ord(c) for c in f"{self.ctx.run_id}:{draft['key']}:{item.get('title', '')}")
+        # A regional storefront is sufficient even if the optional shared storefront is empty.
+        # Keep image numbering in sync with the actual upload order for this job.
+        is_three_ref = self.is_three_ref and "storefront" not in get_region_agent(
+            profile.id
+        ).pick_scene_references(seed=seed)
         existing_refs = draft.get("showcase_refs") or item.get("showcase_refs")
         if isinstance(existing_refs, list) and existing_refs:
             showcase_refs = [dict(r) for r in existing_refs if isinstance(r, dict) and r.get("path")]
@@ -566,7 +582,7 @@ class NarrativeEngine:
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 raw,
                 profile,
-                is_three_ref=False if showcase_refs else self.is_three_ref,
+                is_three_ref=False if showcase_refs else is_three_ref,
                 model_id=self.model_id,
             )
             return []
@@ -577,7 +593,7 @@ class NarrativeEngine:
             STAGE2_STORYBOARD_SCHEMA,
             lambda feedback: build_stage2_storyboard_prompt(
                 profile=profile, item=item, skeleton=skeleton, model_name=self.model_name, ratio=self.ratio,
-                is_three_ref=self.is_three_ref, revision_feedback=feedback, model_id=self.model_id,
+                is_three_ref=is_three_ref, revision_feedback=feedback, model_id=self.model_id,
                 showcase_refs=showcase_refs, opening_shot=opening_shot, showroom_beat=showroom_beat,
                 showroom_elements=showroom_elements,
             ),
@@ -593,7 +609,7 @@ class NarrativeEngine:
             "opening_shot": opening_shot,
             "opening_shot_id": opening_shot["id"],
             "opening_shot_name": opening_shot["name"],
-            "is_three_ref": self.is_three_ref,
+            "is_three_ref": is_three_ref,
         }
         draft["storyboard"] = storyboard
         await checkpoint()
@@ -604,7 +620,6 @@ async def plan_narrative_batch(
     ctx: ExecutionContext,
     regions: list[str],
     variants: int,
-    direct_items: dict[int, dict[str, Any]],
     produce: VideoProducer,
 ) -> list[tuple[str, list[dict[str, Any]], str]]:
     started = time.monotonic()
@@ -614,7 +629,7 @@ async def plan_narrative_batch(
     engine = NarrativeEngine(ctx, library, workspace)
     profiles: list[RegionProfile] = [get_region_profile(region) for region in regions]
     slots = [(region_idx, profile, variant) for region_idx, profile in enumerate(profiles)
-             if region_idx not in direct_items for variant in range(1, variants + 1)]
+             for variant in range(1, variants + 1)]
     checkpoint_lock = asyncio.Lock()
 
     async def checkpoint() -> None:
@@ -711,10 +726,7 @@ async def plan_narrative_batch(
             slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, fast_15s_flags, strict=True
         ):
             sk_copy = dict(skeleton)
-            tpl_role = str(sk_copy.get("roleMode") or "").strip().lower()
-            effective_role = tpl_role if tpl_role in {"host", "visitor"} else role_mode
-            sk_copy["role_mode"] = effective_role
-            sk_copy["assigned_narrative_mode"] = "direct_online" if effective_role == "host" else "guest_then_spokesperson"
+            sk_copy["role_mode"] = role_mode
             if want_fast_15s:
                 sk_copy["fast_15s"] = True
             draft_records.append(
@@ -724,7 +736,7 @@ async def plan_narrative_batch(
                     "region": profile.name,
                     "variant": variant,
                     "region_index": region_idx,
-                    "role_mode": effective_role,
+                    "role_mode": role_mode,
                     "opening_shot": opening_shot,
                     "showroom_beat": showroom_beat,
                     "showroom_elements": showroom_elements,
@@ -781,14 +793,14 @@ async def plan_narrative_batch(
     succeeded_count = sum(
         1 for draft in drafts if "copy" in draft and "storyboard" in draft and not draft.get("draft_error")
     )
-    if succeeded_count == 0 and not direct_items:
+    if succeeded_count == 0:
         if first_exc is not None:
             raise first_exc
         first_err = next((str(draft["draft_error"]) for draft in drafts if draft.get("draft_error")), "")
         if first_err:
             raise NarrativeDraftError(first_err)
 
-    buckets = [[direct_items[i]] if i in direct_items else [] for i in range(len(regions))]
+    buckets: list[list[dict[str, Any]]] = [[] for _ in regions]
     for draft in drafts:
         timings = dict(draft.get("timings") or {})
         if draft.get("draft_error") or "copy" not in draft or "storyboard" not in draft:
@@ -812,7 +824,7 @@ async def plan_narrative_batch(
                 "skeleton_family": skeleton.get("family"),
                 "pivot_device": skeleton.get("assigned_pivot_device"),
                 "focus_category": skeleton.get("focus_category"),
-                "narrative_mode": skeleton.get("assigned_narrative_mode", "guest_then_spokesperson"),
+                "role_mode": draft.get("role_mode", "visitor"),
                 "skeleton_snapshot": skeleton,
                 "market_fit_note": skeleton.get("market_fit_note"),
                 "draft_failed": True,
@@ -829,6 +841,6 @@ async def plan_narrative_batch(
         buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
-        (profile.name, items, "零模型调用 · 台湾终版母版" if i in direct_items else "多体裁口播与 2.1 分镜均通过门禁")
+        (profile.name, items, "多体裁口播与 2.1 分镜均通过门禁")
         for i, (profile, items) in enumerate(zip(profiles, buckets, strict=True))
     ]

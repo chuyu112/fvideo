@@ -27,6 +27,8 @@ struct ReferencePanel: View {
 
             RegionalScenePanel(vm: vm, showAll: $showAllScenes)
 
+            ProductGalleryLauncher(root: vm.projectRoot)
+
             DisclosureGroup("公共默认图与备份") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("未配置地区配图时使用公共默认图。备份需手动选用。")

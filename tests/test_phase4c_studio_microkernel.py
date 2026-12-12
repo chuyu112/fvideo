@@ -40,14 +40,11 @@ from workflows.shihuaji_assets import (
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
     estimate_copywriting_duration_sec,
-    get_master_template,
     get_region_codenames,
     get_region_profile,
     is_agy_model,
     is_cantonese_profile,
     list_llm_models,
-    list_master_template_summaries,
-    load_master_templates,
     normalize_prompt_audio_mentions,
     normalize_wardrobe_items,
     resolve_agy_model,
@@ -269,6 +266,7 @@ class _MockDirectorLLMProvider(BaseProvider):
         match = re.search(r"variant 编号：\[([0-9,\s]+)\]", prompt_text)
         target_vars = [int(x.strip()) for x in match.group(1).split(",") if x.strip()] if match else [1]
         cn_nums = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+        region_word = "台湾" if ("台湾" in prompt_text or "台灣" in prompt_text) else "新加坡"
         return CapabilityResult(
             status="completed",
             provider=self.name,
@@ -277,18 +275,18 @@ class _MockDirectorLLMProvider(BaseProvider):
                     {
                         "variant": v,
                         "duration": 25 if v % 2 == 0 else 21,
-                        "title": f"新加坡天然翡翠源头直发 独立版#{v}",
-                        "hook": f"这下新加坡懂翡翠的第{cn_nums[v % 10]}批姐妹都要羡慕啦！",
+                        "title": f"{region_word}天然翡翠源头直发 独立版#{v}",
+                        "hook": f"这下{region_word}懂翡翠的第{cn_nums[v % 10]}批姐妹都要羡慕啦！",
                         "copywriting": (
                             (
-                                f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
+                                f"这下{region_word}懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
                                 "我看了拾花集珠宝的自然光实拍，上万件天然真翡翠水头都超赞！"
                                 "专柜买一件的预算，在这里居然能挑好几件，现场自然光实拍还有权威证书，包邮包清关直接送到家！"
                                 "想看最新带价画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
                             )
                             if v % 2 == 0
                             else (
-                                f"这下新加坡懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个角度来了！"
+                                f"这下{region_word}懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个角度来了！"
                                 "我看了拾花集珠宝的自然光实拍，天然真翡翠水头超赞！"
                                 "专柜买一件预算这里挑好几件，包邮包清关送到家！"
                                 "想看新款画册底下留言加一！拾花集珠宝，拾花集里，拾美好。"
@@ -318,7 +316,6 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
         ratio="9:16",
         brand_brief="",
         model_name="Seedance 2.5",
-        master_tpl=None,
         revision_feedback="",
     )
     assert "展厅在泰国曼谷" in instruction and "本地区用「平方米」" in instruction
@@ -326,15 +323,11 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     assert "严禁硬编泰国当地有拾花集实体门店" not in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
-    assert "来自缅甸源头的拾花集珠宝，在曼谷开了个超过三千平方米的展厅" in item["copywriting"]
+    assert "来自缅甸源头的拾花集珠宝，在曼谷开了个近千平米的展厅" in item["copywriting"]
+    assert "三千" not in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
-    guangdong_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是从广东源头来的。拾花集珠宝，拾花集里，拾美好。"}
-    assert any("缅甸源头翡翠" in issue for issue in validate_sop_item(guangdong_copy, 1, profile, item["duration"]))
-    sihui_copy = {**item, "copywriting": "泰国的姐姐们，天然翡翠都是四会源头直发的。拾花集珠宝，拾花集里，拾美好。"}
-    sihui_issues = validate_sop_item(sihui_copy, 1, profile, item["duration"])
-    assert any("四会源头" in issue and "缅甸源头翡翠" in issue for issue in sihui_issues)
-    sihui_trad = {**item, "video_prompt": item["video_prompt"] + "\n四會源頭直供"}
-    assert any("四會源頭" in issue for issue in validate_sop_item(sihui_trad, 1, profile, item["duration"]))
+    old_area = {**item, "copywriting": item["copywriting"].replace("近千平米", "三千平方米")}
+    assert any("近千平米" in issue for issue in validate_sop_item(old_area, 1, profile, item["duration"]))
 
     wrong = "曼谷的翠友们，拾花集珠宝在广东有个三千平米的源头直营大展厅。"
     for field in ("copywriting", "video_prompt"):
@@ -344,8 +337,8 @@ def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() 
     wrong_prompt = {**item, "video_prompt": "拾花集珠宝在广东开了超过 3,000 平方米的展厅。"}
     assert any("展厅地点有误" in issue for issue in validate_sop_item(wrong_prompt, 1, profile, item["duration"]))
 
-    exact = {**item, "copywriting": item["copywriting"].replace("超过三千平方米", "三千平方米")}
-    assert any("请加上「超过」" in issue for issue in validate_sop_item(exact, 1, profile, item["duration"]))
+    exact = {**item, "copywriting": item["copywriting"].replace("近千平米", "超过三千平方米")}
+    assert any("近千平米" in issue for issue in validate_sop_item(exact, 1, profile, item["duration"]))
 
     wrong_region = {**item, "video_prompt": "拾花集珠寶在台灣開了展廳。"}
     issues = validate_sop_item(wrong_region, 1, profile, item["duration"])
@@ -420,7 +413,6 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
         ratio="9:16",
         brand_brief="",
         model_name="Seedance 2.5",
-        master_tpl=None,
         revision_feedback="",
     )
     assert "全是缅甸源头，天然真翡翠" in instruction
@@ -450,7 +442,7 @@ def test_taiwan_copy_must_not_say_the_jade_might_be_treated() -> None:
     assert not any("四会" in issue or "四會" in issue for issue in fair_issues)
 
 
-def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
+def test_us_showroom_is_allowed_in_both_roles() -> None:
     profile = get_region_profile("美国")
     instruction = build_shihuaji_director_prompt(
         profile=profile,
@@ -459,15 +451,15 @@ def test_us_copy_does_not_stamp_country_showroom_on_every_line() -> None:
         ratio="9:16",
         brand_brief="",
         model_name="Seedance 2.5",
-        master_tpl=get_master_template("P01"),
         revision_feedback="",
     )
     assert "拱顶大展厅" in instruction
-    assert "禁止把「美国」直接接在「展厅」前面" in instruction
+    assert "拾花集珠宝可以在美国开展厅" in instruction
+    assert "主理人和访客都可以介绍当地展厅" in instruction
     assert "@图片2=美国展厅" not in instruction
     assert "@图片3=美国展厅" not in instruction
     items = build_fallback_sop_items(profile, 3, 28, "9:16")
-    assert all("美国展厅" not in item["copywriting"] for item in items)
+    assert all("美国" in item["hook"] for item in items)
 
 
 def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
@@ -480,33 +472,27 @@ def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
         ratio="9:16",
         brand_brief="",
         model_name="Seedance 2.5",
-        master_tpl=get_master_template("P07"),
         revision_feedback="",
     )
     assert "展廳在台灣" in instruction
-    assert "三百坪" in instruction and "曼谷" not in instruction
+    assert "近千平米" in instruction and "换算成坪" in instruction and "曼谷" not in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
-    assert "台灣展廳三百坪" in item["copywriting"]
+    assert "近千平米" in item["copywriting"]
+    assert "三百坪" not in item["copywriting"] and "九百坪" not in item["copywriting"]
     assert not validate_sop_item(item, 1, profile, item["duration"])
 
     wrong_region = {**item, "video_prompt": "拾花集珠寶在曼谷開了展廳。"}
     issues = validate_sop_item(wrong_region, 1, profile, item["duration"])
     assert any("展厅地点与所选地区不符" in issue for issue in issues)
 
-    with_local_area = {**item, "video_prompt": item["video_prompt"] + "\n台灣展廳超過三千平方公尺。"}
+    with_old_area = {**item, "video_prompt": item["video_prompt"] + "\n台灣展廳超過三千平方公尺。"}
+    assert any("近千平米" in issue for issue in validate_sop_item(with_old_area, 1, profile, item["duration"]))
+    with_local_area = {**item, "video_prompt": item["video_prompt"] + "\n台灣展廳近千平米。"}
     assert not validate_sop_item(with_local_area, 1, profile, item["duration"])
 
 
 def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
-    summaries = list_master_template_summaries()
-    assert len(summaries) == 24
-    ids = {s["id"] for s in summaries}
-    assert {"P01", "P12", "Z01", "Z12"}.issubset(ids)
-
-    z05 = get_master_template("Z05")
-    assert z05 is not None and z05["duration"] == 22 and z05["ref_mode"] == 3
-    assert detect_prompt_ref_slots(z05["video_prompt"]) == ["protagonist", "lobby", "reference_audio"]
     assert detect_prompt_ref_slots("@图片1 花花 @图片2 门头 @图片3 大厅 @音频1") == [
         "protagonist",
         "storefront",
@@ -625,11 +611,6 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
     assert "翡翠界全联" not in us_codes
 
-    # 24 real master templates calibrate within ±2s under deterministic duration estimator
-    for tpl in load_master_templates():
-        est = estimate_copywriting_duration_sec(tpl["copywriting"], min_duration=4, max_duration=30)
-        assert abs(est - int(tpl["duration"])) <= 2
-
     # Prompt duration header sync is explicit & idempotent (1s closed-lip smile ending)
     p1 = sync_prompt_duration_spec("@图片1 花花 镜头1（0-3.0秒）", 25)
     assert p1.startswith("【本条视频总时长：25秒｜全部口播台词在24.0秒前自然说完")
@@ -659,15 +640,18 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         ratio="9:16",
         brand_brief="",
         model_name="Seedance 2.5",
-        master_tpl=z05,
         revision_feedback="",
         auto_duration=True,
         min_duration=25,
     )
     assert "地道香港粵語（廣東話）" in hk_director_prompt
-    assert "香港寸土寸金" in hk_director_prompt
+    assert "近千平米" in hk_director_prompt
+    assert "三萬二千呎" in hk_director_prompt
     assert "香港粵語徹底改寫與花花音色鎖定鐵律" in hk_director_prompt
-    assert "香港嘅翡翠圈最近真係傳開晒" in hk_director_prompt
+    assert "香港嘅翡翠圈最近真係傳開晒" not in hk_director_prompt
+    assert "正面爆款" not in hk_director_prompt
+    assert "標杆1" not in hk_director_prompt and "标杆1" not in hk_director_prompt
+    assert "近千平米" in hk_director_prompt
     assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in hk_director_prompt
     assert "50mm" in hk_director_prompt and "20–38mm" in hk_director_prompt
     assert "有大有小" in hk_director_prompt
@@ -815,7 +799,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         bdata = boot.json()
         assert bdata["engine"] == "self-hosted-microkernel"
         assert {"bgm", "dub", "drama", "shihuaji"}.issubset(set(bdata["workflows"]))
-        assert len(bdata["master_templates"]) == 24
+        assert "master_templates" not in bdata
         assert len(bdata["regions"]) == 13
 
         # 2. Audio probe warns > 30s cleanly via local.ffmpeg_pool
@@ -833,7 +817,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                 time.sleep(0.1)
             raise AssertionError(f"Run {rid} did not finish within {timeout}s")
 
-        # 3. Direct 0-latency Taiwan master template Z05 plan (plan_only=True -> zero LLM, zero video calls!)
+        # 3. Taiwan copy is generated like other regions (no master-template paste).
         plan_resp = client.post(
             "/api/v1/studio/batches",
             json={
@@ -844,8 +828,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                     "reference_audio": str(long_audio),
                 },
                 "regions": ["台湾"],
-                "template_id": "Z05",
-                "direct_load_taiwan_template": True,
+                "two_stage_copy": False,
                 "duration": 22,
                 "model_id": "magi_2",
                 "resolution": "1080p",
@@ -855,11 +838,12 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert plan_resp.status_code == 200
         run_id = plan_resp.json()["run_id"]
         batch = _wait_run(run_id)
-        assert mock_llm.calls == 0
+        assert mock_llm.calls >= 1
         assert mock_libtv.video_calls == 0
         assert batch["status"] == "planned"
         assert len(batch["jobs"]) == 1
-        assert "[Z05]" in batch["jobs"][0]["title"]
+        assert "[Z05]" not in batch["jobs"][0]["title"]
+        assert "台湾" in batch["jobs"][0]["copywriting"] or "台灣" in batch["jobs"][0]["copywriting"]
 
         # 4. Trigger production -> Z05 is 3-ref so LibTV receives 3 refs even though 4 are uploaded!
         prod_resp = client.post(
@@ -885,8 +869,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
                     "reference_audio": str(long_audio),
                 },
                 "regions": ["台湾"],
-                "template_id": "Z05",
-                "direct_load_taiwan_template": True,
+                "two_stage_copy": False,
                 "duration": 22,
                 "model_id": "magi_2",
                 "resolution": "1080p",

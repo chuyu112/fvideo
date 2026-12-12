@@ -147,7 +147,9 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "@图片4=货品参考图" in prompt and "@图片5=货品参考图" in prompt and "@图片6=货品参考图" in prompt
     assert "@音频1=花花纯净干声" in prompt
     assert "不要 BGM" in prompt
-    assert "销售、顾客、访客、鉴定师、镶嵌师傅等所有其余人员全程绝对闭嘴不出声" in prompt
+    assert "花花是全片唯一说话人" in prompt
+    assert "除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默" in prompt
+    assert "配角的嘴部必须在画外" in prompt
     assert "不自转、不发光" in prompt
     assert "末尾留 1 秒微笑定格" in prompt
     assert "展厅互动重心" in prompt
@@ -320,9 +322,9 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
         sanitize_stage1_copy,
     )
 
-    # Curated source corpus keeps exact 99 valid finished-jade scripts (zero rough-stone/gambling)
+    # Finished-jade corpus after dropping the raw-stone entry and adding three recovered scripts.
     corpus = load_hit_originals_101()
-    assert len(corpus) == 99
+    assert len(corpus) == 101
     corpus_text = "\n".join(str(e.get("text") or "") for e in corpus)
     assert "幾百公斤小料子" not in corpus_text and "赌一把" not in corpus_text
     assert "老苏" not in corpus_text and "老蘇" not in corpus_text
@@ -545,7 +547,7 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     }
     cleaned = sanitize_stage1_copy(raw, sg)
     assert "家人们" not in cleaned["copywriting"] and "A货" not in cleaned["copywriting"]
-    assert "888" not in cleaned["copywriting"] and "八八八" in cleaned["copywriting"]
+    assert "888" in cleaned["copywriting"]
     assert "拾花集珠宝，拾花集里，拾美好。" in cleaned["spokesperson_copy"]
 
 
@@ -598,7 +600,8 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
         duration=24,
         showroom_elements=chosen,
     )
-    assert "必写展厅：口播正文必须明确说出「翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅」" in p_s1
+    assert "翡翠展厅 / 专营翡翠展厅 / 拾花集珠宝展厅" not in p_s1
+    assert "口播不必每条都写展厅" in p_s1
     assert "批量现货横比" in p_s1
     assert "鉴定师鉴定评估" in p_s1
     assert "镶嵌师傅定制" in p_s1
@@ -636,7 +639,9 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
     )
     assert "批量现货横比 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
     assert "不要安排倒茶、端茶或喝茶动作" in p_s2
-    assert "所有销售、顾客、访客、鉴定师、镶嵌师傅在画面中全程绝对闭嘴不出声" in p_s2
+    assert "花花是全片唯一说话人" in p_s2
+    assert "除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默" in p_s2
+    assert "配角的嘴部必须在画外" in p_s2
 
 
 def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_path: Path) -> None:

@@ -43,5 +43,5 @@ echo "==> [4/4] Building native macOS FVideo.app (assets_library/ auto-loaded)..
 bash "$ROOT_DIR/scripts/build_macos_app.sh"
 
 echo ""
-echo "DONE! All 4 locked references + 19 wardrobe outfits from assets_library/ are ready."
+.venv-platform/bin/python scripts/verify_reference_assets.py || echo "请核对当前分支的 assets_library 目录，补齐后再制片。"
 echo "Run: open \"$ROOT_DIR/FVideo.app\""

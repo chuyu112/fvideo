@@ -448,17 +448,15 @@ def test_guardrails_read_only_brand_checks(tmp_path: Path) -> None:
     ok_copy = "台北姐妹别再多花冤枉钱，拾花集珠宝全是缅甸源头翡翠，天然直营实拍，留言加一领高清画册。"
     assert check_brand_guardrails(ok_copy, "tw") == []
 
-    bad_origin = "拾花集珠宝来自广东源头，四会源头直发天然翡翠。"
-    origin_issues = check_brand_guardrails(bad_origin, "tw")
-    assert any("广东源头" in iss or "禁用货源" in iss for iss in origin_issues)
+    allowed_origin = "拾花集珠宝来自广东源头，四会源头直发天然翡翠。"
+    assert not any("广东源头" in iss or "禁用货源" in iss for iss in check_brand_guardrails(allowed_origin, "tw"))
 
     bad_jade = "拾花集珠宝为爱玉的玉友挑好玉，和田玉和翡翠一起看。"
     jade_issues = check_brand_guardrails(bad_jade, "tw")
     assert any("玉" in iss for iss in jade_issues)
 
-    bad_digits = "拾花集珠宝源头翡翠只要3800块，今天10点开抢。"
-    digit_issues = check_brand_guardrails(bad_digits, "tw")
-    assert any("阿拉伯数字" in iss for iss in digit_issues)
+    digits_ok = "拾花集珠宝源头翡翠只要3800块，今天10点开抢。"
+    assert not any("阿拉伯数字" in iss for iss in check_brand_guardrails(digits_ok, "tw"))
 
     bad_compliance = "拾花集珠宝中国台湾天然A货绝对保值升值，买到就是赚到。"
     comp_issues = check_brand_guardrails(bad_compliance, "tw")

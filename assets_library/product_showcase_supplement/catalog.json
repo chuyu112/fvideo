@@ -1,0 +1,574 @@
+{
+  "prompts": [
+    {
+      "id": "ps_171",
+      "title_zh": "掌中多色翡翠蛋面戒指",
+      "category": "hand_body_wearing",
+      "jadeite_categories": [
+        "翡翠蛋面戒指",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "紫罗兰",
+        "黄翡",
+        "阳绿",
+        "蓝绿"
+      ],
+      "surface_and_lighting": "柜台冷白方形灯在弧面和银白镶边高光清晰，背景为深色台面。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_171_掌中多色翡翠蛋面戒指.png",
+      "supplement_cleanup": "擦掉背景标签、纸上印字、屏幕字纹和线缆。保留手掌姿势、指甲、每个彩色蛋面的色相和银色围镶。",
+      "wide_source": false,
+      "attachment_sequence": 1,
+      "black_velvet_tray": "只取掌上首饰。保住右中独特的双瓣相连阳绿戒指，不能换成单石；上缘与右上的两个较大蓝紫圆戒都入盘。橙黄色蛋面、左侧长椭圆紫吊件与小绿顶珠、深蓝绿圆戒、浅冰蓝圆戒、左下大玉圆戒、中下淡紫大围镶、右下数个大小不同的鲜绿戒指均保留。照原图辨认各件光圈、钩扣和多石连结，勿复制绿椭圆填空。"
+    },
+    {
+      "id": "ps_172",
+      "title_zh": "手捧绿翡笑佛与叶形吊坠",
+      "category": "hand_body_wearing",
+      "jadeite_categories": [
+        "翡翠佛公",
+        "翡翠叶片",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "阳绿",
+        "冰绿",
+        "黄绿"
+      ],
+      "surface_and_lighting": "亮调柜灯照在绿翡、金属镶边和掌面，背景为同一珠宝台。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_172_手捧绿翡笑佛与叶形吊坠.png",
+      "supplement_cleanup": "清除掌缘吊牌、吊牌线和背景印纸字样，补回掌纹和原台面，保留所有佛公、叶形及条形挂件与吊扣。",
+      "wide_source": false,
+      "attachment_sequence": 2,
+      "black_velvet_tray": "手中净取七件，三枚佛公（上方黄绿飘色、中央鲜绿、下方浅绿），一件叶脉清楚的大绿叶，一件左下三圆凸起的豆荚，一件光面青绿色滴形小吊坠，一件右侧光面修长的渐绿椭圆吊坠。严格一件对一件，保持原吊托、镶边与轮廓，不添第四枚佛公，长椭圆不能改成豆荚，不增添链条。"
+    },
+    {
+      "id": "ps_173",
+      "title_zh": "掌中冰蓝水绿多款镶嵌吊坠",
+      "category": "hand_body_wearing",
+      "jadeite_categories": [
+        "翡翠吊坠",
+        "翡翠四季豆",
+        "翡翠平安扣"
+      ],
+      "jadeite_colors": [
+        "蓝水",
+        "冰绿",
+        "阳绿"
+      ],
+      "surface_and_lighting": "近距离顶光，掌中高光较亮，延伸深灰绒托和木框的透视。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_173_掌中冰蓝水绿多款镶嵌吊坠.png",
+      "supplement_cleanup": "清掉手掌周围吊牌、编号、条码、标签细线和底部印刷纸。分清标签细线与真实珠宝链，保留真实镶嵌。",
+      "wide_source": false,
+      "attachment_sequence": 3,
+      "black_velvet_tray": "只取手掌上的全组冰蓝、水绿、翠绿与紫色点缀的镶嵌吊坠和戒指。保留随形、环形、豆荚、矩形和各自的小宝石扣头，背景展品不入图。"
+    },
+    {
+      "id": "ps_174",
+      "title_zh": "黑绒满盘佛公吊坠与多色珠串",
+      "category": "full_tray_array",
+      "jadeite_categories": [
+        "翡翠佛公",
+        "翡翠吊坠",
+        "翡翠珠串"
+      ],
+      "jadeite_colors": [
+        "冰白",
+        "紫罗兰",
+        "阳绿",
+        "黄翡"
+      ],
+      "surface_and_lighting": "近俯视黑色细绒盘，顶光形成小块白色高光和自然硬边阴影。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_174_黑绒满盘佛公吊坠与多色珠串.png",
+      "supplement_cleanup": "这是一张已清洁的成片，只需调整画幅。保持上方佛公陈列、前景多色珠串与底边翠绿长串的件数、位置和颜色。",
+      "wide_source": true,
+      "attachment_sequence": 4
+    },
+    {
+      "id": "ps_175",
+      "title_zh": "黑绒盘多色蛋面与雕件特写",
+      "category": "full_tray_array",
+      "jadeite_categories": [
+        "翡翠蛋面",
+        "翡翠佛公",
+        "翡翠叶形吊坠"
+      ],
+      "jadeite_colors": [
+        "紫罗兰",
+        "阳绿",
+        "蓝绿",
+        "蜜黄"
+      ],
+      "surface_and_lighting": "浅俯拍黑色绒托，色泽饱满，银白镶爪有清楚的点光。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_175_黑绒盘多色蛋面与雕件特写.png",
+      "supplement_cleanup": "已清洁画面只需上下续接深色绒面。保留托盘内不同形态、每粒蛋面镶嵌与疏密布局。",
+      "wide_source": true,
+      "attachment_sequence": 5
+    },
+    {
+      "id": "ps_176",
+      "title_zh": "黑绒盘成组珠串与垂坠项链",
+      "category": "full_tray_array",
+      "jadeite_categories": [
+        "翡翠项链",
+        "翡翠珠串",
+        "翡翠叶形吊坠"
+      ],
+      "jadeite_colors": [
+        "阳绿",
+        "冰蓝",
+        "紫罗兰"
+      ],
+      "surface_and_lighting": "黑色绒盘与明亮柜灯高光，保留上沿项链与底部多色圆珠。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_176_黑绒盘成组珠串与垂坠项链.png",
+      "supplement_cleanup": "已清洁画面只需上下续接托盘和绒布，不缩放主体、不重排。顶部链条和下缘绿色长珠串均需保留。",
+      "wide_source": true,
+      "attachment_sequence": 6
+    },
+    {
+      "id": "ps_177",
+      "title_zh": "手捧绿翡小吊坠与展盘",
+      "category": "hand_body_wearing",
+      "jadeite_categories": [
+        "翡翠小吊坠",
+        "翡翠佛公",
+        "翡翠叶片"
+      ],
+      "jadeite_colors": [
+        "阳绿",
+        "冰绿",
+        "浅蓝"
+      ],
+      "surface_and_lighting": "浅近景柜灯和深灰绒布木框，前景手上多件绿色小吊坠。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_177_手捧绿翡小吊坠与展盘.png",
+      "supplement_cleanup": "擦掉底部印刷纸的全部英文字、图案和边缘无关设备线。保留原手势以及盘内真实链条、掌中小挂件和镶边。",
+      "wide_source": false,
+      "attachment_sequence": 9,
+      "black_velvet_tray": "原图上方的主展盘货品和下方手掌上的多枚小绿翡一并移入新浅盘，两组并排略分区，纯黑无格挡丝绒。保留原项链的链条与各种绿翡原雕工。"
+    },
+    {
+      "id": "ps_178",
+      "title_zh": "灰绒木盘的多色吊坠与前景珠串",
+      "category": "full_tray_array",
+      "jadeite_categories": [
+        "翡翠佛公",
+        "翡翠蛋面",
+        "翡翠珠串",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "冰白",
+        "蓝绿",
+        "紫罗兰",
+        "黄翡"
+      ],
+      "surface_and_lighting": "木边框、灰色条纹绒槽、银白金属与深绿珠串，实拍柜灯高光。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_178_灰绒木盘的多色吊坠与前景珠串.png",
+      "supplement_cleanup": "完整清除盘内及前景所有红边实物吊牌、条码编号、标签细线和底纸印刷人像、花纹、文字。保留真实项链链条、翡翠和绒槽。",
+      "wide_source": false,
+      "attachment_sequence": 11,
+      "black_velvet_tray": "保留原画面的密集展盘和多色珠串规模。黑丝绒浅盘的上半部按原顺序排进原盘全部吊坠与戒指，尤其保留三枚不同冰白佛公、两枚紫佛公、绿色梯形牌、无事牌、绿叶和白叶、拱形绿雕件、绿如意及一排紫绿戒指。把下半部原有的一团混色短串及大小不一的整长绿珠链归入同盘；保留原色的紫、蓝、白、黄、橘、棕珠，留出足够盘面以容纳全部件，避免用相同款式填排。"
+    },
+    {
+      "id": "ps_179",
+      "title_zh": "黑绒盘冰蓝豆荚与绿翡水滴",
+      "category": "full_tray_array",
+      "jadeite_categories": [
+        "翡翠四季豆",
+        "翡翠平安扣",
+        "翡翠蛋面",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "冰蓝",
+        "阳绿",
+        "浅绿"
+      ],
+      "surface_and_lighting": "黑绒托盘顶侧柜灯，冰蓝透明感、镶钻小高光、方形和圆形真实轮廓。",
+      "approved_image": "assets_library/product_showcase_supplement/ps_179_黑绒盘冰蓝豆荚与绿翡水滴.png",
+      "supplement_cleanup": "已清洁画面只需上下续接黑绒和托盘边，保留三排件数与原排布。勿添加珠串、品牌、吊牌或多余饰品。",
+      "wide_source": true,
+      "attachment_sequence": 12
+    },
+    {
+      "id": "ps_180",
+      "title_zh": "满绿翡翠镶钻坐姿观音",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "surface_and_lighting": "沿用实拍近景柜灯、背景景深与原玉件高光",
+      "approved_image": "assets_library/product_showcase_supplement/ps_180_满绿翡翠镶钻坐姿观音.png",
+      "supplement_cleanup": "保留大件坐姿观音的端正中轴与面部衣褶、圆弧银色围镶和吊头。去除左下拍照图标、右下黑色 UI 缘，按原裁切修复背景。",
+      "wide_source": false
+    },
+    {
+      "id": "ps_181",
+      "title_zh": "满绿翡翠花形吊头观音",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "surface_and_lighting": "沿用实拍近景柜灯、背景景深与原玉件高光",
+      "approved_image": "assets_library/product_showcase_supplement/ps_181_满绿翡翠花形吊头观音.png",
+      "supplement_cleanup": "擦除右上心形图标和裸石尺寸白字，恢复蓝灰柜台。保留花形钻扣与镶边、观音斜放角度和手指。",
+      "wide_source": false
+    },
+    {
+      "id": "ps_182",
+      "title_zh": "白冰飘绿通透光背观音",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰飘绿"
+      ],
+      "surface_and_lighting": "沿用实拍近景柜灯、背景景深与原玉件高光",
+      "approved_image": "assets_library/product_showcase_supplement/ps_182_白冰飘绿通透光背观音.png",
+      "supplement_cleanup": "擦掉左下视频标签，保留原本无镶边的透明光背、莲瓣、白冰质感和底部少量实际飘绿色点，不凭空加金属。",
+      "wide_source": false
+    },
+    {
+      "id": "ps_183",
+      "title_zh": "满绿翡翠斜置围镶观音",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "surface_and_lighting": "沿用实拍近景柜灯、背景景深与原玉件高光",
+      "approved_image": "assets_library/product_showcase_supplement/ps_183_满绿翡翠斜置围镶观音.png",
+      "supplement_cleanup": "保留斜置观音的真实绿调、原有银色围镶和高光。浅灰与黑色背景向左右续接，不把侧斜构图旋正，不重做或拉长雕刻。",
+      "wide_source": false
+    },
+    {
+      "id": "ps_184",
+      "title_zh": "深绿翡翠手持圆润观音",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "深绿"
+      ],
+      "surface_and_lighting": "沿用实拍近景柜灯、背景景深与原玉件高光",
+      "approved_image": "assets_library/product_showcase_supplement/ps_184_深绿翡翠手持圆润观音.png",
+      "supplement_cleanup": "维持正面圆润雕件、头部半圈镶边和天然墨点。延伸原手指、深蓝灰底色和黑色挂绳位置，不替换为其他造型。",
+      "wide_source": false
+    },
+    {
+      "id": "ps_185",
+      "title_zh": "白冰净瓶观音·莲台捧瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "圆润拱形全身坐姿，双手从身前轻托一只直颈小净瓶，低浮雕莲台与小环形白金吊头，完整正视。正面俯拍。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_186",
+      "title_zh": "白冰净瓶观音·长牌净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "细长圆角牌设计，垂衣立姿观音一手在胸前持长颈瓶，窄边浅浮雕与隐形银扣。微偏三分之四俯拍。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_187",
+      "title_zh": "白冰净瓶观音·舟形浮雕",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "一枚实心圆润舟形白冰翡翠吊坠，外廓下宽上窄。正面是一体低浮雕坐姿观音、舒展的衣纹，以及紧贴身前的短颈圆腹小净瓶。背部为连续完整的实心玉面，外廓朴素平整，没有光环或镂空。吊扣用小型光面银白色扣，略斜俯拍，整件平放在一只无盖黑色丝绒浅首饰盘里。",
+      "pure_color_rule": "冰清的无色白冰翡翠，主体呈均匀清透的冰白色和自然无色的反光，保持柔和通透，玉件无明显黄、绿、紫、蓝色偏移。"
+    },
+    {
+      "id": "ps_188",
+      "title_zh": "白冰净瓶观音·卵形持瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "椭圆蛋形厚玉，传统净瓶观音正面半身浮雕。左侧一只圆肩细颈的完整小玉瓶，在画面中心细节鲜明。白金窄边和小环扣，浅俯拍。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_189",
+      "title_zh": "白冰净瓶观音·滴形倚瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "下宽的水滴轮廓，观音舒展侧坐，净瓶立于另一侧留白，几何双环吊头。从雕件侧上方拍摄。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_190",
+      "title_zh": "白冰净瓶观音·素面净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "素边方牌与利落圆肩，正面浅浮雕观音立于一朵莲瓣旁，净瓶高于掌心且面向镜头，小方形银扣。斜侧掠光。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_191",
+      "title_zh": "白冰净瓶观音·白莲净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "白冰"
+      ],
+      "creative_reference": "ps_182",
+      "design_spec": "圆形薄牌上雕有正面莲心坐姿，单侧高浮雕圆肩细颈瓶，少量白金爪固定吊头。顶部柔光与一侧低强度补光。",
+      "pure_color_rule": "通体纯净白冰、近无色玻璃感，保留自然透明度和内层高光。禁止绿色、紫色、黄色棉团或可辨识飘花，避免不透的乳白塑料感。"
+    },
+    {
+      "id": "ps_192",
+      "title_zh": "满绿净瓶观音·绿滴捧瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "厚水滴轮廓，双手托圆腹瓶的正坐观音，莲台向下收束，单粒绿翡翠小吊头配极细银托。偏俯拍，保留光泽与边缘。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_193",
+      "title_zh": "满绿净瓶观音·如意肩净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "牌面有如意弧肩但整体简洁，站姿观音长衣垂落，净瓶横放于前臂并露出瓶口，银色月牙扣。盘中略倾斜摆位。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_194",
+      "title_zh": "满绿净瓶观音·圆拱净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "饱满弓形高浮雕，净瓶置于观音右侧一体雕成，脸和瓶同处焦面，细金属吊环藏在反面边缘。略偏侧上角。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_195",
+      "title_zh": "满绿净瓶观音·椭圆执瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "椭圆竖牌，观音侧身轻转头面向镜头，一手托收口小瓶，边缘局部白金细爪。微俯视拍摄。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_196",
+      "title_zh": "满绿净瓶观音·古圆牌净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "不透孔的圆牌轮廓，安静正坐与一侧高挑玉瓶，宽窄分明的同色玉料浮雕，小六边形白金吊扣。保留深绿轮廓的柔侧光。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_197",
+      "title_zh": "满绿净瓶观音·长叶净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "细长叶形玉料，纵向立姿衣褶贴合叶尖轮廓，另一侧手提细颈净瓶，原色抛光露出天然翡翠亮度。接近垂直俯视构图。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_198",
+      "title_zh": "满绿净瓶观音·扇形净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "满绿"
+      ],
+      "creative_reference": "ps_181",
+      "design_spec": "小扇形弧底玉牌，半跏坐姿的净瓶观音，瓶立于前方，花瓣型小银扣有一粒白石。盘角斜向构图。",
+      "pure_color_rule": "通体统一的饱满翠绿，兼顾玉肉深浅与自然透亮，不出现色带、斑块、白花、黄棉或紫调。真实翠绿、避免荧光感。"
+    },
+    {
+      "id": "ps_199",
+      "title_zh": "墨翠净瓶观音·曜黑净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "长圆角牌，正面高低两层浮雕，观音双手持长颈净瓶，短小椭圆白金顶扣。窄幅柔边侧光，瓶纹清晰。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    },
+    {
+      "id": "ps_200",
+      "title_zh": "墨翠净瓶观音·玄莲净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "宽圆弧底形，净瓶与两层小莲瓣在坐姿左侧低浮雕，极简深银色吊环。接近俯视，低位轮廓光。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    },
+    {
+      "id": "ps_201",
+      "title_zh": "墨翠净瓶观音·素框执瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "柔和方形玉牌，衣褶简约，立姿观音持小口圆腹净瓶，银色隐式双耳扣。三分之四俯拍，并以侧缘高光勾出轮廓。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    },
+    {
+      "id": "ps_202",
+      "title_zh": "墨翠净瓶观音·墨滴净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "短水滴雕件，坐姿观音与斜侧从玉身凸起的窄颈瓶，亮银顶扣极小。低角度斜俯拍，轮廓完整。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    },
+    {
+      "id": "ps_203",
+      "title_zh": "墨翠净瓶观音·墨圆净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "均匀墨黑的圆雕牌，正面坐姿和居于画面中心偏下的完整小净瓶，以亮窄边勾玉轮廓。侧上光轻勾玉料轮廓。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    },
+    {
+      "id": "ps_204",
+      "title_zh": "墨翠净瓶观音·长佛龛净瓶",
+      "category": "macro_single",
+      "jadeite_categories": [
+        "翡翠观音",
+        "翡翠吊坠"
+      ],
+      "jadeite_colors": [
+        "墨翠"
+      ],
+      "creative_reference": "ps_184",
+      "design_spec": "上圆拱下方正的纵长佛龛造型，立姿观音侧持净瓶露出瓶肩与细颈，素银短槽吊扣。长向略斜摆，保留完整边框。",
+      "pure_color_rule": "反射光下通体一致的墨黑至极深墨绿，保留天然玉料油润与统一暗调；薄缘最多有很克制的深绿透光。不可出现清晰绿斑、浅灰条带或彩色反射。"
+    }
+  ]
+}
