@@ -1046,7 +1046,11 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             allow_fallback=False,
                             idempotent=True,
                             artifact_path_field="output_path",
-                            timeout_sec=min(3600, max(720, 600 * len(chunks))),
+                            timeout_sec=(
+                                min(3600, 1200 * len(chunks))
+                                if video_platform == "libtv"
+                                else min(3600, max(720, 600 * len(chunks)))
+                            ),
                         ),
                         ctx.budget,
                     )
@@ -1139,6 +1143,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                     "operation": "gate_check",
                                     "file_path": cand_path,
                                     "enforce": False,
+                                    "repair_loudness": True,
                                 },
                                 input_files=[cand_path],
                                 idempotent=False,
@@ -1147,6 +1152,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         )
                         g_data = dict(gate_res.data or {})
                         g_passed = bool(g_data.get("passed"))
+                        if g_passed and g_data.get("loudness_repair"):
+                            cand_path = g_data["probe"]["path"]
                         g_issues = [str(x) for x in (g_data.get("blocking_issues") or []) if str(x)]
                         if not g_passed and not g_issues:
                             g_issues = ["gate_check_failed"]
@@ -1304,6 +1311,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         job["status"] = "done"
                         job["progress"] = 100
                         srt_note = " · 已附中英 SRT" if (sub_zh_path and sub_en_path) else (" · 已附中文 SRT" if sub_zh_path else "")
+                        if first_passed_report and first_passed_report.get("loudness_repair"):
+                            srt_note += " · 响度已校正"
                         if failed_outputs:
                             reason_summary = "; ".join(
                                 f"{Path(item['file_path']).name}: {', '.join(item['blocking_issues'])}"

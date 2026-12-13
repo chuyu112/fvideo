@@ -606,6 +606,24 @@ async def test_real_ffmpeg_media_pool_probe_silence_ebur128_and_gate_check(tmp_p
     assert gate_ok.data["passed"] is True
     assert gate_ok.data["blocking_issues"] == []
 
+    quiet_mp4 = tmp_path / "quiet.mp4"
+    subprocess.run(
+        [ffmpeg, "-i", str(good_mp4), "-c:v", "copy", "-af", "volume=-7dB", str(quiet_mp4)],
+        check=True, capture_output=True,
+    )
+    failed = await media_provider.pool.gate_check(quiet_mp4)
+    assert not failed["passed"]
+    repaired = await media_provider.invoke(
+        CapabilityRequest(
+            capability=CapabilityType.MEDIA_PROCESS, run_id="repair_quiet", node_name="gate",
+            payload={"operation": "gate_check", "file_path": str(quiet_mp4), "repair_loudness": True},
+        ),
+    )
+    output = Path(repaired.data["probe"]["path"])
+    assert output != quiet_mp4 and output.is_file() and quiet_mp4.is_file()
+    assert repaired.data["passed"] and repaired.data["loudness_repair"]["original_path"] == str(quiet_mp4)
+    assert (await media_provider.pool.gate_check(output))["passed"]
+
     # 5) 静音视频实跑 silencedetect 与 gate_check 硬拦截（抛出 GateCheckFailedError）
     sil = await media_provider.pool.detect_silence(silent_mp4, min_duration_sec=0.5)
     assert sil["max_silence_sec"] >= 1.8
@@ -621,6 +639,7 @@ async def test_real_ffmpeg_media_pool_probe_silence_ebur128_and_gate_check(tmp_p
                     "file_path": str(silent_mp4),
                     "max_silence_sec": 1.0,
                     "enforce": True,
+                    "repair_loudness": True,
                 },
             )
         )

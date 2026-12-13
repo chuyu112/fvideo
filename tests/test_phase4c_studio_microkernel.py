@@ -1388,6 +1388,51 @@ def test_libtv_cloud_checkpoint_resume_zero_duplicate_billing(
     assert not ckpt_file.exists()
 
 
+async def test_libtv_retries_only_download_for_a_completed_cloud_video(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkpoint = tmp_path / "ckpt_video_c1.json"
+    checkpoint.write_text(json.dumps({
+        "project_id": "project", "node_id": "node", "model_id": "wan_3_0", "submitted": True,
+    }))
+    downloads: list[Path] = []
+    checks = 0
+
+    async def fake_cli(args: list[str], **kwargs: Any) -> Any:
+        nonlocal checks
+        if args == ["node", "node", "-p", "project"]:
+            checks += 1
+            return {"data": {"url": ["https://example.invalid/video.mp4"], "taskInfo": {"status": 2, "taskId": "task"}}}
+        assert args[:6] == ["download", "-n", "node", "-p", "project", "-o"]
+        directory = Path(args[6])
+        assert not list(directory.iterdir())
+        downloads.append(directory)
+        if len(downloads) <= 2:
+            (directory / "incomplete.mp4").write_bytes(b"partial")
+            raise libtv_cli.LibTvCliTimeoutError("download timeout")
+        (directory / "video.mp4").write_bytes(b"complete file")
+        return ""
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", fake_cli)
+    request = CapabilityRequest(
+        capability=CapabilityType.VIDEO_GENERATE, run_id="recover", node_name="video",
+        payload={
+            "project_id": "project", "work_dir": str(tmp_path), "checkpoint_key": "video",
+            "output_path": str(tmp_path / "output.mp4"),
+        },
+    )
+    provider = LibTvCliProvider()
+    with pytest.raises(libtv_cli.RetryableTransportError, match="云端成片已生成"):
+        await provider.invoke(request)
+    assert json.loads(checkpoint.read_text())["cloud_completed"]
+    assert all(not directory.exists() for directory in downloads)
+    result = await provider.invoke(request)
+    assert checks == 1 and len(downloads) == 3
+    assert result.data["task_id"] == "task"
+    assert Path(result.data["output_path"]).read_bytes() == b"complete file"
+    assert not checkpoint.exists()
+
+
 def test_libtv_checkpoint_fallback_when_fingerprint_changes_in_single_job_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

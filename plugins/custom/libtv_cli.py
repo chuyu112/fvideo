@@ -10,6 +10,7 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import Any
 
 from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
@@ -22,6 +23,7 @@ DEFAULT_VIDEO_RATIO = "9:16"
 DEFAULT_VIDEO_RESOLUTION = "480P"
 DEFAULT_ENABLE_SOUND = True
 LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC = 3600.0
+LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC = 240.0
 
 DEFAULT_IMAGE_MODEL_ID = "general_pro"
 DEFAULT_IMAGE_RATIO = "auto"
@@ -1092,6 +1094,35 @@ async def run_libtv_cli(
     return _parse_json_lenient(stdout)
 
 
+async def _download_libtv_video_node(node_id: str, project_id: str, work_dir: Path) -> list[Path]:
+    """Download an existing render, giving each attempt an empty directory."""
+    node_dir = work_dir / f"dl_{node_id}"
+    node_dir.mkdir(parents=True, exist_ok=True)
+    for attempt in range(2):
+        download_dir = Path(mkdtemp(prefix="attempt_", dir=node_dir))
+        complete = False
+        try:
+            await run_libtv_cli(
+                ["download", "-n", node_id, "-p", project_id, "-o", str(download_dir)],
+                cwd=work_dir,
+                expect_json=False,
+                timeout_sec=LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC,
+            )
+            videos = [path for path in _extract_downloaded_videos(download_dir) if path.stat().st_size > 0]
+            if not videos:
+                raise RetryableTransportError("下载目录未找到有效视频文件")
+            complete = True
+            return videos
+        except (RetryableTransportError, zipfile.BadZipFile) as exc:
+            if attempt == 1:
+                raise RetryableTransportError(f"LibTV 云端成片已生成，下载两次未成功：{exc}") from exc
+        finally:
+            if not complete:
+                shutil.rmtree(download_dir, ignore_errors=True)
+        await asyncio.sleep(1.0)
+    raise AssertionError("unreachable LibTV download state")
+
+
 async def check_libtv_auth(cwd: str | Path) -> dict[str, Any]:
     bin_path = resolve_libtv_binary()
     if not bin_path:
@@ -1808,7 +1839,9 @@ class LibTvCliProvider(BaseProvider):
         task_ids: list[str] = []
         downloaded_videos: list[Path] = []
         chunk_ckpts: list[Path | None] = []
-        per_chunk_timeout = max(600.0, float(req.timeout_sec or 600.0) / max(1, len(chunks)))
+        per_chunk_timeout = max(
+            600.0, float(req.timeout_sec or 600.0) / len(chunks) - 2 * LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC - 60.0,
+        )
         recovery_timeout = max(per_chunk_timeout, LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC)
 
         for c_idx, chunk_count in enumerate(chunks, start=1):
@@ -1816,23 +1849,11 @@ class LibTvCliProvider(BaseProvider):
             ckpt_file = (work_dir / f"ckpt_{ckpt_key}_c{c_idx}.json") if ckpt_key else None
             matched_ckpt_file: Path | None = None
             chunk_ckpts.append(ckpt_file)
-            create_args = build_video_node_args(
-                model_id=model_id,
-                prompt=prompt,
-                resolution=resolution,
-                ratio=ratio,
-                duration=duration,
-                project_id=project_id,
-                node_name=chunk_node_name,
-                ref_node_keys=ref_node_keys,
-                enable_sound=enable_sound,
-                count=chunk_count,
-                enable_portrait_check=enable_portrait_check,
-            )
-
             chunk_node_id = existing_node_id if c_idx == 1 and existing_node_id else ""
             submitted = bool(chunk_node_id)
-            if not chunk_node_id:
+            cloud_completed = False
+            saved_task_id = ""
+            if not chunk_node_id or ckpt_file:
                 matched_ckpt_file, saved = _resolve_chunk_checkpoint(
                     work_dir,
                     ckpt_key=ckpt_key,
@@ -1842,14 +1863,18 @@ class LibTvCliProvider(BaseProvider):
                     job_id=job_id,
                     allow_single_job_fallback=single_job_work_dir,
                 )
-                if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
-                    chunk_ckpts.append(matched_ckpt_file)
-                if saved and saved.get("node_id"):
+                if saved and saved.get("node_id") and chunk_node_id in ("", str(saved["node_id"])):
+                    if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                        chunk_ckpts.append(matched_ckpt_file)
                     chunk_node_id = str(saved["node_id"])
-                    submitted = bool(saved.get("submitted", True))
+                    submitted = submitted or bool(saved.get("submitted", True))
+                    cloud_completed = saved.get("cloud_completed") is True
+                    saved_task_id = str(saved.get("task_id") or "")
+                else:
+                    matched_ckpt_file = None
 
             run_res: dict[str, Any] | None = None
-            if chunk_node_id:
+            if chunk_node_id and not cloud_completed:
                 cloud_state, cloud_detail = await _poll_existing_libtv_node(
                     chunk_node_id,
                     project_id,
@@ -1864,6 +1889,7 @@ class LibTvCliProvider(BaseProvider):
                     if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
                         _clear_ckpt(matched_ckpt_file)
                     chunk_node_id = ""
+                    saved_task_id = ""
 
             if not chunk_node_id:
                 cloud_lookup_state, cloud_lookup_nid, cloud_lookup_detail = await find_existing_cloud_video_node(
@@ -1891,6 +1917,19 @@ class LibTvCliProvider(BaseProvider):
                         chunk_node_id = ""
 
             if not chunk_node_id:
+                create_args = build_video_node_args(
+                    model_id=model_id,
+                    prompt=prompt,
+                    resolution=resolution,
+                    ratio=ratio,
+                    duration=duration,
+                    project_id=project_id,
+                    node_name=chunk_node_name,
+                    ref_node_keys=ref_node_keys,
+                    enable_sound=enable_sound,
+                    count=chunk_count,
+                    enable_portrait_check=enable_portrait_check,
+                )
                 try:
                     created = await run_libtv_cli(create_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
                 except RetryableTransportError as exc:
@@ -1946,7 +1985,7 @@ class LibTvCliProvider(BaseProvider):
                     )
             node_ids.append(chunk_node_id)
 
-            if run_res is None:
+            if run_res is None and not cloud_completed:
                 _write_ckpt(
                     ckpt_file,
                     {
@@ -1983,8 +2022,9 @@ class LibTvCliProvider(BaseProvider):
                         if reason:
                             raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}") from exc
                     raise
+            run_res = run_res or {}
             task_info = (run_res.get("data") or {}).get("taskInfo") or {}
-            chunk_task_id = str(run_res.get("taskId") or task_info.get("taskId") or "")
+            chunk_task_id = str(run_res.get("taskId") or task_info.get("taskId") or saved_task_id)
             if chunk_task_id:
                 task_ids.append(chunk_task_id)
             status_val = run_res.get("status")
@@ -2001,18 +2041,21 @@ class LibTvCliProvider(BaseProvider):
                     raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}")
                 raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批远端任务生成失败（status=3）")
 
-            dl_dir = work_dir / f"dl_{chunk_node_id}"
-            dl_dir.mkdir(parents=True, exist_ok=True)
-            await run_libtv_cli(
-                ["download", "-n", chunk_node_id, "-p", project_id, "-o", str(dl_dir)],
-                cwd=work_dir,
-                expect_json=False,
-                timeout_sec=240.0,
-            )
-            chunk_videos = _extract_downloaded_videos(dl_dir)
-            if not chunk_videos:
-                raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批下载目录未找到视频文件")
-            downloaded_videos.extend(chunk_videos)
+            if cloud_completed or str(status_val) == "2" or str(task_info.get("status")) == "2":
+                _write_ckpt(
+                    ckpt_file,
+                    {
+                        "project_id": project_id,
+                        "node_id": chunk_node_id,
+                        "model_id": model_id,
+                        "job_id": job_id,
+                        "task_id": chunk_task_id,
+                        "submitted": True,
+                        "cloud_completed": True,
+                        "updated_at": time.time(),
+                    },
+                )
+            downloaded_videos.extend(await _download_libtv_video_node(chunk_node_id, project_id, work_dir))
 
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         saved_paths: list[str] = []

@@ -9,6 +9,7 @@ import shutil
 import signal
 from pathlib import Path
 from statistics import median
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from kernel.models import CapabilityRequest, CapabilityResult
@@ -361,6 +362,7 @@ class MediaProcessPool:
         lufs_range: tuple[float, float] = (-16.0, -12.0),
         max_true_peak_dbtp: float = -1.0,
         enforce: bool = False,
+        repair_loudness: bool = False,
     ) -> dict[str, Any]:
         meta = await self.probe(media_path)
         blocking_issues: list[str] = []
@@ -429,6 +431,37 @@ class MediaProcessPool:
             "silence": silence_info,
             "loudness": loudness_info,
         }
+        lufs = loudness_info["integrated_lufs"]
+        if (
+            repair_loudness
+            and blocking_issues
+            and all(issue.startswith(("loudness_out_of_range:", "true_peak_exceeded:")) for issue in blocking_issues)
+            and isinstance(lufs, (int, float))
+            and math.isfinite(lufs)
+        ):
+            source = Path(media_path)
+            corrected = source.with_name(f"{source.stem}_lufs.mp4")
+            try:
+                with TemporaryDirectory(prefix=".loudness_", dir=source.parent) as temporary:
+                    candidate = Path(temporary) / corrected.name
+                    await self.normalize_video_loudness(
+                        source, candidate,
+                        target_lufs=sum(lufs_range) / 2,
+                        true_peak=max_true_peak_dbtp - 1.0,
+                    )
+                    checked = await self.gate_check(
+                        candidate, max_av_drift_sec=max_av_drift_sec,
+                        max_silence_sec=max_silence_sec, lufs_range=lufs_range,
+                        max_true_peak_dbtp=max_true_peak_dbtp,
+                    )
+                    if checked["passed"]:
+                        os.replace(candidate, corrected)
+                        checked["probe"]["path"] = str(corrected)
+                        checked["loudness_repair"] = {"original_path": str(source), "original_lufs": lufs}
+                        return checked
+                    report["loudness_repair_issues"] = checked["blocking_issues"]
+            except (RetryableTransportError, NonRetryableTransportError, OSError) as exc:
+                report["loudness_repair_error"] = str(exc)
         if enforce and not report["passed"]:
             raise GateCheckFailedError(
                 f"Media gate_check blocked artifact: {'; '.join(blocking_issues)}",
@@ -3308,6 +3341,7 @@ class MediaPoolProvider(BaseProvider):
                 lufs_range=(float(raw_range[0]), float(raw_range[1])),
                 max_true_peak_dbtp=float(req.payload.get("max_true_peak_dbtp", -1.0)),
                 enforce=bool(req.payload.get("enforce", True)),
+                repair_loudness=bool(req.payload.get("repair_loudness", False)),
             )
         elif op == "strip_audio":
             data = await self.pool.strip_audio(file_path, req.payload["output_path"])
