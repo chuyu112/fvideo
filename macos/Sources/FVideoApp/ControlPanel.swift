@@ -121,6 +121,47 @@ struct LLMModelPanel: View {
 struct ControlPanel: View {
     @ObservedObject var vm: AppViewModel
 
+    private var estimatedDuration: Int {
+        vm.autoDuration ? min(vm.duration, max(vm.currentModelSpec.minDuration, 24)) : vm.duration
+    }
+
+    private var creditEstimate: some View {
+        let groups = vm.orderedSelectedRegions.count * vm.variantsPerRegion
+        let duration = estimatedDuration
+        let estimate = vm.estimateVideoCredits(
+            modelId: vm.selectedModelId, resolution: vm.resolution,
+            duration: duration, count: vm.generateCount
+        )
+        let cny = estimate.credits * vm.creditUnitPriceCNY(forPlatform: vm.activeVideoPlatform)
+        let sync = vm.refreshingLibTVPricing ? "同步中…" : vm.libtvPricing?.syncLabel ?? "暂未同步"
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
+                Image(systemName: "bitcoinsign.circle.fill").foregroundStyle(.orange)
+                Text("预估 \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
+                Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, cny))
+                    .fontWeight(.semibold)
+                Spacer(minLength: 0)
+                Button("费率设置") { vm.openSettings() }.buttonStyle(.link)
+            }
+            if groups > 1 {
+                Text(String(format: "%d 条合计 %g 积分 · ¥%.2f",
+                            groups * vm.generateCount, estimate.credits * Double(groups), cny * Double(groups)))
+            }
+            if vm.activeVideoPlatform == "libtv" {
+                Text("LibTV \(estimate.discount.label) · \(sync)")
+                    .foregroundStyle(estimate.discount.automatic ? Color.green : Color.secondary)
+                    .help(vm.libtvPricing?.message ?? sync)
+                Text(estimate.discount.basis)
+            }
+        }
+        .font(.system(size: 11, weight: .medium).monospacedDigit())
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+    }
+
     private let regionColumns = [
         GridItem(.adaptive(minimum: 84), spacing: 6)
     ]
@@ -227,6 +268,14 @@ struct ControlPanel: View {
                     .onChange(of: vm.selectedModelId) { _ in
                         vm.syncVideoParamsForSelectedModel()
                     }
+                }
+
+                if let offer = vm.referenceOffer(modelId: vm.selectedModelId, resolution: vm.resolution),
+                   let seconds = offer.billableReferenceDuration {
+                    let clip = LibTVReferenceVideo.description(seconds: seconds, ratio: vm.ratio)
+                    Label("有参优惠 · 自动匹配 " + clip, systemImage: "film")
+                        .font(.caption.bold())
+                        .foregroundStyle(Color.accentColor)
                 }
 
                 // Aspect Ratio Grid (mirrors LibTV Auto / 16:9 / 9:16 / 4:3 / 1:1 / 3:4 / 21:9)
@@ -381,39 +430,18 @@ struct ControlPanel: View {
                 }
 
                 let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion
-                let estDuration = vm.autoDuration ? min(vm.duration, max(vm.currentModelSpec.minDuration, 24)) : vm.duration
-                let perVideoCredits = vm.estimateVideoCredits(
-                    modelId: vm.selectedModelId,
-                    resolution: vm.resolution,
-                    duration: estDuration,
-                    count: vm.generateCount
-                )
-                let unitPrice = vm.creditUnitPriceCNY(forPlatform: vm.activeVideoPlatform)
-                let perVideoCny = perVideoCredits * unitPrice
-                let batchCredits = perVideoCredits * Double(max(1, totalCount))
-                let batchCny = perVideoCny * Double(max(1, totalCount))
-                HStack(spacing: 6) {
-                    Image(systemName: "bitcoinsign.circle.fill")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                    Text(
-                        totalCount > 1
-                            ? String(format: "单条约 %.0f 积分(¥%.2f)｜%d 条合计 %.0f 积分(¥%.2f)", perVideoCredits, perVideoCny, totalCount, batchCredits, batchCny)
-                            : String(format: "预计消耗：%.0f 积分（≈ ¥%.2f）", perVideoCredits, perVideoCny)
+                if let offer = vm.referenceOffer(modelId: vm.selectedModelId, resolution: vm.resolution) {
+                    LibTVReferenceEstimate(
+                        vm: vm, modelId: vm.selectedModelId, resolution: vm.resolution,
+                        ratio: vm.ratio, duration: estimatedDuration,
+                        count: vm.generateCount, groups: max(1, totalCount), offer: offer
                     )
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-                    Spacer(minLength: 2)
-                    Button("调单价") { vm.openSettings() }
-                        .buttonStyle(.link)
-                        .font(.system(size: 10.5))
+                } else {
+                    creditEstimate
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
 
                 let draftDisabled = totalCount == 0 || vm.isCreatingVideoTasks || !vm.canCreateJadeTasks
+                    || vm.waitingForPrice(vm.selectedModelId)
                 let taskType = vm.creationMode == .remix ? "仿创任务" : "任务"
                 if vm.creationMode == .remix {
                     if let reference = vm.jadeReference {

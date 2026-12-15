@@ -4,14 +4,42 @@ import AppKit
 import CoreText
 import SwiftUI
 
-private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
-    let speakEnd = max(2, duration - 1)
-    let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
-    var body = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+// Keep the server-owned gray video instruction first during edits and comparisons.
+private func durationParts(_ prompt: String) -> (lead: String, body: String) {
+    let parts = referenceParts(prompt.trimmingCharacters(in: .whitespacesAndNewlines))
+    var body = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
     if body.hasPrefix("【本条视频总时长："), let end = body.firstIndex(of: "】") {
         body = String(body[body.index(after: end)...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
-    return body.isEmpty ? "" : "\(header)\n\(body)"
+    return (parts.lead, body)
+}
+
+// An indexed lead from the job knows the actual ordering of its mixed media.
+private func referenceParts(_ prompt: String) -> (lead: String, body: String) {
+    var body = prompt[...]
+    var lead = ""
+    while body.hasPrefix("完全忽略参考视频"),
+          body.range(of: #"^完全忽略参考视频(?:[ \t]*@[0-9]+[ \t]*)?的画面内容"#, options: .regularExpression) != nil {
+        let end = body.firstIndex(where: \.isNewline).map { body.index(after: $0) } ?? body.endIndex
+        if lead.isEmpty || !lead.contains("@") { lead = String(body[..<end]) }
+        body = body[end...]
+    }
+    return (lead, String(body))
+}
+
+private func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body: String) {
+    guard let prefix else { return ("", prompt) }
+    let parts = referenceParts(prompt)
+    guard !prefix.isEmpty, !parts.body.isEmpty else { return ("", parts.body) }
+    let lead = parts.lead.contains("@") ? parts.lead : prefix
+    return (lead.trimmingCharacters(in: .newlines), parts.body)
+}
+
+private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+    let speakEnd = max(2, duration - 1)
+    let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
+    let parts = durationParts(prompt)
+    return parts.body.isEmpty ? parts.lead : "\(parts.lead)\(header)\n\(parts.body)"
 }
 
 struct VideoTasksView: View {
@@ -40,13 +68,8 @@ struct VideoTasksView: View {
         }
 
         private static func stripDurationHeader(_ prompt: String) -> String {
-            let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.hasPrefix("【本条视频总时长："),
-                  let endIdx = trimmed.firstIndex(of: "】") else {
-                return trimmed
-            }
-            let after = trimmed.index(after: endIdx)
-            return String(trimmed[after...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = durationParts(prompt)
+            return parts.lead + parts.body
         }
 
         var promptChanged: Bool {
@@ -260,16 +283,21 @@ struct VideoTasksView: View {
                     .help(row.job.error ?? row.job.detail)
                 }.width(min: 88, ideal: 118)
                 TableColumn("模型 / 参数") { row in
-                    let fullMeta = row.run.videoParamSummary(durationOverride: editableJob(row).duration)
+                    let settings = vm.videoSettings(for: row.run, job: editableJob(row))
+                    let fullMeta = settings.videoParamSummary()
                     let copyMeta = row.run.copyModelSummary
-                    Text(row.run.compactVideoBadge)
+                    let ref = vm.referenceSummary(for: row.job, in: settings)
+                    let attachment = ref.map { "\n" + $0 } ?? ""
+                    Text((ref == nil ? "" : "有片 · ") + settings.compactVideoBadge)
                         .font(.caption2.monospacedDigit())
                         .foregroundColor(.secondary)
                         .lineLimit(1)
-                        .help(copyMeta.isEmpty ? fullMeta : "\(fullMeta)\n文案模型：\(copyMeta)")
+                        .help((copyMeta.isEmpty ? fullMeta : "\(fullMeta)\n文案模型：\(copyMeta)") + attachment)
                 }.width(min: 115, ideal: 150)
                 TableColumn("时长") { row in
-                    Text(editableJob(row).duration.map { "\($0)s" } ?? "—").monospacedDigit()
+                    let job = editableJob(row)
+                    let settings = vm.videoSettings(for: row.run, job: job)
+                    Text(job.isDrafting && job.duration == nil ? "—" : "\(settings.duration)s").monospacedDigit()
                 }.width(42)
                 TableColumn("操作") { row in
                     HStack(spacing: 7) {
@@ -392,18 +420,30 @@ struct VideoTasksView: View {
     }
 
     private func taskCard(_ row: TaskRow) -> some View {
-        let spec = vm.models.first(where: { $0.id == row.run.modelId }) ?? vm.currentModelSpec
+        let job = editableJob(row)
+        let settings = vm.videoSettings(for: row.run, job: job)
+        let spec = vm.models.first(where: { $0.id == settings.modelId }) ?? vm.currentModelSpec
+        let submitted = settings.submitted(job)
+        let offer = submitted ? nil : vm.referenceOffer(modelId: settings.modelId, resolution: settings.resolution)
         return JobCardView(
             job: Binding(
                 get: { editableJob(row) },
                 set: { edits[row.id] = TaskEdit(original: row.job, updated: $0) }
             ),
-            fallbackDuration: row.run.duration,
+            effectiveDuration: settings.duration,
             minDuration: spec.minDuration,
             maxDuration: spec.maxDuration,
-            videoMetaBadge: row.run.videoParamSummary(durationOverride: editableJob(row).duration),
+            videoMetaBadge: settings.videoParamSummary(),
             copyMetaBadge: row.run.copyModelSummary,
-            creditMetaBadge: vm.jobCreditBadge(editableJob(row), in: row.run, durationOverride: editableJob(row).duration),
+            creditMetaBadge: vm.jobCreditBadge(job, in: row.run),
+            managedPrefix: submitted ? nil : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix),
+            referenceSnapshot: submitted ? vm.referenceSummary(for: job, in: settings) : nil,
+            referenceEstimate: offer.map {
+                LibTVReferenceEstimate(
+                    vm: vm, modelId: settings.modelId, resolution: settings.resolution, ratio: settings.ratio,
+                    duration: settings.duration, count: settings.count ?? 1, groups: 1, offer: $0
+                )
+            },
             onOpenSettings: { vm.openSettings() },
             wardrobeOutfits: vm.wardrobeOutfits,
             isOutfitBlocked: { vm.wardrobeOutfitIsBlocked($0.path) },
@@ -590,12 +630,24 @@ struct VideoTasksView: View {
 
 private struct JobCardView: View {
     @Binding var job: BatchJob
-    let fallbackDuration: Int
+    let effectiveDuration: Int
     let minDuration: Int
     let maxDuration: Int
     let videoMetaBadge: String
     let copyMetaBadge: String
     let creditMetaBadge: String
+    // Keep historical prompts intact. On a draft, sync the read-only first line
+    // with the current offer without marking the user's script as edited.
+    let managedPrefix: String?
+    private var promptParts: (lead: String, body: String) {
+        previewReference(job.videoPrompt, prefix: managedPrefix)
+    }
+    private var previewPrompt: String {
+        let parts = promptParts
+        return parts.lead.isEmpty ? parts.body : parts.lead + "\n" + parts.body
+    }
+    let referenceSnapshot: String?
+    let referenceEstimate: LibTVReferenceEstimate?
     let onOpenSettings: () -> Void
     let wardrobeOutfits: [WardrobeOutfit]
     let isOutfitBlocked: (WardrobeOutfit) -> Bool
@@ -668,10 +720,6 @@ private struct JobCardView: View {
             Text(label).font(.caption2.bold()).foregroundStyle(.secondary)
             Text(copy).font(.caption)
         }
-    }
-
-    private var effectiveDuration: Int {
-        job.duration ?? fallbackDuration
     }
 
     private var statusColor: Color {
@@ -844,11 +892,16 @@ private struct JobCardView: View {
                             .lineLimit(1)
                     }
                     .buttonStyle(.plain)
-                    .help("点击打开设置调整 1 积分单价或模型每秒积分费率")
+                    .layoutPriority(1)
+                    .help("\(creditMetaBadge) · 点击查看折扣和费率设置")
                 }
                 Spacer(minLength: 0)
             }
 
+            if let referenceSnapshot {
+                Label(referenceSnapshot, systemImage: "film").font(.caption).foregroundStyle(.secondary)
+            }
+            if let referenceEstimate { referenceEstimate }
             if !job.copywriting.isEmpty {
                 Text(job.copywriting)
                     .font(.callout)
@@ -966,7 +1019,7 @@ private struct JobCardView: View {
                 if !job.videoPrompt.isEmpty {
                     Button(action: {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(job.videoPrompt, forType: .string)
+                        NSPasteboard.general.setString(previewPrompt, forType: .string)
                     }) {
                         HStack(spacing: 3) {
                             Image(systemName: "doc.on.doc")
@@ -1090,7 +1143,7 @@ private struct JobCardView: View {
                         Stepper(
                             "本条时长：\(effectiveDuration)s（写入提示词）",
                             value: Binding(
-                                get: { job.duration ?? fallbackDuration },
+                                get: { effectiveDuration },
                                 set: { newVal in
                                     let clamped = min(maxDuration, max(minDuration, newVal))
                                     job.duration = clamped
@@ -1119,7 +1172,7 @@ private struct JobCardView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
                     HStack(spacing: 6) {
-                        Text("视频提示词（\(job.videoPrompt.count) 字 · 可直接修改）")
+                        Text("视频提示词（\(previewPrompt.count) 字 · 可直接修改）")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
                         if hasCopyChanges {
@@ -1132,7 +1185,14 @@ private struct JobCardView: View {
                                 .clipShape(Capsule())
                         }
                     }
-                    TextEditor(text: $job.videoPrompt)
+                    if !promptParts.lead.isEmpty {
+                        Text(promptParts.lead).font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                    TextEditor(text: Binding(get: { promptParts.body }, set: { body in
+                        guard managedPrefix != nil else { job.videoPrompt = body; return }
+                        let lead = referenceParts(job.videoPrompt).lead
+                        job.videoPrompt = lead + referenceParts(body).body
+                    }))
                         .disabled(isSaving)
                         .font(.caption.monospaced())
                         .frame(height: 220)
@@ -1197,7 +1257,7 @@ private struct JobCardView: View {
                     .font(.caption.bold())
                     .foregroundColor(.secondary)
                 ScrollView {
-                    Text(job.videoPrompt)
+                    Text(previewPrompt)
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -27,7 +27,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from kernel.graph import ExecutionContext
@@ -59,6 +59,7 @@ from plugins.custom.libtv_cli import (
     MIN_VIDEO_COUNT,
     check_libtv_auth,
     detect_image_aspect_ratio,
+    find_libtv_checkpoints,
     normalize_image_quality,
     normalize_image_ratio,
     normalize_ratio,
@@ -73,6 +74,7 @@ from server.director_tasks import (
     read_json,
     release_director_queue,
 )
+from server.libtv_pricing import get_libtv_pricing
 from server.studio_settings import load_studio_settings, save_studio_settings
 from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
@@ -84,7 +86,7 @@ from showroom_copy.wording import (
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
-from workflows import jade_remix, region_agents, wardrobe_catalog
+from workflows import jade_remix, libtv_reference, region_agents, wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -120,6 +122,7 @@ from workflows.shihuaji_assets import (
     build_wardrobe_tryon_prompt,
     calculate_stage2_timeline,
     copy_issues,
+    detect_prompt_ref_slots,
     ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
@@ -254,6 +257,30 @@ def director_workbench_selection(workspace: dict[str, Any] | None, director_mode
     )
 
 
+def _prompt_preview(job: dict, state: dict) -> dict:
+    """Show the same first line the provider will receive, without changing the editable copy."""
+    video = state.get(libtv_reference.SLOT) if state.get("model_id") in libtv_reference.SUPPORTED_MODELS else None
+    if not job.get("video_prompt") or job.get("status") in {"running", "done"}:
+        return job
+    # Keep the existing order of all photos and voice inputs. The render path
+    # recomputes the final number from the actual uploaded node keys.
+    number = 2
+    if video:
+        refs = {r.get("slot") for r in state.get("locked_refs") or []}
+        extras = [
+            r for r in job.get("showcase_refs") or []
+            if isinstance(r, dict) and r.get("id") and r.get("path") and Path(r["path"]).is_file()
+        ]
+        slots = detect_prompt_ref_slots(job["video_prompt"])
+        if extras:
+            slots = ["protagonist", "lobby", "reference_audio"]
+            if not job.get("is_three_ref"):
+                slots.append("storefront")
+        number = max(2, 1 + len(extras) + sum(slot in refs for slot in slots))
+    prompt = libtv_reference.bind_reference(job["video_prompt"], selected=bool(video), video_index=number)
+    return {**job, "video_prompt": prompt}
+
+
 def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
     """Project a microkernel `runs` record (`workflow == 'shihuaji'`) into the Studio BatchRecord schema."""
     state = run_rec.get("state") or {}
@@ -299,6 +326,9 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "status": batch_status,
         "run_status": run_status,
         "independent_task": bool(state.get("task_index")),
+        "libtv_reference_video": (
+            state.get(libtv_reference.SLOT) if model_id in libtv_reference.SUPPORTED_MODELS else None
+        ),
         "has_core_references": {"protagonist", "lobby", "reference_audio"} <= {
             ref["slot"] for ref in state.get("locked_refs") or []
         },
@@ -333,7 +363,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "wardrobe_mode": normalize_wardrobe_mode(state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE),
         "wardrobe_count": len(state.get("wardrobe_refs") or state.get("protagonist_wardrobe") or []),
         "references": list(state.get("locked_refs") or []),
-        "jobs": jobs,
+        "jobs": [_prompt_preview(job, state) for job in jobs],
         "gate_failures": list(state.get("gate_failures") or []),
         "last_error": state.get("last_error"),
     }
@@ -372,6 +402,32 @@ DIRECTOR_CHAT_SCHEMA: dict[str, Any] = {
 
 class ProbeAudioReq(BaseModel):
     path: str
+
+
+async def _automatic_reference(
+    model: str, resolution: str, ratio: str, *, pricing: dict | None = None, previous: dict | None = None,
+) -> dict | None:
+    if model not in libtv_reference.SUPPORTED_MODELS:
+        return None
+    if pricing is None:
+        pricing = await get_libtv_pricing()
+    try:
+        return await asyncio.to_thread(libtv_reference.select_video, pricing, model, resolution, ratio, previous)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _reference_awaiting_recovery(state: dict) -> bool:
+    """A saved node may be recovered by job ID even if a new attachment changes its hash."""
+    if state.get("model_id") not in libtv_reference.SUPPORTED_MODELS:
+        return False
+    standalone = bool(state.get("task_index"))
+    project = str(state.get("libtv_project_id") or "")
+    if not standalone and not project:
+        return False
+    base = Path(state["work_dir"]) if standalone else Path(state["outputs_dir"]).parent
+    checkpoints = find_libtv_checkpoints(base / "libtv_work", project_id=project, model_id=state["model_id"])
+    return any(node.get("submitted", True) for node in checkpoints)
 
 
 class CreateBatchReq(BaseModel):
@@ -510,7 +566,7 @@ _QUOTED_SPOKEN_PREFIX_RE = re.compile(
 
 def strip_prompt_duration_header(prompt: str) -> str:
     """Return prompt body with the auto-managed leading duration header removed."""
-    return _PROMPT_DURATION_HEADER_LINE_RE.sub("", prompt or "").strip()
+    return _PROMPT_DURATION_HEADER_LINE_RE.sub("", libtv_reference.clean_prompt(prompt or "")).strip()
 
 
 def _copy_key(text: str) -> str:
@@ -1135,6 +1191,7 @@ async def submit_studio_batch(
     task_showroom_elements: list[dict[str, str]] | None = None,
     task_fast_15s: bool = False,
     copy_group_id: str | None = None,
+    pricing: dict | None = None,
 ) -> dict[str, Any]:
     if "shihuaji" not in rt.scheduler.graphs:
         raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
@@ -1161,6 +1218,7 @@ async def submit_studio_batch(
 
     ratio = normalize_ratio(model_id, req.ratio)
     resolution = normalize_resolution(model_id, req.resolution)
+    reference_video = await _automatic_reference(model_id, resolution, ratio, pricing=pricing)
     run_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     work_dir = _batch_runs_dir() / run_id
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -1186,6 +1244,7 @@ async def submit_studio_batch(
         "work_dir": str(work_dir),
         "outputs_dir": str(_outputs_dir()),
         "references": merged_create_refs,
+        "libtv_reference_video": reference_video,
         "protagonist_wardrobe": norm_wardrobe,
         "wardrobe_mode": normalize_wardrobe_mode(req.wardrobe_mode),
         "wardrobe_start_index": max(0, int(req.wardrobe_start_index)),
@@ -1352,6 +1411,19 @@ def build_studio_router() -> APIRouter:
     @router.put("/settings")
     async def studio_put_settings(payload: dict[str, Any]) -> dict[str, Any]:
         return await asyncio.to_thread(save_studio_settings, payload)
+
+    @router.get("/libtv/pricing")
+    async def studio_libtv_pricing(response: Response, refresh: bool = False) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        pricing = await get_libtv_pricing(refresh=refresh)
+        return {**pricing, "reference_prompt_prefix": libtv_reference.GRAY_PREFIX}
+
+    @router.get("/libtv/reference-videos")
+    async def studio_libtv_presets(response: Response, seconds: int = 2) -> dict[str, dict]:
+        if seconds not in (2, 4):
+            raise HTTPException(status_code=422, detail="灰片仅支持 2 秒或 4 秒。")
+        response.headers["Cache-Control"] = "no-store"
+        return await asyncio.to_thread(libtv_reference.presets, seconds)
 
     @router.post("/probe-audio")
     async def studio_probe_audio(req: ProbeAudioReq, request: Request) -> dict[str, Any]:
@@ -2361,6 +2433,7 @@ def build_studio_router() -> APIRouter:
         opening_shots = assign_opening_shots(len(slots))
         showroom_beats = assign_showroom_beats(len(slots))
         tasks = []
+        pricing = await get_libtv_pricing() if req.model_id in libtv_reference.SUPPORTED_MODELS else {}
         created_at = _utc_now()
         for index, ((region, variant), skeleton, role_mode, opening_shot, showroom_beat) in enumerate(
             zip(slots, skeletons, role_modes, opening_shots, showroom_beats, strict=True), start=1
@@ -2376,7 +2449,7 @@ def build_studio_router() -> APIRouter:
                 task_role_mode=role_mode, task_opening_shot=opening_shot,
                 task_showroom_beat=showroom_beat, task_created_at=created_at,
                 task_showroom_elements=elements[index - 1], task_fast_15s=fast_flags[index - 1],
-                copy_group_id=group_id,
+                copy_group_id=group_id, pricing=pricing,
             )
             tasks.append(created["batch"])
         return {"ok": True, "tasks": tasks}
@@ -2535,7 +2608,10 @@ def build_studio_router() -> APIRouter:
                     run_id, status=RunStatus.DONE, current_node=None, state=state, budget=rec["budget"],
                 )
             await rt.store.emit_trace(run_id, "job_update", node_name="regenerate_copy", detail={"job": job})
-            return {"ok": True, "job": job, "batch": _format_batch_record(dict(rec, status=RunStatus.DONE.value))}
+            return {
+                "ok": True, "job": _prompt_preview(job, state),
+                "batch": _format_batch_record(dict(rec, state=state, status=RunStatus.DONE.value)),
+            }
         except (NarrativeDraftError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         finally:
@@ -2595,9 +2671,17 @@ def build_studio_router() -> APIRouter:
             state["ratio"] = normalize_ratio(model_id, req.ratio)
         if req.resolution:
             state["resolution"] = normalize_resolution(model_id, req.resolution)
-        elif req.model_id:
+        elif req.model_id or not state.get("resolution"):
             state["resolution"] = normalize_resolution(
                 model_id, str(state.get("resolution") or spec["default_resolution"])
+            )
+        if await asyncio.to_thread(_reference_awaiting_recovery, rec["state"]):
+            if any(state.get(k) != rec["state"].get(k) for k in ("model_id", "ratio", "resolution")):
+                raise HTTPException(status_code=409, detail="请先取回云端任务，再新建任务更改模型、画幅或分辨率。")
+        else:
+            state[libtv_reference.SLOT] = await _automatic_reference(
+                model_id, state["resolution"], state.get("ratio", "9:16"),
+                previous=rec["state"].get(libtv_reference.SLOT),
             )
         if req.enable_sound is not None:
             state["enable_sound"] = bool(req.enable_sound)
@@ -2667,7 +2751,8 @@ def build_studio_router() -> APIRouter:
                         if not new_patch_copy.strip():
                             job.update(guest_copy="", pivot_line="", spokesperson_copy="")
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
-                    new_patch_prompt = simplify_prompt_speech(normalize_storyboard(str(patch["video_prompt"])))
+                    raw_prompt = libtv_reference.clean_prompt(str(patch["video_prompt"]))
+                    new_patch_prompt = simplify_prompt_speech(normalize_storyboard(raw_prompt))
                     if strip_prompt_duration_header(new_patch_prompt) != strip_prompt_duration_header(orig_prompt):
                         prompt_manually_changed = True
                     job["video_prompt"] = new_patch_prompt
@@ -2899,8 +2984,11 @@ def build_studio_router() -> APIRouter:
         changed_fields: list[str] = []
         copy_changed = False
         duration_explicitly_changed = False
-        original_prompt = str(job.get("video_prompt") or "").strip()
-        draft_prompt = normalize_storyboard(req.video_prompt.strip()) if req.video_prompt is not None else original_prompt
+        original_prompt = libtv_reference.clean_prompt(str(job.get("video_prompt") or "").strip())
+        draft_prompt = (
+            normalize_storyboard(libtv_reference.clean_prompt(req.video_prompt.strip()))
+            if req.video_prompt is not None else original_prompt
+        )
         prompt_manually_changed = strip_prompt_duration_header(draft_prompt) != strip_prompt_duration_header(original_prompt)
 
         if req.title is not None:
@@ -3123,7 +3211,7 @@ def build_studio_router() -> APIRouter:
         return {
             "ok": True,
             "run_id": run_id,
-            "job": job,
+            "job": _prompt_preview(job, state),
             "changed": changed_fields,
             "prompt_synced": prompt_synced,
             "sync_mode_used": sync_mode_used,

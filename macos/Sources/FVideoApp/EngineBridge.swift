@@ -46,6 +46,9 @@ final class AppViewModel: ObservableObject {
     @Published var showSettings = false
     @Published var isSavingSettings = false
     @Published var studioSettings: StudioAppSettings = .defaults
+    @Published private(set) var libtvPricing: LibTVPricing?
+    @Published private(set) var refreshingLibTVPricing = false
+    private var libtvPricingTask: Task<Void, Never>?
     @Published var creationMode: CreationMode = .template
     @Published var jadeReference: JadeReference?
     @Published var jadeReferenceLoading = false
@@ -569,6 +572,8 @@ final class AppViewModel: ObservableObject {
         sseTask = nil
         activeRunPollTask?.cancel()
         activeRunPollTask = nil
+        libtvPricingTask?.cancel()
+        libtvPricingTask = nil
         managedServerProcess = nil
     }
 
@@ -2596,6 +2601,7 @@ final class AppViewModel: ObservableObject {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
+        if path == "/api/v1/studio/libtv/pricing" { req.cachePolicy = .reloadIgnoringLocalCacheData }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -2780,6 +2786,7 @@ final class AppViewModel: ObservableObject {
                let sData = try? JSONSerialization.data(withJSONObject: rawSettings),
                let decodedSettings = try? JSONDecoder().decode(StudioAppSettings.self, from: sData) {
                 studioSettings = decodedSettings
+                refreshLibTVPricing()
             }
             if let tools = obj["tools"] as? [String: Any] {
                 if let mk = tools["microkernel"] as? [String: Any] {
@@ -3131,7 +3138,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func createVideoTasks() {
-        guard !isCreatingVideoTasks, !isSavingSkeletons else { return }
+        guard !isCreatingVideoTasks, !isSavingSkeletons, !waitingForPrice(selectedModelId) else { return }
         refreshWardrobeFromDisk()
         let regions = orderedSelectedRegions
         guard !regions.isEmpty else {
@@ -3463,23 +3470,32 @@ final class AppViewModel: ObservableObject {
     func refreshStudioSettings() async {
         guard !isSavingSettings,
               let raw = try? await apiRequest(method: "GET", path: "/api/v1/studio/settings"),
+              !isSavingSettings,
               let data = try? JSONSerialization.data(withJSONObject: raw),
               let decoded = try? JSONDecoder().decode(StudioAppSettings.self, from: data) else { return }
         studioSettings = decoded
+        refreshLibTVPricing()
     }
 
     func saveStudioSettings(_ updated: StudioAppSettings) {
         guard !isSavingSettings else { return }
+        let previous = studioSettings
+        let previousShare = hostShareTenths
         studioSettings = updated
         hostShareTenths = min(9, max(1, updated.defaultHostShareTenths))
         isSavingSettings = true
         Task {
-            defer { isSavingSettings = false }
+            defer {
+                isSavingSettings = false
+                refreshLibTVPricing()
+            }
             do {
                 let data = try JSONEncoder().encode(updated)
-                guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                guard var body = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                     throw URLError(.cannotDecodeContentData)
                 }
+                // Leave historic per-model settings untouched, including other platforms.
+                body.removeValue(forKey: "model_discounts")
                 let raw = try await apiRequest(method: "PUT", path: "/api/v1/studio/settings", body: body)
                 if let rData = try? JSONSerialization.data(withJSONObject: raw),
                    let saved = try? JSONDecoder().decode(StudioAppSettings.self, from: rData) {
@@ -3487,9 +3503,86 @@ final class AppViewModel: ObservableObject {
                 }
                 showNotice("设置已保存，积分与单价已实时生效", isError: false)
             } catch {
+                studioSettings = previous
+                hostShareTenths = previousShare
                 showNotice("保存设置失败：\(error.localizedDescription)", isError: true)
             }
         }
+    }
+
+    func refreshLibTVPricing(force: Bool = false) {
+        guard !isSavingSettings else { return }
+        libtvPricingTask?.cancel()
+        libtvPricingTask = nil
+        // Keep the last unexpired display while verifying the account. Submission waits for this check.
+        refreshingLibTVPricing = true
+        libtvPricingTask = Task { [weak self] in
+            var bypassCache = force
+            while !Task.isCancelled {
+                guard let delay = await self?.loadLibTVPricing(force: bypassCache) else { return }
+                bypassCache = false
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                // Returning to the foreground starts a fresh check, including after sleep.
+                guard NSApp.isActive else {
+                    self?.libtvPricing = nil
+                    return
+                }
+            }
+        }
+    }
+
+    private func loadLibTVPricing(force: Bool) async -> Int? {
+        refreshingLibTVPricing = true
+        let updated: LibTVPricing?
+        do {
+            let raw = try await apiRequest(
+                method: "GET", path: "/api/v1/studio/libtv/pricing",
+                query: force ? [URLQueryItem(name: "refresh", value: "true")] : [],
+                timeout: 20
+            )
+            let data = try JSONSerialization.data(withJSONObject: raw)
+            updated = try JSONDecoder().decode(LibTVPricing.self, from: data)
+        } catch {
+            updated = nil
+        }
+        guard !Task.isCancelled else { return nil }
+        libtvPricing = updated
+        refreshingLibTVPricing = false
+        guard let updated, updated.status == "synced" else { return 300 }
+        let now = Int(Date().timeIntervalSince1970)
+        var ends = updated.discounts.values.flatMap { $0.values.map(\.endsAt) }
+        ends += (updated.referenceOffers ?? [:]).values.flatMap { $0.values.map(\.endsAt) }
+        let next = (ends + [updated.expiresAt]).filter { $0 > now }.min() ?? now + 300
+        return min(300, next - now)
+    }
+
+    func isLibTVModel(_ modelId: String) -> Bool {
+        (models.first(where: { $0.id == modelId }) ?? VideoModelSpec.defaults.first(where: { $0.id == modelId }))?.platform == "libtv"
+    }
+
+    func referenceOffer(modelId: String, resolution: String) -> LibTVPricing.Offer? {
+        guard isLibTVModel(modelId) else { return nil }
+        return libtvPricing?.referenceOffer(modelId: modelId, resolution: resolution)
+    }
+
+    func waitingForPrice(_ modelId: String) -> Bool {
+        isLibTVModel(modelId) && (isSavingSettings || refreshingLibTVPricing)
+    }
+
+    func referenceSummary(for job: BatchJob, in settings: BatchRecord) -> String? {
+        if settings.submitted(job) {
+            let recorded = job.creditsReferenceSeconds
+            let clip = settings.libtvReferenceVideo?.duration
+            guard var seconds = recorded ?? clip,
+                  seconds > 0 else { return nil }
+            if let clip, clip >= seconds, clip - seconds < 0.1 { seconds = clip }
+            return "提交时使用 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
+        }
+        guard let seconds = referenceOffer(modelId: settings.modelId, resolution: settings.resolution)?.billableReferenceDuration else {
+            return nil
+        }
+        return "有参优惠 · 自动匹配 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
     }
 
     func creditsPerSecond(modelId: String, resolution: String) -> Double {
@@ -3509,35 +3602,81 @@ final class AppViewModel: ObservableObject {
         studioSettings.creditUnitPriceCny[platform] ?? (platform == "libtv" ? 0.008 : 0.01)
     }
 
-    func modelDiscount(modelId: String) -> Double {
-        let raw = studioSettings.modelDiscounts[modelId] ?? 1.0
-        return min(1.0, max(0.0, raw))
+    // Legacy batches use the current controls at submission. Each independent task
+    // and any job already in generation keeps its own recorded parameters.
+    func videoSettings(for batch: BatchRecord, job: BatchJob? = nil) -> BatchRecord {
+        var result = batch
+        result.duration = job?.duration ?? batch.duration
+        guard batch.independentTask != true else { return result }
+        if let job, batch.submitted(job) {
+            return result
+        }
+        let spec = currentModelSpec
+        result.modelId = spec.id
+        result.modelName = spec.name
+        result.videoProvider = spec.platformLabel
+        result.ratio = ratio
+        result.resolution = resolution
+        result.enableSound = enableSound
+        result.count = generateCount
+        result.duration = min(spec.maxDuration, max(spec.minDuration, result.duration))
+        result.libtvReferenceVideo = nil
+        return result
     }
 
-    func estimateVideoCredits(modelId: String, resolution: String, duration: Int, count: Int = 1) -> Double {
+    func modelDiscount(modelId: String, resolution: String) -> VideoDiscount {
+        if isLibTVModel(modelId) {
+            guard let offer = libtvPricing?.offer(modelId: modelId, resolution: resolution) else { return .base }
+            return VideoDiscount(offer: offer)
+        }
+        let manual = studioSettings.modelDiscounts[modelId] ?? 1.0
+        return VideoDiscount(factor: min(1, max(0, manual)), automatic: false)
+    }
+
+    func estimateVideoCredits(
+        modelId: String, resolution: String, duration: Int, count: Int = 1, withoutReference: Bool = false
+    ) -> (credits: Double, discount: VideoDiscount) {
         let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
-        let discount = modelDiscount(modelId: modelId)
-        return (rate * Double(max(1, duration)) * Double(max(1, count)) * discount * 10).rounded() / 10.0
+        let reference = withoutReference ? nil : referenceOffer(modelId: modelId, resolution: resolution)
+        let extra = reference?.billableReferenceDuration ?? 0
+        // Estimate the same inputs the server will submit. The video offer replaces the ordinary rate.
+        let discount = reference.map { VideoDiscount(offer: $0) }
+            ?? modelDiscount(modelId: modelId, resolution: resolution)
+        return (discount.credits(rate: rate, duration: Double(duration) + extra, count: count), discount)
     }
 
-    func jobCreditBadge(_ job: BatchJob, in run: BatchRecord, durationOverride: Int? = nil) -> String {
+    func jobCreditBadge(_ job: BatchJob, in batch: BatchRecord) -> String {
+        let run = videoSettings(for: batch, job: job)
         let spec = models.first(where: { $0.id == run.modelId }) ?? currentModelSpec
         let platform = spec.platform
         let unitPrice = creditUnitPriceCNY(forPlatform: platform)
-        if job.status == "done" && job.cached && (job.creditsSource == "cached" || job.creditsUsed == 0) {
+        let submitted = batch.submitted(job)
+        if (submitted || (run.independentTask == true && job.status == "failed")),
+           let actual = job.creditsUsed, job.creditsSource == "actual" {
+            return String(format: "实扣 %g 积分 · ¥%.2f", actual, job.costCny ?? actual * unitPrice)
+        }
+        if submitted && (job.creditsSource == "cached" || (job.cached && job.creditsUsed == 0)) {
             return "0 积分 · 缓存复用"
         }
-        if let actual = job.creditsUsed, job.creditsSource == "actual" {
-            let cny = actual * unitPrice
-            return String(format: "实扣 %.0f 积分 · ¥%.2f", actual, cny)
+        // Keep the submission quote when a promotion ends while a job is running.
+        if submitted, platform == "libtv", let quoted = job.conditionalCreditLabel {
+            return quoted
         }
-        let dur = durationOverride ?? job.duration ?? run.duration
-        let credits = estimateVideoCredits(modelId: run.modelId, resolution: run.resolution, duration: dur, count: run.count ?? 1)
-        let cny = credits * unitPrice
-        let discount = modelDiscount(modelId: run.modelId)
-        let discTag = discount < 0.999 ? String(format: "(%.2g折)", discount * 10.0) : ""
-        let prefix = job.status == "done" ? "" : "预估 "
-        return String(format: "%@%.0f 积分%@ · ¥%.2f", prefix, credits, discTag, cny)
+        if submitted, let credits = job.creditsUsed {
+            var tag = ""
+            let historical = platform == "libtv" && (job.creditsDiscountSource == "manual" || job.creditsDiscountSource == nil)
+            if !historical, let factor = job.creditsDiscount, factor < 1, let source = job.creditsDiscountSource {
+                tag = " · " + VideoDiscount(factor: factor, automatic: source == "libtv").label
+            }
+            let price = job.costCny.map { String(format: " · ¥%.2f", $0) } ?? ""
+            return (historical ? "历史预估 " : "预估 ") + String(format: "%g 积分", credits) + tag + price
+        }
+        if job.status == "done" { return "未记录积分" }
+        let estimate = estimateVideoCredits(
+            modelId: run.modelId, resolution: run.resolution, duration: run.duration, count: run.count ?? 1
+        )
+        let tag = estimate.discount.factor < 1 ? " · \(estimate.discount.label)" : ""
+        return String(format: "预估 %g 积分%@ · ¥%.2f", estimate.credits, tag, estimate.credits * unitPrice)
     }
 
     func openProjectSubfolder(_ relativePath: String) {
@@ -4477,7 +4616,9 @@ final class AppViewModel: ObservableObject {
     }
 
     func canSubmitSingleVideo(_ job: BatchJob, in batch: BatchRecord) -> Bool {
-        guard !isPostEditing, !regeneratingCopyJobIds.contains(job.id), !savingJobIds.contains(job.id),
+        let model = batch.independentTask == true ? batch.modelId : selectedModelId
+        guard !waitingForPrice(model), !isPostEditing,
+              !regeneratingCopyJobIds.contains(job.id), !savingJobIds.contains(job.id),
               !submittingVideoJobIds.contains(job.id) else { return false }
         if canJoinVideoQueue(batch) {
             return job.canProduceEarlyVideo || (job.canProduceVideo && job.status != "pending")
@@ -4488,6 +4629,7 @@ final class AppViewModel: ObservableObject {
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
         refreshWardrobeFromDisk()
         guard let batch = currentBatch else { return }
+        guard !waitingForPrice(batch.independentTask == true ? batch.modelId : selectedModelId) else { return }
         let joining: Bool
         if let onlyJobId {
             guard let job = batch.jobs.first(where: { $0.id == onlyJobId }), canSubmitSingleVideo(job, in: batch) else { return }
@@ -4497,6 +4639,7 @@ final class AppViewModel: ObservableObject {
             joining = false
         }
         let independent = batch.independentTask == true
+        let submission = videoSettings(for: batch)
         let needsReferences = !independent || batch.hasCoreReferences != true
         guard !needsReferences || coreThreeReferencesLocked else {
             showNotice("请至少在左侧上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头），再点击生成视频", isError: true)
@@ -4548,11 +4691,11 @@ final class AppViewModel: ObservableObject {
             body["wardrobe_start_index"] = wardrobeNextIndex
         }
         if !independent {
-            body["model_id"] = selectedModelId
-            body["ratio"] = ratio
-            body["resolution"] = resolution
-            body["enable_sound"] = enableSound
-            body["count"] = generateCount
+            body["model_id"] = submission.modelId
+            body["ratio"] = submission.ratio
+            body["resolution"] = submission.resolution
+            body["enable_sound"] = submission.enableSound ?? enableSound
+            body["count"] = submission.count ?? generateCount
             body["normalize_loudness"] = normalizeLoudness
         }
         if !cleanedJobIds.isEmpty {
@@ -4564,9 +4707,7 @@ final class AppViewModel: ObservableObject {
         let targetHint = !cleanedJobIds.isEmpty
             ? "已选 \(cleanedJobIds.count) 条"
             : (onlyJobId != nil ? "当前 1 条" : "全部未完成项")
-        let videoModel = independent ? batch.modelName : currentModelSpec.name
-        let videoResolution = independent ? batch.resolution : resolution
-        showNotice("正在提交生视频（\(targetHint) · \(videoModel) \(videoResolution)）…", isError: false)
+        showNotice("正在提交生视频（\(targetHint) · \(submission.modelName) \(submission.resolution)）…", isError: false)
         Task {
             defer { submittingVideoJobIds.subtract(submitting) }
             do {

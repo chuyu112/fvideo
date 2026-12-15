@@ -33,7 +33,10 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     plan_libtv_count_chunks,
 )
+from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_credits, video_estimate
+from server.studio_settings import load_studio_settings
 from showroom_copy.wording import simplify_prompt_speech
+from workflows import libtv_reference
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
@@ -880,6 +883,44 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         "sha256": s_sha,
                     }
 
+        pricing_lock = asyncio.Lock()
+        pricing: dict[str, Any] = {}
+
+        async def batch_pricing() -> dict[str, Any]:
+            nonlocal pricing
+            async with pricing_lock:
+                age = time.time() - pricing.get("checked_at", 0)
+                if not 0 <= age < 30 or (
+                    pricing.get("status") == "synced" and time.time() >= pricing["expires_at"]
+                ):
+                    pricing = await get_libtv_pricing()
+                return pricing
+
+        # Only a live, video-specific membership offer may add an input. A resumed
+        # cloud node must retain the exact bytes and pricing from its first submission.
+        reference_video = None
+        upload_refs_by_slot.pop(libtv_reference.SLOT, None)
+        if model_id in libtv_reference.SUPPORTED_MODELS and video_provider == "libtv.cli":
+            ckpt_dir = (work_dir if ctx.state.get("task_index") else outputs_dir.parent) / "libtv_work"
+            previous_project = str(ctx.state.get("libtv_project_id") or "")
+            pending = find_libtv_checkpoints(
+                ckpt_dir, project_id=previous_project, model_id=model_id,
+            ) if ctx.state.get("task_index") or previous_project else []
+            recover = any(node.get("submitted", True) for node in pending)
+            if not recover:
+                ctx.state[libtv_reference.SLOT] = await asyncio.to_thread(
+                    libtv_reference.select_video, await batch_pricing(), model_id, resolution, ratio,
+                    ctx.state.get(libtv_reference.SLOT),
+                )
+            if ctx.state.get(libtv_reference.SLOT):
+                selection = libtv_reference.LibTVReference.model_validate(ctx.state[libtv_reference.SLOT])
+                reference_video = await asyncio.to_thread(
+                    libtv_reference.locked_video, selection, outputs_dir, recover=recover,
+                )
+                upload_refs_by_slot[libtv_reference.SLOT] = {
+                    "slot": libtv_reference.SLOT, "label": "灰片参考视频", "kind": "video",
+                    "path": reference_video["path"], "sha256": reference_video["sha256"],
+                }
         refs_to_upload = list(upload_refs_by_slot.values())
 
         # Upload locked references (plus any extra protagonist wardrobe outfits) once into active platform project
@@ -914,10 +955,14 @@ def build_shihuaji_graph() -> WorkflowGraph:
         project_id = str(upload_res.data.get("project_id") or "")
         uploaded_refs: dict[str, str] = dict(upload_res.data.get("uploaded_refs") or {})
         uploaded_ref_hashes: dict[str, str] = dict(upload_res.data.get("uploaded_ref_hashes") or {})
+        if reference_video and not uploaded_refs.get(libtv_reference.SLOT):
+            raise RuntimeError("灰片参考视频未成功上传，已停止提交。")
         ctx.state[proj_key] = project_id
         ctx.state[refs_key] = uploaded_refs
         ctx.state[hashes_key] = uploaded_ref_hashes
 
+        # Jobs dispatched together share one read-only account check. Long queues
+        # recheck before later submissions, including after an offer has expired.
         async def _run_one_job(job: dict[str, Any]) -> None:
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
                 return
@@ -989,7 +1034,9 @@ def build_shihuaji_graph() -> WorkflowGraph:
             job_duration = max(model_min_dur, min(model_max_dur, raw_job_dur))
             job["duration"] = job_duration
             final_prompt = normalize_prompt_audio_mentions(
-                sync_prompt_duration_spec(str(job.get("video_prompt") or ""), job_duration),
+                sync_prompt_duration_spec(
+                    libtv_reference.clean_prompt(str(job.get("video_prompt") or "")), job_duration,
+                ),
                 model_id,
             )
             job["video_prompt"] = final_prompt
@@ -1013,8 +1060,13 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         )
                         await checkpoint()
                         return
-                has_cloud_ckpt = video_platform == "libtv" and bool(
-                    find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
+                has_cloud_ckpt = video_platform == "libtv" and any(
+                    node.get("submitted", True) and (
+                        ctx.state.get("task_index") or node.get("job_id") == job["id"]
+                        or (job.get("credits_quote_fp") and
+                            Path(node["_path"]).name.startswith(f"ckpt_{job['credits_quote_fp']}_c"))
+                    )
+                    for node in find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
                 )
                 if not has_cloud_ckpt:
                     if job.get("skeleton_id") or job.get("copy_review_pending"):
@@ -1030,9 +1082,40 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     # Guard older and edited drafts too, without changing the identity of a submitted node.
                     if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
                         final_prompt = job["video_prompt"] = ensure_storefront_space(simplify_prompt_speech(final_prompt))
+                # The offer may expire while assets upload or this job waits for a slot.
+                # A previously submitted node must keep its original inputs on recovery.
+                offers = await batch_pricing() if video_platform == "libtv" and not has_cloud_ckpt else {}
+                active_ref = reference_video
+                if active_ref and not has_cloud_ckpt:
+                    rule = effective_offer(offers, model_id, resolution, with_video=True)
+                    if not rule or not 0 <= active_ref["duration"] - rule["reference_seconds"] < 0.1:
+                        active_ref = None
+                        if len(jobs) == 1:
+                            ctx.state[libtv_reference.SLOT] = None
+                if has_cloud_ckpt and job.get("credits_reference_seconds") == 0:
+                    active_ref = None
+                if active_ref:
+                    # The video is always the last input. Do not renumber any photo or voice.
+                    ref_keys.append(uploaded_refs[libtv_reference.SLOT])
+                    ref_files.append(active_ref["path"])
+                final_prompt = libtv_reference.bind_reference(
+                    final_prompt, selected=bool(active_ref), video_index=len(ref_keys),
+                )
+                job["video_prompt"] = final_prompt
                 fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
+                if active_ref:
+                    fp_src += "|" + active_ref["sha256"]
                 job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
                 out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
+                # Pricing must never change the generation fingerprint or a recovered quote.
+                settings = load_studio_settings()
+                resuming = has_cloud_ckpt or (job.get("node_fp") == job_fp and job.get("node_id"))
+                if not (resuming and job.get("credits_quote_fp") == job_fp and job.get("credits_source")):
+                    job.update(video_estimate(
+                        model_id, resolution, job_duration, count, settings, offers,
+                        reference_seconds=active_ref["duration"] if active_ref else 0,
+                    ))
+                    job["credits_quote_fp"] = job_fp
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
@@ -1072,6 +1155,13 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             job.get("node_id") or "" if job.get("node_fp") == job_fp else ""
                         ),
                     }
+                    if active_ref:
+                        audio_key = uploaded_refs.get("reference_audio")
+                        video_payload["ref_kinds"] = [
+                            "video" if key == uploaded_refs[libtv_reference.SLOT]
+                            else "audio" if key == audio_key else "image"
+                            for key in ref_keys
+                        ]
                     vid_res = await ctx.executor.execute(
                         CapabilityRequest(
                             capability=CapabilityType.VIDEO_GENERATE,
@@ -1105,38 +1195,12 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     job["node_id"] = vid_res.data.get("node_id") or job.get("node_id")
                     job["node_fp"] = job_fp
                     try:
-                        from plugins.custom.libtv_cli import estimate_video_credits
-                        from server.studio_settings import load_studio_settings
-
-                        st_cfg = load_studio_settings()
-                        actual_credits = vid_res.data.get("credits_used")
-                        if actual_credits is not None:
-                            cr_val = round(float(actual_credits), 2)
-                            unit_p = float(
-                                (st_cfg.get("credit_unit_price_cny") or {}).get(video_platform, 0.01)
-                            )
-                            job["credits_used"] = cr_val
-                            job["credits_source"] = "actual"
-                            job["cost_cny"] = round(cr_val * unit_p, 2)
-                        elif vid_res.cached:
-                            job["credits_used"] = 0.0
-                            job["credits_source"] = "cached"
-                            job["cost_cny"] = 0.0
-                        else:
-                            est = estimate_video_credits(
-                                model_id,
-                                resolution,
-                                job_duration,
-                                count,
-                                model_credit_rates=st_cfg.get("model_credit_rates"),
-                                model_discounts=st_cfg.get("model_discounts"),
-                                credit_unit_price_cny=st_cfg.get("credit_unit_price_cny"),
-                            )
-                            job["credits_used"] = est["credits"]
-                            job["credits_source"] = "estimated"
-                            job["cost_cny"] = est["cost_cny"]
-                    except Exception:
-                        pass
+                        settle_credits(
+                            job, actual=vid_res.data.get("credits_used"), cached=vid_res.cached,
+                            unit_price=settings["credit_unit_price_cny"].get(video_platform, 0.01),
+                        )
+                    except (TypeError, ValueError, OverflowError):
+                        pass  # Keep the estimate if a provider reports an invalid charge.
 
                     if normalize_loudness:
                         norm_paths: list[str] = []

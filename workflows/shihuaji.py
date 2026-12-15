@@ -266,6 +266,8 @@ class ParallelVideoProduction:
             task.close()
             raise NarrativeDraftError("批次正在收尾，请稍后单独提交这条") from exc
         job.update(requested)
+        if self.ctx.state.get("task_index") and "libtv_reference_video" in state:
+            self.ctx.state["libtv_reference_video"] = state["libtv_reference_video"]
         if self.planning:
             queued[job["id"]] = job
         await self.checkpoint()

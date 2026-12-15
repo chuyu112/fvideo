@@ -605,15 +605,7 @@ struct StudioAppSettings: Codable, Equatable {
             "seedance_2_5_draft": ["480p": 6],
             "wan_3_0": ["480p": 10, "720p": 20, "1080p": 35],
         ],
-        modelDiscounts: [
-            "seedance_2_5_flash": 1.0,
-            "magi_2": 1.0,
-            "happywan": 1.0,
-            "happywan_prime": 1.0,
-            "seedance_2_5": 1.0,
-            "seedance_2_5_draft": 1.0,
-            "wan_3_0": 1.0,
-        ],
+        modelDiscounts: [:],
         defaultHostShareTenths: 5,
         autoExportSubtitles: true
     )
@@ -645,6 +637,147 @@ struct StudioAppSettings: Codable, Equatable {
         modelDiscounts = (try? c.decode([String: Double].self, forKey: .modelDiscounts)) ?? Self.defaults.modelDiscounts
         defaultHostShareTenths = (try? c.decode(Int.self, forKey: .defaultHostShareTenths)) ?? 5
         autoExportSubtitles = (try? c.decode(Bool.self, forKey: .autoExportSubtitles)) ?? true
+    }
+}
+
+// Short-lived account offers are deliberately separate from persisted, user-edited rates.
+struct LibTVPricing: Decodable {
+    struct Offer: Decodable {
+        let discount: Double
+        let endsAt: Int
+        let note: String?
+        let baseCreditsPerSec: Double?
+        let discountedCreditsPerSec: Double?
+        let referenceSeconds: Int?
+        let referenceDuration: Double?
+
+        var label: String { (discount * 10).formatted(.number.precision(.fractionLength(0...3))) + " 折" }
+
+        // The minimum identifies the asset. Billing uses the full clip, including any safety frame.
+        var billableReferenceDuration: Double? {
+            guard let minimum = referenceSeconds, minimum == 2 || minimum == 4 else { return nil }
+            let actual = referenceDuration ?? Double(minimum)
+            return actual.isFinite && actual >= Double(minimum) ? actual : nil
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case discount, note, endsAt = "ends_at"
+            case baseCreditsPerSec = "base_credits_per_sec"
+            case discountedCreditsPerSec = "discounted_credits_per_sec"
+            case referenceSeconds = "reference_seconds"
+            case referenceDuration = "reference_duration"
+        }
+    }
+
+    let status: String
+    let message: String
+    let membership: String
+    let checkedAt: Int
+    let expiresAt: Int
+    let discounts: [String: [String: Offer]]
+    let referenceOffers: [String: [String: Offer]]?
+    let referencePromptPrefix: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status, message, membership, discounts
+        case checkedAt = "checked_at", expiresAt = "expires_at"
+        case referenceOffers = "reference_offers"
+        case referencePromptPrefix = "reference_prompt_prefix"
+    }
+
+    func offer(modelId: String, resolution: String, now: Int = Int(Date().timeIntervalSince1970)) -> Offer? {
+        let key = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return valid(discounts[modelId]?[key], now: now)
+    }
+
+    func referenceOffer(modelId: String, resolution: String, now: Int = Int(Date().timeIntervalSince1970)) -> Offer? {
+        let key = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let offer = valid(referenceOffers?[modelId]?[key], now: now),
+              offer.discount < (self.offer(modelId: modelId, resolution: resolution, now: now)?.discount ?? 1),
+              offer.billableReferenceDuration != nil else { return nil }
+        return offer
+    }
+
+    private func valid(_ offer: Offer?, now: Int) -> Offer? {
+        guard status == "synced", checkedAt <= now, now < expiresAt, let offer,
+              now < offer.endsAt, offer.discount > 0, offer.discount < 1 else { return nil }
+        return offer
+    }
+
+    var syncLabel: String {
+        let time = Date(timeIntervalSince1970: Double(checkedAt)).formatted(date: .omitted, time: .shortened)
+        switch status {
+        case "synced":
+            return Date().timeIntervalSince1970 < Double(expiresAt) ? "\(time) 已同步" : "折扣已过期"
+        case "inactive": return "\(time) 暂无可用权益"
+        case "disabled": return "自动同步已关闭"
+        default: return "\(time) 同步失败"
+        }
+    }
+}
+
+struct VideoDiscount {
+    static let base = VideoDiscount(factor: 1, automatic: false)
+    let factor: Double
+    let automatic: Bool
+    let baseRate: Double?
+    let discountedRate: Double?
+
+    init(factor: Double, automatic: Bool) {
+        self.factor = factor
+        self.automatic = automatic
+        self.baseRate = nil
+        self.discountedRate = nil
+    }
+
+    init(offer: LibTVPricing.Offer, beforeDiscount: Bool = false) {
+        let net = offer.discountedCreditsPerSec.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let base = offer.baseCreditsPerSec.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        factor = beforeDiscount ? 1 : offer.discount
+        automatic = !beforeDiscount || net != nil || base != nil
+        baseRate = base
+        discountedRate = beforeDiscount ? (base ?? net.map { $0 / offer.discount }) : net
+    }
+
+    var basis: String {
+        if let baseRate, discountedRate == nil || factor == 1 {
+            return String(format: "LibTV 画布基础价每秒 %g 积分", baseRate)
+        }
+        if let discountedRate {
+            return String(format: factor == 1 ? "按活动折扣反算每秒 %g 积分" : "官方表折后每秒 %g 积分", discountedRate)
+        }
+        return automatic ? "按本地基础费率与官方折扣预估" : "按本地基础费率预估"
+    }
+
+    var label: String {
+        let value = (factor * 10).formatted(.number.precision(.fractionLength(0...3)))
+        if factor >= 1 { return "无可用优惠" }
+        return (automatic ? "自动 " : "手动 ") + "\(value)折"
+    }
+
+    func credits(rate: Double, duration: Double, count: Int) -> Double {
+        if automatic {
+            // LibTV rounds each output before multiplication, including exact half-point ties.
+            let net = discountedRate.map { Decimal($0) } ?? Decimal(baseRate ?? rate) * Decimal(factor)
+            var raw = net * Decimal(max(1, duration))
+            var rounded = Decimal.zero
+            NSDecimalRound(&rounded, &raw, 0, .plain)
+            return NSDecimalNumber(decimal: rounded).doubleValue * Double(max(1, count))
+        }
+        return (rate * max(1, duration) * Double(max(1, count)) * factor * 10).rounded() / 10.0
+    }
+}
+
+struct LibTVReferenceVideo: Codable, Equatable {
+    let duration: Double
+
+    static func durationText(_ seconds: Double) -> String {
+        seconds.formatted(.number.precision(.fractionLength(0...2))) + " 秒"
+    }
+
+    static func description(seconds: Double, ratio: String) -> String {
+        let orientation = ratio == "9:16" ? "竖版" : "横版"
+        return "\(durationText(seconds))\(orientation)灰片"
     }
 }
 
@@ -1123,7 +1256,23 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var spokespersonCopy: String?
     var creditsUsed: Double?
     var creditsSource: String?
+    var creditsDiscount: Double?
+    var creditsDiscountSource: String?
     var costCny: Double?
+    var creditsReferenceSeconds: Double?
+    var creditsConditional: Double?
+    var creditsConditionalDiscount: Double?
+    var costCnyConditional: Double?
+
+    var conditionalCreditLabel: String? {
+        guard ["pending", "running", "done"].contains(status), creditsSource == "estimated",
+              creditsDiscountSource != "manual",
+              let credits = creditsConditional, let factor = creditsConditionalDiscount,
+              factor > 0, factor < 1 else { return nil }
+        let zhe = (factor * 10).formatted(.number.precision(.fractionLength(0...3)))
+        let cost = costCnyConditional.map { String(format: " · ¥%.2f", $0) } ?? ""
+        return String(format: "预估 %g 积分 · 有参 %@ 折", credits, zhe) + cost
+    }
 
     var isDrafting: Bool { status == "drafting" }
     var isScored: Bool {
@@ -1190,7 +1339,13 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case spokespersonCopy = "spokesperson_copy"
         case creditsUsed = "credits_used"
         case creditsSource = "credits_source"
+        case creditsDiscount = "credits_discount"
+        case creditsDiscountSource = "credits_discount_source"
         case costCny = "cost_cny"
+        case creditsReferenceSeconds = "credits_reference_seconds"
+        case creditsConditional = "credits_conditional"
+        case creditsConditionalDiscount = "credits_conditional_discount"
+        case costCnyConditional = "cost_cny_conditional"
     }
 }
 
@@ -1203,6 +1358,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var earlyVideoAvailable: Bool?
     var independentTask: Bool?
     var hasCoreReferences: Bool?
+    var libtvReferenceVideo: LibTVReferenceVideo?
     var modelId: String
     var modelName: String
     var videoProvider: String?
@@ -1226,6 +1382,10 @@ struct BatchRecord: Identifiable, Codable, Equatable {
 
     var isActive: Bool {
         ["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running"
+    }
+
+    func submitted(_ job: BatchJob) -> Bool {
+        job.status == "done" || job.status == "running" || (job.status == "pending" && isActive)
     }
 
     private func parsedCreatedDate() -> Date? {
@@ -1291,13 +1451,15 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     }
 
     var compactVideoBadge: String {
-        "\(shortModelDisplayName) · \(resolution) · \(ratio)"
+        "\(shortModelDisplayName) · \(resolution) · \(ratio)" + countSuffix
     }
+
+    private var countSuffix: String { (count ?? 1) > 1 ? " × \(count ?? 1)" : "" }
 
     func videoParamSummary(durationOverride: Int? = nil) -> String {
         let dur = durationOverride ?? duration
         let soundLabel = (enableSound ?? true) ? "有声" : "无声"
-        return "\(shortModelDisplayName) · \(resolution) · \(ratio) · \(dur)s · \(soundLabel) · \(videoProviderLabel)"
+        return "\(shortModelDisplayName) · \(resolution) · \(ratio) · \(dur)s\(countSuffix) · \(soundLabel) · \(videoProviderLabel)"
     }
 
     var copyModelSummary: String {
@@ -1317,6 +1479,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case earlyVideoAvailable = "early_video_available"
         case independentTask = "independent_task"
         case hasCoreReferences = "has_core_references"
+        case libtvReferenceVideo = "libtv_reference_video"
         case createdAt = "created_at"
         case modelId = "model_id"
         case modelName = "model_name"

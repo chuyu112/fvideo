@@ -6,7 +6,6 @@ struct SettingsSheet: View {
     @State private var draft: StudioAppSettings = .defaults
     @State private var unitPriceTexts: [String: String] = [:]
     @State private var rateTexts: [String: String] = [:]
-    @State private var discountTexts: [String: String] = [:]
     @State private var packagePriceText: String = "736"
     @State private var packageCreditsText: String = "92000"
     @State private var hasLocalEdits: Bool = false
@@ -85,18 +84,14 @@ struct SettingsSheet: View {
         packagePriceText = formatNumber(s.libtvPackagePriceCny, maxDecimals: 2)
         packageCreditsText = formatNumber(s.libtvPackageCredits, maxDecimals: 2)
         var rTexts: [String: String] = [:]
-        var dTexts: [String: String] = [:]
         for model in vm.models where model.platform == "libtv" {
             for res in model.resolutions {
                 let key = res.lowercased()
                 let val = s.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
                 rTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
             }
-            let zhe = (min(1.0, max(0.0, s.modelDiscounts[model.id] ?? 1.0)) * 10.0 * 100).rounded() / 100.0
-            dTexts[model.id] = formatNumber(zhe, maxDecimals: 2)
         }
         rateTexts = rTexts
-        discountTexts = dTexts
     }
 
     private func flushAllTextFieldsToDraft() {
@@ -123,11 +118,6 @@ struct SettingsSheet: View {
             var m = draft.modelCreditRates[mid] ?? [:]
             m[resKey] = (parsed * 1000).rounded() / 1000
             draft.modelCreditRates[mid] = m
-        }
-        for (mid, raw) in discountTexts {
-            if let zhe = Double(raw.trimmingCharacters(in: .whitespaces)), zhe >= 0, zhe <= 10 {
-                draft.modelDiscounts[mid] = (zhe / 10.0 * 10000).rounded() / 10000.0
-            }
         }
     }
 
@@ -194,7 +184,7 @@ struct SettingsSheet: View {
                 }
 
                 let libtvPrice = draft.creditUnitPriceCny["libtv"] ?? 0.008
-                Text(String(format: "当前换算：LibTV 每 100 积分 ≈ ¥%.2f｜每 1000 积分 ≈ ¥%.2f（修改后所有任务卡片自动重算金额）", libtvPrice * 100, libtvPrice * 1000))
+                Text(String(format: "LibTV 每 100 积分 ≈ ¥%.2f｜每 1000 积分 ≈ ¥%.2f。已完成任务保留当时的金额。", libtvPrice * 100, libtvPrice * 1000))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -226,25 +216,54 @@ struct SettingsSheet: View {
 
     // MARK: - 2. LibTV 主力 / 替补模型每秒积分费率表
 
+    private var automaticDiscounts: some View {
+        let pricing = vm.libtvPricing
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("LibTV 会员优惠").font(.callout.bold())
+                Spacer(minLength: 8)
+                if vm.refreshingLibTVPricing {
+                    ProgressView().controlSize(.mini)
+                    Text("正在同步…")
+                } else {
+                    Text(pricing?.syncLabel ?? "未同步")
+                }
+                Button("立即同步") { vm.refreshLibTVPricing(force: true) }
+                    .controlSize(.small)
+                    .disabled(vm.refreshingLibTVPricing || vm.isSavingSettings)
+            }
+            if let pricing {
+                Text([pricing.membership, pricing.message].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("前台每 5 分钟同步。未同步、优惠过期或不匹配时，按本地基础费率预估。")
+            Text("仅在当前模型和分辨率有参考视频专项优惠时自动匹配灰片。优惠资格以 LibTV 结算为准。")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
     private var modelCreditRatesSection: some View {
-        GroupBox(label: Label("LibTV 模型每秒积分费率 & 折扣（可按实扣随时微调）", systemImage: "film.stack")) {
+        GroupBox(label: Label("LibTV 每秒积分与模型折扣", systemImage: "film.stack")) {
             VStack(alignment: .leading, spacing: 10) {
+                automaticDiscounts
+                Divider()
                 HStack {
-                    Text("主力模型：Seedance 2.5 Flash · MAGI-2 · HappyWan（折扣填 10 = 原价，5 = 5折，7.5 = 7.5折）")
+                    Text("主力模型")
                         .font(.caption.bold())
-                        .foregroundStyle(.orange)
+                    Text("可调整每秒基础积分。下方优惠由 LibTV 同步。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button("恢复默认费率") {
                         hasLocalEdits = true
                         draft.modelCreditRates = StudioAppSettings.defaults.modelCreditRates
-                        draft.modelDiscounts = StudioAppSettings.defaults.modelDiscounts
                         for model in vm.models where model.platform == "libtv" {
                             for res in model.resolutions {
                                 let key = res.lowercased()
                                 let val = draft.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
                                 rateTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
                             }
-                            discountTexts[model.id] = "10"
                         }
                     }
                     .controlSize(.mini)
@@ -255,7 +274,7 @@ struct SettingsSheet: View {
 
                 Divider()
 
-                Text("替补模型：Seedance 2.5 · Wan 3.0")
+                Text("替补模型")
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 ForEach(libtvBackupModels) { model in
@@ -267,71 +286,60 @@ struct SettingsSheet: View {
     }
 
     private func modelRateRow(_ model: VideoModelSpec) -> some View {
-        let currentDisc = min(1.0, max(0.0, draft.modelDiscounts[model.id] ?? 1.0))
-        let isDiscounted = currentDisc < 0.999
-        return HStack(spacing: 8) {
+        return HStack(spacing: 6) {
             Text(model.name)
                 .font(.caption.bold())
-                .frame(width: 132, alignment: .leading)
+                .frame(width: 118, alignment: .leading)
             ForEach(model.resolutions, id: \.self) { res in
                 let key = res.lowercased()
                 let compound = "\(model.id)|\(key)"
-                HStack(spacing: 3) {
-                    Text(res.uppercased())
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    TextField("12", text: Binding(
-                        get: {
-                            if let txt = rateTexts[compound] { return txt }
-                            let val = draft.modelCreditRates[model.id]?[key]
-                                ?? model.creditsPerSec?[key]
-                                ?? 12.0
-                            return formatNumber(val, maxDecimals: 3)
-                        },
-                        set: { raw in
-                            hasLocalEdits = true
-                            rateTexts[compound] = raw
-                            if let parsed = Double(raw.trimmingCharacters(in: .whitespaces)), parsed >= 0 {
-                                var m = draft.modelCreditRates[model.id] ?? [:]
-                                m[key] = parsed
-                                draft.modelCreditRates[model.id] = m
+                let discount = vm.modelDiscount(modelId: model.id, resolution: key)
+                let offer = vm.referenceOffer(modelId: model.id, resolution: key)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 3) {
+                        Text(res.uppercased())
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        TextField("12", text: Binding(
+                            get: {
+                                if let txt = rateTexts[compound] { return txt }
+                                let val = draft.modelCreditRates[model.id]?[key]
+                                    ?? model.creditsPerSec?[key]
+                                    ?? 12.0
+                                return formatNumber(val, maxDecimals: 3)
+                            },
+                            set: { raw in
+                                hasLocalEdits = true
+                                rateTexts[compound] = raw
+                                if let parsed = Double(raw.trimmingCharacters(in: .whitespaces)), parsed >= 0 {
+                                    var m = draft.modelCreditRates[model.id] ?? [:]
+                                    m[key] = parsed
+                                    draft.modelCreditRates[model.id] = m
+                                }
                             }
-                        }
-                    ))
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 11).monospacedDigit())
-                    .frame(width: 48)
-                    Text("分/s")
+                        ))
+                        .accessibilityLabel("\(model.name) \(res) 每秒基础积分")
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11).monospacedDigit())
+                        .frame(width: 46)
+                        Text("分/s").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Text(offer == nil ? discount.label : "不带片 " + discount.label)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(discount.automatic ? Color.green : Color.secondary)
+                    Text(discount.basis).font(.caption2).foregroundStyle(.secondary)
+                    if let offer, let seconds = offer.billableReferenceDuration {
+                        Text("带 \(LibTVReferenceVideo.durationText(seconds))片若享 \(offer.label)")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .help(offer.note ?? "参考视频计入时长，优惠资格以 LibTV 结算为准。")
+                        Text(VideoDiscount(offer: offer).basis).font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
+                .frame(maxWidth: 124, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)
-            HStack(spacing: 3) {
-                Text("折扣")
-                    .font(.caption2.weight(isDiscounted ? .bold : .regular))
-                    .foregroundStyle(isDiscounted ? .orange : .secondary)
-                TextField("10", text: Binding(
-                    get: {
-                        if let txt = discountTexts[model.id] { return txt }
-                        let zhe = (min(1.0, max(0.0, draft.modelDiscounts[model.id] ?? 1.0)) * 10.0 * 100).rounded() / 100.0
-                        return formatNumber(zhe, maxDecimals: 2)
-                    },
-                    set: { raw in
-                        hasLocalEdits = true
-                        discountTexts[model.id] = raw
-                        if let zhe = Double(raw.trimmingCharacters(in: .whitespaces)), zhe >= 0, zhe <= 10 {
-                            draft.modelDiscounts[model.id] = (zhe / 10.0 * 10000).rounded() / 10000.0
-                        }
-                    }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 11, weight: isDiscounted ? .bold : .regular).monospacedDigit())
-                .frame(width: 42)
-                Text("折")
-                    .font(.caption2)
-                    .foregroundStyle(isDiscounted ? .orange : .secondary)
-            }
         }
     }
 

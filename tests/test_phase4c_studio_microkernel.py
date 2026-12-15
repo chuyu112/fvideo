@@ -785,7 +785,8 @@ class _MockJimengAudioProvider(BaseProvider):
         )
 
 
-def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
+def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FVIDEO_APP_WORKSPACE", str(tmp_path / "fvideo_settings"))
     reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=tmp_path / "studio.db",
@@ -1151,6 +1152,15 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         # Produce ONLY 2 selected jobs out of 3 on Wan 3.0 -> video stays 25-28s while 33s ref audio auto-trims <=14.5s!
         pick_ids = [after_del["jobs"][0]["id"], after_del["jobs"][2]["id"]]
         prev_v_calls = mock_libtv.video_calls
+
+        async def discounted_wan():
+            now = int(time.time())
+            return {
+                "status": "synced", "checked_at": now, "expires_at": now + 300,
+                "discounts": {"wan_3_0": {"480p": {"discount": 0.8, "ends_at": now + 300}}},
+            }
+
+        monkeypatch.setattr("workflows.shihuaji_graph.get_libtv_pricing", discounted_wan)
         prod_sel = client.post(
             f"/api/v1/studio/batches/{sel_run_id}/produce",
             json={"job_ids": pick_ids, "edits": {}, "references": {}},
@@ -1169,6 +1179,13 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert statuses_by_id[pick_ids[0]] == "done"
         assert statuses_by_id[pick_ids[1]] == "done"
         assert statuses_by_id[after_del["jobs"][1]["id"]] == "planned"
+        for row in partial_batch["jobs"]:
+            if row["id"] in pick_ids:
+                assert row["credits_source"] == "estimated"
+                assert row["credits_discount_source"] == "libtv" and row["credits_discount"] == 0.8
+                assert row["credits_used"] == 8 * row["duration"]
+            else:
+                assert "credits_discount" not in row
 
         # 12. Post-production (FFmpeg trim, mute, blur-sub, burn-sub, LibTV clean-sub, Seed Audio 1.5, restore)
         target_job_id = pick_ids[0]

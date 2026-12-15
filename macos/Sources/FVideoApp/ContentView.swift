@@ -269,6 +269,9 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 1220, minHeight: 740)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if vm.health.adkReady { vm.refreshLibTVPricing() }
+        }
         .sheet(isPresented: $vm.showSeedVoicePlugin) {
             SeedVoicePluginView(vm: vm)
         }

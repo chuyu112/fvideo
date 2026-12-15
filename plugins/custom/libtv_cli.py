@@ -9,6 +9,7 @@ import shutil
 import time
 import uuid
 import zipfile
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import Any
@@ -541,6 +542,13 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
 }
 
 
+# Candidates only. Both a video-specific offer and a compatible live CLI model
+# schema must be present before the workflow can attach a reference video.
+LIBTV_VIDEO_REFERENCE_MODELS = frozenset(
+    mid for mid, spec in LIBTV_MODELS.items() if spec.get("platform") == "libtv"
+)
+
+
 DEFAULT_CREDIT_UNIT_PRICE_CNY: dict[str, float] = {
     "libtv": 0.008,
     "dreamina": 0.01,
@@ -572,16 +580,14 @@ def estimate_video_credits(
     model_credit_rates: dict[str, dict[str, float]] | None = None,
     model_discounts: dict[str, float] | None = None,
     credit_unit_price_cny: dict[str, float] | None = None,
+    automatic_discount: float | None = None,
+    discounted_rate: float | None = None,
 ) -> dict[str, Any]:
     spec = LIBTV_MODELS.get(model_id) or LIBTV_MODELS.get(DEFAULT_VIDEO_MODEL_ID) or {}
     platform = str(spec.get("platform") or "libtv")
     res_key = str(resolution or spec.get("default_resolution") or "480p").strip().lower()
     rates_map = (model_credit_rates or {}).get(model_id) or spec.get("credits_per_sec") or {}
-    per_sec = float(
-        rates_map.get(res_key)
-        or rates_map.get(res_key.upper())
-        or next(iter(rates_map.values()), 12.0)
-    )
+    per_sec = float(rates_map.get(res_key, rates_map.get(res_key.upper(), next(iter(rates_map.values()), 12.0))))
     raw_disc = (model_discounts or {}).get(model_id, 1.0)
     try:
         discount = max(0.0, min(1.0, float(raw_disc)))
@@ -589,7 +595,15 @@ def estimate_video_credits(
         discount = 1.0
     dur = max(1.0, float(duration_sec or 15.0))
     cnt = max(1, int(count or 1))
-    credits = round(per_sec * dur * cnt * discount, 1)
+    if platform == "libtv" and automatic_discount is not None and 0 < automatic_discount <= 1:
+        discount = automatic_discount
+        effective_rate = Decimal(str(per_sec)) * Decimal(str(discount))
+        if discounted_rate is not None and discounted_rate > 0:
+            effective_rate = Decimal(str(discounted_rate))
+        per_video = effective_rate * Decimal(str(dur))
+        credits = float(per_video.quantize(Decimal(1), rounding=ROUND_HALF_UP)) * cnt
+    else:
+        credits = round(per_sec * dur * cnt * discount, 1)
     unit_price = float((credit_unit_price_cny or {}).get(platform, DEFAULT_CREDIT_UNIT_PRICE_CNY.get(platform, 0.01)))
     cost_cny = round(credits * unit_price, 2)
     return {
@@ -965,6 +979,49 @@ def build_subtitle_removal_args(
     return args
 
 
+def mixed_video_prompt(prompt: str, refs: list[str], kinds: list[str] | None = None) -> str:
+    """Bind @图片1 etc. to actual incoming media and keep literal @N like the successful canvas task."""
+    if kinds is not None and len(kinds) != len(refs):
+        raise ValueError("素材类型与上传节点数量不一致。")
+
+    def tag(match: re.Match[str]) -> str:
+        label = match[1] or ""
+        index = int(match[2])
+        if label:
+            if not kinds:
+                return match[0]
+            kind = {"图": "image", "圖": "image", "视": "video", "視": "video", "音": "audio"}[label[0]]
+            slots = [i for i, item in enumerate(kinds, start=1) if item == kind]
+            if 1 <= index <= len(slots):
+                index = slots[index - 1]
+            elif kind == "audio" and len(slots) == 1 and index in (3, 4):
+                index = slots[0]  # Legacy three- and four-input scripts.
+            elif kind == "image" or index not in slots:
+                raise ValueError(f"找不到对应素材 {match[0]}，已停止提交。")
+        if not 1 <= index <= len(refs):
+            raise ValueError(f"素材引用 @{index} 超出实际输入数量 {len(refs)}。")
+        return f"@{index}"
+
+    return re.sub(r"(?<![A-Za-z0-9._])@([图圖]片|[视視][频頻]|音[频頻])?([0-9]+)(?![0-9A-Za-z_])", tag, prompt)
+
+
+def check_mixed_inputs(params: dict, prompt: str, refs: list[str], kinds: list[str]) -> None:
+    """Check the uploaded node IDs, not just the visible labels, before spending any credits."""
+    expected = mixed_video_prompt(prompt, refs, kinds)
+    if len(set(refs)) != len(refs) or len(refs) != len(kinds):
+        raise NonRetryableTransportError("参考节点重复或不完整，已停止生成。")
+    for kind in ("image", "audio", "video"):
+        ids = [key for key, media in zip(refs, kinds, strict=True) if media == kind]
+        actual = [v.get("nodeId") for v in params.get(kind + "List") or []]
+        if ids != actual:
+            raise NonRetryableTransportError(f"LibTV 的 {kind} 参考节点绑定与任务不符，已停止生成。")
+    order = params.get("mixedListOrder") or [v.get("nodeId") for v in params.get("mixedList") or []]
+    if order and order != refs:
+        raise NonRetryableTransportError("LibTV 的素材顺序已变化，已停止生成以免引用错位。")
+    if str(params.get("prompt") or "").split() != expected.split():
+        raise NonRetryableTransportError("LibTV 节点提示词或素材引用已变化，已停止生成。")
+
+
 def build_video_node_args(
     *,
     model_id: str,
@@ -975,6 +1032,7 @@ def build_video_node_args(
     project_id: str,
     node_name: str,
     ref_node_keys: list[str],
+    ref_kinds: list[str] | None = None,
     enable_sound: bool = True,
     count: int = 1,
     enable_portrait_check: bool = True,
@@ -993,6 +1051,10 @@ def build_video_node_args(
         raise ValueError(f"提示词为空或超过 {spec['prompt_limit']} 字符限制")
     if not ref_node_keys:
         raise ValueError("全能参考模式至少需要 1 个上传的参考节点")
+    if ref_kinds is not None or model_id in {"magi_2", "seedance_2_5_flash"}:
+        clean_prompt = mixed_video_prompt(clean_prompt, ref_node_keys, ref_kinds)
+        if len(clean_prompt) > spec["prompt_limit"]:
+            raise ValueError("素材引用转换后提示词超过 LibTV 字符上限")
 
     args = [
         "node",
@@ -1086,6 +1148,9 @@ async def run_libtv_cli(
     stderr = stderr_b.decode("utf-8", errors="replace")
     if proc.returncode != 0:
         msg = safe_error(stderr or stdout)
+        if "--run" in args and "轮询超时" in stderr:
+            # A timed-out local poll says nothing about the cloud task's final state.
+            raise LibTvCliTimeoutError("LibTV CLI 等待超时，保留原节点并查询云端状态")
         if any(tok in msg.lower() for tok in ("401", "10001", "未登录", "未授权", "未授權", "登录", "unauthorized")):
             raise NonRetryableTransportError(f"LibTV 登录态已过期或未授权，请点击右上角「登录 LibTV」完成授权：{msg}")
         raise RetryableTransportError(msg or f"LibTV CLI 退出码 {proc.returncode}")
@@ -1407,7 +1472,7 @@ async def _poll_existing_libtv_node(
             has_media_url = bool(data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl"))
             if str(status_val) == "2" and has_media_url:
                 return ("done", detail)
-            if str(status_val) == "3":
+            if str(status_val) == "3" or (str(status_val) == "6" and task_info.get("loading") is False):
                 return ("failed", detail)
             if not submitted and not task_info.get("taskId") and not task_info.get("loading") and status_val is None:
                 return ("not_started", detail)
@@ -1926,6 +1991,7 @@ class LibTvCliProvider(BaseProvider):
                     project_id=project_id,
                     node_name=chunk_node_name,
                     ref_node_keys=ref_node_keys,
+                    ref_kinds=payload.get("ref_kinds"),
                     enable_sound=enable_sound,
                     count=chunk_count,
                     enable_portrait_check=enable_portrait_check,
@@ -1986,6 +2052,13 @@ class LibTvCliProvider(BaseProvider):
             node_ids.append(chunk_node_id)
 
             if run_res is None and not cloud_completed:
+                if payload.get("ref_kinds"):
+                    detail = await run_libtv_cli(
+                        ["node", chunk_node_id, "-p", project_id], cwd=work_dir, timeout_sec=30.0,
+                    )
+                    check_mixed_inputs(
+                        detail["data"]["params"], prompt, ref_node_keys, payload["ref_kinds"],
+                    )
                 _write_ckpt(
                     ckpt_file,
                     {
@@ -2003,7 +2076,9 @@ class LibTvCliProvider(BaseProvider):
                         ["node", chunk_node_id, "-p", project_id, "--run"],
                         cwd=work_dir,
                         expect_json=True,
-                        timeout_sec=per_chunk_timeout,
+                        # Some CLI releases keep polling failed (6) nodes for 20 minutes.
+                        # Continue read-only polling by node ID after the initial submission.
+                        timeout_sec=min(per_chunk_timeout, 75.0) if payload.get("ref_kinds") else per_chunk_timeout,
                     )
                 except LibTvCliTimeoutError:
                     _, run_res = await _poll_existing_libtv_node(
@@ -2030,7 +2105,7 @@ class LibTvCliProvider(BaseProvider):
             status_val = run_res.get("status")
             if status_val is None:
                 status_val = task_info.get("status")
-            if str(status_val) == "3":
+            if str(status_val) in {"3", "6"}:
                 _clear_ckpt(ckpt_file)
                 if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
                     _clear_ckpt(matched_ckpt_file)
@@ -2039,6 +2114,8 @@ class LibTvCliProvider(BaseProvider):
                 )
                 if reason:
                     raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}")
+                if str(status_val) == "6":
+                    raise NonRetryableTransportError("LibTV 节点已停止且未返回成片，请在画布核对任务和积分明细。")
                 raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批远端任务生成失败（status=3）")
 
             if cloud_completed or str(status_val) == "2" or str(task_info.get("status")) == "2":

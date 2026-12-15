@@ -7,6 +7,16 @@ from unittest.mock import AsyncMock
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def offline_pricing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep even simulated VIDEO_GENERATE calls off the user's LibTV account."""
+    monkeypatch.setattr("server.libtv_pricing._account_info", AsyncMock(return_value={"activeAccount": {}}))
+    monkeypatch.setattr("server.libtv_pricing._catalogs", {})
+    monkeypatch.setattr("server.libtv_pricing._durations", {})
+    monkeypatch.setattr("server.libtv_pricing._fetch_catalog", AsyncMock(side_effect=AssertionError("offline")))
+    monkeypatch.setattr("server.libtv_pricing.run_libtv_cli", AsyncMock(side_effect=AssertionError("offline")))
+
+
 @pytest.fixture
 def offline_studio(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """Do not probe accounts, load speech models or write Studio data during tests."""
