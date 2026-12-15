@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.86,0:00:02.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}This Singapore jadeite showroom could get
+Dialogue: 0,0:00:00.86,0:00:02.40,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡这翡翠展厅
+Dialogue: 0,0:00:02.60,0:00:03.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}my friends overseas on a plane!
+Dialogue: 0,0:00:02.60,0:00:03.94,Default,,0,0,0,,{\an5\pos(540,1390)}外地翠友看了想飞来！
+Dialogue: 0,0:00:04.24,0:00:05.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}I used to think I had to
+Dialogue: 0,0:00:04.24,0:00:05.78,Default,,0,0,0,,{\an5\pos(540,1390)}我还以为好料得托人带。
+Dialogue: 0,0:00:05.94,0:00:07.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}ask someone to bring the good stuff back.
+Dialogue: 0,0:00:05.94,0:00:07.82,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝这大厅真敞亮
+Dialogue: 0,0:00:08.06,0:00:08.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry has a bright,
+Dialogue: 0,0:00:08.06,0:00:08.78,Default,,0,0,0,,{\an5\pos(540,1390)}狮城少见。
+Dialogue: 0,0:00:09.12,0:00:11.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}spacious showroom you rarely see in Singapore.
+Dialogue: 0,0:00:09.12,0:00:11.18,Default,,0,0,0,,{\an5\pos(540,1390)}晴水、飘花、阳绿摆满盘。
+Dialogue: 0,0:00:11.32,0:00:13.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}Trays full of pale watery greens,
+Dialogue: 0,0:00:11.32,0:00:13.12,Default,,0,0,0,,{\an5\pos(540,1390)}顾问问我手围和几百新币预算
+Dialogue: 0,0:00:13.30,0:00:14.02,Secondary,,0,0,0,,{\an5\pos(540,1520)}floating patterns and vivid greens.
+Dialogue: 0,0:00:13.30,0:00:14.02,Default,,0,0,0,,{\an5\pos(540,1390)}端盘陪我挑。
+Dialogue: 0,0:00:14.26,0:00:15.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}My advisor brought over trays to suit my wrist
+Dialogue: 0,0:00:14.26,0:00:15.62,Default,,0,0,0,,{\an5\pos(540,1390)}到落地窗边借自然光
+Dialogue: 0,0:00:15.82,0:00:17.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}and my budget of a few hundred Singapore dollars.
+Dialogue: 0,0:00:15.82,0:00:17.52,Default,,0,0,0,,{\an5\pos(540,1390)}水头、起胶、厚薄都看清了。
+Dialogue: 0,0:00:17.66,0:00:18.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}By the floor-to-ceiling window,
+Dialogue: 0,0:00:17.66,0:00:18.52,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠
+Dialogue: 0,0:00:18.56,0:00:19.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}daylight showed the clarity, gel-like sheen and thickness.
+Dialogue: 0,0:00:18.56,0:00:19.54,Default,,0,0,0,,{\an5\pos(540,1390)}件件配权威证书。
+Dialogue: 0,0:00:19.68,0:00:20.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}Natural Burmese jadeite,
+Dialogue: 0,0:00:19.68,0:00:20.30,Default,,0,0,0,,{\an5\pos(540,1390)}留言「加一」
+Dialogue: 0,0:00:20.42,0:00:21.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}each piece with a certificate from a recognized lab.
+Dialogue: 0,0:00:20.42,0:00:21.48,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册。
+Dialogue: 0,0:00:21.60,0:00:22.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “加一” and we’ll send
+Dialogue: 0,0:00:21.60,0:00:22.34,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:22.34,0:00:22.69,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite lookbook.
+Dialogue: 0,0:00:22.34,0:00:22.69,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:22.69,0:00:23.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:22.69,0:00:23.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

@@ -1,0 +1,29 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.10,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣的姐姐們
+Dialogue: 0,0:00:01.10,0:00:04.04,Default,,0,0,0,,{\an5\pos(540,1390)}平常挑翡翠是不是總怕買貴又看走眼
+Dialogue: 0,0:00:04.04,0:00:06.42,Default,,0,0,0,,{\an5\pos(540,1390)}好多姐姐都愛來我們拾花集珠
+Dialogue: 0,0:00:06.42,0:00:07.70,Default,,0,0,0,,{\an5\pos(540,1390)}寶展廳喝茶挑貨。
+Dialogue: 0,0:00:07.70,0:00:09.17,Default,,0,0,0,,{\an5\pos(540,1390)}我花花說句實在話
+Dialogue: 0,0:00:09.17,0:00:11.92,Default,,0,0,0,,{\an5\pos(540,1390)}我們在廣東四會經營翡翠二十多年
+Dialogue: 0,0:00:11.92,0:00:14.68,Default,,0,0,0,,{\an5\pos(540,1390)}這邊手鐲和吊墜都是緬甸源頭翡翠
+Dialogue: 0,0:00:14.68,0:00:15.59,Default,,0,0,0,,{\an5\pos(540,1390)}件件帶證書
+Dialogue: 0,0:00:15.59,0:00:18.16,Default,,0,0,0,,{\an5\pos(540,1390)}幾千塊到幾萬塊臺幣就很有質感
+Dialogue: 0,0:00:18.16,0:00:20.18,Default,,0,0,0,,{\an5\pos(540,1390)}現場我親自幫妳試戴把關。
+Dialogue: 0,0:00:20.18,0:00:21.46,Default,,0,0,0,,{\an5\pos(540,1390)}想看款式的姐姐
+Dialogue: 0,0:00:21.46,0:00:22.56,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言加一
+Dialogue: 0,0:00:22.56,0:00:24.40,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新翡翠圖冊給妳。
+Dialogue: 0,0:00:24.40,0:00:25.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:25.32,0:00:26.05,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:26.05,0:00:26.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

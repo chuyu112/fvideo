@@ -27,7 +27,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from kernel.graph import ExecutionContext
@@ -74,7 +74,10 @@ from server.director_tasks import (
     read_json,
     release_director_queue,
 )
-from server.libtv_pricing import get_libtv_pricing
+from server.libtv_pricing import get_libtv_pricing, video_estimate
+from server.studio_history import history_subtitle_fallback, sync_studio_history_if_changed
+from server.studio_master import save_clean_master
+from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
 from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
@@ -109,6 +112,7 @@ from workflows.shihuaji import (
     ready_copy_issues,
     template_role,
     track_opening,
+    unchanged_replay,
 )
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
@@ -274,7 +278,7 @@ def _prompt_preview(job: dict, state: dict) -> dict:
             str(job.get("copywriting") or ""), "zh_hant",
         )
     video = state.get(libtv_reference.SLOT) if state.get("model_id") in libtv_reference.SUPPORTED_MODELS else None
-    if not job.get("video_prompt") or job.get("status") in {"running", "done"}:
+    if state.get("history_imported") or not job.get("video_prompt") or job.get("status") in {"running", "done"}:
         return job
     # Keep the existing order of all photos and voice inputs. The render path
     # recomputes the final number from the actual uploaded node keys.
@@ -335,6 +339,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "id": run_rec["run_id"],
+        "history_imported": bool(state.get("history_imported")),
         "name": str(state.get("batch_name") or f"拾花集2.1_{'·'.join(regions[:3])}"),
         "created_at": str(state.get("created_at") or run_rec.get("updated_at") or _utc_now()),
         "status": batch_status,
@@ -1332,10 +1337,22 @@ async def submit_studio_batch(
     return {"ok": True, "run_id": run_id, "batch": _format_batch_record(rec) if rec else None}
 
 
+async def _protect_imported_history(request: Request) -> None:
+    run_id = request.path_params.get("run_id")
+    if not run_id or request.method == "GET" or request.scope["endpoint"].__name__ in {
+        "studio_subtitles", "studio_recreate_job",
+    }:
+        return
+    rec = await request.app.state.runtime.store.get_run(run_id)
+    if rec and rec["state"].get("history_imported"):
+        raise HTTPException(status_code=409, detail="同步历史仅供查看，请点击「重新生成」创建本机任务")
+
+
 def build_studio_router() -> APIRouter:
-    router = APIRouter(prefix="/api/v1/studio", tags=["studio"])
+    router = APIRouter(prefix="/api/v1/studio", tags=["studio"], dependencies=[Depends(_protect_imported_history)])
     regenerating: set[str] = set()
     produce_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+    master_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def _rt(request: Request) -> ControlPlaneRuntime:
         return request.app.state.runtime
@@ -2402,6 +2419,8 @@ def build_studio_router() -> APIRouter:
     @router.get("/batches")
     async def studio_list_batches(request: Request, limit: int = 30, offset: int = 0) -> dict[str, Any]:
         limit = min(500, max(1, limit))
+        if offset <= 0:
+            await sync_studio_history_if_changed(_rt(request).store)
         rows = await _rt(request).store.workflow_page(
             "shihuaji", limit=limit + 1, offset=max(0, offset), hidden_flag="hidden_from_tasks",
         )
@@ -2611,6 +2630,7 @@ def build_studio_router() -> APIRouter:
                 copy_elapsed_sec=regen_elapsed, stage_timings=regen_timings,
             )
             job.pop("copy_review_pending", None)
+            state.pop("recreated_from", None)
             if not req.only_stage2:
                 job.pop("template_id", None)
                 job.pop("subtitle_ass_path", None)
@@ -2761,6 +2781,15 @@ def build_studio_router() -> APIRouter:
                 job.update(studio_script_text(job, profile))
                 if patch:
                     patch = studio_script_text(patch, profile)
+                    if unchanged_replay(state, job):
+                        # The desktop client includes unchanged form fields in every submission.
+                        patch = dict(patch)
+                        for name in ("title", "copywriting", "duration", "video_prompt"):
+                            val = patch.get(name)
+                            if name == "video_prompt" and isinstance(val, str):
+                                val = libtv_reference.clean_prompt(val)
+                            if val == job.get(name):
+                                patch.pop(name, None)
             before_duration = job.get("duration")
             if patch:
                 old_job_snapshot = dict(job)
@@ -2813,7 +2842,7 @@ def build_studio_router() -> APIRouter:
                     if not replaced_ok:
                         raise HTTPException(status_code=422, detail="提示词里的台词还没有同步，请核对后再生成视频")
                     job["video_prompt"] = synced_prompt
-                elif job.get("duration") and job.get("video_prompt"):
+                elif job.get("duration") and job.get("video_prompt") and not unchanged_replay(state, job):
                     job["video_prompt"] = _fit_prompt_duration(
                         str(job["video_prompt"]), before_duration, int(job["duration"]),
                     )
@@ -2842,7 +2871,8 @@ def build_studio_router() -> APIRouter:
                 profile = get_region_profile(job["region"])
                 if issue := spoken_issue(job, profile):
                     raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
-                job["video_prompt"] = ensure_mandarin_voice(simplify_prompt_speech(job["video_prompt"]), profile)
+                if not unchanged_replay(state, job):
+                    job["video_prompt"] = ensure_mandarin_voice(simplify_prompt_speech(job["video_prompt"]), profile)
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
@@ -2850,7 +2880,10 @@ def build_studio_router() -> APIRouter:
                         if job.get("video_prompt"):
                             job["video_prompt"] = _fit_prompt_duration(str(job["video_prompt"]), before_duration, clamped_jd)
                         _refresh_timeline(job)
-                if job.get("skeleton_id") or job.get("copy_review_pending") or SHOT_STORYBOARD_HEADING_RE.search(job["video_prompt"]):
+                if not unchanged_replay(state, job) and (
+                    state.get("recreated_from") or job.get("skeleton_id") or job.get("copy_review_pending")
+                    or SHOT_STORYBOARD_HEADING_RE.search(job["video_prompt"])
+                ):
                     if issues := _review_script(job):
                         raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + "；".join(issues))
                     job.update(quality_notes="口播与逐镜台词复核通过", copy_review_pending=False)
@@ -2988,6 +3021,50 @@ def build_studio_router() -> APIRouter:
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
 
+    @router.post("/batches/{run_id}/jobs/{job_id}/clean-master")
+    async def studio_clean_master(run_id: str, job_id: str, request: Request) -> dict[str, Any]:
+        lock = master_locks.setdefault(run_id, asyncio.Lock())
+        async with lock:
+            rec, paths, cached = await save_clean_master(_rt(request).store, run_id, job_id)
+        return {"ok": True, "batch": _format_batch_record(rec), "paths": paths, "cached": cached}
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/recreate")
+    async def studio_recreate_job(run_id: str, job_id: str, request: Request) -> dict[str, Any]:
+        rt = _rt(request)
+        rec = await rt.store.get_run(run_id)
+        if not rec or rec.get("workflow") != "shihuaji" or not rec["state"].get("history_imported"):
+            raise HTTPException(status_code=404, detail="没有找到该同步批次")
+        source = next((j for j in rec["state"]["jobs"] if j["id"] == job_id), None)
+        if not source:
+            raise HTTPException(status_code=404, detail="没有找到该历史任务")
+        new_id = f"shj_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        try:
+            draft, warnings = await asyncio.to_thread(
+                local_copy, _project_root(), run_id, rec["state"], source, f"job_01_{uuid.uuid4().hex[:10]}",
+            )
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=f"无法复制历史任务。{exc}") from exc
+        job = draft["jobs"][0]
+        model = draft["model_id"]
+        if source.get("duration") != job["duration"]:
+            job["video_prompt"] = _fit_prompt_duration(job["video_prompt"], source.get("duration"), job["duration"])
+        _refresh_timeline(job)
+        if not unchanged_replay(draft, job):
+            job.update(copy_review_pending=True, quality_notes="时长已变，请按当前规则核对分镜")
+        pricing = await get_libtv_pricing() if LIBTV_MODELS[model]["platform"] == "libtv" else {}
+        ref = await _automatic_reference(model, draft["resolution"], draft["ratio"], pricing=pricing)
+        draft[libtv_reference.SLOT] = ref
+        job.update(video_estimate(model, draft["resolution"], draft["duration"], draft["count"],
+                                  load_studio_settings(), pricing, reference_seconds=ref["duration"] if ref else 0))
+        work_dir = _batch_runs_dir() / new_id
+        work_dir.mkdir(parents=True, exist_ok=False)
+        draft.update(created_at=_utc_now(), work_dir=str(work_dir), outputs_dir=str(_outputs_dir() / new_id))
+        await asyncio.to_thread(prepare_subtitles, job, draft)
+        await rt.store.create_run("shihuaji", "produce_videos", draft, budget={"limits": {"hero_video_shots": 300}},
+                                  priority=80, run_id=new_id, planned_only=True)
+        return {"ok": True, "run_id": new_id, "batch": _format_batch_record(await rt.store.get_run(new_id)),
+                "warning": "；".join(warnings)}
+
     @router.get("/batches/{run_id}/jobs/{job_id}/subtitles")
     @router.post("/batches/{run_id}/jobs/{job_id}/subtitles")
     async def studio_subtitles(
@@ -3002,6 +3079,13 @@ def build_studio_router() -> APIRouter:
         if not job:
             raise HTTPException(status_code=404, detail="未找到指定任务条目")
         response.headers["Cache-Control"] = "no-store"
+        if not job.get("subtitle_zh_path") and not state.get("history_imported"):
+            saved = history_subtitle_fallback(_rt(request).store, run_id, job_id)
+            if saved and all(saved.get(key, "") == job.get(key, "") for key in (
+                "copywriting", "english_copywriting", "video_prompt", "duration", "region"
+            )) and saved["ratio"] == state.get("ratio", "9:16"):
+                job = {**job, **saved}
+                state = {**state, "outputs_dir": saved["outputs_dir"]}
         try:
             options = req.model_dump(exclude_none=True) if req else None
             return await asyncio.to_thread(download_subtitles, job, state, options)
@@ -3220,6 +3304,8 @@ def build_studio_router() -> APIRouter:
             job["adk_stage"] = "assembled"
 
         if changed_fields:
+            if state.get("recreated_from"):
+                state["recreated_from"].pop("script_sha256", None)
             if copy_changed:
                 _refresh_timeline(job)
             if job.get("video_prompt") and job.get("status") != "done":
@@ -4404,6 +4490,10 @@ def build_studio_router() -> APIRouter:
         from workflows.audio_pipeline import run_commercial_seed_audio_pipeline
 
         rt = _rt(request)
+        if req.run_id:
+            target = await rt.store.get_run(req.run_id.strip())
+            if target and target["state"].get("history_imported"):
+                raise HTTPException(status_code=409, detail="请先复制历史任务到本机")
         src = Path((req.video_path or "").strip())
         if not src.is_file():
             raise HTTPException(status_code=400, detail="待配乐的视频文件不存在")
@@ -4509,6 +4599,8 @@ def build_studio_router() -> APIRouter:
             matched_run_id: str | None = None
             for rec_cand in candidate_runs:
                 st = dict(rec_cand.get("state") or {})
+                if st.get("history_imported"):
+                    continue
                 jobs_list = [dict(j) for j in (st.get("jobs") or []) if isinstance(j, dict)]
                 if not jobs_list:
                     continue

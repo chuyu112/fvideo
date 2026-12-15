@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}Ladies in Taiwan,
+Dialogue: 0,0:00:00.00,0:00:00.90,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣的姊妹
+Dialogue: 0,0:00:01.20,0:00:02.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}I jumped the gun at the department store!
+Dialogue: 0,0:00:01.20,0:00:02.32,Default,,0,0,0,,{\an5\pos(540,1390)}我在百貨買早了！
+Dialogue: 0,0:00:02.58,0:00:08.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jadeite showrooms like Shihuaji Jewelry are rare in Taiwan.
+Dialogue: 0,0:00:02.58,0:00:08.62,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶這種翡翠展廳
+Dialogue: 0,0:00:08.62,0:00:08.91,Secondary,,0,0,0,,{\an5\pos(540,1520)}I only got to try one that day.
+Dialogue: 0,0:00:08.62,0:00:08.91,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣少見。
+Dialogue: 0,0:00:08.91,0:00:09.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}Here, there’s a whole tray in my size.
+Dialogue: 0,0:00:08.91,0:00:09.42,Default,,0,0,0,,{\an5\pos(540,1390)}那天只試到一件
+Dialogue: 0,0:00:09.42,0:00:10.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Local shoppers were gathered around, picking their favorites.
+Dialogue: 0,0:00:09.42,0:00:10.00,Default,,0,0,0,,{\an5\pos(540,1390)}這裡同圈口一整盤
+Dialogue: 0,0:00:10.00,0:00:10.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}Same budget, tens of thousands of Taiwan dollars.
+Dialogue: 0,0:00:10.00,0:00:10.44,Default,,0,0,0,,{\an5\pos(540,1390)}在地客圍著挑。
+Dialogue: 0,0:00:10.44,0:00:10.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}By the window, in natural light,
+Dialogue: 0,0:00:10.44,0:00:10.94,Default,,0,0,0,,{\an5\pos(540,1390)}一樣幾萬塊臺幣
+Dialogue: 0,0:00:10.94,0:00:11.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}the natural Burmese jadeite looked clearer and more lustrous.
+Dialogue: 0,0:00:10.94,0:00:11.38,Default,,0,0,0,,{\an5\pos(540,1390)}窗邊自然光下
+Dialogue: 0,0:00:11.38,0:00:13.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}A gemologist evaluates the pieces on-site.
+Dialogue: 0,0:00:11.38,0:00:13.48,Default,,0,0,0,,{\an5\pos(540,1390)}緬甸天然翡翠更透更潤。
+Dialogue: 0,0:00:13.48,0:00:14.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece comes with its
+Dialogue: 0,0:00:13.48,0:00:14.88,Default,,0,0,0,,{\an5\pos(540,1390)}鑑定師現場評估
+Dialogue: 0,0:00:14.88,0:00:16.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}own certificate from a trusted authority.
+Dialogue: 0,0:00:14.88,0:00:16.64,Default,,0,0,0,,{\an5\pos(540,1390)}一件一張權威證書
+Dialogue: 0,0:00:16.64,0:00:19.02,Secondary,,0,0,0,,{\an5\pos(540,1520)}The jeweler can adjust the setting
+Dialogue: 0,0:00:16.64,0:00:19.02,Default,,0,0,0,,{\an5\pos(540,1390)}鑲嵌師傅現場照手圍跟喜好調。
+Dialogue: 0,0:00:19.02,0:00:20.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}on-site to suit your wrist and taste.
+Dialogue: 0,0:00:19.02,0:00:20.20,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言加一
+Dialogue: 0,0:00:20.20,0:00:22.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “加一” below.
+Dialogue: 0,0:00:20.20,0:00:22.24,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新翡翠圖冊給妳比。
+Dialogue: 0,0:00:22.24,0:00:23.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}I’ll send you the latest
+Dialogue: 0,0:00:22.24,0:00:23.28,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:23.28,0:00:24.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}jadeite catalog so you can compare.
+Dialogue: 0,0:00:23.28,0:00:24.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:24.11,0:00:24.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find beauty at Shihuaji.
+Dialogue: 0,0:00:24.11,0:00:24.70,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

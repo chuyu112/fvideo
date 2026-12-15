@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.87,Secondary,,0,0,0,,{\an5\pos(540,1520)}A customer here in Singapore
+Dialogue: 0,0:00:00.00,0:00:02.87,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡有位客人把吊坠往我手里一放
+Dialogue: 0,0:00:02.87,0:00:04.31,Secondary,,0,0,0,,{\an5\pos(540,1520)}handed me a pendant she’d
+Dialogue: 0,0:00:02.87,0:00:04.31,Default,,0,0,0,,{\an5\pos(540,1390)}说这件她天天想戴
+Dialogue: 0,0:00:04.31,0:00:06.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}wear every day if she
+Dialogue: 0,0:00:04.31,0:00:06.10,Default,,0,0,0,,{\an5\pos(540,1390)}每回摘都得喊人帮忙。
+Dialogue: 0,0:00:06.10,0:00:07.71,Secondary,,0,0,0,,{\an5\pos(540,1520)}could get it off by herself.
+Dialogue: 0,0:00:06.10,0:00:07.71,Default,,0,0,0,,{\an5\pos(540,1390)}我说改个扣头当然接
+Dialogue: 0,0:00:07.71,0:00:08.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Of course we can fix the clasp.
+Dialogue: 0,0:00:07.71,0:00:08.60,Default,,0,0,0,,{\an5\pos(540,1390)}换绳也行。
+Dialogue: 0,0:00:08.60,0:00:11.17,Secondary,,0,0,0,,{\an5\pos(540,1520)}We can restring it too.
+Dialogue: 0,0:00:08.60,0:00:11.17,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝的狮城展厅有镶嵌师傅
+Dialogue: 0,0:00:11.17,0:00:12.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}Our jeweler at the Shihuaji Jewelry
+Dialogue: 0,0:00:11.17,0:00:12.20,Default,,0,0,0,,{\an5\pos(540,1390)}现场就能调。
+Dialogue: 0,0:00:12.20,0:00:13.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}showroom can adjust it on the spot.
+Dialogue: 0,0:00:12.20,0:00:13.24,Default,,0,0,0,,{\an5\pos(540,1390)}等师傅调扣头
+Dialogue: 0,0:00:13.24,0:00:14.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}While he worked on the clasp,
+Dialogue: 0,0:00:13.24,0:00:14.80,Default,,0,0,0,,{\an5\pos(540,1390)}她就在柜前试镯子。
+Dialogue: 0,0:00:14.80,0:00:15.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}she tried on bangles at the counter.
+Dialogue: 0,0:00:14.80,0:00:15.84,Default,,0,0,0,,{\an5\pos(540,1390)}几十只同圈口
+Dialogue: 0,0:00:15.84,0:00:17.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}Dozens in the same size,
+Dialogue: 0,0:00:15.84,0:00:17.22,Default,,0,0,0,,{\an5\pos(540,1390)}都是缅甸天然翡翠
+Dialogue: 0,0:00:17.22,0:00:18.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}all natural Burmese jadeite,
+Dialogue: 0,0:00:17.22,0:00:18.60,Default,,0,0,0,,{\an5\pos(540,1390)}件件带鉴定证书。
+Dialogue: 0,0:00:18.60,0:00:20.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}each with its own certificate.
+Dialogue: 0,0:00:18.60,0:00:20.30,Default,,0,0,0,,{\an5\pos(540,1390)}想修旧翡翠或挑新货
+Dialogue: 0,0:00:20.30,0:00:21.27,Secondary,,0,0,0,,{\an5\pos(540,1520)}Have a piece to repair or
+Dialogue: 0,0:00:20.30,0:00:21.27,Default,,0,0,0,,{\an5\pos(540,1390)}留言『翡翠』
+Dialogue: 0,0:00:21.27,0:00:22.89,Secondary,,0,0,0,,{\an5\pos(540,1520)}want to find a new one?
+Dialogue: 0,0:00:21.27,0:00:22.89,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠图册。
+Dialogue: 0,0:00:22.89,0:00:23.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “翡翠” and I’ll send
+Dialogue: 0,0:00:22.89,0:00:23.70,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:23.70,0:00:24.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite catalog.
+Dialogue: 0,0:00:23.70,0:00:24.35,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:24.35,0:00:25.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:24.35,0:00:25.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

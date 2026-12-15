@@ -1,0 +1,46 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}A regular from Taiwan looked down and saw
+Dialogue: 0,0:00:00.00,0:00:01.38,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣有位熟客一看
+Dialogue: 0,0:00:01.64,0:00:03.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}a whole tray of bangles in her size!
+Dialogue: 0,0:00:01.64,0:00:03.12,Default,,0,0,0,,{\an5\pos(540,1390)}整盤鐲子都是她的圈口！
+Dialogue: 0,0:00:03.30,0:00:05.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jadeite showrooms like this are rare in Taiwan.
+Dialogue: 0,0:00:03.30,0:00:05.12,Default,,0,0,0,,{\an5\pos(540,1390)}這種翡翠展廳在臺灣少見
+Dialogue: 0,0:00:05.46,0:00:06.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry specializes in natural Burmese jadeite.
+Dialogue: 0,0:00:05.46,0:00:06.26,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶專做緬甸天然翡翠。
+Dialogue: 0,0:00:06.26,0:00:06.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}I took the tray to the
+Dialogue: 0,0:00:06.26,0:00:06.61,Default,,0,0,0,,{\an5\pos(540,1390)}我把託盤端到落地窗邊
+Dialogue: 0,0:00:06.61,0:00:06.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}floor-to-ceiling window to check the translucency,
+Dialogue: 0,0:00:06.61,0:00:06.96,Default,,0,0,0,,{\an5\pos(540,1390)}只用自然光看水頭、起膠跟厚薄。
+Dialogue: 0,0:00:06.96,0:00:07.31,Secondary,,0,0,0,,{\an5\pos(540,1520)}gel-like glow, and thickness in daylight alone.
+Dialogue: 0,0:00:06.96,0:00:07.31,Default,,0,0,0,,{\an5\pos(540,1390)}櫃前好幾位臺灣姐姐在挑。
+Dialogue: 0,0:00:07.31,0:00:07.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}Several local women were picking
+Dialogue: 0,0:00:07.31,0:00:07.66,Default,,0,0,0,,{\an5\pos(540,1390)}她抓幾千塊臺幣的預算
+Dialogue: 0,0:00:07.66,0:00:08.01,Secondary,,0,0,0,,{\an5\pos(540,1520)}out pieces at the counter.
+Dialogue: 0,0:00:07.66,0:00:08.01,Default,,0,0,0,,{\an5\pos(540,1390)}一戴就笑
+Dialogue: 0,0:00:08.01,0:00:08.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}She had a few thousand Taiwan dollars to spend.
+Dialogue: 0,0:00:08.01,0:00:08.36,Default,,0,0,0,,{\an5\pos(540,1390)}顯白又合手。
+Dialogue: 0,0:00:08.36,0:00:08.71,Secondary,,0,0,0,,{\an5\pos(540,1520)}She smiled as soon as she tried one on.
+Dialogue: 0,0:00:08.36,0:00:08.71,Default,,0,0,0,,{\an5\pos(540,1390)}每件都有鑑定證書。
+Dialogue: 0,0:00:08.71,0:00:09.06,Secondary,,0,0,0,,{\an5\pos(540,1520)}It brightened her skin and fit just right.
+Dialogue: 0,0:00:08.71,0:00:09.06,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言「圖冊」
+Dialogue: 0,0:00:09.06,0:00:09.41,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece comes with its own appraisal certificate.
+Dialogue: 0,0:00:09.06,0:00:09.41,Default,,0,0,0,,{\an5\pos(540,1390)}我私訊妳最新翡翠圖冊。
+Dialogue: 0,0:00:09.41,0:00:09.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “圖冊” and I’ll message
+Dialogue: 0,0:00:09.41,0:00:09.76,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:09.76,0:00:10.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite catalog.
+Dialogue: 0,0:00:09.76,0:00:10.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:10.11,0:00:10.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:10.11,0:00:10.46,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

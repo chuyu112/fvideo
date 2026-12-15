@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}A U.S.
+Dialogue: 0,0:00:00.00,0:00:02.14,Default,,0,0,0,,{\an5\pos(540,1390)}美国有位老客带闺蜜回来挑镯子
+Dialogue: 0,0:00:02.48,0:00:04.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}regular brought friends back to shop for bangles and
+Dialogue: 0,0:00:02.48,0:00:04.12,Default,,0,0,0,,{\an5\pos(540,1390)}笑说早该来拾花集珠宝了。
+Dialogue: 0,0:00:04.12,0:00:04.47,Secondary,,0,0,0,,{\an5\pos(540,1520)}laughed that she wished she’d come to Shihuaji Jewelry sooner.
+Dialogue: 0,0:00:04.12,0:00:04.47,Default,,0,0,0,,{\an5\pos(540,1390)}她戴去聚会
+Dialogue: 0,0:00:04.47,0:00:07.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}She wore hers to a get-together,
+Dialogue: 0,0:00:04.47,0:00:07.25,Default,,0,0,0,,{\an5\pos(540,1390)}俩闺蜜凑近一看就问哪儿买的。
+Dialogue: 0,0:00:07.25,0:00:07.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}and both friends leaned in
+Dialogue: 0,0:00:07.25,0:00:07.70,Default,,0,0,0,,{\an5\pos(540,1390)}展厅敞亮
+Dialogue: 0,0:00:07.70,0:00:08.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}to ask where she got it.
+Dialogue: 0,0:00:07.70,0:00:08.50,Default,,0,0,0,,{\an5\pos(540,1390)}柜前有人试戴
+Dialogue: 0,0:00:08.50,0:00:08.85,Secondary,,0,0,0,,{\an5\pos(540,1520)}In the airy showroom,
+Dialogue: 0,0:00:08.50,0:00:08.85,Default,,0,0,0,,{\an5\pos(540,1390)}几十只同圈口的镯子摆开比。
+Dialogue: 0,0:00:08.85,0:00:09.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}shoppers can try on dozens of bangles in
+Dialogue: 0,0:00:08.85,0:00:09.20,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:09.20,0:00:09.55,Secondary,,0,0,0,,{\an5\pos(540,1520)}the same size and compare them side by side.
+Dialogue: 0,0:00:09.20,0:00:09.55,Default,,0,0,0,,{\an5\pos(540,1390)}比镜头里还润。
+Dialogue: 0,0:00:09.55,0:00:09.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}Daylight brings out the jade’s texture and translucency,
+Dialogue: 0,0:00:09.55,0:00:09.90,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠
+Dialogue: 0,0:00:09.90,0:00:10.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}with an even softer glow in person.
+Dialogue: 0,0:00:09.90,0:00:10.25,Default,,0,0,0,,{\an5\pos(540,1390)}件件附权威鉴定证书。
+Dialogue: 0,0:00:10.25,0:00:10.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece is natural Burmese jadeite and comes
+Dialogue: 0,0:00:10.25,0:00:10.60,Default,,0,0,0,,{\an5\pos(540,1390)}几百美金起
+Dialogue: 0,0:00:10.60,0:00:10.95,Secondary,,0,0,0,,{\an5\pos(540,1520)}with a certificate from a recognized gem lab.
+Dialogue: 0,0:00:10.60,0:00:10.95,Default,,0,0,0,,{\an5\pos(540,1390)}留言「新款」
+Dialogue: 0,0:00:10.95,0:00:11.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}Prices start at a few hundred U.S.
+Dialogue: 0,0:00:10.95,0:00:11.30,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新老客热选画册。
+Dialogue: 0,0:00:11.30,0:00:11.65,Secondary,,0,0,0,,{\an5\pos(540,1520)}dollars.
+Dialogue: 0,0:00:11.30,0:00:11.65,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:11.65,0:00:12.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “新款” for our latest catalog of returning customers’ favorites.
+Dialogue: 0,0:00:11.65,0:00:12.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:12.00,0:00:12.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:12.00,0:00:12.35,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

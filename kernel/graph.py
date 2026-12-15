@@ -71,6 +71,8 @@ class GraphScheduler:
             record = await self.store.get_run(run_id)
             if not record:
                 return
+            if record.get("workflow") == "shihuaji" and record["state"].get("history_imported"):
+                return
             graph = self.graphs[record["workflow"]]
             ctx = ExecutionContext(
                 run_id=run_id,

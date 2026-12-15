@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -727,6 +729,20 @@ def plan_copy_slots(
             for i, choice in zip(indices, choices, strict=True):
                 picked[i] = choice
     return picked, roles, library["nextSequentialIndex"]
+
+
+def replay_signature(job: dict[str, Any]) -> str:
+    """Identify one exact local copy. Provider-managed gray clip numbering can change."""
+    from workflows.libtv_reference import clean_prompt
+
+    values = [job.get(k) for k in ("id", "region", "title", "copywriting", "duration")]
+    values.append(clean_prompt(str(job.get("video_prompt") or "")))
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()
+
+
+def unchanged_replay(state: dict[str, Any], job: dict[str, Any]) -> bool:
+    origin = state.get("recreated_from")
+    return bool(isinstance(origin, dict) and origin.get("script_sha256") == replay_signature(job))
 
 
 def ready_copy_issues(job: dict[str, Any]) -> list[str]:

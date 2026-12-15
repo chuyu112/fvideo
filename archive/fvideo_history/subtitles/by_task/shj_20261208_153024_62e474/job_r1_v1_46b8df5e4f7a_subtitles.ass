@@ -1,0 +1,28 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.08,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣的姐姐們
+Dialogue: 0,0:00:01.08,0:00:03.25,Default,,0,0,0,,{\an5\pos(540,1390)}我差點挑了最綠的翡翠手鐲
+Dialogue: 0,0:00:03.25,0:00:04.88,Default,,0,0,0,,{\an5\pos(540,1390)}結果一戴就改主意了。
+Dialogue: 0,0:00:04.88,0:00:07.05,Default,,0,0,0,,{\an5\pos(540,1390)}我在拾花集珠寶看緬甸翡翠
+Dialogue: 0,0:00:07.05,0:00:09.22,Default,,0,0,0,,{\an5\pos(540,1390)}跟店員說預算抓幾千塊臺幣。
+Dialogue: 0,0:00:09.22,0:00:10.84,Default,,0,0,0,,{\an5\pos(540,1390)}她叫我到窗邊輪流試
+Dialogue: 0,0:00:10.84,0:00:12.47,Default,,0,0,0,,{\an5\pos(540,1390)}淡綠那個反而更襯我。
+Dialogue: 0,0:00:12.47,0:00:13.73,Default,,0,0,0,,{\an5\pos(540,1390)}坐下喝茶的時候
+Dialogue: 0,0:00:13.73,0:00:15.00,Default,,0,0,0,,{\an5\pos(540,1390)}我還一直低頭看。
+Dialogue: 0,0:00:15.00,0:00:15.72,Default,,0,0,0,,{\an5\pos(540,1390)}想看款式
+Dialogue: 0,0:00:15.72,0:00:16.62,Default,,0,0,0,,{\an5\pos(540,1390)}底下留「新款」
+Dialogue: 0,0:00:16.62,0:00:18.43,Default,,0,0,0,,{\an5\pos(540,1390)}我發你最新的翡翠圖冊。
+Dialogue: 0,0:00:18.43,0:00:19.34,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:19.34,0:00:20.06,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:20.06,0:00:20.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

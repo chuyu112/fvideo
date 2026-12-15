@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}One stop at Shihuaji Jewelry in Singapore,
+Dialogue: 0,0:00:00.00,0:00:01.12,Default,,0,0,0,,{\an5\pos(540,1390)}在新加坡挑翡翠
+Dialogue: 0,0:00:01.30,0:00:02.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}and I had a whole set built
+Dialogue: 0,0:00:01.30,0:00:02.82,Default,,0,0,0,,{\an5\pos(540,1390)}我就跑了一趟拾花集珠宝
+Dialogue: 0,0:00:02.82,0:00:04.98,Secondary,,0,0,0,,{\an5\pos(540,1520)}around one bangle with wisps of color.
+Dialogue: 0,0:00:02.82,0:00:04.98,Default,,0,0,0,,{\an5\pos(540,1390)}照着一只飘花镯配齐了一套。
+Dialogue: 0,0:00:04.98,0:00:05.33,Secondary,,0,0,0,,{\an5\pos(540,1520)}I gave my wrist
+Dialogue: 0,0:00:04.98,0:00:05.33,Default,,0,0,0,,{\an5\pos(540,1390)}我报了手围
+Dialogue: 0,0:00:05.33,0:00:05.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}size and a budget
+Dialogue: 0,0:00:05.33,0:00:05.68,Default,,0,0,0,,{\an5\pos(540,1390)}说单件预算几百新币
+Dialogue: 0,0:00:05.68,0:00:06.03,Secondary,,0,0,0,,{\an5\pos(540,1520)}of a few hundred
+Dialogue: 0,0:00:05.68,0:00:06.03,Default,,0,0,0,,{\an5\pos(540,1390)}顾问就端来一盘同圈口的。
+Dialogue: 0,0:00:06.03,0:00:06.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}Singapore dollars per piece,
+Dialogue: 0,0:00:06.03,0:00:06.38,Default,,0,0,0,,{\an5\pos(540,1390)}平安扣、蛋面戒指、耳饰
+Dialogue: 0,0:00:06.38,0:00:06.73,Secondary,,0,0,0,,{\an5\pos(540,1520)}and the adviser brought out a
+Dialogue: 0,0:00:06.38,0:00:06.73,Default,,0,0,0,,{\an5\pos(540,1390)}我挨个试着搭。
+Dialogue: 0,0:00:06.73,0:00:07.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}tray of bangles in my size.
+Dialogue: 0,0:00:06.73,0:00:07.08,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下
+Dialogue: 0,0:00:07.08,0:00:07.43,Secondary,,0,0,0,,{\an5\pos(540,1520)}I tried it with a peace pendant,
+Dialogue: 0,0:00:07.08,0:00:07.43,Default,,0,0,0,,{\an5\pos(540,1390)}那只高冰飘花底子真透
+Dialogue: 0,0:00:07.43,0:00:07.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}a cabochon ring and a pair of earrings.
+Dialogue: 0,0:00:07.43,0:00:07.78,Default,,0,0,0,,{\an5\pos(540,1390)}配浅绿耳饰还显气色。
+Dialogue: 0,0:00:07.78,0:00:08.13,Secondary,,0,0,0,,{\an5\pos(540,1520)}That icy bangle looked so clear in daylight,
+Dialogue: 0,0:00:07.78,0:00:08.13,Default,,0,0,0,,{\an5\pos(540,1390)}都是缅甸天然翡翠
+Dialogue: 0,0:00:08.13,0:00:08.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}and the pale green earrings brightened my face.
+Dialogue: 0,0:00:08.13,0:00:08.48,Default,,0,0,0,,{\an5\pos(540,1390)}件件有权威鉴定证书。
+Dialogue: 0,0:00:08.48,0:00:08.83,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece is natural Burmese jadeite and comes
+Dialogue: 0,0:00:08.48,0:00:08.83,Default,,0,0,0,,{\an5\pos(540,1390)}留言「画册」
+Dialogue: 0,0:00:08.83,0:00:09.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}with a certificate from a recognized gem lab.
+Dialogue: 0,0:00:08.83,0:00:09.18,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠搭配画册。
+Dialogue: 0,0:00:09.18,0:00:09.53,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “画册” and I’ll send
+Dialogue: 0,0:00:09.18,0:00:09.53,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:09.53,0:00:09.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}you the latest jadeite lookbook.
+Dialogue: 0,0:00:09.53,0:00:09.88,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:09.88,0:00:10.23,Secondary,,0,0,0,,{\an5\pos(540,1520)}Find something beautiful at Shihuaji Jewelry.
+Dialogue: 0,0:00:09.88,0:00:10.23,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

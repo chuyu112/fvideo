@@ -193,3 +193,47 @@ async def test_cancellation_reaps_real_encoder_before_cleaning_temp_dir(tmp_path
             encoder.kill()
             await encoder.wait()
     assert source.exists() and not target.exists() and not list(tmp_path.glob(".fvideo-master-*"))
+
+
+@pytest.mark.asyncio
+async def test_manual_export_button_prevents_duplicate_transcoding_and_keeps_originals(tmp_path):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from kernel.store import StateStore
+    from server.studio_api import build_studio_router
+
+    src = _source(tmp_path / "source.mp4", "480x854")
+    src_bytes = src.read_bytes()
+    store = StateStore(tmp_path / "studio.db")
+    await store.init()
+    job = dict(id="draft", status="done", region="台湾", output_path=str(src), source_video_paths=[str(src)])
+    await store.create_run("shihuaji", "produce_videos", {"jobs": [job]}, run_id="manual", planned_only=True)
+    app = FastAPI()
+    app.state.runtime = SimpleNamespace(store=store)
+    app.include_router(build_studio_router())
+    url = "/api/v1/studio/batches/manual/jobs/draft/clean-master"
+    with TestClient(app) as client:
+        assert client.get("/api/v1/studio/batches/manual").status_code == 200
+        assert not list(tmp_path.glob("*1080p*"))
+        # Keep an unrelated file, even if the suggested filename already exists.
+        collision = tmp_path / "source_1080p.mp4"
+        collision.write_bytes(b"unrelated")
+        first = client.post(url, json={})
+        assert first.status_code == 200, first.text
+        data = first.json()
+        out = Path(data["paths"][0])
+        assert not data["cached"] and out != src and collision.read_bytes() == b"unrelated"
+        assert data["batch"]["jobs"][0]["clean_master_path"] == str(out)
+        video = _streams(out)["video"]
+        assert (video["width"], video["height"]) == (1080,1920)
+        assert src.read_bytes() == src_bytes
+        stamp = out.stat().st_mtime_ns
+        second = client.post(url, json={}).json()
+        assert second["cached"] and out.stat().st_mtime_ns == stamp
+        out.unlink()
+        assert not client.post(url, json={}).json()["cached"]
+        src.rename(tmp_path / "removed.mp4")
+        assert client.post(url, json={}).status_code == 409

@@ -1230,6 +1230,7 @@ enum SubtitleScript {
 
 struct BatchJob: Identifiable, Codable, Equatable {
     let id: String
+    var historyImported: Bool?
     let index: Int
     let region: String
     let variant: Int
@@ -1309,7 +1310,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var masterExportWarning: String? {
         guard let detail = cleanMasterError?.trimmingCharacters(in: .whitespacesAndNewlines),
               !detail.isEmpty else { return nil }
-        return "1080P 底片未全部生成，原片已保留。\(detail)"
+        return "1080P 底片另存失败。\(detail)"
     }
     var isScored: Bool {
         if seedScored == true { return true }
@@ -1318,9 +1319,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
         return false
     }
     var canProduceVideo: Bool {
-        copyReviewPending != true && hasVideoPrompt && ["planned", "failed", "pending"].contains(status)
+        historyImported != true && copyReviewPending != true && hasVideoPrompt && ["planned", "failed", "pending"].contains(status)
     }
-    var canProduceEarlyVideo: Bool { isDrafting && adkStage == "prompt_ready" && hasVideoPrompt }
+    var canProduceEarlyVideo: Bool { historyImported != true && isDrafting && adkStage == "prompt_ready" && hasVideoPrompt }
     private var hasVideoPrompt: Bool { !videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var displayStatus: String {
@@ -1347,6 +1348,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
+        case historyImported = "history_imported"
         case subtitleCopywriting = "subtitle_copywriting"
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
@@ -1393,8 +1395,49 @@ struct BatchJob: Identifiable, Codable, Equatable {
     }
 }
 
+struct CleanMasterFiles {
+    let masters: [URL]
+    let sources: [URL]
+    let sourceCount: Int
+    let isComplete: Bool
+
+    init(job: BatchJob) {
+        // For older exports, prefer the original over a subsequently edited or subtitled output.
+        // A missing recorded source must never be silently replaced with the edited version.
+        let candidates = [job.sourceVideoPaths ?? [], [job.originalOutputPath].compactMap { $0 },
+                          job.outputPaths ?? [], [job.outputPath].compactMap { $0 }]
+        let sourcePaths = candidates.first(where: { $0.contains { !$0.isEmpty } }) ?? []
+        let masterPaths = (job.cleanMasterPaths ?? []) + [job.cleanMasterPath].compactMap { $0 }
+        let originals = Self.locations(sourcePaths)
+        let outputs = Self.locations(masterPaths).filter { !originals.contains($0) }
+        sourceCount = originals.count
+        sources = originals.filter(Self.isAvailable)
+        masters = outputs.filter(Self.isAvailable)
+        isComplete = !masters.isEmpty && masters.count == outputs.count && masters.count >= sourceCount
+    }
+
+    private static func locations(_ paths: [String]) -> [URL] {
+        var seen: Set<URL> = []
+        return paths.compactMap { path in
+            guard !path.isEmpty else { return nil }
+            let file = URL(fileURLWithPath: path).standardizedFileURL
+            return seen.insert(file).inserted ? file : nil
+        }
+    }
+
+    private static func isAvailable(_ file: URL) -> Bool {
+        let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        return values?.isRegularFile == true && (values?.fileSize ?? 0) > 0
+    }
+
+    static func existing(_ paths: [String]) -> [URL] {
+        locations(paths).filter(isAvailable)
+    }
+}
+
 struct BatchRecord: Identifiable, Codable, Equatable {
     let id: String
+    var historyImported: Bool?
     var name: String
     let createdAt: String
     var status: String
@@ -1424,8 +1467,10 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var nextSequentialIndex: Int?
     var jobs: [BatchJob]
 
+    var isHistory: Bool { historyImported == true || jobs.contains { $0.historyImported == true } }
+
     var isActive: Bool {
-        ["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running"
+        !isHistory && (["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running")
     }
 
     func submitted(_ job: BatchJob) -> Bool {
@@ -1519,6 +1564,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, ratio, duration, resolution, concurrency, jobs, count
+        case historyImported = "history_imported"
         case runStatus = "run_status"
         case earlyVideoAvailable = "early_video_available"
         case independentTask = "independent_task"

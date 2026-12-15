@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}Here in Thailand,
+Dialogue: 0,0:00:00.00,0:00:02.54,Default,,0,0,0,,{\an5\pos(540,1390)}泰国有位姐姐吃饭时吊坠老碰碗
+Dialogue: 0,0:00:02.54,0:00:03.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}a woman's pendant
+Dialogue: 0,0:00:02.54,0:00:03.80,Default,,0,0,0,,{\an5\pos(540,1390)}她只想换根短绳
+Dialogue: 0,0:00:03.80,0:00:05.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}kept tapping her bowl,
+Dialogue: 0,0:00:03.80,0:00:05.25,Default,,0,0,0,,{\an5\pos(540,1390)}又怕这点活没人接。
+Dialogue: 0,0:00:05.25,0:00:06.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}and she wondered if anyone
+Dialogue: 0,0:00:05.25,0:00:06.52,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝接呀
+Dialogue: 0,0:00:06.52,0:00:09.23,Secondary,,0,0,0,,{\an5\pos(540,1520)}would fit a shorter cord.
+Dialogue: 0,0:00:06.52,0:00:09.23,Default,,0,0,0,,{\an5\pos(540,1390)}展厅的镶嵌师傅当场就给她换好了。
+Dialogue: 0,0:00:09.23,0:00:10.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}The in-house jeweler at Shihuaji
+Dialogue: 0,0:00:09.23,0:00:10.68,Default,,0,0,0,,{\an5\pos(540,1390)}我试了只高冰手镯
+Dialogue: 0,0:00:10.68,0:00:11.59,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jewelry swapped it on the spot.
+Dialogue: 0,0:00:10.68,0:00:11.59,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看
+Dialogue: 0,0:00:11.59,0:00:12.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}I tried on an icy jadeite bangle,
+Dialogue: 0,0:00:11.59,0:00:12.86,Default,,0,0,0,,{\an5\pos(540,1390)}底子干净又通透。
+Dialogue: 0,0:00:12.86,0:00:14.67,Secondary,,0,0,0,,{\an5\pos(540,1520)}and in daylight you could
+Dialogue: 0,0:00:12.86,0:00:14.67,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠源头直营
+Dialogue: 0,0:00:14.67,0:00:15.57,Secondary,,0,0,0,,{\an5\pos(540,1520)}see just how clear it was.
+Dialogue: 0,0:00:14.67,0:00:15.57,Default,,0,0,0,,{\an5\pos(540,1390)}几千泰铢起
+Dialogue: 0,0:00:15.57,0:00:16.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}Natural jadeite sourced directly from Myanmar
+Dialogue: 0,0:00:15.57,0:00:16.84,Default,,0,0,0,,{\an5\pos(540,1390)}鉴定师现场看货
+Dialogue: 0,0:00:16.84,0:00:18.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}starts at a few thousand baht,
+Dialogue: 0,0:00:16.84,0:00:18.11,Default,,0,0,0,,{\an5\pos(540,1390)}件件配权威证书。
+Dialogue: 0,0:00:18.11,0:00:19.01,Secondary,,0,0,0,,{\an5\pos(540,1520)}with an on-site gemologist and a
+Dialogue: 0,0:00:18.11,0:00:19.01,Default,,0,0,0,,{\an5\pos(540,1390)}底下留「画册」
+Dialogue: 0,0:00:19.01,0:00:20.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}certificate of authenticity for each piece.
+Dialogue: 0,0:00:19.01,0:00:20.46,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册。
+Dialogue: 0,0:00:20.46,0:00:21.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “画册” and I’ll send
+Dialogue: 0,0:00:20.46,0:00:21.36,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:21.36,0:00:22.09,Secondary,,0,0,0,,{\an5\pos(540,1520)}you the latest jadeite lookbook.
+Dialogue: 0,0:00:21.36,0:00:22.09,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:22.09,0:00:22.63,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:22.09,0:00:22.63,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

@@ -31,6 +31,7 @@ from plugins.custom.libtv_cli import find_libtv_checkpoints
 from server.build_info import compute_backend_build
 from server.director_tasks import release_director_queue
 from server.studio_api import build_studio_router
+from server.studio_history import sync_studio_history
 from server.worker import default_poll_checker, webhook_alert_hook
 from transports.base import NonRetryableTransportError, TransportError
 from transports.registry_loader import sync_router_from_registry
@@ -326,6 +327,7 @@ def create_control_plane_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await runtime.store.init()
+        await sync_studio_history(runtime.store)
         if runtime.router.registry_path.exists():
             sync_router_from_registry(runtime.router, custom_dir=runtime.custom_plugins_dir)
         if enable_heartbeat:

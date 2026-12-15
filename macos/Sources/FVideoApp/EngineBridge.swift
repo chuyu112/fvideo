@@ -181,6 +181,8 @@ final class AppViewModel: ObservableObject {
     @Published var batches: [BatchRecord] = []
     @Published private(set) var hasOlderBatches = false
     @Published private(set) var isLoadingOlderBatches = false
+    @Published private(set) var recreatingHistoryJobs: Set<String> = []
+    @Published private(set) var exportingCleanMasters: Set<String> = []
     private var batchRefreshID = 0
     @Published var currentBatch: BatchRecord?
     @Published var adkStageLog: [ADKStageEvent] = []
@@ -370,6 +372,7 @@ final class AppViewModel: ObservableObject {
     private var postAudioPreviewPlayer: AVAudioPlayer?
 
     func openPostEditSheet(for jobId: String) {
+        guard currentBatch?.isHistory != true else { return }
         postEditJobId = jobId
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
@@ -2593,7 +2596,7 @@ final class AppViewModel: ObservableObject {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
-        if path == "/api/v1/studio/libtv/pricing" || path.hasSuffix("/subtitles") {
+        if path == "/api/v1/studio/libtv/pricing" || path == "/api/v1/studio/batches" || path.hasSuffix("/subtitles") {
             req.cachePolicy = .reloadIgnoringLocalCacheData
         }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -2750,7 +2753,6 @@ final class AppViewModel: ObservableObject {
 
     private func notifyBatchCompletion(_ decoded: BatchRecord) {
         let doneCount = decoded.jobs.filter { $0.status == "done" }.count
-        let masterWarnings = decoded.jobs.filter { $0.masterExportWarning != nil }.count
         if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath {
             previewVideoPath = firstVideo
         }
@@ -2759,8 +2761,6 @@ final class AppViewModel: ObservableObject {
                 expandedJobIds.insert(job.id)
             }
             showNotice("文案与分镜已就绪，可在任务中单独生视频", isError: false)
-        } else if masterWarnings > 0 {
-            showNotice("有 \(masterWarnings) 条任务的 1080P 底片另存异常，原片已保留。请在任务卡片查看原因。", isError: true)
         } else if doneCount == decoded.jobs.count && !decoded.jobs.isEmpty {
             showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过 FMcore 体检", isError: false)
         } else if decoded.status == "partial" {
@@ -3038,6 +3038,7 @@ final class AppViewModel: ObservableObject {
             if older {
                 let additions = fresh.filter { current[$0.id] == nil }
                 batches.append(contentsOf: additions)
+                if currentBatch == nil { currentBatch = additions.first { !$0.isHistory } }
                 hasOlderBatches = more == true && !additions.isEmpty
                 return
             }
@@ -3047,9 +3048,9 @@ final class AppViewModel: ObservableObject {
             if batches != decoded { batches = decoded }
             hasOlderBatches = more == true && (retained.isEmpty || hasOlderBatches)
             if let currentId = currentBatch?.id, let refreshed = decoded.first(where: { $0.id == currentId }) {
-                currentBatch = refreshed
-            } else if currentBatch == nil {
-                currentBatch = decoded.first
+                currentBatch = refreshed.isHistory ? decoded.first { !$0.isHistory } : refreshed
+            } else if currentBatch == nil || currentBatch?.isHistory == true {
+                currentBatch = decoded.first { !$0.isHistory }
             }
             // Re-attach the live monitor when reopening the app.
             if let rb = decoded.first(where: { $0.independentTask != true && $0.isActive }) {
@@ -3068,17 +3069,12 @@ final class AppViewModel: ObservableObject {
 
     var isCurrentBatchRunning: Bool {
         guard let cur = currentBatch else { return isRunningADK }
-        let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
-        return (activeRunId == cur.id && isRunningADK)
-            || activeStates.contains(cur.runStatus ?? "")
-            || cur.status == "running"
+        return !cur.isHistory && ((activeRunId == cur.id && isRunningADK) || cur.isActive)
     }
 
     var backgroundRunningBatch: BatchRecord? {
-        let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
         return batches.first(where: { b in
-            b.id != currentBatch?.id
-                && (activeStates.contains(b.runStatus ?? "") || b.status == "running" || (activeRunId == b.id && isRunningADK))
+            !b.isHistory && b.id != currentBatch?.id && (b.isActive || (activeRunId == b.id && isRunningADK))
         })
     }
 
@@ -3089,6 +3085,7 @@ final class AppViewModel: ObservableObject {
                let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
                let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
                 upsertBatch(decoded)
+                guard !decoded.isHistory else { return }
                 let shouldUpdateCurrent = forceSelect || currentBatch == nil || currentBatch?.id == decoded.id
                 if shouldUpdateCurrent {
                     if currentBatch != decoded {
@@ -3604,7 +3601,7 @@ final class AppViewModel: ObservableObject {
     func videoSettings(for batch: BatchRecord, job: BatchJob? = nil) -> BatchRecord {
         var result = batch
         result.duration = job?.duration ?? batch.duration
-        guard batch.independentTask != true else { return result }
+        guard !batch.isHistory, batch.independentTask != true else { return result }
         if let job, batch.submitted(job) {
             return result
         }
@@ -3694,12 +3691,42 @@ final class AppViewModel: ObservableObject {
         if currentBatch?.id == runId { currentBatch = batch }
     }
 
+    // Recreate only a local draft. Production follows the normal, separate quote and submission flow.
+    func recreateHistoryJob(runId: String, jobId: String) async -> String? {
+        let key = "\(runId)/\(jobId)"
+        guard let source = batches.first(where: { $0.id == runId }), source.isHistory,
+              source.jobs.contains(where: { $0.id == jobId }), !isPostEditing,
+              recreatingHistoryJobs.insert(key).inserted else { return nil }
+        defer { recreatingHistoryJobs.remove(key) }
+        do {
+            let response = try await apiRequest(
+                method: "POST", path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/recreate", body: [:]
+            )
+            guard response["ok"] as? Bool == true, let raw = response["batch"] else {
+                throw URLError(.cannotParseResponse)
+            }
+            let data = try JSONSerialization.data(withJSONObject: raw)
+            let draft = try JSONDecoder().decode(BatchRecord.self, from: data)
+            guard !draft.isHistory, draft.id != runId, let job = draft.jobs.first,
+                  job.id != jobId, job.status == "planned" else { throw URLError(.badServerResponse) }
+            upsertBatch(draft)
+            currentBatch = draft
+            pruneSelectionToCurrentBatch()
+            let warning = (response["warning"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            showNotice("已复制到本机，确认报价后再生成" + (warning.isEmpty ? "" : "。\(warning)"), isError: false)
+            return job.id
+        } catch {
+            showNotice("复制历史任务失败，\(error.localizedDescription)", isError: true)
+            return nil
+        }
+    }
+
     func regenerateJobWithSkeleton(
         runId: String, job: BatchJob, skeletonId: String? = nil, onlyStage2: Bool = false
     ) async -> Bool {
         let jobId = job.id
         guard !regeneratingCopyJobIds.contains(jobId), !savingJobIds.contains(jobId),
-              let batch = batches.first(where: { $0.id == runId }), !batch.isActive,
+              let batch = batches.first(where: { $0.id == runId }), !batch.isHistory, !batch.isActive,
               let saved = batch.jobs.first(where: { $0.id == jobId }), saved.status != "done" else { return false }
         var body: [String: Any] = ["only_stage2": onlyStage2]
         if let skeletonId { body["skeleton_id"] = skeletonId }
@@ -3784,7 +3811,8 @@ final class AppViewModel: ObservableObject {
         syncPrompt: Bool = false,
         syncMode: String = "inplace"
     ) async -> Bool {
-        guard !savingJobIds.contains(job.id), !regeneratingCopyJobIds.contains(job.id) else { return false }
+        guard job.historyImported != true, !batches.contains(where: { $0.id == runId && $0.isHistory }),
+              !savingJobIds.contains(job.id), !regeneratingCopyJobIds.contains(job.id) else { return false }
         savingJobIds.insert(job.id)
         defer { savingJobIds.remove(job.id) }
         var body: [String: Any] = [
@@ -3845,7 +3873,8 @@ final class AppViewModel: ObservableObject {
     }
 
     func deleteJob(runId: String, jobId: String) {
-        guard !isPostEditing, !runId.isEmpty, !jobId.isEmpty else { return }
+        guard !isPostEditing, !runId.isEmpty, !jobId.isEmpty,
+              !batches.contains(where: { $0.id == runId && $0.isHistory }) else { return }
         Task {
             do {
                 let obj = try await apiRequest(
@@ -3863,7 +3892,7 @@ final class AppViewModel: ObservableObject {
                     }
                     batches.removeAll { $0.id == runId }
                     if currentBatch?.id == runId {
-                        currentBatch = batches.first
+                        currentBatch = batches.first { !$0.isHistory }
                     }
                     if let curPreview = previewVideoPath,
                        !batches.contains(where: { b in b.jobs.contains(where: { $0.outputPath == curPreview }) }) {
@@ -3892,7 +3921,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func deleteJobs(jobIds: [String]) {
-        guard !isPostEditing, let batch = currentBatch else { return }
+        guard !isPostEditing, let batch = currentBatch, !batch.isHistory else { return }
         let uniqueIds = Array(Set(jobIds)).filter { !$0.isEmpty }
         guard !uniqueIds.isEmpty else { return }
         if uniqueIds.count == 1, let onlyId = uniqueIds.first {
@@ -3912,7 +3941,7 @@ final class AppViewModel: ObservableObject {
                 if runDeleted || obj["batch"] == nil || obj["batch"] is NSNull {
                     batches.removeAll { $0.id == batch.id }
                     if currentBatch?.id == batch.id {
-                        currentBatch = batches.first
+                        currentBatch = batches.first { !$0.isHistory }
                     }
                 } else if let rawBatch = obj["batch"],
                           let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
@@ -3939,7 +3968,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func deleteCurrentBatch() {
-        guard !isPostEditing, let batch = currentBatch else { return }
+        guard !isPostEditing, let batch = currentBatch, !batch.isHistory else { return }
         let targetId = batch.id
         let targetName = batch.name
         Task {
@@ -3952,7 +3981,7 @@ final class AppViewModel: ObservableObject {
                     activeRunPollTask = nil
                 }
                 batches.removeAll { $0.id == targetId }
-                currentBatch = batches.first
+                currentBatch = batches.first { !$0.isHistory }
                 selectedJobIds.removeAll()
                 expandedJobIds.removeAll()
                 previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.outputPath
@@ -3965,7 +3994,7 @@ final class AppViewModel: ObservableObject {
 
     @discardableResult
     func postEditJob(jobId: String, operation: String, extraParams: [String: Any] = [:]) async -> Bool {
-        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
+        guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch, !batch.isHistory else { return false }
         isPostEditing = true
         defer { isPostEditing = false }
 
@@ -4477,6 +4506,10 @@ final class AppViewModel: ObservableObject {
 
     @discardableResult
     func renderSeedScoringVideo() async -> Bool {
+        guard !batches.contains(where: { $0.id == seedScoringRunId && $0.isHistory }) else {
+            showNotice("历史记录只读，请先复制到本机。", isError: true)
+            return false
+        }
         guard !isRenderingSeedScoring, !seedScoringVideoPath.isEmpty else { return false }
         isRenderingSeedScoring = true
         seedScoringStatusMessage = seedScoringEnableDucking
@@ -4613,6 +4646,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func canSubmitSingleVideo(_ job: BatchJob, in batch: BatchRecord) -> Bool {
+        guard !batch.isHistory, job.historyImported != true else { return false }
         let model = batch.independentTask == true ? batch.modelId : selectedModelId
         guard !waitingForPrice(model), !isPostEditing,
               !regeneratingCopyJobIds.contains(job.id), !savingJobIds.contains(job.id),
@@ -4625,7 +4659,7 @@ final class AppViewModel: ObservableObject {
 
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
         refreshWardrobeFromDisk()
-        guard let batch = currentBatch else { return }
+        guard let batch = currentBatch, !batch.isHistory else { return }
         guard !waitingForPrice(batch.independentTask == true ? batch.modelId : selectedModelId) else { return }
         let joining: Bool
         if let onlyJobId {
@@ -4915,6 +4949,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func sendJobToDirectorReview(run: BatchRecord, job: BatchJob) {
+        guard !run.isHistory, job.historyImported != true else { return }
         if isPiThinking {
             showNotice("导演台正在回答中，请稍候再点审核", isError: false)
             return
@@ -5078,6 +5113,52 @@ final class AppViewModel: ObservableObject {
             : URL(fileURLWithPath: health.outputsDir, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         NSWorkspace.shared.open(dir)
+    }
+
+    func showOrExportCleanMaster(runId: String, jobId: String, allowExport: Bool) async {
+        let key = "\(runId)/\(jobId)"
+        guard !exportingCleanMasters.contains(key),
+              let batch = batches.first(where: { $0.id == runId }), !batch.isHistory,
+              let job = batch.jobs.first(where: { $0.id == jobId }) else { return }
+        let files = CleanMasterFiles(job: job)
+        if files.isComplete {
+            NSWorkspace.shared.activateFileViewerSelecting(files.masters)
+            return
+        }
+        guard allowExport else {
+            showNotice("已保存的底片有缺失。请点「另存 1080P」重新导出。", isError: true)
+            return
+        }
+        guard job.status == "done", !batch.isActive else {
+            showNotice("请等本批次视频生成完成后再另存 1080P。", isError: true)
+            return
+        }
+        guard !files.sources.isEmpty, files.sources.count == files.sourceCount else {
+            showNotice("本机原片缺失或无法读取，请恢复原片后再另存 1080P。", isError: true)
+            return
+        }
+        exportingCleanMasters.insert(key)
+        defer { exportingCleanMasters.remove(key) }
+        do {
+            let result = try await apiRequest(
+                method: "POST", path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/clean-master",
+                body: [:], timeout: 900
+            )
+            try applyJobResponse(result, runId: runId, jobId: jobId)
+            guard let paths = result["paths"] as? [String], !paths.isEmpty else {
+                throw URLError(.cannotParseResponse)
+            }
+            let saved = CleanMasterFiles.existing(paths)
+            guard saved.count == paths.count, saved.count >= files.sourceCount,
+                  Set(saved).isDisjoint(with: files.sources) else {
+                showNotice("未找到完整的 1080P 底片，请检查输出目录后重试。", isError: true)
+                return
+            }
+            NSWorkspace.shared.activateFileViewerSelecting(saved)
+            showNotice(result["cached"] as? Bool == true ? "已定位现有 1080P 底片。" : "已另存 1080P 无字幕底片，原片和独立字幕不变。", isError: false)
+        } catch {
+            showNotice("另存 1080P 失败，\(error.localizedDescription)", isError: true)
+        }
     }
 
     func subtitleDownload(runId: String, job: BatchJob, editing: Bool) async throws -> [String: Any] {

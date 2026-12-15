@@ -1,0 +1,31 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.09,Default,,0,0,0,,{\an5\pos(540,1390)}真羨慕香港
+Dialogue: 0,0:00:01.09,0:00:02.18,Default,,0,0,0,,{\an5\pos(540,1390)}愛玉的朋友
+Dialogue: 0,0:00:02.18,0:00:03.05,Default,,0,0,0,,{\an5\pos(540,1390)}一關之隔
+Dialogue: 0,0:00:03.05,0:00:03.92,Default,,0,0,0,,{\an5\pos(540,1390)}廣東源頭
+Dialogue: 0,0:00:03.92,0:00:05.01,Default,,0,0,0,,{\an5\pos(540,1390)}幾千呎展廳
+Dialogue: 0,0:00:05.01,0:00:06.10,Default,,0,0,0,,{\an5\pos(540,1390)}香港舖租高
+Dialogue: 0,0:00:06.10,0:00:07.62,Default,,0,0,0,,{\an5\pos(540,1390)}這裡幾千港幣起
+Dialogue: 0,0:00:07.62,0:00:08.93,Default,,0,0,0,,{\an5\pos(540,1390)}平過金行一半
+Dialogue: 0,0:00:08.93,0:00:10.02,Default,,0,0,0,,{\an5\pos(540,1390)}自然光實拍
+Dialogue: 0,0:00:10.02,0:00:11.54,Default,,0,0,0,,{\an5\pos(540,1390)}件件附權威證書
+Dialogue: 0,0:00:11.54,0:00:12.63,Default,,0,0,0,,{\an5\pos(540,1390)}包郵包清關
+Dialogue: 0,0:00:12.63,0:00:13.94,Default,,0,0,0,,{\an5\pos(540,1390)}直送香港家門
+Dialogue: 0,0:00:13.94,0:00:14.81,Default,,0,0,0,,{\an5\pos(540,1390)}免費畫冊
+Dialogue: 0,0:00:14.81,0:00:15.68,Default,,0,0,0,,{\an5\pos(540,1390)}一手報價
+Dialogue: 0,0:00:15.68,0:00:16.99,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言加一
+Dialogue: 0,0:00:16.99,0:00:18.08,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:18.08,0:00:18.95,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:18.95,0:00:19.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

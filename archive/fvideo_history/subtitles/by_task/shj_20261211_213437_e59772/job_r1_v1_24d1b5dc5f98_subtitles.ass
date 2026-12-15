@@ -1,0 +1,58 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.73,Secondary,,0,0,0,,{\an5\pos(540,1520)}Hong Kong ladies, which bangle suits me better?
+Dialogue: 0,0:00:00.00,0:00:00.73,Default,,0,0,0,,{\an5\pos(540,1390)}香港姊妹
+Dialogue: 0,0:00:00.73,0:00:02.37,Secondary,,0,0,0,,{\an5\pos(540,1520)}In the window light,
+Dialogue: 0,0:00:00.73,0:00:02.37,Default,,0,0,0,,{\an5\pos(540,1390)}我戴邊隻鐲襯手啲呀？
+Dialogue: 0,0:00:02.37,0:00:03.83,Secondary,,0,0,0,,{\an5\pos(540,1520)}the pale green jadeite looks fresh
+Dialogue: 0,0:00:02.37,0:00:03.83,Default,,0,0,0,,{\an5\pos(540,1390)}兩隻緬甸天然翡翠
+Dialogue: 0,0:00:03.83,0:00:04.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}and the deep green brightens my hand.
+Dialogue: 0,0:00:03.83,0:00:04.56,Default,,0,0,0,,{\an5\pos(540,1390)}擺窗邊睇
+Dialogue: 0,0:00:04.56,0:00:05.29,Secondary,,0,0,0,,{\an5\pos(540,1520)}Both are natural Burmese jadeite.
+Dialogue: 0,0:00:04.56,0:00:05.29,Default,,0,0,0,,{\an5\pos(540,1390)}淺綠清爽
+Dialogue: 0,0:00:05.29,0:00:06.75,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry is one of
+Dialogue: 0,0:00:05.29,0:00:06.75,Default,,0,0,0,,{\an5\pos(540,1390)}深綠襯到隻手白啲。
+Dialogue: 0,0:00:06.75,0:00:09.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}Hong Kong’s few dedicated jadeite showrooms.
+Dialogue: 0,0:00:06.75,0:00:09.12,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶係香港少有嘅專營
+Dialogue: 0,0:00:09.12,0:00:09.85,Secondary,,0,0,0,,{\an5\pos(540,1520)}Dozens of bangles in the same size,
+Dialogue: 0,0:00:09.12,0:00:09.85,Default,,0,0,0,,{\an5\pos(540,1390)}翡翠展廳。
+Dialogue: 0,0:00:09.85,0:00:11.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}and trays of pendants to browse.
+Dialogue: 0,0:00:09.85,0:00:11.12,Default,,0,0,0,,{\an5\pos(540,1390)}同圈口幾十隻鐲
+Dialogue: 0,0:00:11.12,0:00:12.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}A customer told me her
+Dialogue: 0,0:00:11.12,0:00:12.40,Default,,0,0,0,,{\an5\pos(540,1390)}掛件一盤盤任揀。
+Dialogue: 0,0:00:12.40,0:00:14.77,Secondary,,0,0,0,,{\an5\pos(540,1520)}advisor brought her pieces to try,
+Dialogue: 0,0:00:12.40,0:00:14.77,Default,,0,0,0,,{\an5\pos(540,1390)}客人話顧問一對一跟手圍同預
+Dialogue: 0,0:00:14.77,0:00:15.87,Secondary,,0,0,0,,{\an5\pos(540,1520)}one-on-one, based on her wrist size and budget.
+Dialogue: 0,0:00:14.77,0:00:15.87,Default,,0,0,0,,{\an5\pos(540,1390)}算拎貨畀佢試。
+Dialogue: 0,0:00:15.87,0:00:16.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece has its own certificate.
+Dialogue: 0,0:00:15.87,0:00:16.60,Default,,0,0,0,,{\an5\pos(540,1390)}一物一證。
+Dialogue: 0,0:00:16.60,0:00:18.97,Secondary,,0,0,0,,{\an5\pos(540,1520)}Our on-site jeweler can adjust the
+Dialogue: 0,0:00:16.60,0:00:18.97,Default,,0,0,0,,{\an5\pos(540,1390)}駐場鑲嵌師傅按手圍同喜好即
+Dialogue: 0,0:00:18.97,0:00:19.51,Secondary,,0,0,0,,{\an5\pos(540,1520)}setting to suit your wrist and style.
+Dialogue: 0,0:00:18.97,0:00:19.51,Default,,0,0,0,,{\an5\pos(540,1390)}場微調。
+Dialogue: 0,0:00:19.51,0:00:20.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}Prices start at a
+Dialogue: 0,0:00:19.51,0:00:20.42,Default,,0,0,0,,{\an5\pos(540,1390)}幾千港幣起。
+Dialogue: 0,0:00:20.42,0:00:21.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}few thousand Hong Kong dollars.
+Dialogue: 0,0:00:20.42,0:00:21.70,Default,,0,0,0,,{\an5\pos(540,1390)}想按膚色圈口揀？
+Dialogue: 0,0:00:21.70,0:00:22.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}Want to choose by
+Dialogue: 0,0:00:21.70,0:00:22.61,Default,,0,0,0,,{\an5\pos(540,1390)}留言「八八八」
+Dialogue: 0,0:00:22.61,0:00:24.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}skin tone and bangle size?
+Dialogue: 0,0:00:22.61,0:00:24.44,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新翡翠圖冊畀你。
+Dialogue: 0,0:00:24.44,0:00:25.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “八八八” and I’ll send
+Dialogue: 0,0:00:24.44,0:00:25.35,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:25.35,0:00:26.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite catalog.
+Dialogue: 0,0:00:25.35,0:00:26.08,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:26.08,0:00:26.63,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:26.08,0:00:26.63,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

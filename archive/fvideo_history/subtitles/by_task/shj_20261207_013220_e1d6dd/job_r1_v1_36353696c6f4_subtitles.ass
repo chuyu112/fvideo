@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.21,Default,,0,0,0,,{\an5\pos(540,1390)}狮城爱翠的姐妹
+Dialogue: 0,0:00:01.21,0:00:02.59,Default,,0,0,0,,{\an5\pos(540,1390)}行家挑高货走源头！
+Dialogue: 0,0:00:02.59,0:00:03.46,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:03.46,0:00:04.84,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸翡翠源头直营
+Dialogue: 0,0:00:04.84,0:00:06.04,Default,,0,0,0,,{\an5\pos(540,1390)}一件也按批发价。
+Dialogue: 0,0:00:06.04,0:00:06.74,Default,,0,0,0,,{\an5\pos(540,1390)}我是花花
+Dialogue: 0,0:00:06.74,0:00:08.98,Default,,0,0,0,,{\an5\pos(540,1390)}公司在广东四会做翡翠二十年。
+Dialogue: 0,0:00:08.98,0:00:11.23,Default,,0,0,0,,{\an5\pos(540,1390)}乌节路逛 Mall 得掂量预算
+Dialogue: 0,0:00:11.23,0:00:12.78,Default,,0,0,0,,{\an5\pos(540,1390)}日常款几百新币就有。
+Dialogue: 0,0:00:12.78,0:00:14.16,Default,,0,0,0,,{\an5\pos(540,1390)}这只飘花镯侧过来
+Dialogue: 0,0:00:14.16,0:00:14.86,Default,,0,0,0,,{\an5\pos(540,1390)}镯边透光
+Dialogue: 0,0:00:14.86,0:00:16.41,Default,,0,0,0,,{\an5\pos(540,1390)}绿花深浅疏密都清楚。
+Dialogue: 0,0:00:16.41,0:00:18.66,Default,,0,0,0,,{\an5\pos(540,1390)}选哪件就看哪件的自然光实拍
+Dialogue: 0,0:00:18.66,0:00:20.21,Default,,0,0,0,,{\an5\pos(540,1390)}件件配权威鉴定证书。
+Dialogue: 0,0:00:20.21,0:00:20.90,Default,,0,0,0,,{\an5\pos(540,1390)}线上挑好
+Dialogue: 0,0:00:20.90,0:00:21.59,Default,,0,0,0,,{\an5\pos(540,1390)}包邮到家。
+Dialogue: 0,0:00:21.59,0:00:22.28,Default,,0,0,0,,{\an5\pos(540,1390)}留言「画册」
+Dialogue: 0,0:00:22.28,0:00:24.53,Default,,0,0,0,,{\an5\pos(540,1390)}我 PM 你最新翡翠画册和报价。
+Dialogue: 0,0:00:24.53,0:00:25.39,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:25.39,0:00:26.08,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:26.08,0:00:26.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

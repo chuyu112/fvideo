@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Singapore ladies,
+Dialogue: 0,0:00:00.00,0:00:00.92,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡的姐妹
+Dialogue: 0,0:00:01.20,0:00:02.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}my regulars come back saying
+Dialogue: 0,0:00:01.20,0:00:02.96,Default,,0,0,0,,{\an5\pos(540,1390)}老客回来就说刷到我太晚！
+Dialogue: 0,0:00:03.30,0:00:04.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}they wish they’d found me sooner!
+Dialogue: 0,0:00:03.30,0:00:04.88,Default,,0,0,0,,{\an5\pos(540,1390)}上回挑的镯子戴去聚会
+Dialogue: 0,0:00:05.06,0:00:06.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}One wore her new bangle to a get-together,
+Dialogue: 0,0:00:05.06,0:00:06.28,Default,,0,0,0,,{\an5\pos(540,1390)}闺蜜凑近问哪买的。
+Dialogue: 0,0:00:06.62,0:00:07.21,Secondary,,0,0,0,,{\an5\pos(540,1520)}and her friends leaned in
+Dialogue: 0,0:00:06.62,0:00:07.21,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝这翡翠展厅够敞亮
+Dialogue: 0,0:00:07.21,0:00:07.49,Secondary,,0,0,0,,{\an5\pos(540,1520)}to ask where she got it.
+Dialogue: 0,0:00:07.21,0:00:07.49,Default,,0,0,0,,{\an5\pos(540,1390)}狮城还真少见。
+Dialogue: 0,0:00:07.49,0:00:07.77,Secondary,,0,0,0,,{\an5\pos(540,1520)}A jadeite showroom as spacious as Shihuaji
+Dialogue: 0,0:00:07.49,0:00:07.77,Default,,0,0,0,,{\an5\pos(540,1390)}一盘盘精品翡翠
+Dialogue: 0,0:00:07.77,0:00:08.05,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jewelry’s is a rare find in Singapore.
+Dialogue: 0,0:00:07.77,0:00:08.05,Default,,0,0,0,,{\an5\pos(540,1390)}几十只同圈口随你比。
+Dialogue: 0,0:00:08.05,0:00:08.33,Secondary,,0,0,0,,{\an5\pos(540,1520)}Rows of black velvet trays,
+Dialogue: 0,0:00:08.05,0:00:08.33,Default,,0,0,0,,{\an5\pos(540,1390)}瞧这只高冰
+Dialogue: 0,0:00:08.33,0:00:08.67,Secondary,,0,0,0,,{\an5\pos(540,1520)}with dozens of same-size bangles to compare.
+Dialogue: 0,0:00:08.33,0:00:08.67,Default,,0,0,0,,{\an5\pos(540,1390)}窗边实拍
+Dialogue: 0,0:00:08.67,0:00:09.02,Secondary,,0,0,0,,{\an5\pos(540,1520)}Look at this crystal-clear icy bangle,
+Dialogue: 0,0:00:08.67,0:00:09.02,Default,,0,0,0,,{\an5\pos(540,1390)}实物更冰润。
+Dialogue: 0,0:00:09.02,0:00:09.37,Secondary,,0,0,0,,{\an5\pos(540,1520)}filmed by the window and
+Dialogue: 0,0:00:09.02,0:00:09.37,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠
+Dialogue: 0,0:00:09.37,0:00:09.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}even more lustrous in person.
+Dialogue: 0,0:00:09.37,0:00:09.72,Default,,0,0,0,,{\an5\pos(540,1390)}件件有权威鉴定证书。
+Dialogue: 0,0:00:09.72,0:00:10.07,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece is natural Burmese jadeite and comes
+Dialogue: 0,0:00:09.72,0:00:10.07,Default,,0,0,0,,{\an5\pos(540,1390)}留「八八八」
+Dialogue: 0,0:00:10.07,0:00:10.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}with a certificate from a recognized gem lab.
+Dialogue: 0,0:00:10.07,0:00:10.42,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新老客热选翡翠画册。
+Dialogue: 0,0:00:10.42,0:00:10.77,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment ‘八八八’ and I’ll send you
+Dialogue: 0,0:00:10.42,0:00:10.77,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:10.77,0:00:11.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest catalog of returning customers’ favorites.
+Dialogue: 0,0:00:10.77,0:00:11.12,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:11.12,0:00:11.47,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry, where you’ll find something beautiful.
+Dialogue: 0,0:00:11.12,0:00:11.47,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

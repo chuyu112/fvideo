@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}For work in Hong Kong,
+Dialogue: 0,0:00:00.00,0:00:01.66,Default,,0,0,0,,{\an5\pos(540,1390)}香港返工戴翡翠
+Dialogue: 0,0:00:01.90,0:00:03.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}white moonlight jade looks
+Dialogue: 0,0:00:01.90,0:00:03.60,Default,,0,0,0,,{\an5\pos(540,1390)}白月光襯恤衫夠斯文
+Dialogue: 0,0:00:03.88,0:00:05.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}polished with a collared shirt.
+Dialogue: 0,0:00:03.88,0:00:05.42,Default,,0,0,0,,{\an5\pos(540,1390)}想搶鏡就試陽綠疊戴。
+Dialogue: 0,0:00:05.52,0:00:07.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}For a bolder look, stack bright green jade.
+Dialogue: 0,0:00:05.52,0:00:07.56,Default,,0,0,0,,{\an5\pos(540,1390)}新到嘅白月光鈪襯同料吊墜
+Dialogue: 0,0:00:07.56,0:00:07.91,Secondary,,0,0,0,,{\an5\pos(540,1520)}This new white moonlight bangle pairs with
+Dialogue: 0,0:00:07.56,0:00:07.91,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下又透又潤。
+Dialogue: 0,0:00:07.91,0:00:08.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}a pendant cut from the same stone.
+Dialogue: 0,0:00:07.91,0:00:08.26,Default,,0,0,0,,{\an5\pos(540,1390)}櫃前試埋呢隻陽綠鈪
+Dialogue: 0,0:00:08.26,0:00:08.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}In daylight, they’re translucent with a soft glow.
+Dialogue: 0,0:00:08.26,0:00:08.61,Default,,0,0,0,,{\an5\pos(540,1390)}夠飽滿
+Dialogue: 0,0:00:08.61,0:00:08.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}Try this bright green bangle at the counter.
+Dialogue: 0,0:00:08.61,0:00:08.96,Default,,0,0,0,,{\an5\pos(540,1390)}襯同色蛋面戒指好顯白。
+Dialogue: 0,0:00:08.96,0:00:09.31,Secondary,,0,0,0,,{\an5\pos(540,1520)}Look how full and rounded it is.
+Dialogue: 0,0:00:08.96,0:00:09.31,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶做緬甸天然翡翠
+Dialogue: 0,0:00:09.31,0:00:09.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}Add a matching cabochon
+Dialogue: 0,0:00:09.31,0:00:09.66,Default,,0,0,0,,{\an5\pos(540,1390)}源頭直營價
+Dialogue: 0,0:00:09.66,0:00:10.01,Secondary,,0,0,0,,{\an5\pos(540,1520)}ring to brighten your hand.
+Dialogue: 0,0:00:09.66,0:00:10.01,Default,,0,0,0,,{\an5\pos(540,1390)}鑑定師即場睇貨
+Dialogue: 0,0:00:10.01,0:00:10.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry offers natural Myanmar jadeite at direct-source prices.
+Dialogue: 0,0:00:10.01,0:00:10.36,Default,,0,0,0,,{\an5\pos(540,1390)}件件有權威鑑定證書。
+Dialogue: 0,0:00:10.36,0:00:10.71,Secondary,,0,0,0,,{\an5\pos(540,1520)}A gemologist checks pieces on site,
+Dialogue: 0,0:00:10.36,0:00:10.71,Default,,0,0,0,,{\an5\pos(540,1390)}留言「八八八」
+Dialogue: 0,0:00:10.71,0:00:11.06,Secondary,,0,0,0,,{\an5\pos(540,1520)}and each comes with an authentication certificate.
+Dialogue: 0,0:00:10.71,0:00:11.06,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新翡翠圖冊畀你。
+Dialogue: 0,0:00:11.06,0:00:11.41,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “八八八” and I’ll send
+Dialogue: 0,0:00:11.06,0:00:11.41,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:11.41,0:00:11.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}you the latest jadeite catalogue.
+Dialogue: 0,0:00:11.41,0:00:11.76,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:11.76,0:00:12.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find beauty at Shihuaji.
+Dialogue: 0,0:00:11.76,0:00:12.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

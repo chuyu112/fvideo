@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Hong Kong girls,
+Dialogue: 0,0:00:00.00,0:00:00.92,Default,,0,0,0,,{\an5\pos(540,1390)}香港姊妹
+Dialogue: 0,0:00:01.10,0:00:01.95,Secondary,,0,0,0,,{\an5\pos(540,1520)}why do nine out of
+Dialogue: 0,0:00:01.10,0:00:01.95,Default,,0,0,0,,{\an5\pos(540,1390)}十個識貨嘅
+Dialogue: 0,0:00:01.95,0:00:03.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}ten jadeite lovers end up here?
+Dialogue: 0,0:00:01.95,0:00:03.20,Default,,0,0,0,,{\an5\pos(540,1390)}點解九個都嚟呢度！
+Dialogue: 0,0:00:03.88,0:00:05.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}One walk around Shihuaji
+Dialogue: 0,0:00:03.88,0:00:05.76,Default,,0,0,0,,{\an5\pos(540,1390)}我入拾花集珠寶行咗轉先明
+Dialogue: 0,0:00:05.96,0:00:08.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jewelry and I got it.
+Dialogue: 0,0:00:05.96,0:00:08.48,Default,,0,0,0,,{\an5\pos(540,1390)}成間展廳都係緬甸天然翡翠現貨
+Dialogue: 0,0:00:08.48,0:00:09.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}A whole showroom of
+Dialogue: 0,0:00:08.48,0:00:09.36,Default,,0,0,0,,{\an5\pos(540,1390)}幾千港幣起。
+Dialogue: 0,0:00:09.36,0:00:11.99,Secondary,,0,0,0,,{\an5\pos(540,1520)}natural Burmese jadeite in stock,
+Dialogue: 0,0:00:09.36,0:00:11.99,Default,,0,0,0,,{\an5\pos(540,1390)}顧問拎成盤同圈口手鐲畀我慢慢試
+Dialogue: 0,0:00:11.99,0:00:13.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}starting at a few thousand Hong Kong dollars.
+Dialogue: 0,0:00:11.99,0:00:13.22,Default,,0,0,0,,{\an5\pos(540,1390)}窗邊自然光一睇
+Dialogue: 0,0:00:13.22,0:00:14.45,Secondary,,0,0,0,,{\an5\pos(540,1520)}The advisor brought out a whole
+Dialogue: 0,0:00:13.22,0:00:14.45,Default,,0,0,0,,{\an5\pos(540,1390)}邊隻夠潤即刻知。
+Dialogue: 0,0:00:14.45,0:00:15.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}tray of bangles in my size,
+Dialogue: 0,0:00:14.45,0:00:15.86,Default,,0,0,0,,{\an5\pos(540,1390)}隻隻都有鑑定證書。
+Dialogue: 0,0:00:15.86,0:00:17.79,Secondary,,0,0,0,,{\an5\pos(540,1520)}and in the window light I could
+Dialogue: 0,0:00:15.86,0:00:17.79,Default,,0,0,0,,{\an5\pos(540,1390)}我仲揭咗本高清翡翠畫冊。
+Dialogue: 0,0:00:17.79,0:00:18.85,Secondary,,0,0,0,,{\an5\pos(540,1520)}see which ones had that soft glow.
+Dialogue: 0,0:00:17.79,0:00:18.85,Default,,0,0,0,,{\an5\pos(540,1390)}想睇最新現貨
+Dialogue: 0,0:00:18.85,0:00:19.55,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece came with an authentication certificate.
+Dialogue: 0,0:00:18.85,0:00:19.55,Default,,0,0,0,,{\an5\pos(540,1390)}留言「畫冊」
+Dialogue: 0,0:00:19.55,0:00:20.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}I flipped through the high-res jadeite catalog, too.
+Dialogue: 0,0:00:19.55,0:00:20.25,Default,,0,0,0,,{\an5\pos(540,1390)}我發畀你。
+Dialogue: 0,0:00:20.25,0:00:21.13,Secondary,,0,0,0,,{\an5\pos(540,1520)}Want to see what’s in stock?
+Dialogue: 0,0:00:20.25,0:00:21.13,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:21.13,0:00:21.83,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “畫冊” and I’ll send you the catalog.
+Dialogue: 0,0:00:21.13,0:00:21.83,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:21.83,0:00:22.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find a little beauty at Shihuaji.
+Dialogue: 0,0:00:21.83,0:00:22.36,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

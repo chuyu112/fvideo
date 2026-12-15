@@ -359,8 +359,11 @@ struct SettingsSheet: View {
                     )
                     .font(.caption.monospacedDigit())
                 }
-                Toggle("成片完成后自动导出 1080P 与中英双语字幕（SRT）", isOn: $draft.autoExportSubtitles)
+                Toggle("成片后自动保存独立字幕（ASS / SRT）", isOn: $draft.autoExportSubtitles)
                     .font(.caption)
+                Text("关闭后仍可下载草稿字幕。需要 1080P 无字幕底片时，在任务上点「另存 1080P」。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 Divider()
                 HStack(spacing: 8) {
                     Text("输出目录：\(vm.health.outputsDir.isEmpty ? "output/" : vm.health.outputsDir)")

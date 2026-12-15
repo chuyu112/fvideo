@@ -134,30 +134,13 @@ async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str]
                subtitle_zh_path=None, subtitle_en_path=None, subtitle_ass_path=None, subtitle_timing_source=None,
                subtitle_tracks=[])
     job.pop("draft_subtitles", None)
-    failures: list[str] = []
     copy = str(job.get("copywriting") or "").strip()
     script = Media.subtitle_script_for_region(job.get("region"))
     zh = Media.convert_chinese_script(copy, script)
     en = await _english(ctx, job, Media.segment_subtitle_text(zh)) if zh and any(Path(p).is_file() for p in paths) else ""
     for index, raw in enumerate(paths, start=1):
         src = Path(raw)
-        target = src.with_name(f"{src.stem}_1080p.mp4")
         track: dict[str, Any] = {"video_path": raw}
-        try:
-            if not src.is_file():
-                raise FileNotFoundError("原视频文件不存在")
-            result = await _process(
-                ctx, f"clean_master_{job['id']}_{index}", src, "export_clean_master", output_path=str(target),
-            )
-            if result.get("output_path") != str(target) or not target.is_file() or not target.stat().st_size:
-                raise OSError("转码没有返回有效文件")
-            job["clean_master_paths"].append(str(target))
-            track["clean_master_path"] = str(target)
-            if index == 1:
-                job["clean_master_path"] = str(target)
-        except Exception as exc:
-            logger.warning("Clean master failed for %s candidate %d", job["id"], index, exc_info=True)
-            failures.append(f"第 {index} 条底片导出失败，已保留原片（{str(exc)[:120]}）")
         if zh and src.is_file():
             try:
                 sidecars = await _captions(ctx, job, src, index, zh, en, script, first_speech if index == 1 else None)
@@ -168,8 +151,7 @@ async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str]
                 logger.warning("Could not write subtitle files for %s", job["id"], exc_info=True)
                 track["subtitle_error"] = "字幕写入失败，可在任务中重新下载"
         job["subtitle_tracks"].append(track)
-    job["clean_master_error"] = " · ".join(failures) or None
-    note = " · 已另存 1080P 无字幕底片" if not failures else " · 部分底片未导出，原片已保留"
+    note = ""
     if job["subtitle_ass_path"]:
         note += " · 已附 ASS 和中英 SRT" if job["subtitle_en_path"] else " · 已附 ASS 和中文 SRT"
     if any(t.get("subtitle_error") for t in job["subtitle_tracks"]):

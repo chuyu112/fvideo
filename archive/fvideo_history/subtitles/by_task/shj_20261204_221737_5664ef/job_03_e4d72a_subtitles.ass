@@ -1,0 +1,29 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.84,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣買翡翠還去專櫃喔？
+Dialogue: 0,0:00:01.84,0:00:03.50,Default,,0,0,0,,{\an5\pos(540,1390)}快看翡翠界奧特萊斯！
+Dialogue: 0,0:00:03.50,0:00:04.79,Default,,0,0,0,,{\an5\pos(540,1390)}就在拾花集珠寶
+Dialogue: 0,0:00:04.79,0:00:07.18,Default,,0,0,0,,{\an5\pos(540,1390)}人家是廣東源頭直營大展廳呢！
+Dialogue: 0,0:00:07.18,0:00:08.29,Default,,0,0,0,,{\an5\pos(540,1390)}少了中間差價
+Dialogue: 0,0:00:08.29,0:00:09.76,Default,,0,0,0,,{\an5\pos(540,1390)}專櫃買一件的預算
+Dialogue: 0,0:00:09.76,0:00:11.60,Default,,0,0,0,,{\an5\pos(540,1390)}來這裡居然能挑好幾件！
+Dialogue: 0,0:00:11.60,0:00:13.81,Default,,0,0,0,,{\an5\pos(540,1390)}滿盤高冰手鐲、平安扣跟蛋面
+Dialogue: 0,0:00:13.81,0:00:14.73,Default,,0,0,0,,{\an5\pos(540,1390)}水頭超清亮！
+Dialogue: 0,0:00:14.73,0:00:16.94,Default,,0,0,0,,{\an5\pos(540,1390)}剛開盒這支飄花手鐲超冰潤
+Dialogue: 0,0:00:16.94,0:00:19.71,Default,,0,0,0,,{\an5\pos(540,1390)}幾千塊新臺幣就能入手天然真翡翠！
+Dialogue: 0,0:00:19.71,0:00:22.10,Default,,0,0,0,,{\an5\pos(540,1390)}想看新款報價我免費發妳畫冊
+Dialogue: 0,0:00:22.10,0:00:23.39,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言八八八
+Dialogue: 0,0:00:23.39,0:00:24.31,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.31,0:00:25.05,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:25.05,0:00:25.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

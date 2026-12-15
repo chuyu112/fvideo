@@ -177,6 +177,8 @@ class StateStore:
         budget: dict[str, Any] | None = None,
         priority: int = 50,
         run_id: str | None = None,
+        *,
+        planned_only: bool = False,
     ) -> str:
         rid = run_id or f"run_{uuid.uuid4().hex[:12]}"
         now = utc_now()
@@ -190,8 +192,8 @@ class StateStore:
                 (
                     rid,
                     workflow,
-                    RunStatus.QUEUED.value,
-                    entry_node,
+                    RunStatus.DONE.value if planned_only else RunStatus.QUEUED.value,
+                    None if planned_only else entry_node,
                     priority,
                     json.dumps(initial_state, ensure_ascii=False),
                     json.dumps(budget or {}, ensure_ascii=False),
@@ -201,7 +203,8 @@ class StateStore:
                 ),
             )
             await db.commit()
-        await self.emit_trace(rid, "run_queued", detail={"workflow": workflow, "entry_node": entry_node})
+        await self.emit_trace(rid, "plan_ready" if planned_only else "run_queued",
+                              detail={"workflow": workflow, "entry_node": entry_node})
         return rid
 
     async def get_run(self, run_id: str) -> dict[str, Any] | None:

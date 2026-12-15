@@ -1,0 +1,44 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.58,0:00:03.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}A regular in Singapore
+Dialogue: 0,0:00:01.58,0:00:03.80,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡这位熟客刚戴上一只镯子
+Dialogue: 0,0:00:03.98,0:00:04.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}slipped on a bangle,
+Dialogue: 0,0:00:03.98,0:00:04.48,Default,,0,0,0,,{\an5\pos(540,1390)}低头一看
+Dialogue: 0,0:00:04.76,0:00:06.74,Secondary,,0,0,0,,{\an5\pos(540,1520)}then spotted dozens more in her size.
+Dialogue: 0,0:00:04.76,0:00:06.74,Default,,0,0,0,,{\an5\pos(540,1390)}盘里几十只居然都合她的圈口。
+Dialogue: 0,0:00:07.02,0:00:08.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom,
+Dialogue: 0,0:00:07.02,0:00:08.24,Default,,0,0,0,,{\an5\pos(540,1390)}在拾花集珠宝展厅
+Dialogue: 0,0:00:08.50,0:00:10.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}I took the natural Burmese jadeite
+Dialogue: 0,0:00:08.50,0:00:10.44,Default,,0,0,0,,{\an5\pos(540,1390)}我端着这盘缅甸天然翡翠到自
+Dialogue: 0,0:00:10.44,0:00:11.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}into daylight to compare texture and translucency.
+Dialogue: 0,0:00:10.44,0:00:11.82,Default,,0,0,0,,{\an5\pos(540,1390)}然光下看底子和通透。
+Dialogue: 0,0:00:12.00,0:00:13.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}Our advisor picked within her budget
+Dialogue: 0,0:00:12.00,0:00:13.70,Default,,0,0,0,,{\an5\pos(540,1390)}顾问按她几百新币的预算挑
+Dialogue: 0,0:00:14.02,0:00:15.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}of a few hundred Singapore dollars,
+Dialogue: 0,0:00:14.02,0:00:15.32,Default,,0,0,0,,{\an5\pos(540,1390)}她一戴就说显气色。
+Dialogue: 0,0:00:15.58,0:00:16.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}and she loved how it brightened her look.
+Dialogue: 0,0:00:15.58,0:00:16.14,Default,,0,0,0,,{\an5\pos(540,1390)}一物一证
+Dialogue: 0,0:00:16.14,0:00:16.49,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece has its own certificate,
+Dialogue: 0,0:00:16.14,0:00:16.49,Default,,0,0,0,,{\an5\pos(540,1390)}吊坠还能请驻场镶嵌师傅定制。
+Dialogue: 0,0:00:16.49,0:00:16.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}and our on-site jeweler can custom-set a pendant.
+Dialogue: 0,0:00:16.49,0:00:16.84,Default,,0,0,0,,{\an5\pos(540,1390)}狮城姐妹在底下留「新款」
+Dialogue: 0,0:00:16.84,0:00:17.19,Secondary,,0,0,0,,{\an5\pos(540,1520)}Lion City ladies,
+Dialogue: 0,0:00:16.84,0:00:17.19,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠画册。
+Dialogue: 0,0:00:17.19,0:00:17.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}comment ‘新款’ and I’ll send
+Dialogue: 0,0:00:17.19,0:00:17.54,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:17.54,0:00:17.89,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite lookbook.
+Dialogue: 0,0:00:17.54,0:00:17.89,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:17.89,0:00:18.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find beauty at Shihuaji.
+Dialogue: 0,0:00:17.89,0:00:18.24,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

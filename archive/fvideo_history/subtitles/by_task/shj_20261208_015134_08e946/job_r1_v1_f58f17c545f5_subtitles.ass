@@ -1,0 +1,32 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.62,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡买翡翠的姐妹
+Dialogue: 0,0:00:01.62,0:00:02.88,Default,,0,0,0,,{\an5\pos(540,1390)}我差点刷卡买贵！
+Dialogue: 0,0:00:02.88,0:00:04.49,Default,,0,0,0,,{\an5\pos(540,1390)}乌节路一对耳钉的钱
+Dialogue: 0,0:00:04.49,0:00:06.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝能挑两对。
+Dialogue: 0,0:00:06.11,0:00:07.73,Default,,0,0,0,,{\an5\pos(540,1390)}懂行朋友叫我先比价。
+Dialogue: 0,0:00:07.73,0:00:10.06,Default,,0,0,0,,{\an5\pos(540,1390)}我在展厅挑了两对成色相近的
+Dialogue: 0,0:00:10.06,0:00:11.68,Default,,0,0,0,,{\an5\pos(540,1390)}加起来刚好在预算内。
+Dialogue: 0,0:00:11.68,0:00:13.30,Default,,0,0,0,,{\an5\pos(540,1390)}试戴时对着自然光看
+Dialogue: 0,0:00:13.30,0:00:14.74,Default,,0,0,0,,{\an5\pos(540,1390)}左右两颗颜色很搭。
+Dialogue: 0,0:00:14.74,0:00:16.18,Default,,0,0,0,,{\an5\pos(540,1390)}我还核过鉴定证书
+Dialogue: 0,0:00:16.18,0:00:16.90,Default,,0,0,0,,{\an5\pos(540,1390)}放心推荐
+Dialogue: 0,0:00:16.90,0:00:18.33,Default,,0,0,0,,{\an5\pos(540,1390)}这就是拾花集珠宝。
+Dialogue: 0,0:00:18.33,0:00:20.13,Default,,0,0,0,,{\an5\pos(540,1390)}我们直营缅甸源头翡翠
+Dialogue: 0,0:00:20.13,0:00:21.93,Default,,0,0,0,,{\an5\pos(540,1390)}每对耳钉都用新币标价。
+Dialogue: 0,0:00:21.93,0:00:22.65,Default,,0,0,0,,{\an5\pos(540,1390)}留言「画册」
+Dialogue: 0,0:00:22.65,0:00:24.44,Default,,0,0,0,,{\an5\pos(540,1390)}免费发你最新翡翠画册。
+Dialogue: 0,0:00:24.44,0:00:25.34,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:25.34,0:00:26.06,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:26.06,0:00:26.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

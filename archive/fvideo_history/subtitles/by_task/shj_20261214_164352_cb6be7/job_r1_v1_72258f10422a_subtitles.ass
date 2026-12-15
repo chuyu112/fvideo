@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.71,Secondary,,0,0,0,,{\an5\pos(540,1520)}A Hong Kong regular wrapped
+Dialogue: 0,0:00:00.00,0:00:02.71,Default,,0,0,0,,{\an5\pos(540,1390)}香港有位熟客用紙巾包住個舊吊墜
+Dialogue: 0,0:00:02.71,0:00:04.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}her old pendant in a tissue,
+Dialogue: 0,0:00:02.71,0:00:04.70,Default,,0,0,0,,{\an5\pos(540,1390)}怕淨係換繩改扣冇人接。
+Dialogue: 0,0:00:04.70,0:00:06.83,Secondary,,0,0,0,,{\an5\pos(540,1520)}worried no one would just
+Dialogue: 0,0:00:04.70,0:00:06.83,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶嘅鑲嵌師傅照接
+Dialogue: 0,0:00:06.83,0:00:07.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}replace the cord and clasp.
+Dialogue: 0,0:00:06.83,0:00:07.90,Default,,0,0,0,,{\an5\pos(540,1390)}即場幫佢整。
+Dialogue: 0,0:00:07.90,0:00:09.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}The jeweler at Shihuaji
+Dialogue: 0,0:00:07.90,0:00:09.10,Default,,0,0,0,,{\an5\pos(540,1390)}展廳好闊落
+Dialogue: 0,0:00:09.10,0:00:11.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Jewelry fixed it right there.
+Dialogue: 0,0:00:09.10,0:00:11.60,Default,,0,0,0,,{\an5\pos(540,1390)}顧問按我手圍同預算拎貨畀我試。
+Dialogue: 0,0:00:11.60,0:00:13.19,Secondary,,0,0,0,,{\an5\pos(540,1520)}In the spacious showroom,
+Dialogue: 0,0:00:11.60,0:00:13.19,Default,,0,0,0,,{\an5\pos(540,1390)}隻冰種手鐲一戴上手
+Dialogue: 0,0:00:13.19,0:00:15.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}my advisor brought out pieces
+Dialogue: 0,0:00:13.19,0:00:15.30,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下睇個底真係幾透。
+Dialogue: 0,0:00:15.30,0:00:17.07,Secondary,,0,0,0,,{\an5\pos(540,1520)}in my size and budget.
+Dialogue: 0,0:00:15.30,0:00:17.07,Default,,0,0,0,,{\an5\pos(540,1390)}陽綠吊墜、平安扣都有
+Dialogue: 0,0:00:17.07,0:00:18.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}On my wrist,
+Dialogue: 0,0:00:17.07,0:00:18.30,Default,,0,0,0,,{\an5\pos(540,1390)}係緬甸天然翡翠
+Dialogue: 0,0:00:18.30,0:00:19.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}the icy bangle looked beautifully clear in daylight.
+Dialogue: 0,0:00:18.30,0:00:19.54,Default,,0,0,0,,{\an5\pos(540,1390)}件件有鑑定證書
+Dialogue: 0,0:00:19.54,0:00:20.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Bright-green pendants and peace discs too,
+Dialogue: 0,0:00:19.54,0:00:20.60,Default,,0,0,0,,{\an5\pos(540,1390)}幾千港幣起。
+Dialogue: 0,0:00:20.60,0:00:21.91,Secondary,,0,0,0,,{\an5\pos(540,1520)}all certified natural Burmese jadeite,
+Dialogue: 0,0:00:20.60,0:00:21.91,Default,,0,0,0,,{\an5\pos(540,1390)}想整舊玉定揀新貨
+Dialogue: 0,0:00:21.91,0:00:22.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}from a few thousand Hong Kong dollars.
+Dialogue: 0,0:00:21.91,0:00:22.90,Default,,0,0,0,,{\an5\pos(540,1390)}留言「翡翠」
+Dialogue: 0,0:00:22.90,0:00:24.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}For a repair or a new piece,
+Dialogue: 0,0:00:22.90,0:00:24.70,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新翡翠圖冊畀你。
+Dialogue: 0,0:00:24.70,0:00:25.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}comment “翡翠” and I’ll
+Dialogue: 0,0:00:24.70,0:00:25.58,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:25.58,0:00:26.29,Secondary,,0,0,0,,{\an5\pos(540,1520)}send our latest jadeite lookbook.
+Dialogue: 0,0:00:25.58,0:00:26.29,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:26.29,0:00:27.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry, where you find beauty.
+Dialogue: 0,0:00:26.29,0:00:27.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

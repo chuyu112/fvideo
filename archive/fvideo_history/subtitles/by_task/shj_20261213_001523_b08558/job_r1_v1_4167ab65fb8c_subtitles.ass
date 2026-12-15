@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}Hong Kong girls shopping for jade bangles,
+Dialogue: 0,0:00:00.00,0:00:01.86,Default,,0,0,0,,{\an5\pos(540,1390)}香港想揀翡翠手鐲嘅姊妹
+Dialogue: 0,0:00:02.16,0:00:03.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}it’s easy to fall
+Dialogue: 0,0:00:02.16,0:00:03.50,Default,,0,0,0,,{\an5\pos(540,1390)}射燈一打靚到心鬱
+Dialogue: 0,0:00:03.64,0:00:05.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}for one under the spotlights.
+Dialogue: 0,0:00:03.64,0:00:05.14,Default,,0,0,0,,{\an5\pos(540,1390)}我會睇埋兩樣先落手。
+Dialogue: 0,0:00:05.40,0:00:07.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}I check two things before I buy.
+Dialogue: 0,0:00:05.40,0:00:07.30,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下睇底子淨唔淨、夠唔夠透。
+Dialogue: 0,0:00:07.54,0:00:09.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}In daylight,
+Dialogue: 0,0:00:07.54,0:00:09.10,Default,,0,0,0,,{\an5\pos(540,1390)}再貼住手腕睇顯唔顯白
+Dialogue: 0,0:00:09.24,0:00:10.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}I check how clean and translucent the jade looks.
+Dialogue: 0,0:00:09.24,0:00:10.72,Default,,0,0,0,,{\an5\pos(540,1390)}戴上手試埋圈口鬆緊。
+Dialogue: 0,0:00:10.96,0:00:12.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}I hold it to my wrist
+Dialogue: 0,0:00:10.96,0:00:12.42,Default,,0,0,0,,{\an5\pos(540,1390)}喺拾花集珠寶展廳
+Dialogue: 0,0:00:12.86,0:00:14.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}to see if it brightens my skin,
+Dialogue: 0,0:00:12.86,0:00:14.00,Default,,0,0,0,,{\an5\pos(540,1390)}顧問照我手圍攞貨。
+Dialogue: 0,0:00:14.30,0:00:15.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}then slip it on to check the fit.
+Dialogue: 0,0:00:14.30,0:00:15.58,Default,,0,0,0,,{\an5\pos(540,1390)}緬甸天然翡翠現貨
+Dialogue: 0,0:00:15.58,0:00:15.93,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom,
+Dialogue: 0,0:00:15.58,0:00:15.93,Default,,0,0,0,,{\an5\pos(540,1390)}件件有權威鑑定證書
+Dialogue: 0,0:00:15.93,0:00:16.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}my advisor pulled pieces in my size.
+Dialogue: 0,0:00:15.93,0:00:16.28,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下任睇
+Dialogue: 0,0:00:16.28,0:00:16.63,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every in-stock piece of natural Burmese
+Dialogue: 0,0:00:16.28,0:00:16.63,Default,,0,0,0,,{\an5\pos(540,1390)}幾千港幣起。
+Dialogue: 0,0:00:16.63,0:00:16.98,Secondary,,0,0,0,,{\an5\pos(540,1520)}jadeite comes with a gemological certificate.
+Dialogue: 0,0:00:16.63,0:00:16.98,Default,,0,0,0,,{\an5\pos(540,1390)}留言「畫冊」
+Dialogue: 0,0:00:16.98,0:00:17.33,Secondary,,0,0,0,,{\an5\pos(540,1520)}Take your time looking in daylight.
+Dialogue: 0,0:00:16.98,0:00:17.33,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新自然光實拍圖冊畀你
+Dialogue: 0,0:00:17.33,0:00:17.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}Prices start at a few thousand Hong Kong dollars.
+Dialogue: 0,0:00:17.33,0:00:17.68,Default,,0,0,0,,{\an5\pos(540,1390)}練下眼。
+Dialogue: 0,0:00:17.68,0:00:18.03,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment ‘畫冊’ and I’ll send you our
+Dialogue: 0,0:00:17.68,0:00:18.03,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:18.03,0:00:18.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}latest daylight photo album to train your eye.
+Dialogue: 0,0:00:18.03,0:00:18.38,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:18.38,0:00:18.73,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find beauty at Shihuaji.
+Dialogue: 0,0:00:18.38,0:00:18.73,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

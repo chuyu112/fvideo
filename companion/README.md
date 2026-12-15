@@ -14,6 +14,6 @@ rsync -a --exclude='jade_lab/data/' --exclude='__pycache__/' "companion/jade vid
 
 ## 迁移到新电脑
 
-在新电脑上恢复原有的 `jade video` 资料目录，包括视频、`锦蝉母题`、`showroom_copy` 和 `jade_lab/data`。原片、逐帧截图、转写缓存、个人上传及任务数据保存在本机。只克隆本仓库无法恢复这些资料。
+在新电脑上恢复原有的 `jade video` 资料目录，包括视频、`锦蝉母题`、`showroom_copy` 和 `jade_lab/data`。[生成资料归档](../archive/fvideo_history/materials/jade_video/)保存已同步的拆解数据、逐帧样图和成果。相同图片的实际位置可查[文件映射](../archive/fvideo_history/materials/files.jsonl)。原片仍需从原电脑单独迁移。
 
 恢复后可在 `../jade video/jade_lab` 内执行 `python3 -m unittest discover -v` 核对 96 套参考和两个独立剪辑。详见[操作说明](<jade video/jade_lab/README.md>)和[地域化开场样稿](<jade video/jade_lab/成果/地域化开场试改/试拍方案.md>)。

@@ -1,0 +1,46 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}Ladies in Thailand,
+Dialogue: 0,0:00:00.00,0:00:00.94,Default,,0,0,0,,{\an5\pos(540,1390)}泰国的姐妹
+Dialogue: 0,0:00:00.94,0:00:02.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}guess where I’m trying on bangles?
+Dialogue: 0,0:00:00.94,0:00:02.44,Default,,0,0,0,,{\an5\pos(540,1390)}猜我在哪儿试镯子！
+Dialogue: 0,0:00:02.44,0:00:04.31,Secondary,,0,0,0,,{\an5\pos(540,1520)}I’m at the Shihuaji Jewelry showroom,
+Dialogue: 0,0:00:02.44,0:00:04.31,Default,,0,0,0,,{\an5\pos(540,1390)}这儿是拾花集珠宝展厅
+Dialogue: 0,0:00:04.31,0:00:06.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}with cases full of natural
+Dialogue: 0,0:00:04.31,0:00:06.56,Default,,0,0,0,,{\an5\pos(540,1390)}满柜都是缅甸天然翡翠现货
+Dialogue: 0,0:00:06.56,0:00:07.49,Secondary,,0,0,0,,{\an5\pos(540,1520)}Burmese jadeite ready to take home,
+Dialogue: 0,0:00:06.56,0:00:07.49,Default,,0,0,0,,{\an5\pos(540,1390)}几千泰铢起。
+Dialogue: 0,0:00:07.49,0:00:09.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}starting at a few thousand baht.
+Dialogue: 0,0:00:07.49,0:00:09.18,Default,,0,0,0,,{\an5\pos(540,1390)}手镯、吊坠都按种水摆。
+Dialogue: 0,0:00:09.18,0:00:10.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}Bangles and pendants are
+Dialogue: 0,0:00:09.18,0:00:10.86,Default,,0,0,0,,{\an5\pos(540,1390)}我试了只冰润的镯子
+Dialogue: 0,0:00:10.86,0:00:11.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}arranged by texture and translucency.
+Dialogue: 0,0:00:10.86,0:00:11.80,Default,,0,0,0,,{\an5\pos(540,1390)}往窗边一站
+Dialogue: 0,0:00:11.80,0:00:12.74,Secondary,,0,0,0,,{\an5\pos(540,1520)}I tried on an icy bangle,
+Dialogue: 0,0:00:11.80,0:00:12.74,Default,,0,0,0,,{\an5\pos(540,1390)}手还真显白。
+Dialogue: 0,0:00:12.74,0:00:14.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}and in the window light
+Dialogue: 0,0:00:12.74,0:00:14.61,Default,,0,0,0,,{\an5\pos(540,1390)}每件都有权威鉴定证书
+Dialogue: 0,0:00:14.61,0:00:15.73,Secondary,,0,0,0,,{\an5\pos(540,1520)}it really brightened my skin.
+Dialogue: 0,0:00:14.61,0:00:15.73,Default,,0,0,0,,{\an5\pos(540,1390)}当场就能核对。
+Dialogue: 0,0:00:15.73,0:00:16.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece has its own gemological
+Dialogue: 0,0:00:15.73,0:00:16.48,Default,,0,0,0,,{\an5\pos(540,1390)}留言「翡翠」
+Dialogue: 0,0:00:16.48,0:00:18.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}certificate you can check on the spot.
+Dialogue: 0,0:00:16.48,0:00:18.35,Default,,0,0,0,,{\an5\pos(540,1390)}花花发你最新翡翠图册。
+Dialogue: 0,0:00:18.35,0:00:19.29,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “翡翠” and I’ll send
+Dialogue: 0,0:00:18.35,0:00:19.29,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:19.29,0:00:20.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}you the latest jadeite lookbook.
+Dialogue: 0,0:00:19.29,0:00:20.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:20.04,0:00:20.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Find a little beauty at Shihuaji Jewelry.
+Dialogue: 0,0:00:20.04,0:00:20.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

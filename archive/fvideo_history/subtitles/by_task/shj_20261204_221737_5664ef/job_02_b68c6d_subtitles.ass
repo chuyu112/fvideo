@@ -1,0 +1,30 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.01,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣爆紅的翡翠界好市多
+Dialogue: 0,0:00:02.01,0:00:03.11,Default,,0,0,0,,{\an5\pos(540,1390)}你還沒逛過喔？
+Dialogue: 0,0:00:03.11,0:00:04.39,Default,,0,0,0,,{\an5\pos(540,1390)}就是拾花集珠寶
+Dialogue: 0,0:00:04.39,0:00:06.95,Default,,0,0,0,,{\an5\pos(540,1390)}廣東源頭直營超過三百坪大展廳。
+Dialogue: 0,0:00:06.95,0:00:09.33,Default,,0,0,0,,{\an5\pos(540,1390)}上萬件高水頭天然翡翠滿坑滿
+Dialogue: 0,0:00:09.33,0:00:10.06,Default,,0,0,0,,{\an5\pos(540,1390)}谷任你挑
+Dialogue: 0,0:00:10.06,0:00:12.25,Default,,0,0,0,,{\an5\pos(540,1390)}通通直接給產地一手批發價
+Dialogue: 0,0:00:12.25,0:00:13.71,Default,,0,0,0,,{\an5\pos(540,1390)}逛兩小時都逛不完！
+Dialogue: 0,0:00:13.71,0:00:15.54,Default,,0,0,0,,{\an5\pos(540,1390)}你看旁邊姊妹拍個不停
+Dialogue: 0,0:00:15.54,0:00:17.37,Default,,0,0,0,,{\an5\pos(540,1390)}划算到幾乎沒人空手走
+Dialogue: 0,0:00:17.37,0:00:19.57,Default,,0,0,0,,{\an5\pos(540,1390)}連我都忍不住收了好幾盒呢！
+Dialogue: 0,0:00:19.57,0:00:21.03,Default,,0,0,0,,{\an5\pos(540,1390)}想看整本新款畫冊
+Dialogue: 0,0:00:21.03,0:00:22.13,Default,,0,0,0,,{\an5\pos(540,1390)}我免費發給你！
+Dialogue: 0,0:00:22.13,0:00:23.41,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言六六六
+Dialogue: 0,0:00:23.41,0:00:24.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.32,0:00:25.05,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:25.05,0:00:25.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

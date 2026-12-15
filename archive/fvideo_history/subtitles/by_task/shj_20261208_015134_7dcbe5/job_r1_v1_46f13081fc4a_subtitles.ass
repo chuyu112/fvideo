@@ -1,0 +1,54 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.55,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shopping for jade bead strands in Singapore?
+Dialogue: 0,0:00:00.00,0:00:01.55,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡挑珠串的姐姐
+Dialogue: 0,0:00:01.55,0:00:02.75,Secondary,,0,0,0,,{\an5\pos(540,1520)}Store lighting can fool you.
+Dialogue: 0,0:00:01.55,0:00:02.75,Default,,0,0,0,,{\an5\pos(540,1390)}灯下容易看走眼。
+Dialogue: 0,0:00:02.75,0:00:03.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:02.75,0:00:03.61,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:03.61,0:00:04.98,Secondary,,0,0,0,,{\an5\pos(540,1520)}Burmese jadeite, direct from the source.
+Dialogue: 0,0:00:03.61,0:00:04.98,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸翡翠源头直营
+Dialogue: 0,0:00:04.98,0:00:06.01,Secondary,,0,0,0,,{\an5\pos(540,1520)}Real footage, with prices in SGD.
+Dialogue: 0,0:00:04.98,0:00:06.01,Default,,0,0,0,,{\an5\pos(540,1390)}实拍标新币价。
+Dialogue: 0,0:00:06.01,0:00:08.59,Secondary,,0,0,0,,{\an5\pos(540,1520)}We’ve specialized in jadeite in Sihui, Guangdong, for 20 years.
+Dialogue: 0,0:00:06.01,0:00:08.59,Default,,0,0,0,,{\an5\pos(540,1390)}公司在广东四会专业做翡翠二十年。
+Dialogue: 0,0:00:08.59,0:00:09.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}For a few hundred Singapore dollars,
+Dialogue: 0,0:00:08.59,0:00:09.28,Default,,0,0,0,,{\an5\pos(540,1390)}几百新币
+Dialogue: 0,0:00:09.28,0:00:11.51,Secondary,,0,0,0,,{\an5\pos(540,1520)}you can do better than Orchard Road counters
+Dialogue: 0,0:00:09.28,0:00:11.51,Default,,0,0,0,,{\an5\pos(540,1390)}能挑到比乌节路专柜同价款更
+Dialogue: 0,0:00:11.51,0:00:12.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}with more translucent natural jadeite at the same price.
+Dialogue: 0,0:00:11.51,0:00:12.54,Default,,0,0,0,,{\an5\pos(540,1390)}透的天然翡翠。
+Dialogue: 0,0:00:12.54,0:00:14.09,Secondary,,0,0,0,,{\an5\pos(540,1520)}Give the same strand a full turn by the window.
+Dialogue: 0,0:00:12.54,0:00:14.09,Default,,0,0,0,,{\an5\pos(540,1390)}同一串在窗边转一圈
+Dialogue: 0,0:00:14.09,0:00:16.15,Secondary,,0,0,0,,{\an5\pos(540,1520)}See how translucent each bead is and how the colors go together.
+Dialogue: 0,0:00:14.09,0:00:16.15,Default,,0,0,0,,{\an5\pos(540,1390)}看清每颗的透度和整串配色。
+Dialogue: 0,0:00:16.15,0:00:17.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every strand is filmed in natural light
+Dialogue: 0,0:00:16.15,0:00:17.35,Default,,0,0,0,,{\an5\pos(540,1390)}每串自然光实拍
+Dialogue: 0,0:00:17.35,0:00:18.55,Secondary,,0,0,0,,{\an5\pos(540,1520)}and comes with a certificate from a recognized gem lab.
+Dialogue: 0,0:00:17.35,0:00:18.55,Default,,0,0,0,,{\an5\pos(540,1390)}附权威鉴定证书。
+Dialogue: 0,0:00:18.55,0:00:20.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}A stylist helps you choose one-on-one within your budget.
+Dialogue: 0,0:00:18.55,0:00:20.44,Default,,0,0,0,,{\an5\pos(540,1390)}搭配师按预算一对一帮挑
+Dialogue: 0,0:00:20.44,0:00:21.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}Order online and get free delivery to your door.
+Dialogue: 0,0:00:20.44,0:00:21.82,Default,,0,0,0,,{\an5\pos(540,1390)}线上选好包邮到家。
+Dialogue: 0,0:00:21.82,0:00:22.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “Catalog”
+Dialogue: 0,0:00:21.82,0:00:22.50,Default,,0,0,0,,{\an5\pos(540,1390)}留言「画册」
+Dialogue: 0,0:00:22.50,0:00:24.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}and I’ll send you our latest jadeite catalog and prices.
+Dialogue: 0,0:00:22.50,0:00:24.56,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠画册和报价。
+Dialogue: 0,0:00:24.56,0:00:25.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:24.56,0:00:25.42,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:25.42,0:00:26.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji Jewelry,
+Dialogue: 0,0:00:25.42,0:00:26.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:26.11,0:00:26.63,Secondary,,0,0,0,,{\an5\pos(540,1520)}find something beautiful.
+Dialogue: 0,0:00:26.11,0:00:26.63,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

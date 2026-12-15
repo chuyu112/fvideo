@@ -1,0 +1,29 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.09,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡的姐姐
+Dialogue: 0,0:00:01.09,0:00:02.00,Default,,0,0,0,,{\an5\pos(540,1390)}挑翡翠手镯
+Dialogue: 0,0:00:02.00,0:00:03.81,Default,,0,0,0,,{\an5\pos(540,1390)}先别急着挑最绿的那只。
+Dialogue: 0,0:00:03.81,0:00:05.63,Default,,0,0,0,,{\an5\pos(540,1390)}我是拾花集珠宝的花花。
+Dialogue: 0,0:00:05.63,0:00:07.08,Default,,0,0,0,,{\an5\pos(540,1390)}来挑缅甸翡翠手镯
+Dialogue: 0,0:00:07.08,0:00:08.89,Default,,0,0,0,,{\an5\pos(540,1390)}我先帮你找合手的圈口。
+Dialogue: 0,0:00:08.89,0:00:09.80,Default,,0,0,0,,{\an5\pos(540,1390)}看中的两只
+Dialogue: 0,0:00:09.80,0:00:11.43,Default,,0,0,0,,{\an5\pos(540,1390)}拿到自然光下轮着戴
+Dialogue: 0,0:00:11.43,0:00:12.88,Default,,0,0,0,,{\an5\pos(540,1390)}哪只更衬你的肤色
+Dialogue: 0,0:00:12.88,0:00:13.79,Default,,0,0,0,,{\an5\pos(540,1390)}一看就知道。
+Dialogue: 0,0:00:13.79,0:00:14.52,Default,,0,0,0,,{\an5\pos(540,1390)}想先看款
+Dialogue: 0,0:00:14.52,0:00:15.79,Default,,0,0,0,,{\an5\pos(540,1390)}底下留个「六六六」
+Dialogue: 0,0:00:15.79,0:00:17.42,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠图册。
+Dialogue: 0,0:00:17.42,0:00:18.33,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:18.33,0:00:19.06,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:19.06,0:00:19.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

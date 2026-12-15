@@ -108,11 +108,6 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
         payload = req.payload
         calls.append(payload["operation"])
         src = Path(payload["file_path"])
-        if payload["operation"] == "export_clean_master":
-            if src == sources[1]:
-                raise OSError("local encoding failure")
-            Path(payload["output_path"]).write_bytes(b"master")
-            return CapabilityResult(provider="offline", data={"output_path": payload["output_path"]})
         assert payload["operation"] == "export_bilingual_srt"
         assert payload["asr_result"] == ({"segments": []} if src == sources[0] else None)
         second = 1 if src == sources[0] else 3
@@ -124,9 +119,10 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
 
     ctx = SimpleNamespace(executor=SimpleNamespace(execute=execute), run_id="run", state={"ratio": "9:16"}, budget={})
     await export_deliverables(ctx, job, [str(p) for p in sources], {"segments": []})
-    assert calls == ["export_clean_master", "export_bilingual_srt"] * 2
+    assert calls == ["export_bilingual_srt"] * 2
     assert all(src.read_bytes() == b"source" for src in sources)
-    assert job["clean_master_paths"] == [job["clean_master_path"]] and "第 2 条" in job["clean_master_error"]
+    assert not job["clean_master_paths"] and not job["clean_master_path"]
+    assert not list(tmp_path.glob("*1080p.mp4"))
     for track, sec in zip(job["subtitle_tracks"], (1, 3), strict=True):
         ass = Path(track["subtitle_ass_path"]).read_text()
         assert f"0:00:0{sec}.25" in ass and "手鐲" in ass and "A bright bangle." in ass

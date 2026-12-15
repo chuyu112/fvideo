@@ -1,6 +1,32 @@
 # FVideo 文案与生成记录
 
-截至 2026 年 12 月 15 日，按北京时间整理。正文完全相同的稿件在目录中合并，原始版本与任务关联保存在数据库导出里。
+2026 年 12 月 15 日合并了两台电脑的制作台记录和早期任务。合并时共 128 批，136 条任务。两批已停止的任务没有成稿，仅保留在数据库导出中。
+
+## 制作台历史与字幕
+
+以下是合并时的可读索引，按任务保留不同版本。点击地区可直接查看文案、分镜并下载独立字幕。
+
+| 地区 | 任务数 |
+| --- | ---: |
+| [新加坡](tasks/新加坡.md) | 55 |
+| [台湾](tasks/台湾.md) | 34 |
+| [香港](tasks/香港.md) | 33 |
+| [泰国](tasks/泰国.md) | 7 |
+| [日本](tasks/日本.md) | 3 |
+| [美国](tasks/美国.md) | 2 |
+| [越南](tasks/越南.md) | 2 |
+
+- [跨电脑同步清单](studio_sync.jsonl)包括有成稿的 126 批、136 条任务。[引用素材](studio_assets.jsonl)按批次和任务编号关联，引用本地相对路径和 SHA-256 校验值。
+- [任务字幕](subtitles/by_task/)包含 136 份 ASS、136 份中文 SRT 和 92 份英文 SRT。62 条沿用已有字幕时间轴，74 条采用预估时间轴。台湾和香港的中文字幕为繁体。没有英文译文时仅提供中文。
+- [本机原字幕](subtitles/studio_local/)和[导出示例](subtitles/samples/)单独保留。剪映可导入 ASS，具体字体和位置请在剪映中复核。
+- [素材目录](materials/)收录生成图片、参考音频、模板、生成参数、后期记录和视频拆解成果。[文件映射](materials/files.jsonl)保留来源、仓库内文件路径、大小和校验值。相同图片和音频复用已有文件。
+- [96 条拆解及改写](materials/jade_video/jade_lab/成果/)和[蜜雪冰城两个版本](materials/jade_video/jade_lab/成果/蜜雪冰城双版本/)保留为独立资料。视频文件、登录配置与无效测试素材不在归档中。
+
+制作台启动和刷新时自动读取同步清单。本机已有任务优先，导入项不会进入制作队列。点「重新生成」会得到独立的本机草稿，旧稿未改时提示原有风险，修改后按现有规则复核。正式生成仍需手动提交。详见[跨电脑使用说明](../../README.md)。
+
+## 首次归档的文案与分镜索引
+
+以下统计对应首次整理的文稿，按正文去重，含模型缓存、初稿和修订稿。新增的制作台任务请查看上方地区索引。
 
 ## 按地区读文案
 
@@ -41,16 +67,18 @@
 
 | 记录 | 内容 |
 | --- | --- |
-| [Studio 数据库](database/platform.sql) | 102 个批次、103 条任务、3,198 条运行事件、565 条缓存，以及任务状态、对话、修订和交付检查结果 |
-| [CopyBrain 数据库](database/copy_brain.sql) | 143 条文案、125 条参考片索引、125 条文案模式和 1 条迭代提案 |
+| [Studio 数据库](database/platform.sql) | 124 个批次、126 条任务、3,863 条运行事件、839 条缓存，以及任务状态、对话、修订和交付检查结果 |
+| [CopyBrain 数据库](database/copy_brain.sql) | 204 条文案、125 条参考片索引、125 条文案模式和 1 条迭代提案 |
 | [早期任务](app/manifest.json) | 4 个批次、10 条任务 |
-| [开场与骨架](app/skeleton_history.jsonl) | 162 条选题和开场记录 |
-| [导演台](app/director_messages.jsonl) | 6 条可见对话消息，含旧版记录 |
-| [配音](app/doubao_tts/history.json) · [配乐与音效](app/seed_scoring/history.json) · [后期提示词](app/audio_prompts.jsonl) | 54 条配音、5 条配乐与音效历史、180 份后期提示词 |
-| [字幕](subtitles/) | 126 份 SRT、23 份 ASS，按原任务目录保存 |
+| [开场与骨架](app/skeleton_history.jsonl) | 224 条选题和开场记录 |
+| [导演台](app/director_messages.jsonl) | 14 条可见对话消息，含旧版记录 |
+| [配音](app/doubao_tts/history.json) · [配乐与音效](app/seed_scoring/history.json) · [后期提示词](app/audio_prompts.jsonl) | 57 条配音、6 条配乐与音效历史、412 份后期提示词 |
+| [字幕](subtitles/) | 合并时共 382 份 SRT、161 份 ASS，含原始文件、示例和按任务导出版本 |
 | [生成进度](app/production_checkpoints.jsonl) · [恢复前状态](app/before_recovery.jsonl) | 28 份上传和生成进度记录，以及 10 条任务恢复前的状态差异 |
 | [穿搭](app/wardrobe.json) · [衣柜条目](app/wardrobe_catalog.json) · [货品使用记录](app/showcase_recent_usage.json) | 任务引用的穿搭、素材索引和最近使用的货品编号 |
 
 同一篇文案可能出现在多个来源。查看某次任务的完整记录时，可用条目中的批次编号在 Studio 的 runs 表查询，再通过 run_id 关联 traces 表。
 
 两份 SQL 均可用 SQLite 导入独立的空库。归档把项目根目录写为相对路径，临时目录用占位符表示。文件路径仅供溯源。归档只含文本，已省略登录配置、会话记忆快照和记忆修改摘要。
+
+合并时按批次编号、文案编号和素材文件哈希去重。重复键的不同版本另存于 [Studio 差异记录](database/platform.variants.jsonl)和 [CopyBrain 差异记录](database/copy_brain.variants.jsonl)。运行事件按批次保留，[事件编号映射](database/trace_ids.jsonl)记录本次重新分配的编号。数据库导出可用于离线核对，制作台只读取结构化清单，不会运行归档 SQL。

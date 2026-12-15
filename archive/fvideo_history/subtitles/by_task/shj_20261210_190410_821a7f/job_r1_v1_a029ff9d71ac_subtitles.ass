@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Hong Kong ladies,
+Dialogue: 0,0:00:00.00,0:00:00.92,Default,,0,0,0,,{\an5\pos(540,1390)}香港嘅姊妹
+Dialogue: 0,0:00:00.92,0:00:01.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}take that jade bangle out of
+Dialogue: 0,0:00:00.92,0:00:01.84,Default,,0,0,0,,{\an5\pos(540,1390)}揀翡翠手鐲
+Dialogue: 0,0:00:01.84,0:00:03.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}the spotlight for two more checks.
+Dialogue: 0,0:00:01.84,0:00:03.68,Default,,0,0,0,,{\an5\pos(540,1390)}射燈底睇完仲要睇兩樣。
+Dialogue: 0,0:00:03.68,0:00:05.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}By the window,
+Dialogue: 0,0:00:03.68,0:00:05.90,Default,,0,0,0,,{\an5\pos(540,1390)}借窗邊自然光睇水頭同膠感
+Dialogue: 0,0:00:05.90,0:00:07.37,Secondary,,0,0,0,,{\an5\pos(540,1520)}look for translucency,
+Dialogue: 0,0:00:05.90,0:00:07.37,Default,,0,0,0,,{\an5\pos(540,1390)}望下底子乾唔乾淨
+Dialogue: 0,0:00:07.37,0:00:09.77,Secondary,,0,0,0,,{\an5\pos(540,1520)}a soft glow and a clean base.
+Dialogue: 0,0:00:07.37,0:00:09.77,Default,,0,0,0,,{\an5\pos(540,1390)}再戴上手睇顯唔顯白、箍唔箍手。
+Dialogue: 0,0:00:09.77,0:00:11.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Try it on.
+Dialogue: 0,0:00:09.77,0:00:11.24,Default,,0,0,0,,{\an5\pos(540,1390)}嚟拾花集珠寶展廳
+Dialogue: 0,0:00:11.24,0:00:12.53,Secondary,,0,0,0,,{\an5\pos(540,1520)}Does it brighten your skin?
+Dialogue: 0,0:00:11.24,0:00:12.53,Default,,0,0,0,,{\an5\pos(540,1390)}我哋陪你逐隻試。
+Dialogue: 0,0:00:12.53,0:00:14.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Does it feel snug?
+Dialogue: 0,0:00:12.53,0:00:14.00,Default,,0,0,0,,{\an5\pos(540,1390)}緬甸天然翡翠現貨
+Dialogue: 0,0:00:14.00,0:00:15.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom,
+Dialogue: 0,0:00:14.00,0:00:15.66,Default,,0,0,0,,{\an5\pos(540,1390)}件件有權威鑑定證書
+Dialogue: 0,0:00:15.66,0:00:16.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}we’ll help you try them on one by one.
+Dialogue: 0,0:00:15.66,0:00:16.58,Default,,0,0,0,,{\an5\pos(540,1390)}幾千港幣起。
+Dialogue: 0,0:00:16.58,0:00:17.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}Our natural Burmese jadeite is in stock,
+Dialogue: 0,0:00:16.58,0:00:17.50,Default,,0,0,0,,{\an5\pos(540,1390)}留言「八八八」
+Dialogue: 0,0:00:17.50,0:00:19.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}certified,
+Dialogue: 0,0:00:17.50,0:00:19.90,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新自然光實拍圖冊畀你
+Dialogue: 0,0:00:19.90,0:00:20.45,Secondary,,0,0,0,,{\an5\pos(540,1520)}and starts at a few thousand Hong Kong dollars.
+Dialogue: 0,0:00:19.90,0:00:20.45,Default,,0,0,0,,{\an5\pos(540,1390)}練下眼。
+Dialogue: 0,0:00:20.45,0:00:21.37,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “eight eight eight” and I’ll send you
+Dialogue: 0,0:00:20.45,0:00:21.37,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:21.37,0:00:22.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest daylight photo catalogue to train your eye.
+Dialogue: 0,0:00:21.37,0:00:22.11,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:22.11,0:00:22.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find a little beauty at Shihuaji.
+Dialogue: 0,0:00:22.11,0:00:22.66,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

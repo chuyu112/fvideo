@@ -1,0 +1,22 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.88,Default,,0,0,0,,{\an5\pos(540,1390)}想找一个大气又舒服的周末去处？
+Dialogue: 0,0:00:02.88,0:00:04.12,Default,,0,0,0,,{\an5\pos(540,1390)}花花带你看看！
+Dialogue: 0,0:00:04.12,0:00:05.77,Default,,0,0,0,,{\an5\pos(540,1390)}外面门头吸睛高级
+Dialogue: 0,0:00:05.77,0:00:07.42,Default,,0,0,0,,{\an5\pos(540,1390)}里面大厅宽敞明亮
+Dialogue: 0,0:00:07.42,0:00:08.24,Default,,0,0,0,,{\an5\pos(540,1390)}冷气舒服
+Dialogue: 0,0:00:08.24,0:00:09.68,Default,,0,0,0,,{\an5\pos(540,1390)}随手拍都很好看。
+Dialogue: 0,0:00:09.68,0:00:11.54,Default,,0,0,0,,{\an5\pos(540,1390)}约上家人朋友一起来
+Dialogue: 0,0:00:11.54,0:00:12.57,Default,,0,0,0,,{\an5\pos(540,1390)}轻松有面子
+Dialogue: 0,0:00:12.57,0:00:13.60,Default,,0,0,0,,{\an5\pos(540,1390)}超值又很稳。

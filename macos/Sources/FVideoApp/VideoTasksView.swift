@@ -47,6 +47,7 @@ struct VideoTasksView: View {
     @ObservedObject var vm: AppViewModel
     @AppStorage("FVideo.taskTableLayout") private var showTable = false
     @State private var selectedTask: String?
+    @State private var copiedDraftID: String?
     @State private var deleting: TaskRow?
     @State private var confirmingSave: TaskRow?
     @State private var zoomedVideoPath: String?
@@ -55,8 +56,14 @@ struct VideoTasksView: View {
     private struct TaskRow: Identifiable {
         let run: BatchRecord
         let job: BatchJob
-        var id: String { job.id }
+        var id: String { run.isHistory ? "\(run.id)/\(job.id)" : job.id }
         var canStop: Bool { run.independentTask == true && run.isActive }
+        var historyVideo: String? {
+            guard let path = job.outputPath, !path.isEmpty,
+                  FileManager.default.fileExists(atPath: path) else { return nil }
+            return path
+        }
+        var historyLabel: String { historyVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
     }
 
     private struct TaskEdit {
@@ -147,11 +154,16 @@ struct VideoTasksView: View {
                 } else if showTable {
                     taskTable(rows)
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(rows) { row in taskCard(row) }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(spacing: 10) {
+                                ForEach(rows) { row in taskCard(row) }
+                            }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
+                        .onChange(of: copiedDraftID) { id in
+                            if let id { proxy.scrollTo(id, anchor: .top) }
+                        }
                     }
                 }
                 previewPane
@@ -246,11 +258,13 @@ struct VideoTasksView: View {
     }
 
     private func canDelete(_ row: TaskRow) -> Bool {
-        !vm.isPostEditing && !vm.regeneratingCopyJobIds.contains(row.id) && !vm.savingJobIds.contains(row.id)
+        !row.run.isHistory && !vm.isPostEditing && !vm.regeneratingCopyJobIds.contains(row.id) && !vm.savingJobIds.contains(row.id)
+            && !vm.exportingCleanMasters.contains("\(row.run.id)/\(row.job.id)")
             && (row.run.independentTask == true || row.run.jobs.count <= 1 || (!row.run.isActive && !row.job.isDrafting))
     }
 
     private func canReview(_ row: TaskRow) -> Bool {
+        guard !row.run.isHistory else { return false }
         let cur = editableJob(row)
         return !cur.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !cur.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -270,8 +284,12 @@ struct VideoTasksView: View {
                 }.width(min: 112, ideal: 210)
                 TableColumn("状态") { row in
                     HStack(spacing: 4) {
-                        Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
-                        if row.job.isScored {
+                        if row.run.isHistory {
+                            Text(row.historyLabel).font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                        } else {
+                            Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
+                        }
+                        if !row.run.isHistory && row.job.isScored {
                             Text("🎵已配乐")
                                 .font(.system(size: 9.5, weight: .bold))
                                 .padding(.horizontal, 5)
@@ -281,7 +299,7 @@ struct VideoTasksView: View {
                                 .clipShape(Capsule())
                         }
                     }
-                    .help(row.job.masterExportWarning ?? row.job.error ?? row.job.detail)
+                    .help(row.run.isHistory ? row.historyLabel : (row.job.masterExportWarning ?? row.job.error ?? row.job.detail))
                 }.width(min: 88, ideal: 118)
                 TableColumn("模型 / 参数") { row in
                     let settings = vm.videoSettings(for: row.run, job: editableJob(row))
@@ -302,7 +320,12 @@ struct VideoTasksView: View {
                 }.width(42)
                 TableColumn("操作") { row in
                     HStack(spacing: 7) {
-                        if vm.canSubmitSingleVideo(row.job, in: row.run) {
+                        if row.run.isHistory {
+                            if let path = row.historyVideo {
+                                Button("播放") { vm.playPreviewVideo(path: path) }
+                            }
+                            recreateButton(row)
+                        } else if vm.canSubmitSingleVideo(row.job, in: row.run) {
                             Button(row.job.status == "failed" ? "重试视频" : "生视频") {
                                 submitSingleVideo(row)
                             }
@@ -320,11 +343,13 @@ struct VideoTasksView: View {
                                 .foregroundColor(.pink)
                             }
                         }
-                        Button("编辑") {
+                        Button(row.run.isHistory ? "查看" : "编辑") {
                             selectedTask = selectedTask == row.id ? nil : row.id
                             vm.expandedJobIds.insert(row.id)
                         }
-                        CleanMasterMenu(job: row.job, compact: true)
+                        if !row.run.isHistory {
+                            CleanMasterButton(vm: vm, runId: row.run.id, job: row.job, compact: true)
+                        }
                         if row.job.canDownloadSubtitles {
                             SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: row.job, compact: true)
                                 .disabled(hasUnsavedEdits(row))
@@ -345,7 +370,7 @@ struct VideoTasksView: View {
                         }
                     }
                     .buttonStyle(.borderless)
-                }.width(min: 254, ideal: 303)
+                }.width(min: 284, ideal: 339)
             }
             if let row = rows.first(where: { $0.id == selectedTask }) {
                 ScrollView { taskCard(row) }
@@ -425,7 +450,86 @@ struct VideoTasksView: View {
         vm.currentBatch = run
     }
 
-    private func taskCard(_ row: TaskRow) -> some View {
+    private func recreateButton(_ row: TaskRow) -> some View {
+        let pending = vm.recreatingHistoryJobs.contains(row.id)
+        return Button(pending ? "复制中…" : "重新生成") {
+            Task {
+                guard let id = await vm.recreateHistoryJob(runId: row.run.id, jobId: row.job.id) else { return }
+                selectedTask = id
+                copiedDraftID = id
+            }
+        }
+        .disabled(pending || vm.isPostEditing)
+        .help("先复制为本机草稿，确认报价后再生成。复制不扣费。")
+    }
+
+    private func copyHistoryText(_ label: String, _ text: String) -> some View {
+        Button("复制\(label)") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        .buttonStyle(.link)
+    }
+
+    private func historyCard(_ row: TaskRow) -> some View {
+        let job = row.job
+        let expanded = vm.expandedJobIds.contains(row.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("#\(job.index) · \(job.region)").font(.caption.bold()).foregroundColor(.accentColor)
+                Text(job.title.isEmpty ? "未命名任务" : job.title).font(.subheadline.bold()).lineLimit(1)
+                Spacer()
+                if job.canDownloadSubtitles {
+                    SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job)
+                }
+                recreateButton(row).controlSize(.small)
+            }
+            HStack(spacing: 8) {
+                Label(row.historyLabel, systemImage: "clock.arrow.circlepath").fixedSize()
+                Text(row.run.formattedCreatedAt)
+                Text(row.run.videoParamSummary(durationOverride: job.duration)).lineLimit(1)
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+            if !job.copywriting.isEmpty {
+                Text(job.copywriting).font(.callout).lineLimit(expanded ? nil : 3).textSelection(.enabled)
+            }
+            HStack(spacing: 12) {
+                Button(expanded ? "收起" : "查看详情") {
+                    if expanded { vm.expandedJobIds.remove(row.id) } else { vm.expandedJobIds.insert(row.id) }
+                }.buttonStyle(.link)
+                if !job.copywriting.isEmpty { copyHistoryText("文案", job.copywriting) }
+                if !job.videoPrompt.isEmpty { copyHistoryText("提示词", job.videoPrompt) }
+                if let path = row.historyVideo {
+                    Button("播放") { vm.playPreviewVideo(path: path) }.buttonStyle(.link)
+                }
+            }
+            .font(.caption)
+            if expanded {
+                Divider()
+                if let en = job.englishCopywriting, !en.isEmpty {
+                    Text(en).font(.callout).textSelection(.enabled)
+                }
+                if !job.videoPrompt.isEmpty {
+                    Text("视频提示词").font(.caption.bold()).foregroundColor(.secondary)
+                    Text(job.videoPrompt).font(.caption.monospaced()).textSelection(.enabled)
+                }
+                if let error = job.error, !error.isEmpty {
+                    Text(error).font(.caption).foregroundColor(.orange).textSelection(.enabled)
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(NSColor.controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08)))
+    }
+
+    @ViewBuilder private func taskCard(_ row: TaskRow) -> some View {
+        if row.run.isHistory { historyCard(row) } else { localTaskCard(row) }
+    }
+
+    private func localTaskCard(_ row: TaskRow) -> some View {
         let job = editableJob(row)
         let settings = vm.videoSettings(for: row.run, job: job)
         let spec = vm.models.first(where: { $0.id == settings.modelId }) ?? vm.currentModelSpec
@@ -443,6 +547,7 @@ struct VideoTasksView: View {
             copyMetaBadge: row.run.copyModelSummary,
             creditMetaBadge: vm.jobCreditBadge(job, in: row.run),
             subtitleDownload: SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job),
+            cleanMasterButton: CleanMasterButton(vm: vm, runId: row.run.id, job: job),
             managedPrefix: submitted ? nil : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix),
             referenceSnapshot: submitted ? vm.referenceSummary(for: job, in: settings) : nil,
             referenceEstimate: offer.map {
@@ -644,6 +749,7 @@ private struct JobCardView: View {
     let copyMetaBadge: String
     let creditMetaBadge: String
     let subtitleDownload: SubtitleDownloadMenu
+    let cleanMasterButton: CleanMasterButton
     // Keep historical prompts intact. On a draft, sync the read-only first line
     // with the current offer without marking the user's script as edited.
     let managedPrefix: String?
@@ -766,7 +872,7 @@ private struct JobCardView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
-                CleanMasterMenu(job: job)
+                cleanMasterButton
                 if job.canDownloadSubtitles {
                     subtitleDownload
                         .disabled(hasUnsavedChanges || isSaving)
@@ -1304,43 +1410,36 @@ private struct JobCardView: View {
 
 // MARK: - Local video and subtitle files
 
-private struct CleanMasterFiles {
-    let masters: [URL]
-    let sources: [URL]
-
-    init(job: BatchJob) {
-        // Older jobs may have only output_path. It can point at a subtitled edit.
-        masters = Self.existing((job.cleanMasterPaths ?? []) + [job.cleanMasterPath].compactMap { $0 })
-        guard !masters.isEmpty || job.masterExportWarning != nil else { sources = []; return }
-        let originals = job.sourceVideoPaths ?? []
-        let fallback = [job.originalOutputPath ?? job.outputPath].compactMap { $0 }
-        let available = Self.existing(originals.isEmpty ? fallback : originals)
-        sources = available.filter { [masters] in !masters.contains($0) }
-    }
-
-    static func existing(_ paths: [String]) -> [URL] {
-        var seen: Set<URL> = []
-        return paths.compactMap { path in
-            guard !path.isEmpty else { return nil }
-            let file = URL(fileURLWithPath: path).standardizedFileURL
-            var isDirectory: ObjCBool = false
-            guard seen.insert(file).inserted,
-                  FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
-                  !isDirectory.boolValue else { return nil }
-            return file
-        }
-    }
-}
-
-private struct CleanMasterMenu: View {
+private struct CleanMasterButton: View {
+    @ObservedObject var vm: AppViewModel
+    let runId: String
     let job: BatchJob
     var compact = false
 
     var body: some View {
         let files = CleanMasterFiles(job: job)
-        if !files.masters.isEmpty || !files.sources.isEmpty {
-            let title = files.masters.isEmpty ? "原片" : "1080P 底片"
-            Menu {
+        if job.status == "done" && (files.sourceCount > 0 || !files.masters.isEmpty) {
+            let busy = vm.exportingCleanMasters.contains("\(runId)/\(job.id)")
+            let title = busy ? "另存中…" : (files.isComplete ? "1080P 底片" : "另存 1080P")
+            Button {
+                Task {
+                    await vm.showOrExportCleanMaster(runId: runId, jobId: job.id, allowExport: !files.isComplete)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    if busy {
+                        ProgressView().controlSize(.mini)
+                    } else if !compact {
+                        Image(systemName: files.isComplete ? "film" : "square.and.arrow.down")
+                    }
+                    Text(title).font(.caption.bold())
+                }
+            }
+            .controlSize(.small)
+            .fixedSize()
+            .disabled(busy)
+            .help(files.isComplete ? "在 Finder 中显示已保存的 1080P 底片。右键可定位原片。" : "按原帧率另存 1080P 无字幕底片，保留原片。仅在本机转码。")
+            .contextMenu {
                 ForEach(files.masters, id: \.self) { file in
                     Button("1080P 无字幕底片 · \(file.lastPathComponent)") {
                         NSWorkspace.shared.activateFileViewerSelecting([file])
@@ -1352,16 +1451,7 @@ private struct CleanMasterMenu: View {
                         NSWorkspace.shared.activateFileViewerSelecting([file])
                     }
                 }
-            } label: {
-                if compact {
-                    Image(systemName: "film").accessibilityLabel(title)
-                } else {
-                    Label(title, systemImage: "film").font(.caption.bold())
-                }
             }
-            .fixedSize()
-            .controlSize(.small)
-            .help(files.masters.isEmpty ? "在 Finder 中显示原片" : "在 Finder 中显示 1080P 无字幕底片或原片")
         }
     }
 }

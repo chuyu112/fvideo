@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}In Hong Kong,
+Dialogue: 0,0:00:00.00,0:00:01.64,Default,,0,0,0,,{\an5\pos(540,1390)}香港買天然翡翠手鐲
+Dialogue: 0,0:00:01.64,0:00:03.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}however clear a natural jadeite
+Dialogue: 0,0:00:01.64,0:00:03.46,Default,,0,0,0,,{\an5\pos(540,1390)}櫃檯射燈打到隻鐲幾透
+Dialogue: 0,0:00:03.46,0:00:05.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}bangle looks under the spotlights,
+Dialogue: 0,0:00:03.46,0:00:05.10,Default,,0,0,0,,{\an5\pos(540,1390)}我都會睇埋兩樣先。
+Dialogue: 0,0:00:05.10,0:00:06.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}I always check two things.
+Dialogue: 0,0:00:05.10,0:00:06.80,Default,,0,0,0,,{\an5\pos(540,1390)}攞隻高冰喺自然光下睇
+Dialogue: 0,0:00:06.80,0:00:08.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}I hold an icy jadeite bangle in daylight
+Dialogue: 0,0:00:06.80,0:00:08.50,Default,,0,0,0,,{\an5\pos(540,1390)}底子清唔清、透唔透。
+Dialogue: 0,0:00:08.50,0:00:10.11,Secondary,,0,0,0,,{\an5\pos(540,1520)}to see how clean and translucent it is.
+Dialogue: 0,0:00:08.50,0:00:10.11,Default,,0,0,0,,{\an5\pos(540,1390)}再貼手腕睇顯唔顯白
+Dialogue: 0,0:00:10.11,0:00:11.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}Then I hold it against
+Dialogue: 0,0:00:10.11,0:00:11.90,Default,,0,0,0,,{\an5\pos(540,1390)}戴上手試吓箍唔箍手。
+Dialogue: 0,0:00:11.90,0:00:13.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}my wrist to see if it
+Dialogue: 0,0:00:11.90,0:00:13.40,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶展廳嘅
+Dialogue: 0,0:00:13.40,0:00:14.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}brightens my skin and slip
+Dialogue: 0,0:00:13.40,0:00:14.90,Default,,0,0,0,,{\an5\pos(540,1390)}緬甸天然現貨
+Dialogue: 0,0:00:14.90,0:00:16.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}it on to check the fit.
+Dialogue: 0,0:00:14.90,0:00:16.20,Default,,0,0,0,,{\an5\pos(540,1390)}件件都可以咁睇
+Dialogue: 0,0:00:16.20,0:00:17.39,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji Jewelry,
+Dialogue: 0,0:00:16.20,0:00:17.39,Default,,0,0,0,,{\an5\pos(540,1390)}有權威鑑定證書
+Dialogue: 0,0:00:17.39,0:00:18.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}you can inspect every piece
+Dialogue: 0,0:00:17.39,0:00:18.40,Default,,0,0,0,,{\an5\pos(540,1390)}源頭直營價。
+Dialogue: 0,0:00:18.40,0:00:19.33,Secondary,,0,0,0,,{\an5\pos(540,1520)}of natural Burmese jadeite this way,
+Dialogue: 0,0:00:18.40,0:00:19.33,Default,,0,0,0,,{\an5\pos(540,1390)}留言「畫冊」
+Dialogue: 0,0:00:19.33,0:00:21.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}with trusted lab certificates and direct-from-source pricing.
+Dialogue: 0,0:00:19.33,0:00:21.80,Default,,0,0,0,,{\an5\pos(540,1390)}我發最新自然光實拍翡翠圖冊畀你。
+Dialogue: 0,0:00:21.80,0:00:22.65,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “畫冊” and I’ll send you the
+Dialogue: 0,0:00:21.80,0:00:22.65,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:22.65,0:00:23.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}latest catalog of jadeite photographed in daylight.
+Dialogue: 0,0:00:22.65,0:00:23.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:23.32,0:00:24.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:23.32,0:00:24.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

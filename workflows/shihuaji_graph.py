@@ -49,6 +49,7 @@ from workflows.shihuaji import (
     narrative_job_id,
     plan_narrative_batch,
     ready_copy_issues,
+    unchanged_replay,
 )
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
@@ -661,7 +662,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 if issue := spoken_issue(job, profile):
                     job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
                     continue
-                job["video_prompt"] = ensure_mandarin_voice(str(job.get("video_prompt") or ""), profile)
+                if not unchanged_replay(ctx.state, job):
+                    job["video_prompt"] = ensure_mandarin_voice(str(job.get("video_prompt") or ""), profile)
             valid_jobs.append(job)
         if len(valid_jobs) != len(jobs):
             await checkpoint()
@@ -1041,7 +1043,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
             raw_job_dur = int(job.get("duration") or batch_duration)
             job_duration = max(model_min_dur, min(model_max_dur, raw_job_dur))
             job["duration"] = job_duration
-            final_prompt = normalize_prompt_audio_mentions(
+            replay = unchanged_replay(ctx.state, job)
+            final_prompt = libtv_reference.clean_prompt(job["video_prompt"]) if replay else normalize_prompt_audio_mentions(
                 sync_prompt_duration_spec(
                     libtv_reference.clean_prompt(str(job.get("video_prompt") or "")), job_duration,
                 ),
@@ -1076,7 +1079,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     )
                     for node in find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
                 )
-                if not has_cloud_ckpt:
+                if not has_cloud_ckpt and not replay:
                     if job.get("skeleton_id") or job.get("copy_review_pending"):
                         issues = ready_copy_issues(job)
                     else:
@@ -1210,7 +1213,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     except (TypeError, ValueError, OverflowError):
                         pass  # Keep the estimate if a provider reports an invalid charge.
 
-                    job["source_video_paths"] = list(produced_paths)
+                    original_paths = list(produced_paths)
                     if normalize_loudness:
                         norm_paths: list[str] = []
                         for p_idx, src_p in enumerate(produced_paths, start=1):
@@ -1317,9 +1320,14 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         job["output_paths"] = passed_paths
                         job["gate_check"] = first_passed_report
 
-                        job.update(progress=95, detail="正在本机另存 1080P 无字幕底片和独立字幕…")
-                        await checkpoint()
-                        srt_note = await export_deliverables(ctx, job, passed_paths, None)
+                        job["source_video_paths"] = [
+                            path for path, gate in zip(original_paths, gate_checks, strict=True) if gate["passed"]
+                        ]
+                        srt_note = ""
+                        if settings.get("auto_export_subtitles", True):
+                            job.update(progress=95, detail="正在本机导出独立字幕…")
+                            await checkpoint()
+                            srt_note = await export_deliverables(ctx, job, passed_paths, None)
                         job["status"] = "done"
                         job["progress"] = 100
                         if first_passed_report and first_passed_report.get("loudness_repair"):

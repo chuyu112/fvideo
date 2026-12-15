@@ -1,0 +1,28 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.94,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣的姐姐
+Dialogue: 0,0:00:00.94,0:00:02.44,Default,,0,0,0,,{\an5\pos(540,1390)}妳平常愛穿白襯衫
+Dialogue: 0,0:00:02.44,0:00:04.31,Default,,0,0,0,,{\an5\pos(540,1390)}挑翡翠那天就穿那件來。
+Dialogue: 0,0:00:04.31,0:00:06.18,Default,,0,0,0,,{\an5\pos(540,1390)}我是拾花集珠寶的花花。
+Dialogue: 0,0:00:06.18,0:00:06.74,Default,,0,0,0,,{\an5\pos(540,1390)}到展廳
+Dialogue: 0,0:00:06.74,0:00:09.55,Default,,0,0,0,,{\an5\pos(540,1390)}我拿兩個緬甸翡翠小墜給妳換著戴。
+Dialogue: 0,0:00:09.55,0:00:11.42,Default,,0,0,0,,{\an5\pos(540,1390)}淡綠的配白襯衫很清爽
+Dialogue: 0,0:00:11.42,0:00:12.36,Default,,0,0,0,,{\an5\pos(540,1390)}換成深綠的
+Dialogue: 0,0:00:12.36,0:00:14.42,Default,,0,0,0,,{\an5\pos(540,1390)}隔幾步都看得見那一點綠。
+Dialogue: 0,0:00:14.42,0:00:15.36,Default,,0,0,0,,{\an5\pos(540,1390)}想先看款式
+Dialogue: 0,0:00:15.36,0:00:16.48,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言「圖冊」
+Dialogue: 0,0:00:16.48,0:00:18.35,Default,,0,0,0,,{\an5\pos(540,1390)}我發妳最新的翡翠圖冊。
+Dialogue: 0,0:00:18.35,0:00:19.29,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:19.29,0:00:20.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:20.04,0:00:20.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

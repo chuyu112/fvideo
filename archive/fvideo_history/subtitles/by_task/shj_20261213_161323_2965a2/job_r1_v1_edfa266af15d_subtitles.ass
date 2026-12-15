@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.46,0:00:03.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom in Taiwan,
+Dialogue: 0,0:00:01.46,0:00:03.10,Default,,0,0,0,,{\an5\pos(540,1390)}在臺灣的拾花集珠寶展廳
+Dialogue: 0,0:00:03.22,0:00:04.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}I picked deep green first.
+Dialogue: 0,0:00:03.22,0:00:04.30,Default,,0,0,0,,{\an5\pos(540,1390)}我先挑了深綠手鐲
+Dialogue: 0,0:00:04.42,0:00:05.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}One try-on and I wanted the pale green.
+Dialogue: 0,0:00:04.42,0:00:05.64,Default,,0,0,0,,{\an5\pos(540,1390)}一戴上卻想換淡綠。
+Dialogue: 0,0:00:05.80,0:00:07.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}I held both natural
+Dialogue: 0,0:00:05.80,0:00:07.64,Default,,0,0,0,,{\an5\pos(540,1390)}我把兩只緬甸天然翡翠手鐲放
+Dialogue: 0,0:00:07.64,0:00:08.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}Burmese jadeite bangles in daylight.
+Dialogue: 0,0:00:07.64,0:00:08.54,Default,,0,0,0,,{\an5\pos(540,1390)}到自然光下看
+Dialogue: 0,0:00:08.78,0:00:09.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}The deep green made my hand look fairer.
+Dialogue: 0,0:00:08.78,0:00:09.76,Default,,0,0,0,,{\an5\pos(540,1390)}深綠顯手白
+Dialogue: 0,0:00:09.96,0:00:10.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}The pale green was
+Dialogue: 0,0:00:09.96,0:00:10.64,Default,,0,0,0,,{\an5\pos(540,1390)}淡綠底子透
+Dialogue: 0,0:00:20.72,0:00:21.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}translucent and looked softer on.
+Dialogue: 0,0:00:20.72,0:00:21.00,Default,,0,0,0,,{\an5\pos(540,1390)}戴起來更柔和。
+Dialogue: 0,0:00:21.00,0:00:21.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}A guest tried them
+Dialogue: 0,0:00:21.00,0:00:21.28,Default,,0,0,0,,{\an5\pos(540,1390)}有位客人在茶臺喝著茶試戴
+Dialogue: 0,0:00:21.28,0:00:21.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}on over tea and said
+Dialogue: 0,0:00:21.28,0:00:21.56,Default,,0,0,0,,{\an5\pos(540,1390)}說淡綠配她的白襯衫剛好。
+Dialogue: 0,0:00:21.56,0:00:21.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}the pale green went
+Dialogue: 0,0:00:21.56,0:00:21.84,Default,,0,0,0,,{\an5\pos(540,1390)}每隻都有自己的鑑定證書。
+Dialogue: 0,0:00:21.84,0:00:22.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}perfectly with her white shirt.
+Dialogue: 0,0:00:21.84,0:00:22.12,Default,,0,0,0,,{\an5\pos(540,1390)}想照膚色和圈口挑
+Dialogue: 0,0:00:22.12,0:00:22.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each bangle has its own gemological certificate.
+Dialogue: 0,0:00:22.12,0:00:22.40,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言加一
+Dialogue: 0,0:00:22.40,0:00:22.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}Looking for a shade and size that suit you?
+Dialogue: 0,0:00:22.40,0:00:22.68,Default,,0,0,0,,{\an5\pos(540,1390)}我發妳最新翡翠圖冊。
+Dialogue: 0,0:00:22.68,0:00:23.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “加一” and I’ll send
+Dialogue: 0,0:00:22.68,0:00:23.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:23.54,0:00:24.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite catalog.
+Dialogue: 0,0:00:23.54,0:00:24.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:24.20,0:00:24.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find a little beauty at Shihuaji.
+Dialogue: 0,0:00:24.20,0:00:24.68,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

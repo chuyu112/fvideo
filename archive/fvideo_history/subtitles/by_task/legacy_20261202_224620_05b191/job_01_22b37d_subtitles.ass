@@ -1,0 +1,32 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.49,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣愛玉姊妹
+Dialogue: 0,0:00:01.49,0:00:02.73,Default,,0,0,0,,{\an5\pos(540,1390)}這家藏很深
+Dialogue: 0,0:00:02.73,0:00:04.22,Default,,0,0,0,,{\an5\pos(540,1390)}廣東源頭直營
+Dialogue: 0,0:00:04.22,0:00:05.96,Default,,0,0,0,,{\an5\pos(540,1390)}展廳超過三百坪
+Dialogue: 0,0:00:05.96,0:00:07.46,Default,,0,0,0,,{\an5\pos(540,1390)}滿盤天然翡翠
+Dialogue: 0,0:00:07.46,0:00:08.95,Default,,0,0,0,,{\an5\pos(540,1390)}自然光看水頭
+Dialogue: 0,0:00:08.95,0:00:10.19,Default,,0,0,0,,{\an5\pos(540,1390)}真的很清亮
+Dialogue: 0,0:00:10.19,0:00:11.68,Default,,0,0,0,,{\an5\pos(540,1390)}幾千塊新臺幣
+Dialogue: 0,0:00:11.68,0:00:12.92,Default,,0,0,0,,{\an5\pos(540,1390)}也有得挑喔
+Dialogue: 0,0:00:12.92,0:00:14.42,Default,,0,0,0,,{\an5\pos(540,1390)}少了專櫃差價
+Dialogue: 0,0:00:14.42,0:00:15.41,Default,,0,0,0,,{\an5\pos(540,1390)}一件也是
+Dialogue: 0,0:00:15.41,0:00:16.65,Default,,0,0,0,,{\an5\pos(540,1390)}產地批發價
+Dialogue: 0,0:00:16.65,0:00:18.14,Default,,0,0,0,,{\an5\pos(540,1390)}還附權威證書
+Dialogue: 0,0:00:18.14,0:00:19.64,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言翡翠
+Dialogue: 0,0:00:19.64,0:00:21.38,Default,,0,0,0,,{\an5\pos(540,1390)}免費傳最新畫冊
+Dialogue: 0,0:00:21.38,0:00:22.62,Default,,0,0,0,,{\an5\pos(540,1390)}跟報價目錄
+Dialogue: 0,0:00:22.62,0:00:23.86,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:23.86,0:00:24.85,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:24.85,0:00:25.60,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。

@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,文悦新青年体 (非商用) W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,3.5,0,5,140,140,0,1
+Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.90,0:00:02.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}Here in Singapore,
+Dialogue: 0,0:00:00.90,0:00:02.64,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡这位客人挑手镯
+Dialogue: 0,0:00:02.64,0:00:04.02,Secondary,,0,0,0,,{\an5\pos(540,1520)}the pale green bangle caught her eye first.
+Dialogue: 0,0:00:02.64,0:00:04.02,Default,,0,0,0,,{\an5\pos(540,1390)}盘里一眼相中浅绿
+Dialogue: 0,0:00:04.02,0:00:06.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}Once she tried both on,
+Dialogue: 0,0:00:04.02,0:00:06.80,Default,,0,0,0,,{\an5\pos(540,1390)}戴上手最舍不得摘的却是浓绿那只。
+Dialogue: 0,0:00:06.80,0:00:08.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}she wanted to keep the deep green on.
+Dialogue: 0,0:00:06.80,0:00:08.60,Default,,0,0,0,,{\an5\pos(540,1390)}两只都是缅甸天然翡翠
+Dialogue: 0,0:00:08.60,0:00:10.27,Secondary,,0,0,0,,{\an5\pos(540,1520)}Both are natural Burmese jadeite.
+Dialogue: 0,0:00:08.60,0:00:10.27,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:10.27,0:00:10.93,Secondary,,0,0,0,,{\an5\pos(540,1520)}Daylight brings out their texture and translucency.
+Dialogue: 0,0:00:10.27,0:00:10.93,Default,,0,0,0,,{\an5\pos(540,1390)}浅绿清亮
+Dialogue: 0,0:00:10.93,0:00:11.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Pale green looks delicate on the wrist.
+Dialogue: 0,0:00:10.93,0:00:11.60,Default,,0,0,0,,{\an5\pos(540,1390)}上手秀气
+Dialogue: 0,0:00:11.60,0:00:12.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Deep green has a richer tone.
+Dialogue: 0,0:00:11.60,0:00:12.60,Default,,0,0,0,,{\an5\pos(540,1390)}浓绿更饱满。
+Dialogue: 0,0:00:12.60,0:00:14.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom,
+Dialogue: 0,0:00:12.60,0:00:14.50,Default,,0,0,0,,{\an5\pos(540,1390)}在狮城的拾花集珠宝展厅
+Dialogue: 0,0:00:14.50,0:00:16.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}she said the deep
+Dialogue: 0,0:00:14.50,0:00:16.40,Default,,0,0,0,,{\an5\pos(540,1390)}她试完就说浓绿显气色。
+Dialogue: 0,0:00:16.40,0:00:17.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}green made her hands glow.
+Dialogue: 0,0:00:16.40,0:00:17.08,Default,,0,0,0,,{\an5\pos(540,1390)}一物一证
+Dialogue: 0,0:00:17.08,0:00:19.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each bangle comes with its own
+Dialogue: 0,0:00:17.08,0:00:19.30,Default,,0,0,0,,{\an5\pos(540,1390)}镯子和鉴定证书当场就能对。
+Dialogue: 0,0:00:19.30,0:00:20.61,Secondary,,0,0,0,,{\an5\pos(540,1520)}certificate you can check on the spot.
+Dialogue: 0,0:00:19.30,0:00:20.61,Default,,0,0,0,,{\an5\pos(540,1390)}想按肤色和圈口挑？
+Dialogue: 0,0:00:20.61,0:00:21.49,Secondary,,0,0,0,,{\an5\pos(540,1520)}Want a bangle that suits your
+Dialogue: 0,0:00:20.61,0:00:21.49,Default,,0,0,0,,{\an5\pos(540,1390)}留言「图册」
+Dialogue: 0,0:00:21.49,0:00:22.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}skin tone and fits your wrist?
+Dialogue: 0,0:00:21.49,0:00:22.80,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册。
+Dialogue: 0,0:00:22.80,0:00:23.65,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment “图册” and I’ll send
+Dialogue: 0,0:00:22.80,0:00:23.65,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:23.65,0:00:24.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}you our latest jadeite lookbook.
+Dialogue: 0,0:00:23.65,0:00:24.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:24.32,0:00:25.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry. Find something beautiful at Shihuaji.
+Dialogue: 0,0:00:24.32,0:00:25.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好。
