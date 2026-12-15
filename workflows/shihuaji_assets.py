@@ -23,15 +23,20 @@ from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_language_issue
 from showroom_copy.wording import (
+    BANGLE_DEMO,
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
+    SPEECH_SCRIPT,
     STOREFRONT_SPACE,
     draft_wording_issue,
     first_sentence,
     opening_issue,
     role_issue,
+    simplified_speech,
+    simplify_prompt_speech,
     taiwan_voice_issue,
 )
+from workflows import storyboard_format
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
@@ -1766,7 +1771,7 @@ def build_shihuaji_director_prompt(
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
 
     cantonese_rule_line = (
-        "\n- **【香港粵語（廣東話）口播與花花音色強鎖鐵律】**：全片口播必須使用**地道香港繁體粵語（廣東話）**！"
+        "\n- **【香港粵語（廣東話）口播與花花音色強鎖鐵律】**：全片口播必須使用**地道香港粵語（廣東話）**！"
         "`copywriting`、`hook`、`title` 一律用純正港式粵語口語（自然運用 係/唔使/喺呢度/揀/睇啱/好抵/平過/畀你/嘅/啲/啦/呀/喎 等字詞，絕不寫成普通話書面語或台灣腔）；"
         f"並且在 `video_prompt` 聲音總控與每個鏡頭末尾畫外音行**嚴格鎖定唯一精確標籤 `{audio_ref_tag}`（絕不寫 `@音频1/@音频3` 斜杠混寫）**，顯式寫明「**跨語種 100% 復刻 {audio_ref_tag} 主播花花本人音色、清亮聲線、音高、共鳴與親切尾音質感，僅將語言切換為地道香港粵語（廣東話）自然口播，嚴禁漂移或替換成陌生粵語配音員/標準港配女聲，全程 no music**」！"
         if is_cantonese
@@ -1856,7 +1861,8 @@ def build_shihuaji_director_prompt(
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
 每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
-{voiceover_line_guide}
+{simplified_speech(voiceover_line_guide)}
+{SPEECH_SCRIPT} 对照原稿时忽略繁简字形差异。
 {feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
 
@@ -1985,7 +1991,7 @@ def build_fallback_sop_items(
                 "hook": first_sentence(copy),
                 "role_mode": role_mode,
                 "copywriting": copy,
-                "video_prompt": prompt,
+                "video_prompt": simplify_prompt_speech(prompt),
             }
         )
     return out
@@ -2817,12 +2823,7 @@ NARRATIVE_COPY_SCHEMA = {
         if key not in NARRATIVE_TOPIC_SCHEMA["properties"]
     },
 }
-STAGE2_STORYBOARD_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["video_prompt"],
-    "additionalProperties": False,
-    "properties": {"video_prompt": {"type": "string", "minLength": 1}},
-}
+STAGE2_STORYBOARD_SCHEMA = storyboard_format.STORYBOARD_SCHEMA
 
 
 def build_narrative_topic_prompt(
@@ -3582,10 +3583,11 @@ _STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物�
 净腕单镯：干净无表无金属的单侧手腕只戴唯一一只，另一腕不戴镯。优先拍已妥帖佩戴后轻转端详。若拍套戴，五指并拢、拇指内扣，沿中空圆环轴线缓慢穿入，保证零穿模。代言/收口段可翻实体高清画册，末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
 _CANTONESE_VOICE_LOCK = (
     "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
-    "用地道香港繁体粤语（廣東話）自然口播。"
+    "用地道香港粤语（广东话）自然口播，台词用简体字。"
 )
+_HUAHUA_FRAMING = "同步对白拍清花花正脸和正在演示的动作，口型只跟随花花。"
 _HUAHUA_SPEAKER_LOCK = (
-    "【花花独播】@图片1 花花是唯一说话人。同步对白只对花花的口型，画面只露出花花的嘴部。"
+    f"【花花独播】@图片1 花花是唯一说话人。{_HUAHUA_FRAMING}"
     "花花画外音覆盖手部、托盘、商品或环境，画面中无人口型跟读。"
     "顾客、顾问等配角只做无声动作，台词进行时配角嘴部保持在画外。"
 )
@@ -3609,18 +3611,94 @@ def ensure_mandarin_voice(video_prompt: str, profile: RegionProfile) -> str:
     return f"{prompt[:start]}【口播语言】{MANDARIN_VOICE}\n{prompt[start:]}"
 
 
+_TRY_ON_GUEST = re.compile(
+    r"姐姐|姊姊|[顾顧]客|客人|女客|女士|[闺閨]蜜|太太|她(?:的?手|的?腕|[试試]?戴)|[衬襯]她"
+)
+_TRY_ON_SELF = re.compile(
+    r"我(?:自己)?(?:一戴|戴上|戴起|戴在|[试試]戴)|花花(?:本人|[亲親]自)?(?:[试試]?戴|抬腕)"
+)
+_TRY_ON_EFFECT = re.compile(
+    r"[显顯]白|[衬襯](?:手|我|肤色|膚色)|我(?:一戴|戴上|戴起|[试試]戴)|戴[起上][来來]|上手效果"
+)
+_OTHER_JEWELRY = re.compile(r"耳[钉釘环環饰飾]|戒指|[项項][链鍊]|吊[坠墜]|手[串链鏈]")
+_BANGLE_WRIST = re.compile(
+    r"(?:我|花花)[^，。！？表錶]{0,12}(?:戴|套)(?:在|到)([左右])(?:手|腕)"
+    r"|(?:我|花花)的?([左右])(?:手腕?|腕)[^，。！？表錶]{0,8}[镯鐲]"
+)
+
+
+def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
+    """Direct the host's try-on beat without turning a customer's wrist or a product close-up into hers."""
+    if "【试戴连续性】" in prompt:
+        return prompt
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return prompt
+    # Wardrobe selection can happen later. Keep the same wrist even when the outfit has a watch.
+    pictures = prompt[heading.end():]
+    if not re.search(r"[镯鐲]|圈口", copy + subject):
+        # The presenter can simply say “这只” while the picture identifies the bangle.
+        if _OTHER_JEWELRY.search(copy) or not re.search(r"手[镯鐲]|[镯鐲]子", pictures):
+            return prompt
+    side = _BANGLE_WRIST.search(copy) or _BANGLE_WRIST.search(pictures)
+    hand, other = ("左", "右") if side and (side[1] or side[2]) == "左" else ("右", "左")
+    wrist = "本人左腕已摘表，只戴这只翡翠手镯。" if hand == "左" else "本人右腕只戴这只翡翠手镯。"
+    direction = (
+        f"说到上手效果时取花花胸上近景。{wrist}"
+        f"抬{hand}腕至脸侧迎镜说话，嘴部和完整镯圈同时清晰入镜，{other}手放低在画外。"
+    )
+    blocks = list(_SHOT_HEADING_RE.finditer(pictures))
+    edits = []
+    guest = False
+    for i, block in enumerate(blocks):
+        start = block.end()
+        end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
+        voice = _SHOT_SPEECH_RE.search(pictures, start, end)
+        if not voice or voice["speaker"] != "花花":
+            continue
+        words = voice["text"]
+        visual = pictures[start:voice.start()]
+        if _TRY_ON_SELF.search(words) and not _TRY_ON_GUEST.search(visual):
+            guest = False
+        elif _TRY_ON_GUEST.search(words + visual):
+            guest = True
+        elif _TRY_ON_SELF.search(words + visual):
+            guest = False
+        if guest or _OTHER_JEWELRY.search(words):
+            continue
+        if _FACADE.search(visual) or re.search(r"街景|街[头頭]|地[标標]|[户戶]外", visual):
+            continue
+        if _FRONT_REF.search(prompt[:heading.start()]) and re.search(r"@[图圖]片2(?!\d)", visual):
+            continue
+        if not _TRY_ON_EFFECT.search(words):
+            continue
+        if "花花" not in visual and not _TRY_ON_SELF.search(words) and "同步" not in voice[0]:
+            continue
+        # Keep the original cut, product references and dialogue. Replace a watch-only gesture if present.
+        visual = re.sub(
+            r"(?:[抬举舉]起?|伸出)(?:(?:佩?戴[着著]?)(?:手|腕)?[表錶]的)?[左右](?:手腕?|腕)",
+            f"抬起戴着翡翠手镯的{hand}腕", visual,
+        )
+        visual = re.sub(r"[画畫]面[内內]?只(?:有|拍|露出?)花花的?[脸臉](?:部)?", "画面保留花花正脸和手腕", visual)
+        edits.append((start, voice.end(), f"{visual.rstrip()} {direction}\n花花同步对白：「{words}」"))
+    for start, end, change in reversed(edits):
+        pictures = pictures[:start] + change + pictures[end:]
+    return prompt[:heading.start()] + f"【试戴连续性】{BANGLE_DEMO}\n\n" + heading[0] + pictures
+
+
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
-    video_prompt = ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile))
+    video_prompt = ensure_storefront_space(ensure_mandarin_voice(simplify_prompt_speech(video_prompt), profile))
+    video_prompt = video_prompt.replace("同步对白只对花花的口型，画面只露出花花的嘴部。", _HUAHUA_FRAMING)
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
         voice_notes.append(_HUAHUA_SPEAKER_LOCK)
     if is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
         audio = _storyboard_ref_tags(is_three_ref, model_id)[-1]
-        voice_notes.append(f"聲音總控與各段畫外音只鎖定 {audio}。{_CANTONESE_VOICE_LOCK}")
+        voice_notes.append(f"声音总控与各段画外音只锁定 {audio}。{_CANTONESE_VOICE_LOCK}")
     if voice_notes:
         video_prompt = video_prompt.lstrip()
         header = _DURATION_HEADER_RE.match(video_prompt)
@@ -3693,9 +3771,7 @@ _STORYBOARD_SEGMENT = (
     r"客人(?:段|[视視]角)|[转轉]身(?:[镜鏡][头頭]|段)?|代言(?:段|[视視]角)|"
     r"[开開][场場]直推段?|自然[衔銜]接段?|保障[与與]收口段?|(?:尾[镜鏡])?定格"
 )
-_STORYBOARD_RANGE = (
-    r"(?P<start>\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至−]\s*(?P<end>\d+(?:\.\d+)?)\s*(?:秒|s)"
-)
+_STORYBOARD_RANGE = storyboard_format.TIME_RANGE
 _STORYBOARD_TIME_HEADING = re.compile(
     r"^(?:第?[一二三四五六七八九十\d]+(?:段)?[\s、.．：:｜|]+)?[*>_【\[]*\s*"
     rf"(?:(?P<shot>[镜鏡][头頭]\s*(?:\d+(?:[.-]\d+)*|[一二三四五六七八九十]+))|{_STORYBOARD_SEGMENT})"
@@ -3706,17 +3782,11 @@ _STORYBOARD_SEGMENT_SUFFIX = re.compile(
     rf"[\s*｜|：:]*({_STORYBOARD_SEGMENT})(?=$|[\s*】\]）)：:。；;｜|])"
 )
 _STORYBOARD_INLINE_SHOT = re.compile(rf"[。；;]\s*{_STORYBOARD_RANGE}(?=\s*[,，：:｜|、])")
-SHOT_STORYBOARD_HEADING = "【逐镜分镜】"
-SHOT_STORYBOARD_HEADING_RE = re.compile(r"(?m)^[ \t]*【逐[镜鏡]分[镜鏡]】[ \t]*$")
-_SHOT_HEADING_RE = re.compile(
-    rf"(?m)^[ \t]*(?:[-*#]+[ \t]*)?[镜鏡][头頭][ \t]*\d+[ \t]*"
-    rf"(?:[（(\[][ \t]*{_STORYBOARD_RANGE}[ \t]*[）)\]][ \t]*)?[：:][ \t]*\S"
-)
-_SHOT_SPEECH_RE = re.compile(
-    r"(?m)^[ \t]*(?P<speaker>花花|富婆)[ \t]*(?:同步[对對]白|[画畫]外音|旁白)"
-    r'[ \t]*[：:][ \t]*[「“"](?P<text>[^\n]+)[」”"][ \t]*$'
-)
-_SHOT_NO_SPEECH_RE = re.compile(r"(?m)^[ \t]*[无無]台[词詞][。.]?[ \t]*$")
+SHOT_STORYBOARD_HEADING = storyboard_format.HEADING
+SHOT_STORYBOARD_HEADING_RE = storyboard_format.HEADING_RE
+_SHOT_HEADING_RE = storyboard_format.SHOT_RE
+_SHOT_SPEECH_RE = storyboard_format.VOICE_RE
+_SHOT_NO_SPEECH_RE = storyboard_format.SILENT_RE
 _SPEECH_TIMELINE_RE = re.compile(
     r"(?im)^[ \t]*(?:[#*【\[]+[ \t]*)?(?:(?:口播|[台臺][词詞]|旁白)[时時][间間][轴軸]|(?:dialogue|voice-over|voiceover) timeline)\b"
 )
@@ -3791,7 +3861,7 @@ def _storefront_shots(prompt: str) -> Iterator[tuple[int, str]]:
 
 def storefront_scene_issue(prompt: str) -> str | None:
     """One uninterrupted spoken line may span a hard cut between exterior and interior."""
-    for index, picture in _storefront_shots(prompt):
+    for index, picture in _storefront_shots(storyboard_format.normalize_storyboard(prompt)):
         for scene in _SCENE_CUT.split(picture):
             if not _FACADE.search(scene):
                 continue
@@ -3815,6 +3885,7 @@ def ensure_storefront_space(prompt: str) -> str:
 
 
 def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:
+    prompt = storyboard_format.normalize_storyboard(prompt)
     if _SUPPORTING_SPEECH_LABEL_RE.search(copy):
         return "请将配角台词改成花花的转述，拾花集口播由花花一人完成"
     for line in prompt.splitlines():
@@ -3837,7 +3908,7 @@ def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:
 
 
 def _shot_dialogue_text(text: str) -> str:
-    return "".join(char for char in text if unicodedata.category(char)[0] in "LMN")
+    return "".join(char for char in simplified_speech(text) if unicodedata.category(char)[0] in "LMN")
 
 
 def _spoken_turns(copy: str) -> list[tuple[str, str]]:
@@ -3858,20 +3929,25 @@ def _spoken_turns(copy: str) -> list[tuple[str, str]]:
 
 def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False) -> list[str]:
     """Check only the written shot dialogue, not a rendered video's audio."""
+    prompt = storyboard_format.normalize_storyboard(prompt)
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return ["请用【逐镜分镜】，把每镜台词写在对应画面下面"]
     shots = prompt[heading.end():]
     blocks = list(_SHOT_HEADING_RE.finditer(shots))
     if not blocks or shots[:blocks[0].start()].strip():
-        return ["请按顺序编号列出镜头，并把每镜台词写在对应画面下面"]
+        return ["首镜前有未识别的文字或缺少画面。请把全片说明放在【逐镜分镜】前，第一镜写成「镜头 1：画面描述」。"]
     if _SHOT_SPEECH_RE.search(prompt, 0, heading.start()) or _SPEECH_TIMELINE_RE.search(prompt):
         return ["只在对应镜头下列台词，去掉镜头之外的口播总表"]
 
     spoken: list[tuple[str, str]] = []
     for index, block in enumerate(blocks):
+        if int(block["number"]) != index + 1:
+            return [f"镜头编号应为 {index + 1}，实际为 {block['number']}，请检查重复或漏号"]
         end = blocks[index + 1].start() if index + 1 < len(blocks) else len(shots)
         body = shots[block.end():end]
+        if storyboard_format.unparsed_label(body):
+            return [f"镜头 {index + 1} 有额外或无法识别的镜头或台词行，请逐镜核对"]
         voices = list(_SHOT_SPEECH_RE.finditer(body))
         silent = list(_SHOT_NO_SPEECH_RE.finditer(body))
         if len(voices) + len(silent) != 1 or (index == len(blocks) - 1 and voices):
@@ -3893,12 +3969,13 @@ def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False
 
 def replace_shot_dialogue(prompt: str, copy: str) -> str | None:
     """Project edits onto existing shot boundaries, preserving the speaker in each shot."""
+    prompt = simplify_prompt_speech(storyboard_format.normalize_storyboard(prompt))
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return None
     lines = itertools.groupby(_SHOT_SPEECH_RE.finditer(prompt, heading.end()), key=lambda line: line["speaker"])
     groups = [(role, list(group)) for role, group in lines]
-    turns = _spoken_turns(copy)
+    turns = _spoken_turns(simplified_speech(copy))
     if [role for role, _ in groups] != [role for role, _ in turns]:
         return None
     replacements: list[tuple[int, int, str]] = []
@@ -3985,6 +4062,7 @@ def _timeline_covers_checkpoints(actual: list[tuple[float, float]], expected: li
 
 def storyboard_time_issue(prompt: str, duration: int) -> str | None:
     """Check timed shots, without imposing segment boundaries on freely edited storyboards."""
+    prompt = storyboard_format.normalize_storyboard(prompt)
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return None
@@ -4033,10 +4111,10 @@ def validate_stage2_storyboard(
     actual_refs = set(re.findall(r"@(?:图片|音频)\d+", normalized))
     if actual_refs != set(_storyboard_ref_tags(is_three_ref, model_id)):
         issues.append("参考素材标签缺失或混用了其他标签")
-    script = re.sub(r"\s+", "", video_prompt)
+    script = re.sub(r"\s+", "", simplified_speech(video_prompt))
     position = 0
     for field in SKELETON_COPY_FIELDS:
-        line = re.sub(r"\s+", "", str(item.get(field) or ""))
+        line = re.sub(r"\s+", "", simplified_speech(str(item.get(field) or "")))
         next_pos = _find_line_or_clauses_in_order(script, line, position) if line else -1
         if next_pos < 0:
             issues.append(f"分镜必须顺序逐字保留定稿 {field}")

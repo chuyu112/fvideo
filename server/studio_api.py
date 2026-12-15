@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request
-from workflows import jade_remix
 from pydantic import BaseModel, Field
 
 from kernel.graph import ExecutionContext
@@ -76,10 +75,16 @@ from server.director_tasks import (
 )
 from server.studio_settings import load_studio_settings, save_studio_settings
 from showroom_copy.language import speech_language_issue
-from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING, first_sentence
+from showroom_copy.wording import (
+    OPENING_LINE_RULE,
+    SHOWROOM_WORDING,
+    first_sentence,
+    simplified_speech,
+    simplify_prompt_speech,
+)
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
-from workflows import region_agents, wardrobe_catalog
+from workflows import jade_remix, region_agents, wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -137,6 +142,7 @@ from workflows.shihuaji_assets import (
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
+from workflows.storyboard_format import normalize_storyboard
 from workflows.wardrobe_quality import (
     REVIEW_BATCH_SIZE,
     ReviewItem,
@@ -508,7 +514,7 @@ def strip_prompt_duration_header(prompt: str) -> str:
 
 
 def _copy_key(text: str) -> str:
-    return re.sub(r"\s+", "", text.translate(_COPY_COMPARE))
+    return re.sub(r"\s+", "", simplified_speech(text).translate(_COPY_COMPARE))
 
 
 def _speaker_lines(copy: str) -> list[str]:
@@ -737,7 +743,7 @@ def sync_prompt_voiceover_inplace(
 
     Returns `(updated_prompt, replaced_existing_dialogue)`.
     """
-    updated = (video_prompt or "").strip()
+    updated = simplify_prompt_speech(normalize_storyboard((video_prompt or "").strip()))
     new_copy = str(new_job.get("copywriting") or "").strip()
     if SHOT_STORYBOARD_HEADING_RE.search(updated):
         duration = new_job.get("duration")
@@ -764,6 +770,10 @@ def sync_prompt_voiceover_inplace(
     if old_speakers and len(old_speakers) == len(new_speakers):
         old_parts, new_parts = old_speakers, new_speakers
 
+    # The editor keeps market-specific copy. The prompt being matched may already be simplified.
+    old_copy, new_copy = simplified_speech(old_copy), simplified_speech(new_copy)
+    old_parts = [simplified_speech(part) for part in old_parts]
+    new_parts = [simplified_speech(part) for part in new_parts]
     replaced = _prompt_has_copy(updated, new_copy, new_parts)
 
     # Pass 1: Quote-flexible per-act replacement (handles Stage-2 「 -> 『 normalization cleanly)
@@ -841,6 +851,7 @@ def sync_prompt_voiceover_inplace(
     dur = new_job.get("duration")
     if isinstance(dur, int) and dur >= 4 and updated:
         updated = _fit_prompt_duration(updated, old_job.get("duration"), dur)
+    updated = simplify_prompt_speech(updated)
     return updated, replaced and _prompt_has_copy(updated, new_copy, new_parts)
 
 
@@ -2656,7 +2667,7 @@ def build_studio_router() -> APIRouter:
                         if not new_patch_copy.strip():
                             job.update(guest_copy="", pivot_line="", spokesperson_copy="")
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
-                    new_patch_prompt = str(patch["video_prompt"])
+                    new_patch_prompt = simplify_prompt_speech(normalize_storyboard(str(patch["video_prompt"])))
                     if strip_prompt_duration_header(new_patch_prompt) != strip_prompt_duration_header(orig_prompt):
                         prompt_manually_changed = True
                     job["video_prompt"] = new_patch_prompt
@@ -2706,7 +2717,7 @@ def build_studio_router() -> APIRouter:
                 profile = get_region_profile(job["region"])
                 if issue := spoken_issue(job, profile):
                     raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
-                job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], profile)
+                job["video_prompt"] = ensure_mandarin_voice(simplify_prompt_speech(job["video_prompt"]), profile)
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
@@ -2889,7 +2900,7 @@ def build_studio_router() -> APIRouter:
         copy_changed = False
         duration_explicitly_changed = False
         original_prompt = str(job.get("video_prompt") or "").strip()
-        draft_prompt = req.video_prompt.strip() if req.video_prompt is not None else original_prompt
+        draft_prompt = normalize_storyboard(req.video_prompt.strip()) if req.video_prompt is not None else original_prompt
         prompt_manually_changed = strip_prompt_duration_header(draft_prompt) != strip_prompt_duration_header(original_prompt)
 
         if req.title is not None:
@@ -2932,7 +2943,7 @@ def build_studio_router() -> APIRouter:
             # A failed first round has no existing shots to synchronize. Save the draft locally.
             sync_prompt = False
         if req.video_prompt is not None and not sync_prompt:
-            new_prompt = req.video_prompt.strip()
+            new_prompt = simplify_prompt_speech(draft_prompt)
             if new_prompt != str(job.get("video_prompt") or ""):
                 job["video_prompt"] = new_prompt
                 changed_fields.append("提示词")

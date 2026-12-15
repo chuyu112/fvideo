@@ -16,7 +16,13 @@ from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from kernel.store import StateStore
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
-from showroom_copy.wording import draft_wording_issue, first_sentence, opening_issue, wording_issue
+from showroom_copy.wording import (
+    draft_wording_issue,
+    first_sentence,
+    opening_issue,
+    simplify_prompt_speech,
+    wording_issue,
+)
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -40,6 +46,7 @@ from workflows.shihuaji_assets import (
     STAGE2_STORYBOARD_SCHEMA,
     RegionProfile,
     append_skeleton_history,
+    bind_bangle_demo,
     build_narrative_topic_prompt,
     build_stage1_copywriter_prompt,
     build_stage2_storyboard_prompt,
@@ -68,6 +75,7 @@ from workflows.shihuaji_assets import (
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
+from workflows.storyboard_format import normalize_storyboard, render_storyboard
 
 SKELETON_JOB_FIELDS = (
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
@@ -580,7 +588,8 @@ class NarrativeEngine:
         if "storyboard" in draft:
             if issue := draft_wording_issue(draft["storyboard"]):
                 raise NarrativeDraftError(issue)
-            saved["video_prompt"] = ensure_mandarin_voice(str(saved.get("video_prompt") or ""), profile)
+            saved_prompt = simplify_prompt_speech(normalize_storyboard(str(saved.get("video_prompt") or "")))
+            saved["video_prompt"] = ensure_mandarin_voice(saved_prompt, profile)
             return draft["storyboard"]
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
@@ -633,7 +642,7 @@ class NarrativeEngine:
         t0 = time.monotonic()
 
         def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
-            raw = str(result.get("video_prompt") or "").strip()
+            raw = render_storyboard(result.get("video_prompt") or "", duration=int(item["duration"]))
             if not raw:
                 return ["video_prompt 不能为空"]
             copy = str(item.get("copywriting") or combine_skeleton_copy(item))
@@ -646,7 +655,7 @@ class NarrativeEngine:
             if issue := showroom_fact_issue({"video_prompt": raw}, profile):
                 return [issue]
             result["video_prompt"] = complete_stage2_storyboard_voice(
-                raw,
+                bind_bangle_demo(raw, copy, subject=f"{item.get('title', '')} {item.get('focus_category', '')}"),
                 profile,
                 is_three_ref=False if showcase_refs else is_three_ref,
                 model_id=self.model_id,
@@ -719,7 +728,7 @@ def plan_copy_slots(
 
 def ready_copy_issues(job: dict[str, Any]) -> list[str]:
     """Recheck the final text and shots, including manual edits, before rendering."""
-    prompt = str(job.get("video_prompt") or "")
+    prompt = normalize_storyboard(str(job.get("video_prompt") or ""))
     copy = str(job.get("copywriting") or "")
     duration = int(job.get("duration") or 0)
     if not copy.strip() or not prompt.strip() or not duration:

@@ -71,11 +71,32 @@ RULES="""你是短视频投放复盘和编导。只做文本与附图推理，�
 目标是留住观众，并促成有效评论、询价或到店。不编造播放、完播、销售成绩、价格、库存、资质、现场或用户见证。脚本中只说可在镜头内直接验证的事或用户明确提供的事实。没有授权资料的承诺、公益鉴定、夸张价差、促销、地址、日期都删去。不要笼统喊口号。每条只做一个低门槛且能区分需求的行动。"""
 # Load the same self-contained rules as Studio without importing either app's showroom_copy package.
 _studio_rules = ROOT.parent / "fvideo" / "showroom_copy" / "wording.py"
-_wording = run_path(str(_studio_rules if _studio_rules.is_file() else ROOT / "showroom_copy" / "wording.py"))
+if ROOT.parent.name == "companion":
+    _studio_rules = ROOT.parent.parent / "showroom_copy" / "wording.py"
+if not _studio_rules.is_file():
+    _studio_rules = ROOT / "showroom_copy" / "wording.py"
+_wording = run_path(str(_studio_rules))
 _front = _wording.get("STOREFRONT_SPACE", "")
+_bangle = _wording.get("BANGLE_DEMO", "")
+_spoken = _wording.get("simplified_speech", str)
+_prompt_speech = _wording.get("simplify_prompt_speech", str)
+# The separate desktop companion may run under macOS Python. Load only FVideo's
+# pure Python converter, keeping its other packages out of this interpreter.
+if "simplified_speech" in _wording:
+    try:
+        import zhconv
+    except ModuleNotFoundError:
+        modules = _studio_rules.parents[1] / ".venv-platform" / "lib"
+        package = next(modules.glob("python*/site-packages/zhconv"), None)
+        if package:
+            sys.path.append(str(package.parent))
+            try:
+                import zhconv
+            finally:
+                sys.path.remove(str(package.parent))
 WRITE = _wording["OPENING_LINE_RULE"] + _wording.get("TAIWAN_VOICE_RULE", "") + (
     f"新稿若拍门头，{_front}室内开场不加门头，外景不用展厅图或货品图。" if _front else ""
-) + """
+) + _wording.get("BANGLE_COPY_GUIDE", "") + _bangle + _wording.get("SPEECH_SCRIPT", "") + """
 首镜 speech 一次说完首句，前三秒可在 visual 里切换画面，话音不断。首句交代观众的具体选择或困惑，让后面的实物演示给出答案。只约束新稿，不改写原片记录。
 若主参考片用街区、建筑、行人或寻店悬念开场，保留这一作用。前3–5秒用街头新闻的纪实感拍当地人通勤、逛街等日常，首句把地区、生活动作和选货反差连成一句，前三秒点出看点，再切展厅用实物回答。提及地点时画面要一致。地标不代表店址，不编造新闻、活动或人气。地区不明时按真实画面写，不猜地名。原片直接看货时保留实物开场。
 draft 是新的可拍摄成品。title 为新选题。reference 写明借鉴的具体编号与保留或转换的机制。direction 写明该条的空间、光线、造型与实物连续性、声音、摄影主线。test 给出可直接读出的 B 版首句或替代镜头，明确只改变一项，以及如何同时用3秒留存与每千次播放有效评论/询价/到店之一判优，禁止预测数值。shots 是顺序镜头，每镜 visual 写可执行景别、具体物件、人物动作、机位或光线、口型或旁白，约25到50字。speech 是纯台词，按顺序拼接就是完整口播，带自然标点，不要标签或引号包裹。不要在文字里写时码，程序自动按字数分配，另留无台词收尾。每镜都要有台词。8秒内给第一份实物证据，中间要有递进、有具体判断依据。口语顺畅，不要一排排短促的碎词，避免批量套用同一句式。"""
@@ -93,12 +114,15 @@ def prepare(draft,seconds,host='花花',brand='拾花集珠宝',region='台湾')
     style=f'9:16 竖屏纪实短片，{region}。品牌为{brand}，主讲人为{host}。人物、场景、产品与音色以本次选择的参考素材为准，不沿用对标片商标及人像。主体形态和比例稳定，保持手部、饰物与光向连贯。只保留清晰人声和现场环境声，无配乐、无字幕、无水印。'
     draft['direction']=draft['direction'].replace('@圖片','@图片').replace('@音頻','@音频')
     binding='FVideo 素材映射。@图片1 锁定花花形象，@图片2 用于门头，@图片3 用于展厅，@音频1 用于花花干声。只在镜头需要时使用场景图，服饰以人物参考为准。'
-    parts=[head,style,binding,draft['direction']]
+    language='花花全片用地道香港粤语（广东话）自然口播。' if region in {'香港','hk'} else '花花全片用中文普通话自然口播。'
+    parts=[head,style,binding,language,_prompt_speech(draft['direction'])]
+    if _bangle and re.search(r"[镯鐲]|圈口",draft['copy'] + ''.join(s['visual'] for s in shots)):
+        parts.append(_bangle)
     for i,s in enumerate(shots):
         point=round(end*sum(weights[:i+1])/sum(weights),1)
         if point<=last:raise ValueError('分镜时长过短')
         s.update(start=last,end=point)
-        parts.append(f"{last:.1f}–{point:.1f}秒｜{s['visual']}\n{host}：「{s['speech']}」")
+        parts.append(f"{last:.1f}–{point:.1f}秒｜{_prompt_speech(s['visual'])}\n{host}：「{_spoken(s['speech'])}」")
         last=point
     tail='保持末镜构图，动作自然停稳，人物闭唇，留足剪辑余量。'
     shots.append(dict(start=last,end=seconds,visual=tail,speech=''))
@@ -145,7 +169,7 @@ def review(keys,progress=lambda *a:None,*,evidence=None):
 请将每份历史文案、提示词与对应原片重新对照分析。每条附一张真实关键帧拼图，拼图顺序与输入 id 一致。各格从左到右逐行阅读，跳过末尾空格。各原片相互独立，严禁串片。画面里出现的广告宣传并非已核实事实。以图和识别原声为原片依据，历史改写只用于对照。descriptions 严格逐格返回，每格一个 12–26 字的具体可见描述，必须与格数完全相同，不漏格、不合并、不推测前后运动。corrected 只纠正原声转写中能从字幕或语境明确的错字和标点，保留原话、口令、品牌与方言，有疑问标[听不清]，没有可辨语音填空。title 是原片简题，region 地区不详填未指定，theme 营销母题，hook 开场类型，cta 实际转化动作。audit 对照旧改写和旧视频提示词各指出具体保留或改动、配时或兑现问题，无旧稿填空。
 analysis 的 audience 给出观众处境与疑虑，hook 交代首三秒所见所说和留人机制，structure 用真实时间段串起主要证据与行动，strength 结合特定镜头和台词指出优点，weakness 指出可定位的掉人或无效询价风险，upgrade 说清哪一镜怎么换和为什么，verdict 一句该条最值得迁移的方法。分析每项约30–65字。切勿把推测当成实际成效。
 """+WRITE+"""
-每条做4至6镜，首句在首镜连贯说完，全部口播贴近建议字数，绝不超过建议字数的1.2倍。旧稿为拾花集时，做拾花集珠宝·花花的全新改进稿，保留选题差异，每条口播自然提及一次拾花集，香港稿用地道繁体粤语，台湾用自然台湾华语，其他华人市场用自然当地华语。不要沿用原片竞争品牌。所有改进稿均为拾花集珠宝的花花讲解翡翠，口播自然提及一次拾花集。新片分析忠于原始行业和人物。新稿只借用讲法和拍法，不讲互联网购买渠道，不写靠窗。首句尝试用与原片相同的叙事手法，别每条都从两件商品对比或问句开始。结果 reports 顺序和 id 与输入一一对应。\n"""+json.dumps(cases,ensure_ascii=False)
+每条做4至6镜，首句在首镜连贯说完，全部口播贴近建议字数，绝不超过建议字数的1.2倍。旧稿为拾花集时，做拾花集珠宝·花花的全新改进稿，保留选题差异，每条口播自然提及一次拾花集，香港稿用地道香港粤语，台湾用自然台湾华语，其他华人市场用自然当地华语。不要沿用原片竞争品牌。所有改进稿均为拾花集珠宝的花花讲解翡翠，口播自然提及一次拾花集。新片分析忠于原始行业和人物。新稿只借用讲法和拍法，不讲互联网购买渠道，不写靠窗。首句尝试用与原片相同的叙事手法，别每条都从两件商品对比或问句开始。结果 reports 顺序和 id 与输入一一对应。\n"""+json.dumps(cases,ensure_ascii=False)
         progress(70,'GPT 正在对照原片画面、口播与镜头节奏')
         result=invoke(task,obj(reports=array(REPORT)),frames)
     progress(94,'校验画面说明与新稿时长')
@@ -216,8 +240,8 @@ def create(params,progress):
     style=['直陈一个本地挑货误区，用实物推翻直觉','从主讲人正在做的真实动作开始，先给观众看结果','从人情和赠礼的具体矛盾讲起','把顾客的选货难处说清楚，再用实物回答','从一种身边常见穿搭习惯切入，留一个细节到下一镜揭晓'][len(past)%5]
     if old and all(('？' in v[:22] or '?' in v[:22]) for v in old[:2]):style='开场使用陈述句，动作先行，避免又用问句'
     task=RULES+WRITE+f"""
-开场优先尝试{style}，若本次要求有特别指定则遵从。保留所选对标的营销动力、节奏和情绪，不要把所有题材都改成两件对比教学。首句要有明确对象或场景，前八秒让人有继续看的理由。参考库的讲法和拍法应按本次需要分别选取，可自由组合。在 direction 中沿用 FVideo 素材槽，@图片1 为花花形象，@图片2 为真实门头，@图片3 为大厅，@音频1 为花花参考干声。没有使用的场景不用硬塞。服装首饰按参考图，成稿不出现未提供的促销或宣传承诺。
-固定行业翡翠，品牌拾花集珠宝，唯一主讲人花花。为{t}秒独立创意写一版可拍成稿。需自然提及一次拾花集，首镜不要问好或纯地名。香港用口语繁体粤语，台湾用台湾华语。只提本次明确要求的产品，不能杜撰实物参数、福利、地址或承诺。禁止提竞品、网购渠道，避免靠窗指示。总台词约{round((t-1)*4.1)}字，上限{round((t-1)*5)}字，分{max(3,round(t/4))}镜。先在内部比较两种讲法，检查每句在画面中有依据、一次只要求观众做一件事，再交付更扎实的一版。明确借鉴第一条，说明从其余片中采用的不同方法，别照搬台词和旧稿。reference 注明实际参考编号。避免近期用过的开头。
+开场优先尝试{style}，若本次要求有特别指定则遵从。保留所选对标的营销动力、节奏和情绪，不要把所有题材都改成两件对比教学。首句要有明确对象或场景，前八秒让人有继续看的理由。参考库的讲法和拍法应按本次需要分别选取，可自由组合。在 direction 中沿用 FVideo 素材槽，@图片1 为花花形象，@图片2 为真实门头，@图片3 为大厅，@音频1 为花花参考干声。没有使用的场景不用硬塞。服装和非试戴饰品按参考图，展示腕以实戴要求为准，成稿不出现未提供的促销或宣传承诺。
+固定行业翡翠，品牌拾花集珠宝，唯一主讲人花花。为{t}秒独立创意写一版可拍成稿。需自然提及一次拾花集，首镜不要问好或纯地名。香港用地道香港粤语，台湾用台湾华语。只提本次明确要求的产品，不能杜撰实物参数、福利、地址或承诺。禁止提竞品、网购渠道，避免靠窗指示。总台词约{round((t-1)*4.1)}字，上限{round((t-1)*5)}字，分{max(3,round(t/4))}镜。先在内部比较两种讲法，检查每句在画面中有依据、一次只要求观众做一件事，再交付更扎实的一版。明确借鉴第一条，说明从其余片中采用的不同方法，别照搬台词和旧稿。reference 注明实际参考编号。避免近期用过的开头。
 """+json.dumps(dict(地区=region,要求=params['brief'],目标=params['goal'],参考=refs,可选结构=patterns(refs),近期首句=old),ensure_ascii=False)
     progress(38,'GPT 正在对照参考镜头、构思口播与测试开场')
     for attempt in range(2):

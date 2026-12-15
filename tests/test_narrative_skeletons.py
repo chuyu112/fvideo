@@ -378,7 +378,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
 
 def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_tags(library: dict) -> None:
     skeleton = library["skeletons"][2]
-    # HK uses authentic Hong Kong Cantonese (Traditional Chinese) with cross-lingual voice clone
+    # The HK script uses traditional characters; the video prompt uses simplified Cantonese.
     profile = assets.get_region_profile("hk")
     assert assets.is_cantonese_profile(profile)
     item = _copy(skeleton, market="hk")
@@ -398,7 +398,9 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
             _storyboard_from_prompt(prompt), item, profile, is_three_ref=is_three_ref, model_id=model_id,
         )
         assert issues == []
-        invalid = _storyboard_from_prompt(prompt).replace(audio, "@音频7").replace(item["pivot_line"], "改词") + " 糯种"
+        invalid = _storyboard_from_prompt(prompt).replace(audio, "@音频7").replace(
+            "拾花集珠宝将同圈口嘅手镯放埋一齐。", "改词"
+        ) + " 糯种"
         issues = assets.validate_stage2_storyboard(
             invalid, item, profile, is_three_ref=is_three_ref, model_id=model_id,
         )
@@ -517,7 +519,7 @@ def test_happywan_shots_keep_spoken_language_and_sync_edits() -> None:
     )
     assert synced and assets.validate_shot_dialogue(updated, revised) == []
     assert updated.startswith("【本条视频总时长：7秒")
-    assert "花花畫外音：「你睇下幾通透。」" in updated
+    assert "花花画外音：「你睇下几通透。」" in updated
     assert "鏡頭 3（6.0–7.0 秒）" in updated
 
 
@@ -541,7 +543,8 @@ def test_storyboard_instructions_match_target_video_model(library: dict, model_i
     assert wording in prompt
     assert "只在各镜头写一遍台词" in prompt
     assert "不必照搬三段切点" in prompt
-    assert item["pivot_line"] in prompt
+    assert "拾花集珠宝将同圈口嘅手镯放埋一齐。" in prompt
+    assert item["pivot_line"] == "拾花集珠寶將同圈口嘅手鐲放埋一齊。"
 
 
 @pytest.fixture

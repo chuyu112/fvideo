@@ -13,6 +13,7 @@ from .build_library import compile_library, validate_links
 from .catalog import COPY, VISUAL
 from .engine import MARKETS, ROOT, _check, _intro, _select
 from .visuals import video_prompt, visual_choice
+from .wording import simplified_speech
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())
 LINKS = json.loads((ROOT / "case_links.json").read_text())
@@ -194,7 +195,7 @@ class ShowroomTests(unittest.TestCase):
         plain = generate(EXAMPLE, seed=8)
         for row in rows:
             prompt = row.pop("video_prompt")
-            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), row["copywriting"])
+            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), simplified_speech(row["copywriting"]))
             self.assertIn(row["region"] + "当前展厅", prompt)
             self.assertNotRegex(prompt, r"窗边|[CVPZON]\d{2}|@图片|@音频")
             self.assertNotIn("、」", prompt)
@@ -221,7 +222,8 @@ class ShowroomTests(unittest.TestCase):
                 seconds=20,
                 visual_id=code,
             )
-            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), copy)
+            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)),
+                             "我在拾花集珠宝看手镯。吊坠、戒指也带来一起配。这套你觉得怎么样？")
             self.assertNotIn("、」", prompt)
             sequences.add(prompt)
         self.assertEqual(len(sequences), len(VISUAL))

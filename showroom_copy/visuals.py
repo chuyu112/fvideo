@@ -7,7 +7,7 @@ from collections import Counter
 from .catalog import VISUAL, choose
 from .language import MANDARIN_VOICE, speech_language_issue
 from .styles import SIMPLIFY
-from .wording import check_capacity, check_wording, first_sentence
+from .wording import BANGLE_DEMO, check_capacity, check_wording, first_sentence, simplified_speech
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -118,6 +118,8 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         f"全片仅花花发声。{audio}迎镜说话时口型同步，切货品、背影或手部时用同一人画外音接续。配角保持静默。",
         chosen["guard"] + (f"出现试戴时，{notes}。" if notes else ""),
     ]
+    if re.search(r"[镯鐲]|圈口", copy):
+        intro.append(BANGLE_DEMO)
     # Use fewer dialogue groups for very short copy without discarding any shot directions.
     lines = _lines(copy, min(len(shots), max(1, (seconds - 1) // 2)))
     ends = [round(len(shots) * i / len(lines)) for i in range(len(lines) + 1)]
@@ -137,6 +139,6 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         if "手镯" in spoken and ("浅" in spoken or "淡" in spoken) and "浓" in spoken:
             actions += "焦点从浓色款移到浅色款，保留清晰的色差。"
 
-        intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{line}」")
+        intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{simplified_speech(line)}」")
     intro.append(f"{seconds - 1}–{seconds} 秒　保持末镜构图，花花闭唇自然微笑，无台词。")
     return check_wording("\n\n".join(intro))

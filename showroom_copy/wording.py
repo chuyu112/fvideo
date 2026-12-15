@@ -2,6 +2,62 @@
 
 import re
 
+SPEECH_SCRIPT = "视频提示词中的对白、旁白、画外音及其他说话内容全部用简体字。只转换字形，保留原来的方言、措辞和语气。"
+_HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]+")
+_SPEECH_CUE = re.compile(
+    r"(?:花花|富婆)?(?:同步[对對]白|[画畫]外音|旁白|口播|[台臺][词詞]|[对對]白|[声聲]音|配音|[声聲][线線])"
+    r"|(?:花花|富婆|主播|主[讲講]人|[说說讲講](?:到|完)?)[ \t]*[：:「『“\"]"
+    r"|^\s*\d+(?:\.\d+)?\s*(?:秒|s)?\s*[-–—至~～]\s*\d+(?:\.\d+)?\s*(?:秒|s)\s*[｜|:：]?\s*(?=[「『“\"])"
+    r"|(?:[粤粵][语語]|[广廣][东東][话話]|普通[话話]|[国國][语語])"
+)
+_SPOKEN_CUE_WORDS = re.compile(r"「([^」\n]+)」(?=落在|[对對][应應]口型|[这這]句[台臺][词詞])")
+_VOICE_SCRIPT = re.compile(
+    r"繁体(?=(?:中文|字)?(?:书写|写|记录|口播|台词|对白|旁白|画外音|配音|发声))"
+    r"|(?<=台词用)繁体|(?<=对白用)繁体|(?<=旁白用)繁体|(?<=画外音用)繁体"
+)
+
+
+def simplified_speech(text: str) -> str:
+    """Convert Han text only. Keep Cantonese wording, quote marks, punctuation and asset tags."""
+    from zhconv import convert
+
+    return _HAN.sub(lambda match: convert(match[0], "zh-hans"), text)
+
+
+def simplify_prompt_speech(prompt: str) -> str:
+    """Handle modern voice lines and legacy inline speech without rewriting signs or the source copy."""
+    result = []
+    for line in prompt.splitlines(keepends=True):
+        line = _SPOKEN_CUE_WORDS.sub(lambda m: simplified_speech(m[0]), line)
+        cue = _SPEECH_CUE.search(line)
+        if cue:
+            start = cue.start()
+            if prefix := re.search(r"繁[體体](?:中文|字)?$", line[:start]):
+                start = prefix.start()
+            speech = simplified_speech(line[start:])
+            # A recorded sentence can itself mention a writing system. Only adjust instructions.
+            instruction, quote, rest = re.split(r'([「『“"])', speech, maxsplit=1) if re.search(
+                r'[「『“"]', speech
+            ) else (speech, "", "")
+            instruction = re.sub(r"繁体(?=粤语|广东话)", "", instruction)
+            instruction = _VOICE_SCRIPT.sub("简体", instruction)
+            speech = instruction + quote + rest
+            line = line[:start] + speech
+        result.append(line)
+    return "".join(result)
+
+
+BANGLE_COPY_GUIDE = (
+    "比较两只手镯时，先说试戴后能看出的差别，动作留给画面。"
+    "只有同一只镯子换个角度能看见具体色带变化时，才口头解释这个变化。"
+)
+BANGLE_DEMO = (
+    "花花本人演示翡翠手镯时，展示腕只戴一只本镜所讲的翡翠手镯，镜前先摘掉该腕的手表和手链。"
+    "以花花本人左右手为准。默认右腕戴镯，左手若戴表就自然放低在画外。明确展示左手时，先摘表再用左腕戴镯。"
+    "说到显白、衬手或佩戴感时，花花已经戴好这只镯子，举起戴镯的手腕迎镜说话，脸、嘴和完整镯圈同时清楚可见。"
+    "连续镜头保持同一只镯子、同一侧手腕。顾客试戴仍拍顾客的手，由花花画外音讲述。"
+)
+
 STOREFRONT_SPACE = (
     "门头外景只取建筑外立面、招牌和门前通道，玻璃弱反光，门内虚化。"
     "花花若在门外出镜则空手，原有佩饰照旧。硬切到独立的展厅内景后，才出现展柜、工作台、货盘和挑货试戴。"

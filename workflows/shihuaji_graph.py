@@ -33,6 +33,7 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     plan_libtv_count_chunks,
 )
+from showroom_copy.wording import simplify_prompt_speech
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
@@ -1028,7 +1029,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         return
                     # Guard older and edited drafts too, without changing the identity of a submitted node.
                     if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
-                        final_prompt = job["video_prompt"] = ensure_storefront_space(final_prompt)
+                        final_prompt = job["video_prompt"] = ensure_storefront_space(simplify_prompt_speech(final_prompt))
                 fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
                 job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
                 out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"

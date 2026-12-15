@@ -18,10 +18,14 @@ from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
 from showroom_copy.wording import (
+    BANGLE_COPY_GUIDE,
+    BANGLE_DEMO,
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
+    SPEECH_SCRIPT,
     STOREFRONT_SPACE,
     TAIWAN_VOICE_RULE,
+    simplified_speech,
     wording_issue,
 )
 
@@ -1065,6 +1069,7 @@ def build_clean_stage1_prompt(
 【写作抓手与极简底线（仅此一次）】
 {rule1}
 2. {SHOWROOM_WORDING}
+{BANGLE_COPY_GUIDE}
 原料为缅甸天然翡翠。模板和地区示例只提供讲法。{closing}
 价格、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据，否则写现场可见的选款细节。
 3. 输出 JSON。先写 title 和整篇 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
@@ -1097,8 +1102,16 @@ def build_clean_stage2_prompt(
     t2 = timeline["pivot_end_sec"]
     speak_end = timeline["speak_end_sec"]
 
-    base_img_labels = ["花花（严格锁定长相、发型、穿搭与饰品）", "展厅"] if is_three_ref else [
-        "花花（严格锁定长相、发型、穿搭与饰品）",
+    copy_text = str(item.get("copywriting") or "".join(str(item.get(k) or "") for k in (
+        "guest_copy", "pivot_line", "spokesperson_copy"
+    )))
+    subject = f"{item.get('title', '')} {item.get('focus_category', '')} {copy_text}"
+    portrait = "花花（严格锁定长相、发型、穿搭与饰品）"
+    bangle = bool(re.search(r"[镯鐲]|圈口", subject))
+    if bangle:
+        portrait = "花花（锁定长相、发型、穿搭和非腕部饰品，腕部按试戴镜头）"
+    base_img_labels = [portrait, "展厅"] if is_three_ref else [
+        portrait,
         "门头（仅用外立面，室内不使用）",
         "展厅（仅室内机位）",
     ]
@@ -1119,7 +1132,11 @@ def build_clean_stage2_prompt(
     sk_meta = skeleton if isinstance(skeleton, dict) else (item.get("skeleton_snapshot") if isinstance(item.get("skeleton_snapshot"), dict) else {})
     visual_bp = sk_meta.get("visualBlueprint") if isinstance(sk_meta.get("visualBlueprint"), dict) else {}
     theme_id = str(sk_meta.get("themeId") or "showroom").strip()
-    copy_text = str(item.get("copywriting") or "")
+    wrist_guide = (
+        f"\n- {BANGLE_DEMO}在对应的 visual 里明确写出戴镯手腕及举腕动作。"
+        "花花本人讲上手效果的镜头用花花同步对白。掌心托镯只用于展示货品细节。换款用切镜，先后试戴。"
+        if bangle else ""
+    )
 
     if opening_shot:
         chosen_opening = dict(opening_shot)
@@ -1154,7 +1171,7 @@ def build_clean_stage2_prompt(
         )
 
     if profile.id == "hk":
-        voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（廣東話）自然演绎全部口播。"
+        voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（广东话）自然演绎全部口播。"
     else:
         voice_line = f"@图片1 花花是全片唯一说话人，复刻 {audio_tag} 的花花本人音色。{MANDARIN_VOICE}"
 
@@ -1247,9 +1264,7 @@ def build_clean_stage2_prompt(
     region_rules = region_rules.replace("平滑切入", "硬切到")
     region_block = f"\n【{profile.name}万事通 · 当地画面与地标规则】\n{region_rules}\n" if region_rules else ""
     target_model = "".join(c for c in (model_id or model_name).lower() if c.isalnum())
-    timed_shots = any(model in target_model for model in ("seedance25", "magi2", "happywan", "wan30"))
-    example_range = "（0.0–3.0 秒）" if timed_shots else ""
-    model_notes = "按镜头编号写清先后与切镜方式。模型或平台支持分镜时长时可标注时间，时间须覆盖成片。"
+    model_notes = "按拍摄顺序写清动作和切镜方式，每镜给出累计结束秒数。"
     if "happywan" in target_model:
         model_notes = (
             f"HappyWan 按「概要、参考素材绑定、整体设定、分镜」编排，用中文描述画面。{audio_tag}只参考花花本人音色，"
@@ -1274,8 +1289,9 @@ def build_clean_stage2_prompt(
 【参考图与声音绑定】
 参考绑定：{refs_line}。（只使用上述已绑定标签）
 声音与对白规则：{voice_line}
+- {SPEECH_SCRIPT}
 - 可以有迎镜对白、画外音旁白，以及真实环境与拿放音效，全程不要 BGM（无背景音乐）。
-- 除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。花花同步对白时只让花花的嘴部入镜，明确锁定 @图片1，禁止按画面左右位置分配声音。
+- 除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。同步对白拍花花正脸和正在演示的动作，口型只跟随 @图片1 花花，禁止按画面左右位置分配声音。
 
 【画面与场景编排】
 - {opening_line}
@@ -1290,24 +1306,24 @@ def build_clean_stage2_prompt(
 
 【画面底线】
 1. 满屏无黑边、无字幕、无水印；
-2. 单手腕只戴唯一一只手镯，不和手表叠戴；
+2. 单手腕只戴唯一一只手镯，不和手表叠戴。{wrist_guide}
 3. 翡翠静止摆放，不自转、不发光；
 4. 末尾留 1 秒微笑定格（无台词）。
 
 {duration_header}
 【逐镜写法】
 - 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。前三秒可以在这一镜内切换画面，花花的口播一气说完。
-- 最终 video_prompt 用自然语言。开头一句概括内容，再简述参考用途和全片共用的画面与声音设定，随后单列「【逐镜分镜】」。每镜先写主要画面与运镜，再另起一行写本镜台词。只在各镜头写一遍台词，不另列口播总表，也不在画面描述中复述台词。
-- {model_notes}
-- 格式示例，正式输出使用本条实际画面、时长和定稿：
-  镜头 1{example_range}：按本条开场写主体、动作和景别。
-  花花画外音：「本镜的原文」
-- 出镜的台词一律写「花花同步对白」，让镜头对准花花的脸。画外的台词一律写「花花画外音」。凡是花花口播时有配角入画，须在该镜画面描述中写清「配角嘴部在画外」。例如花花说到顾问如何帮忙时，只拍顾问的手和托盘，由花花在画外转述。无口播单写「无台词」，末镜闭唇定格一秒。
+- video_prompt 请返回含 setup 和 shots 的 JSON 对象。setup 用自然语言概括内容、参考用途和全片画面与声音设定。shots 是按播放顺序排列的镜头数组。FVideo 会自动写入【逐镜分镜】、镜头编号、时间范围和台词标签，不要自己排版。
+- 以下是最终成片的格式要求，编号、起止时间和引号由 FVideo 自动排版。{model_notes}
+- 每镜只填 end_sec、visual、voice、speech。end_sec 是从视频开始算起的结束秒数，逐镜递增，起点由上一镜结束时间确定。倒数第二镜在 {speak_end:.1f} 秒结束，末镜在 {duration} 秒结束。
+- visual 只写画面、动作、运镜和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
+- 有配角入画且花花口播时写清「配角嘴部在画外」。介绍顾问服务时只拍顾问的手和托盘，由花花画外音转述。
+- 只在各镜头写一遍台词，speech 填定稿原文，不加说话人或外层引号。无台词时 speech 填空字符串。末镜闭唇定格一秒，无台词。
 - 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，给每句留足自然说完的时间。
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：
-第一段（0.0–{t1:.1f}秒）｜台词：{item['guest_copy']}
-第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{item['pivot_line']}
-第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{item['spokesperson_copy']}
+第一段（0.0–{t1:.1f}秒）｜台词：{simplified_speech(item['guest_copy'])}
+第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{simplified_speech(item['pivot_line'])}
+第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{simplified_speech(item['spokesperson_copy'])}
 结尾定格（{speak_end:.1f}–{duration:.1f}秒）：无台词，花花闭唇微笑定格 1 秒。{fb}"""

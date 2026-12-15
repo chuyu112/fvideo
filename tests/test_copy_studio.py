@@ -150,6 +150,73 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
     assert not fixed.get("copy_review_pending") and provider.call_count == 4
 
 
+@pytest.mark.parametrize(("region", "template", "duration", "parts"), [
+    ("台湾", "S33", 25, (
+        "台灣這位姐姐把手鐲轉了半圈，我才看出哪只更襯她的手。",
+        "拾花集珠寶這兩只都是緬甸天然翡翠。自然光下看底子和通透，左手這只淡紫的戴起來很秀氣。",
+        "姐姐試戴時把右手那抹綠從手腕內側轉出來，妳看，右手更顯白耶！底下留言畫冊，我發妳最新翡翠畫冊。",
+    )),
+    ("越南", "S09", 15, (
+        "越南的姐妹挑翡翠手镯，把这两只并排一比就知道哪只更透了。",
+        "自然光下看底子和通透，你瞧，左边像蒙了层雾，右边多清亮！",
+        "底下留言画册，我发你。拾花集珠宝，拾花集里，拾美好。",
+    )),
+])
+def test_storefront_shot_formats_on_studio_and_retry(desktop, monkeypatch, region, template, duration, parts):
+    from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
+
+    client, _, provider = desktop
+    monkeypatch.setattr("server.studio_api.assign_opening_shots", lambda n: [OPENING_SHOT_SKELETONS[2]] * n)
+    sample = dict(_copy({}), guest_copy=parts[0], pivot_line=parts[1], spokesperson_copy=parts[2],
+                  copywriting="".join(parts), hook=parts[0], title=f"{region}挑翡翠手镯", duration=duration)
+    base = writer(lambda _: sample)
+    mode = "structured"
+
+    async def respond(req):
+        result = await base(req)
+        if not req.node_name.startswith("prompt_"):
+            return result
+        instructions = req.payload["prompt"]
+        assert "end_sec" in instructions and "非腕部饰品" in instructions
+        assert "左手若戴表" in instructions
+        prompt = result.data["video_prompt"]
+        if mode == "text":
+            prompt = prompt.replace("镜头 1（", "**鏡頭一（", 1).replace("）：展厅纪实", "）**\n畫面：花花迎镜。", 1)
+        else:
+            labels = list(assets._SHOT_HEADING_RE.finditer(prompt))
+            speech = [m["text"] for m in assets._SHOT_SPEECH_RE.finditer(prompt)]
+            prompt = {
+                "setup": "@图片1 花花。@图片2 门头，@图片3 展厅。",
+                "shots": [
+                    {"end_sec": float(m["end"]), "visual": (
+                        "花花在 @图片2 门头前迎镜，3秒硬切到 @图片3 展厅内。"
+                        if not n else "花花在展厅内。" if n < 3 else "闭唇微笑。"
+                    ), "voice": ("花花同步对白" if not n else "花花画外音" if n < 3 else "无台词"),
+                     "speech": speech[n] if n < len(speech) else ""}
+                    for n, m in enumerate(labels)
+                ],
+            }
+        result.data["video_prompt"] = prompt
+        return result
+
+    provider.response_factory = respond
+    [(job, url)] = submit(client, regions=[region], duration=duration, skeleton_pool=[template], model_id="wan_3_0")
+    assert job["status"] == "planned", job.get("error")
+    assert job["opening_shot_id"] == "storefront_direct" and job["skeleton_id"] == template
+    assert provider.call_count == 2
+    assert "【试戴连续性】" in job["video_prompt"] and "【逐镜分镜】" in job["video_prompt"]
+    assert job["duration"] == duration and job["copywriting"].startswith(parts[0])
+    assert not assets.storyboard_time_issue(job["video_prompt"], duration)
+    mode = "text"
+    result = client.post(url + "/regenerate-copy", json={"only_stage2": True})
+    assert result.status_code == 200, result.text
+    fresh = result.json()["job"]
+    assert fresh["id"] == job["id"] and fresh["copywriting"] == job["copywriting"]
+    assert "镜头 1（" in fresh["video_prompt"] and "花花迎镜。" in fresh["video_prompt"]
+    assert not assets.validate_shot_dialogue(fresh["video_prompt"], job["copywriting"], keep_opening=True)
+    assert provider.call_count == 3
+
+
 def test_edited_draft_is_reviewed_before_submission(desktop):
     client, _, provider = desktop
     provider.response_factory = writer(lambda _: short_copy())

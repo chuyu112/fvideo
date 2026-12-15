@@ -9,6 +9,22 @@ from urllib.error import HTTPError
 import server, lab, reports, reason
 
 class CorpusTests(unittest.TestCase):
+    def test_spoken_script_keeps_hk_copy_and_bangle_reference(self):
+        first = "喺香港揀翡翠，妳睇吓邊隻更襯手？"
+        last = "呢隻幾靚呀！"
+        draft = dict(direction="聲音：地道香港粵語。", shots=[
+            dict(visual="展廳，桌上兩隻手鐲。", speech=first),
+            dict(visual="花花迎鏡說話。", speech=last),
+        ])
+        reason.prepare(draft, 12, region="香港")
+        self.assertEqual(draft["copy"], first + last)
+        self.assertEqual(draft["shots"][0]["speech"], first)
+        self.assertIn("喺香港拣翡翠，你睇吓边只更衬手？", draft["prompt"])
+        self.assertIn("呢只几靓呀！", draft["prompt"])
+        self.assertIn("地道香港粤语", draft["prompt"])
+        self.assertNotIn("普通话", draft["prompt"])
+        self.assertIn("左手若戴表", draft["prompt"])
+
     def test_new_opening_keeps_spoken_sentence(self):
         first = "在台灣逛夜市一攤接一攤，妳試過坐著挑翡翠也能一盤接一盤嗎？"
         draft = dict(copy=first, shots=[dict(speech=first)], prompt="夜市切展櫃，花花一口氣說完。")

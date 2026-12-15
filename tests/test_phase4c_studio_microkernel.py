@@ -30,6 +30,7 @@ from plugins.custom.libtv_cli import (
 )
 from server.app import create_control_plane_app
 from server.studio_api import _format_batch_record, director_workbench_selection
+from showroom_copy.wording import simplified_speech
 from transports.base import BaseProvider, NonRetryableTransportError
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
@@ -1095,7 +1096,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert sync_resp.json()["prompt_synced"] is True
         assert sync_resp.json()["sync_mode_used"] == "inplace"
         synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "滿盤飄花手鐲任揀" in synced_job["video_prompt"]
+        assert "满盘飘花手镯任拣" in synced_job["video_prompt"]
+        assert "滿盤飄花手鐲任揀" in synced_job["copywriting"]
 
         # Subsequent copywriting edit replaces the prior spoken text cleanly without leaving stale copy behind
         sync_resp_2 = client.patch(
@@ -1109,7 +1111,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert sync_resp_2.status_code == 200
         assert sync_resp_2.json()["prompt_synced"] is True
         synced_job_2 = next(j for j in sync_resp_2.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "冰透晴水手鐲" in synced_job_2["video_prompt"]
+        assert "冰透晴水手镯" in synced_job_2["video_prompt"]
+        assert "满盘飘花手镯任拣" not in synced_job_2["video_prompt"]
         assert "滿盤飄花手鐲任揀" not in synced_job_2["video_prompt"]
 
         # Deleting the sole job of a standalone batch deletes the run itself cleanly (run_deleted=True)
@@ -1311,8 +1314,9 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         assert response.status_code == 200, response.text
         assert response.json()["prompt_synced"] is True
         assert stored["copywriting"] == new_copy
-        assert all(part in stored["video_prompt"] for part in new_parts)
-        assert all(part not in stored["video_prompt"] for part in old_parts)
+        assert all(simplified_speech(part) in stored["video_prompt"] for part in new_parts)
+        assert all(simplified_speech(part) not in stored["video_prompt"] for part in old_parts)
+        assert "我发畀你" in stored["video_prompt"] and "我發畀你" not in stored["video_prompt"]
         assert "手腕特寫" in stored["video_prompt"]
         assert "窗邊" not in stored["video_prompt"]
         if edit_case == "both":
