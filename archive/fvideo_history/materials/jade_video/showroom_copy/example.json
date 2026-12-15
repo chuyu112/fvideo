@@ -1,0 +1,16 @@
+{
+  "regions": [
+    "台湾",
+    "新加坡"
+  ],
+  "styles": [
+    "手镯",
+    "吊坠",
+    "戒指"
+  ],
+  "variants_per_region": 5,
+  "host_share_tenths": 5,
+  "duration": 25,
+  "auto_duration": true,
+  "min_duration": 20
+}

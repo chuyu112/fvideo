@@ -1,0 +1,286 @@
+{
+  "duration": 27.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.567,
+      "frame": 0.767,
+      "image": "01.jpg",
+      "speech": "新加坡人都疯了吗?真的",
+      "frame_index": 23,
+      "change": 0.0
+    },
+    {
+      "start": 1.567,
+      "end": 2.633,
+      "frame": 2.1,
+      "image": "02.jpg",
+      "speech": "要被气死。昨",
+      "frame_index": 63,
+      "change": 39.02
+    },
+    {
+      "start": 2.633,
+      "end": 4.333,
+      "frame": 3.5,
+      "image": "03.jpg",
+      "speech": "天去当地的珠宝专柜逛了一",
+      "frame_index": 105,
+      "change": 43.05
+    },
+    {
+      "start": 4.333,
+      "end": 6.633,
+      "frame": 5.433,
+      "image": "04.jpg",
+      "speech": "圈,差点就下单了,后来还是被昂贵的价",
+      "frame_index": 163,
+      "change": 43.55
+    },
+    {
+      "start": 6.633,
+      "end": 7.633,
+      "frame": 7.133,
+      "image": "05.jpg",
+      "speech": "格给去退了。",
+      "frame_index": 214,
+      "change": 43.86
+    },
+    {
+      "start": 7.633,
+      "end": 9.533,
+      "frame": 8.6,
+      "image": "06.jpg",
+      "speech": "还好今天让我刷到了他们位于中国",
+      "frame_index": 258,
+      "change": 45.14
+    },
+    {
+      "start": 9.533,
+      "end": 11.7,
+      "frame": 10.6,
+      "image": "07.jpg",
+      "speech": "云南的翡翠源头工厂,可以说是异",
+      "frame_index": 318,
+      "change": 49.84
+    },
+    {
+      "start": 11.7,
+      "end": 12.067,
+      "frame": 11.9,
+      "image": "08.jpg",
+      "speech": "一样的",
+      "frame_index": 357,
+      "change": 62.19
+    },
+    {
+      "start": 12.067,
+      "end": 12.867,
+      "frame": 12.467,
+      "image": "09.jpg",
+      "speech": "品质,但价",
+      "frame_index": 374,
+      "change": 28.93
+    },
+    {
+      "start": 12.867,
+      "end": 13.567,
+      "frame": 13.233,
+      "image": "10.jpg",
+      "speech": "格还不到",
+      "frame_index": 397,
+      "change": 55.99
+    },
+    {
+      "start": 13.567,
+      "end": 14.167,
+      "frame": 13.867,
+      "image": "11.jpg",
+      "speech": "我昨天在",
+      "frame_index": 416,
+      "change": 66.63
+    },
+    {
+      "start": 14.167,
+      "end": 15.367,
+      "frame": 14.767,
+      "image": "12.jpg",
+      "speech": "专柜看到的一半。专",
+      "frame_index": 443,
+      "change": 62.8
+    },
+    {
+      "start": 15.367,
+      "end": 16.467,
+      "frame": 15.933,
+      "image": "13.jpg",
+      "speech": "柜买一件的,在这",
+      "frame_index": 478,
+      "change": 44.18
+    },
+    {
+      "start": 16.467,
+      "end": 16.967,
+      "frame": 16.733,
+      "image": "14.jpg",
+      "speech": "儿我能买两",
+      "frame_index": 502,
+      "change": 51.63
+    },
+    {
+      "start": 16.967,
+      "end": 17.133,
+      "frame": 17.067,
+      "image": "15.jpg",
+      "speech": "三",
+      "frame_index": 512,
+      "change": 22.45
+    },
+    {
+      "start": 17.133,
+      "end": 17.533,
+      "frame": 17.333,
+      "image": "16.jpg",
+      "speech": "件,专",
+      "frame_index": 520,
+      "change": 31.7
+    },
+    {
+      "start": 17.533,
+      "end": 19.133,
+      "frame": 18.333,
+      "image": "17.jpg",
+      "speech": "柜买两三件的,在这儿我能",
+      "frame_index": 550,
+      "change": 59.12
+    },
+    {
+      "start": 19.133,
+      "end": 19.9,
+      "frame": 19.533,
+      "image": "18.jpg",
+      "speech": "直接配全家首",
+      "frame_index": 586,
+      "change": 45.5
+    },
+    {
+      "start": 19.9,
+      "end": 20.467,
+      "frame": 20.167,
+      "image": "19.jpg",
+      "speech": "饰,通",
+      "frame_index": 605,
+      "change": 39.47
+    },
+    {
+      "start": 20.467,
+      "end": 20.633,
+      "frame": 20.567,
+      "image": "20.jpg",
+      "speech": "通",
+      "frame_index": 617,
+      "change": 55.76
+    },
+    {
+      "start": 20.633,
+      "end": 21.633,
+      "frame": 21.1,
+      "image": "21.jpg",
+      "speech": "配裹检证书包",
+      "frame_index": 633,
+      "change": 25.2
+    },
+    {
+      "start": 21.633,
+      "end": 23.167,
+      "frame": 22.4,
+      "image": "22.jpg",
+      "speech": "税清关送到家门口。如果你",
+      "frame_index": 672,
+      "change": 35.26
+    },
+    {
+      "start": 23.167,
+      "end": 24.467,
+      "frame": 23.833,
+      "image": "23.jpg",
+      "speech": "也喜欢翡翠评",
+      "frame_index": 715,
+      "change": 47.79
+    },
+    {
+      "start": 24.467,
+      "end": 25.8,
+      "frame": 25.133,
+      "image": "24.jpg",
+      "speech": "论区输入翡翠给你",
+      "frame_index": 754,
+      "change": 43.06
+    },
+    {
+      "start": 25.8,
+      "end": 26.967,
+      "frame": 26.4,
+      "image": "25.jpg",
+      "speech": "发最新的图册",
+      "frame_index": 792,
+      "change": 44.52
+    },
+    {
+      "start": 26.967,
+      "end": 27.233,
+      "frame": 27.1,
+      "image": "26.jpg",
+      "speech": "",
+      "frame_index": 813,
+      "change": 27.41
+    }
+  ],
+  "media_version": 1,
+  "sha256": "547d25027f2f0c17997a7a532d55432c0030002ba17c0d366b147ac563074d3d",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.26,
+      "text": "新加坡人都疯了吗?真的要被气死。"
+    },
+    {
+      "start": 2.4,
+      "end": 7.42,
+      "text": "昨天去当地的珠宝专柜逛了一圈,差点就下单了,后来还是被昂贵的价格给去退了。"
+    },
+    {
+      "start": 7.62,
+      "end": 15.02,
+      "text": "还好今天让我刷到了他们位于中国云南的翡翠源头工厂,可以说是异一样的品质,但价格还不到我昨天在专柜看到的一半。"
+    },
+    {
+      "start": 15.2,
+      "end": 22.94,
+      "text": "专柜买一件的,在这儿我能买两三件,专柜买两三件的,在这儿我能直接配全家首饰,通通配裹检证书包税清关送到家门口。"
+    },
+    {
+      "start": 22.94,
+      "end": 24.26,
+      "text": "如果你也喜欢翡翠"
+    },
+    {
+      "start": 24.26,
+      "end": 25.42,
+      "text": "评论区输入翡翠"
+    },
+    {
+      "start": 25.42,
+      "end": 26.84,
+      "text": "给你发最新的图册"
+    }
+  ],
+  "transcript": "新加坡人都疯了吗?真的要被气死。昨天去当地的珠宝专柜逛了一圈,差点就下单了,后来还是被昂贵的价格给去退了。还好今天让我刷到了他们位于中国云南的翡翠源头工厂,可以说是异一样的品质,但价格还不到我昨天在专柜看到的一半。专柜买一件的,在这儿我能买两三件,专柜买两三件的,在这儿我能直接配全家首饰,通通配裹检证书包税清关送到家门口。如果你也喜欢翡翠评论区输入翡翠给你发最新的图册",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,81 @@
+{
+  "duration": 13.083,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.708,
+      "frame": 0.333,
+      "image": "01.jpg",
+      "speech": "台湾40岁",
+      "frame_index": 8,
+      "change": 0.0
+    },
+    {
+      "start": 0.708,
+      "end": 2.208,
+      "frame": 1.458,
+      "image": "02.jpg",
+      "speech": "以上的姐姐,这",
+      "frame_index": 35,
+      "change": 42.16
+    },
+    {
+      "start": 2.208,
+      "end": 4.583,
+      "frame": 3.375,
+      "image": "03.jpg",
+      "speech": "条翡翠项链清透温润,",
+      "frame_index": 81,
+      "change": 49.17
+    },
+    {
+      "start": 4.583,
+      "end": 7.292,
+      "frame": 5.917,
+      "image": "04.jpg",
+      "speech": "恋身细巧不卡薄。有",
+      "frame_index": 142,
+      "change": 47.48
+    },
+    {
+      "start": 7.292,
+      "end": 9.417,
+      "frame": 8.333,
+      "image": "05.jpg",
+      "speech": "中式雅致感预算之内,",
+      "frame_index": 200,
+      "change": 81.76
+    },
+    {
+      "start": 9.417,
+      "end": 13.083,
+      "frame": 11.25,
+      "image": "06.jpg",
+      "speech": "心动的评论区打项链,我帮你拔到最后。",
+      "frame_index": 270,
+      "change": 71.76
+    }
+  ],
+  "media_version": 1,
+  "sha256": "ecaca1e91decd80e580047abb11c86468b7823dc0fdab5b01ee73432b9909ebd",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.48,
+      "text": "台湾40岁以上的姐姐,这条翡翠项链清透温润,恋身细巧不卡薄。"
+    },
+    {
+      "start": 6.96,
+      "end": 12.76,
+      "text": "有中式雅致感预算之内,心动的评论区打项链,我帮你拔到最后。"
+    }
+  ],
+  "transcript": "台湾40岁以上的姐姐,这条翡翠项链清透温润,恋身细巧不卡薄。有中式雅致感预算之内,心动的评论区打项链,我帮你拔到最后。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

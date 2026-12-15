@@ -1,0 +1,793 @@
+{
+  "N01": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "6f3d778bb81ab394ac4e",
+    "visual_hash": "c915fa08aa393f02126f"
+  },
+  "N02": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "d22fcc3e829163cefbac",
+    "visual_hash": "7b10d1eaffacac507da8"
+  },
+  "N03": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "手串"
+    ],
+    "copy_hash": "85c7d08db6d17d5a5783",
+    "visual_hash": "38587cb9c514e1a431d2"
+  },
+  "N06": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "戒指",
+      "耳饰胸针"
+    ],
+    "copy_hash": "c309af7302b9269defcb",
+    "visual_hash": "f615359437f0de83a829"
+  },
+  "N07": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "fda5821797da49f3d690",
+    "visual_hash": "539c494eff37560f5c3c"
+  },
+  "N08": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "90fe8e2831919420e4a3",
+    "visual_hash": "cdaa43574c1b759022fc"
+  },
+  "N09": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "715dd400b692342648e3",
+    "visual_hash": "b0b7f8e9bdd6cd1e0b65"
+  },
+  "N10": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "34844674367dc91fe38f",
+    "visual_hash": "f4d60f3b892fe3d36def"
+  },
+  "N11": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "4ecc0bdf91034dbbf770",
+    "visual_hash": "ccffe0a5bbcce63f9b1e"
+  },
+  "N12": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "5168cd39f6306b7dc1d6",
+    "visual_hash": "e9c2bf4f54af4bf41f29"
+  },
+  "N13": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指",
+      "手链"
+    ],
+    "copy_hash": "013ad9aaddc341e89d8d",
+    "visual_hash": "e509d67c670b07686aef"
+  },
+  "N14": {
+    "market": "台湾",
+    "styles": [
+      "吊坠"
+    ],
+    "copy_hash": "fb86b5294664001d2466",
+    "visual_hash": "88b8a2a8b34882473f35"
+  },
+  "N16": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "285f597e1bf6134461ed",
+    "visual_hash": "1b9fb699c7764a43428e"
+  },
+  "N17": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手链"
+    ],
+    "copy_hash": "858d7111e3f555534780",
+    "visual_hash": "1d246c831fb20e15c20a"
+  },
+  "N18": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "9b072dcb54f35ffc05ed",
+    "visual_hash": "a644e72e32c6f7948b1a"
+  },
+  "N19": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "6a11595caa2acdce02d2",
+    "visual_hash": "d7fc3c95e26b76509298"
+  },
+  "N22": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "0c704ffcede3c353739d",
+    "visual_hash": "5bd782e66d24a58e78e8"
+  },
+  "N23": {
+    "market": "台湾",
+    "styles": [
+      "手镯"
+    ],
+    "copy_hash": "179daf5b6319f72f2549",
+    "visual_hash": "d3b2e0e6ac41f3e8c5e7"
+  },
+  "N25": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "e5081cf8e98807849d4b",
+    "visual_hash": "2b68748e8b63ac451c80"
+  },
+  "N27": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "3fb65c781f16d062a6e3",
+    "visual_hash": "d85ca2ed7ea7cc6dbbfe"
+  },
+  "N28": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "da401f3b3c7148a2b2d0",
+    "visual_hash": "d17588006633541ca265"
+  },
+  "N30": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "d174d781f9759affdf6f",
+    "visual_hash": "4da5ca08337e2ee1c865"
+  },
+  "N31": {
+    "market": "台湾",
+    "styles": [
+      "手镯"
+    ],
+    "copy_hash": "e0c545ebfb85854550e1",
+    "visual_hash": "c80cd443faef3cea939c"
+  },
+  "N32": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "9d80ee0ae57a208d01d1",
+    "visual_hash": "d90e202fd1042633494e"
+  },
+  "N34": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "6a077fb66301f69dc54b",
+    "visual_hash": "d33c5eb2c8509164b9e7"
+  },
+  "N35": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "0c66f429867a93527ae6",
+    "visual_hash": "731c4c903af7fededd4c"
+  },
+  "N37": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "c2cb20f57a14faded947",
+    "visual_hash": "311086a64cfda1f075dc"
+  },
+  "N38": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "5567b594c26d4047e438",
+    "visual_hash": "974ce3b4f063fd35a8d5"
+  },
+  "O01": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "bf1c2d7f6b152aeba2ac",
+    "visual_hash": "44f298ff68b388ce1107"
+  },
+  "O02": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "40c6be61c0ae9c67740d",
+    "visual_hash": "fedc4ac7324fd86f6fef"
+  },
+  "O03": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "03cd162cc4e2f1809786",
+    "visual_hash": "ee875c5d9c9dcbcc6aef"
+  },
+  "O04": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "bb34e059dc539e82b554",
+    "visual_hash": "ec610fd1e1d83b18b279"
+  },
+  "O05": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "143f6afdadb35a25e838",
+    "visual_hash": "36afbcffd5ba1b7fb8ef"
+  },
+  "O06": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "45c8165d45bcb71f9ae2",
+    "visual_hash": "b9795b5f226858f1be88"
+  },
+  "O07": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "f797078e46490b45e1c4",
+    "visual_hash": "fed71d7e137f191fec4e"
+  },
+  "O08": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "e56fffd7c4c04152121d",
+    "visual_hash": "83be381850cad2f12712"
+  },
+  "O09": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "f98a206ebdb021921f70",
+    "visual_hash": "4ff1279d214214614680"
+  },
+  "O10": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "82acb82c92b712f91736",
+    "visual_hash": "4213df853e3af3d72cf9"
+  },
+  "O11": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "2dbf6d7832eaf4673949",
+    "visual_hash": "d99ce7b2ad0a1bfe7047"
+  },
+  "O12": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "6b1d885f0e3726cbe410",
+    "visual_hash": "7b580e64177672f0e278"
+  },
+  "O13": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "de4a0ef652a9a5d9134e",
+    "visual_hash": "40b2e9542921316e69ff"
+  },
+  "O14": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "戒指",
+      "耳饰胸针"
+    ],
+    "copy_hash": "6fdc26af04a449c3b1be",
+    "visual_hash": "14e92f8920663a9de458"
+  },
+  "O15": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "070237e8f23153da7c1d",
+    "visual_hash": "d9811338227d90d90099"
+  },
+  "O16": {
+    "market": "新加坡",
+    "styles": [
+      "吊坠"
+    ],
+    "copy_hash": "b7472796462d4ce82d6b",
+    "visual_hash": "ae947b03791013889f15"
+  },
+  "O17": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "1511e1280c2ba95d3bc4",
+    "visual_hash": "c13ada4fc735cbc18439"
+  },
+  "O18": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指",
+      "手串"
+    ],
+    "copy_hash": "b668791b981cace93940",
+    "visual_hash": "2da4a70693e94aa8d5d4"
+  },
+  "O19": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "6885e8d144a15484afa0",
+    "visual_hash": "8893f242a0b8ea895a5e"
+  },
+  "O20": {
+    "market": "新加坡",
+    "styles": [
+      "吊坠"
+    ],
+    "copy_hash": "8ec27ef0fba7419e9f2a",
+    "visual_hash": "e58afdbc3533e1c6350d"
+  },
+  "O21": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "66175cdc3700448900aa",
+    "visual_hash": "98a254cf7ba52199405a"
+  },
+  "O23": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "100557007fc8d6d2db28",
+    "visual_hash": "15afbe8f153c84868fcd"
+  },
+  "O24": {
+    "market": "新加坡",
+    "styles": [
+      "耳饰胸针"
+    ],
+    "copy_hash": "d445d0d241016b5aa29b",
+    "visual_hash": "6126401d5188283311c5"
+  },
+  "O25": {
+    "market": "新加坡",
+    "styles": [
+      "耳饰胸针"
+    ],
+    "copy_hash": "a97c9f69bcfa55bd8e85",
+    "visual_hash": "507254b713d361eaef31"
+  },
+  "O26": {
+    "market": "新加坡",
+    "styles": [],
+    "copy_hash": "954290554c857ba86388",
+    "visual_hash": "8202523d34e1cadf89f3"
+  },
+  "O27": {
+    "market": "新加坡",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "9d8bf376af6da3520756",
+    "visual_hash": "9670bbcc67473f3ba916"
+  },
+  "O28": {
+    "market": "香港",
+    "styles": [],
+    "copy_hash": "7542d8abd12fc3cd45a6",
+    "visual_hash": "53325195e2016402a229"
+  },
+  "O29": {
+    "market": "香港",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "74e5527c0b9d4a06071e",
+    "visual_hash": "3963c86313c4e4be0454"
+  },
+  "O30": {
+    "market": "香港",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "b3b6b31d12d839d75448",
+    "visual_hash": "dffed004feac6fdc18b6"
+  },
+  "O31": {
+    "market": "香港",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "08780a1dd4d261e4e640",
+    "visual_hash": "52bad4343e4a533512db"
+  },
+  "O33": {
+    "market": "香港",
+    "styles": [],
+    "copy_hash": "c95f5af1ed2b734bceb7",
+    "visual_hash": "234d016ef916411c9407"
+  },
+  "O34": {
+    "market": "香港",
+    "styles": [
+      "手镯",
+      "手串"
+    ],
+    "copy_hash": "75260eeafbf3127747e2",
+    "visual_hash": "1e2b96cc84790c9c4a3c"
+  },
+  "O35": {
+    "market": "香港",
+    "styles": [],
+    "copy_hash": "2a87b6c7fba1d3c6f18c",
+    "visual_hash": "2f3beebd835aba872392"
+  },
+  "O36": {
+    "market": "香港",
+    "styles": [],
+    "copy_hash": "306a8a3a96a28f75b79b",
+    "visual_hash": "0c0ddfc2c1b2c6d7a628"
+  },
+  "O38": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "857eb60bd1bb9e5275f2",
+    "visual_hash": "1317e0834564e4d706c9"
+  },
+  "O39": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "bd203bc48a9a902d02cb",
+    "visual_hash": "226aed3e0876f21f4d5c"
+  },
+  "O40": {
+    "market": "台湾",
+    "styles": [
+      "手镯"
+    ],
+    "copy_hash": "a1378c7739eb50cd1584",
+    "visual_hash": "d5a47fa702e6a0e3b84c"
+  },
+  "O41": {
+    "market": "台湾",
+    "styles": [
+      "吊坠"
+    ],
+    "copy_hash": "b0a74befc89708721afd",
+    "visual_hash": "cc5b3e8dee5abac960ad"
+  },
+  "O42": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "232394fc266357eb2ae2",
+    "visual_hash": "d489cbf1e81a998316f7"
+  },
+  "O43": {
+    "market": "台湾",
+    "styles": [
+      "耳饰胸针"
+    ],
+    "copy_hash": "b52e81977d630156ac3f",
+    "visual_hash": "1473ddcfed321d817f78"
+  },
+  "O44": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "7d4146f0161369d2f83d",
+    "visual_hash": "09270bd3e6a0f5313296"
+  },
+  "O45": {
+    "market": "台湾",
+    "styles": [
+      "吊坠"
+    ],
+    "copy_hash": "9b8b5a0047f93362df9f",
+    "visual_hash": "b6bd0b33197462837f98"
+  },
+  "O46": {
+    "market": "日本",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "4c5f7f6ba5cfcf3a270f",
+    "visual_hash": "dfe9dd34491f92cfafb4"
+  },
+  "O47": {
+    "market": "日本",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "30bb8cb0dd3deceb4a39",
+    "visual_hash": "94ab9dc0d2004823d615"
+  },
+  "O48": {
+    "market": "日本",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "3bd061269311a2f29553",
+    "visual_hash": "9679a0f91a2010b8eea7"
+  },
+  "P01": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "6c15dbd8a27cb8091569",
+    "visual_hash": "b19d2931dcfb2ea04314"
+  },
+  "P02": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠"
+    ],
+    "copy_hash": "4e7ddab827c008cc9db7",
+    "visual_hash": "c7f191f873a99fa5c90e"
+  },
+  "P03": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "3db21a6fdc39feae3873",
+    "visual_hash": "39ccd74d0939d87cafd5"
+  },
+  "P04": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "4e2063b7f6b5b3dea5a9",
+    "visual_hash": "29b8bdfc8172ce3d8501"
+  },
+  "P05": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "14a0b8b79fc0c80ff89c",
+    "visual_hash": "aa776c8796c39b60f00d"
+  },
+  "P06": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "戒指"
+    ],
+    "copy_hash": "23d2219c3a5f55875f35",
+    "visual_hash": "aa58c4030b92c9cc1518"
+  },
+  "P07": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "ce55ef749c424a03a300",
+    "visual_hash": "b5b85aab60685cd7a4d7"
+  },
+  "P08": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "c07cbe9c61da4f06fb77",
+    "visual_hash": "679d3ba8dcd4b9eb57a7"
+  },
+  "P09": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "fa8027c83a643676bb02",
+    "visual_hash": "d3e716ab95083a4e2b2b"
+  },
+  "P10": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "0eee22e4442b1a70dc60",
+    "visual_hash": "08639c3fd77f8be61c33"
+  },
+  "P11": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "26273dee0d3824ac46e4",
+    "visual_hash": "a98120b35c8714f2cbb0"
+  },
+  "P12": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "077f47900a1fb28c573b",
+    "visual_hash": "fec5721429a1d011895d"
+  },
+  "Z01": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "e4a2e5078d50a8ded825",
+    "visual_hash": "93066cebcf4c04a7763e"
+  },
+  "Z02": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "吊坠",
+      "手串"
+    ],
+    "copy_hash": "df9c283e7445034f697b",
+    "visual_hash": "9e83eddfb773c94ede02"
+  },
+  "Z03": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "8886ad238fc2cf2c3cb8",
+    "visual_hash": "e5df55899aad3cefdcee"
+  },
+  "Z04": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "f15dabae2b193e55d448",
+    "visual_hash": "f67f3fe2a0d5748c0d66"
+  },
+  "Z05": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "34e3d14f31a2536a8c3c",
+    "visual_hash": "3057285f504983425390"
+  },
+  "Z06": {
+    "market": "台湾",
+    "styles": [
+      "手镯",
+      "戒指"
+    ],
+    "copy_hash": "19a5ea11be727895c18d",
+    "visual_hash": "9e765dba976f9e70769c"
+  },
+  "Z07": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "01e176b9a4bedf251a14",
+    "visual_hash": "0500e268d427b6d5e965"
+  },
+  "Z08": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "8112655089b61c551391",
+    "visual_hash": "f5851acedd7d2dc14122"
+  },
+  "Z09": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "55d6c8932d3798a615a1",
+    "visual_hash": "18758e9a8d18cae2406f"
+  },
+  "Z10": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "de6d98930e9fc96950ac",
+    "visual_hash": "60467e1f6729aff9fa7f"
+  },
+  "Z11": {
+    "market": "台湾",
+    "styles": [],
+    "copy_hash": "dd7942d64fd5a25eed29",
+    "visual_hash": "c12227ec4c799320162f"
+  }
+}

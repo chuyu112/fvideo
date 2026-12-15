@@ -1,0 +1,139 @@
+{
+  "duration": 28.5,
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.0,
+      "frame": 1.033,
+      "image": "01.jpg",
+      "speech": "在",
+      "frame_index": 31,
+      "change": 0.0
+    },
+    {
+      "start": 2.0,
+      "end": 4.533,
+      "frame": 3.267,
+      "image": "02.jpg",
+      "speech": "台湾还有一个没人知道的地方,",
+      "frame_index": 98,
+      "change": 60.0
+    },
+    {
+      "start": 4.533,
+      "end": 6.733,
+      "frame": 5.633,
+      "image": "03.jpg",
+      "speech": "没有台北本地人带你,",
+      "frame_index": 169,
+      "change": 51.8
+    },
+    {
+      "start": 6.733,
+      "end": 10.567,
+      "frame": 8.633,
+      "image": "04.jpg",
+      "speech": "根本找不到这个展厅,挑翡翠能省一半。",
+      "frame_index": 259,
+      "change": 52.31
+    },
+    {
+      "start": 10.567,
+      "end": 12.267,
+      "frame": 11.4,
+      "image": "05.jpg",
+      "speech": "就是这个翡翠源",
+      "frame_index": 342,
+      "change": 55.5
+    },
+    {
+      "start": 12.267,
+      "end": 13.633,
+      "frame": 12.967,
+      "image": "06.jpg",
+      "speech": "头特选展。",
+      "frame_index": 389,
+      "change": 38.49
+    },
+    {
+      "start": 13.633,
+      "end": 14.733,
+      "frame": 14.167,
+      "image": "07.jpg",
+      "speech": "这里每个柜台都是",
+      "frame_index": 425,
+      "change": 46.5
+    },
+    {
+      "start": 14.733,
+      "end": 15.233,
+      "frame": 15.0,
+      "image": "08.jpg",
+      "speech": "高品",
+      "frame_index": 450,
+      "change": 21.91
+    },
+    {
+      "start": 15.233,
+      "end": 17.967,
+      "frame": 16.6,
+      "image": "09.jpg",
+      "speech": "质翡翠,渐渐天然A货。专柜上",
+      "frame_index": 498,
+      "change": 45.93
+    },
+    {
+      "start": 17.967,
+      "end": 20.633,
+      "frame": 19.3,
+      "image": "10.jpg",
+      "speech": "网的品质,源头价值大下来。",
+      "frame_index": 579,
+      "change": 43.75
+    },
+    {
+      "start": 20.633,
+      "end": 22.233,
+      "frame": 21.433,
+      "image": "11.jpg",
+      "speech": "每件带鉴定证书,",
+      "frame_index": 643,
+      "change": 53.55
+    },
+    {
+      "start": 22.233,
+      "end": 23.467,
+      "frame": 22.867,
+      "image": "12.jpg",
+      "speech": "支持附检。台",
+      "frame_index": 686,
+      "change": 55.51
+    },
+    {
+      "start": 23.467,
+      "end": 28.5,
+      "frame": 26.0,
+      "image": "13.jpg",
+      "speech": "湾想挑翡翠的朋友,评论区抠翡翠,我发你图册。",
+      "frame_index": 780,
+      "change": 56.93
+    }
+  ],
+  "media_version": 1,
+  "sha256": "f83e72efed0b9ac4d31635320c7ad90608bb8eb06f26d6b3c3bd80551ca6e4bc",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 1.64,
+      "end": 27.7,
+      "text": "在台湾还有一个没人知道的地方,没有台北本地人带你,根本找不到这个展厅,挑翡翠能省一半。就是这个翡翠源头特选展。这里每个柜台都是高品质翡翠,渐渐天然A货。专柜上网的品质,源头价值大下来。每件带鉴定证书,支持附检。台湾想挑翡翠的朋友,评论区抠翡翠,我发你图册。"
+    }
+  ],
+  "transcript": "在台湾还有一个没人知道的地方,没有台北本地人带你,根本找不到这个展厅,挑翡翠能省一半。就是这个翡翠源头特选展。这里每个柜台都是高品质翡翠,渐渐天然A货。专柜上网的品质,源头价值大下来。每件带鉴定证书,支持附检。台湾想挑翡翠的朋友,评论区抠翡翠,我发你图册。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

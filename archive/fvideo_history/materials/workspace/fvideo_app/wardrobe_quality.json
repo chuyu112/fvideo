@@ -1,0 +1,982 @@
+{
+  "assets_library/wardrobe/13_gen_seedream_5_5_103f44730e00.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "五官妆容及正侧脸与基准图高度一致；炭灰细条纹西装与阔腿裤剪裁利落、正侧背条纹连续自然，主要小扣分点为侧视右腕多出一块手表与正视左手佩戴位略有出入。",
+    "cacheKey": "7b8e66be1e3542d251e7b52c3a7c950c97b3bbac2670aaf26ab5d7fcac175ce0",
+    "imageSignature": "16777229:28173479:5561508:1796495862952965665"
+  },
+  "assets_library/wardrobe/14_gen_seedream_5_5_a70c882da61c.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧脸五官比例与基准图高度还原；黑色V领无袖马甲配高腰阔腿裤呈利落连体感且正侧背无穿模，主要小扣分点为近景纽扣尺寸略大于全身正视图。",
+    "cacheKey": "22cbd1193d8e2839cf14b174da4f7920856a8303da5e3ebc05fdb8bc3c1fd9d3",
+    "imageSignature": "16777229:28173480:5111722:1796495862956938049"
+  },
+  "assets_library/wardrobe/15_gen_seedream_5_5_282e2201f421.png": {
+    "faceRestoration": 95,
+    "outfitFit": 91,
+    "note": "正侧脸五官轮廓与基准图高度一致；米白撞边小香风外套配黑高领与黑直筒裤版型材质自然，主要小扣分点为侧视袖口黑边较正视图略弱且近景左胸多出一处浅袋线。",
+    "cacheKey": "0a21b96d2c631b1da6d5d527895a800800e737e58d313768cfc87b51deede8d0",
+    "imageSignature": "16777229:28173481:5208951:1796495862961507228"
+  },
+  "assets_library/wardrobe/16_gen_seedream_5_5_6eb04c78daeb.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧脸五官妆容与基准图高度一致；藏青小立领V领衬衫配细腰带黑伞裙垂坠流畅、正侧背衣领袖长与裙摆高度统一，整体无明显瑕疵。",
+    "cacheKey": "7456b8ca706a4fa222c055b23f2aef83a260909cc878e4cb75146a00fc2dc520",
+    "imageSignature": "16777229:28173482:5047052:1796495862965221945"
+  },
+  "assets_library/wardrobe/01_protagonist.png": {
+    "faceRestoration": 100,
+    "outfitFit": 96,
+    "note": "与基准图完全一致，正侧视五官妆容无偏差；黑丝绒V领镶钻鱼尾礼服剪裁贴合、正侧背一致，仅面料绒面光泽感略偏哑光。",
+    "cacheKey": "9e37324712d8acd10c97c75556965f86a9293d3c02fff526aa11792e257eab6e",
+    "imageSignature": "16777230:28173467:2629780:1796495862902742663"
+  },
+  "assets_library/wardrobe/02_gen_seedream_5_5_9af8b510d3b8.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "正侧特写面部与基准图高度一致，黑西装香槟缎内搭与微喇裤正侧背版型统一无穿模，仅特写长袖口与三视图七分挽袖略有差异。",
+    "cacheKey": "7228ab961535c4f88b73c7127fd68cd47947230283622d067e405b1ec0fdb8d8",
+    "imageSignature": "16777229:28173468:5142992:1796495862906529922"
+  },
+  "assets_library/wardrobe/03_gen_seedream_5_5_51bb4236f525.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "正侧特写面部与基准图高度一致，炭灰翻领双排扣束腰西装裙质感自然且正侧背衣长袖长一致，仅侧视图手表佩戴左右手与正面不符。",
+    "cacheKey": "0c80857d33c67baacf796643a60b7313e3faa60db859b6b12ac43d32f3548997",
+    "imageSignature": "16777229:28173469:5403462:1796495862910805475"
+  },
+  "assets_library/wardrobe/04_gen_seedream_5_5_98f246a49734.png": {
+    "faceRestoration": 97,
+    "outfitFit": 64,
+    "note": "正侧特写面部与基准图高度一致，前侧视燕麦卡其短袖翻领系带裙剪裁合理，但背面裙摆突变为及踝鱼尾长裙，与正侧面过膝直筒裙长严重不一致。",
+    "cacheKey": "6109644ae7301dfc4a1c7184ffeaad120113cfdbee3bc42929e09e86c00dee62",
+    "imageSignature": "16777229:28173470:5265503:1796495862915161403"
+  },
+  "assets_library/wardrobe/05_gen_seedream_5_5_42442fef9ba5.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "正侧面五官脸型与基准图高度一致；黑色立领小V短袖一步裙剪裁利落、正侧背腰带及后开衩连贯无穿模。",
+    "cacheKey": "c1884d85c619d7685b5e8204e31150f58986d1189f8c464c5965a51c88530e8b",
+    "imageSignature": "16777229:28173471:5039897:1796495862919179371"
+  },
+  "assets_library/wardrobe/06_gen_seedream_5_5_519597ae4d78.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "五官妆容及正侧脸廓与基准图高度一致；藏青翻领七分袖收腰西装裙版型挺括、腰带方扣与正侧背比例连贯，仅特写翻领略偏柔和青果领感。",
+    "cacheKey": "7f7fc61c58a961a2cb5c63b3c48d19afa9269042781225b3057e9d6ce512ca9f",
+    "imageSignature": "16777229:28173472:5167480:1796495862922972047"
+  },
+  "assets_library/wardrobe/07_gen_seedream_5_5_83e563ab0583.png": {
+    "faceRestoration": 96,
+    "outfitFit": 88,
+    "note": "脸部五官与正侧视基准高度一致；黑方领五分袖剪裁工整、正侧背一致，主要扣分点为裙型偏直筒而非典型赫本A字摆且长腰带垂尾略显笔直生硬。",
+    "cacheKey": "bf5e3f0c09f68aa12e60e63366c82703c95e80ed4927a68fcc4f4a309f9966da",
+    "imageSignature": "16777229:28173473:4906428:1796495862926863890"
+  },
+  "assets_library/wardrobe/08_gen_seedream_5_5_d49628bb0bed.png": {
+    "faceRestoration": 96,
+    "outfitFit": 91,
+    "note": "正侧脸五官轮廓与基准图高度一致；灰米色七分袖裹身长裙面料质感与正侧背层次自然连贯，仅腰部为D扣收束带而非传统系带结。",
+    "cacheKey": "7e2ec7199d2da550fb389b6f4ecad4ee02cf39a8642c8b72a3eb446ac33d020d",
+    "imageSignature": "16777229:28173474:5519998:1796495862930787150"
+  },
+  "assets_library/wardrobe/09_gen_seedream_5_5_8905db7f0270.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "脸部特写及正侧视与基准高度一致；深海蓝短袖翻领收腰中长裙剪裁利落、正侧背细节连贯无穿模，仅裙身正面中缝在局部略有深浅微差。",
+    "cacheKey": "8c30ce43029dbc9f3e16ea527491e415511a88a37a685b23241ba821216494a3",
+    "imageSignature": "16777229:28173475:5079234:1796495862934908952"
+  },
+  "assets_library/wardrobe/10_gen_seedream_5_5_87bcba3d535f.png": {
+    "faceRestoration": 96,
+    "outfitFit": 82,
+    "note": "正侧脸与基准高度一致；象牙白无袖立领镂空裙版型贴合描述，但侧视图手臂姿态异常（曲臂戴表同时下方另垂出一只手），且特写领口横带与项链略显交叠。",
+    "cacheKey": "4d1643d749802205741fa4c7347e3600c3e7d29a94d2932d5d5fb3e9d1c3607c",
+    "imageSignature": "16777229:28173476:5073153:1796495862939213922"
+  },
+  "assets_library/wardrobe/11_gen_seedream_5_5_5d88b480b088.png": {
+    "faceRestoration": 95,
+    "outfitFit": 94,
+    "note": "脸部特写及正侧视高度还原基准脸；无领黑西装、白色内搭与九分卷边烟管裤剪裁比例自然、材质层次清晰，正侧背结构连贯无穿模。",
+    "cacheKey": "3bf6d40308170012efec7f4bcddfeb3c46b67189f0782ac9cd933d408c20a2f5",
+    "imageSignature": "16777229:28173477:4938942:1796495862943111056"
+  },
+  "assets_library/wardrobe/12_gen_seedream_5_5_83c623579523.png": {
+    "faceRestoration": 96,
+    "outfitFit": 88,
+    "note": "脸部特写与正侧视高度一致；暖咖西装、黑高领与包臀套裙剪裁材质自然，仅特写西装敞开与全身扣合状态不一致，且侧视手表换手、正面裙身有轻微偏缝。",
+    "cacheKey": "67cbf5c8cb346c780550da450324bd5a27bf49f443260bb7a123fef6b00f25ee",
+    "imageSignature": "16777229:28173478:5199101:1796495862947213317"
+  },
+  "assets_library/wardrobe/25_char_flova_seedream_5_5_848c52f5f6.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写及全身正侧视五官、脸廓与妆容与基准高度一致；深炭灰无袖斜门襟马甲与褶裥阔腿裤版型、材质及正侧背一致性准确，仅特写肩宽略宽于参考图。",
+    "cacheKey": "3cd1eddca35c322a7277ee50aa3322f0ca078b2960d07dd2977958069c322f7d",
+    "imageSignature": "16777229:28777877:5345499:1796560899057403142"
+  },
+  "assets_library/wardrobe/26_char_flova_seedream_5_5_8aa9f145d7.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧视五官比例、妆容与基准脸高度一致；曜石黑无袖V领系带连体裤剪裁、腰带垂坠与正侧背一致性良好，仅特写V领略深且省去了参考图前中竖缝。",
+    "cacheKey": "a885500b09883d91ad2e28a8e8af693c36b779a7f7ffc171ffd5c959712e9c74",
+    "imageSignature": "16777229:28777880:5026462:1796561030279651568"
+  },
+  "assets_library/wardrobe/27_char_flova_seedream_5_5_4cf51722a4.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写及全身正侧视五官、脸型与妆容高度还原基准；暖象牙白半高领针织无袖上衣与深炭黑A字半裙材质、配色及正侧背一致，仅裙摆略长且较参考图微蓬。",
+    "cacheKey": "43fb3f0a54f002567201c2cff8d1bd4c9b6fc11feb212e16c121860555955142",
+    "imageSignature": "16777229:28777882:5326363:1796561033664696135"
+  },
+  "assets_library/wardrobe/28_char_flova_seedream_5_5_61684b871f.png": {
+    "faceRestoration": 96,
+    "outfitFit": 87,
+    "note": "特写与正侧视五官、妆容及脸廓高度还原基准；极深午夜蓝无领短外套、缎面内搭与黑色微喇裤配色剪裁及三视一致，主要扣分点为外套袖长由参考图全长袖变为七分袖。",
+    "cacheKey": "166d28d0a52696e20a4f1cfb7fdef2c559628f5680bfe64e0dc85359cd21c445",
+    "imageSignature": "16777229:28777886:5107288:1796561036974516922"
+  },
+  "assets_library/wardrobe/17_gen_seedream_5_5_6cd7ee8ef5f0.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "脸部特写及正侧视五官比例与妆容和基准高度一致；全黑立领V口衬衫配高腰鱼尾长裙在四视图剪裁与袖长统一无穿模，仅面料偏哑光而非明显丝质光泽。",
+    "cacheKey": "21e0a60924161df47f37a980851aee71f4bd9ce2f4f646a8559b4e02f138e3c2",
+    "imageSignature": "16777229:28173483:5087706:1796495862969221039"
+  },
+  "assets_library/wardrobe/18_gen_seedream_5_5_1c98870cf04f.png": {
+    "faceRestoration": 96,
+    "outfitFit": 92,
+    "note": "脸部特写及正侧视眼眉鼻唇与脸廓和基准高度一致；黑色半高领无袖上衣配阔腿裤四视图版型比例与垂感自然无穿模，仅侧视图手表出现在右手腕略微不一致。",
+    "cacheKey": "1414739e3e0ffdf05df938677c75bdb690576ac40f7e7f893f6a81f9243d4f65",
+    "imageSignature": "16777229:28173484:5015727:1796495862973063924"
+  },
+  "assets_library/wardrobe/19_gen_seedream_5_5_67664de36419.png": {
+    "faceRestoration": 96,
+    "outfitFit": 90,
+    "note": "脸部特写及正侧视与基准高度一致；黑方领五分袖上衣与米白带腰带阔腿裤四视图结构统一无穿模，主要扣分在裤装仅呈腰间数道西装褶而非明显百褶、侧视手部背于身后略显生硬。",
+    "cacheKey": "4b5e666eeca23959adb54fd11dbf5d5f38649aef3ffe360ff8ea05bb157fecad",
+    "imageSignature": "16777229:28173485:5197449:1796495862977388184"
+  },
+  "assets_library/wardrobe/20_char_flova_seedream_5_5_063201bad4.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "脸部特写及正侧视与基准高度一致；炭黑立领V口暗门襟卷袖衬衫、细腰带与九分西裤高度还原服装参考图，四视图比例剪裁与材质一致无穿模。",
+    "cacheKey": "7ebcbc5c2c1abab1b196e5b1dadf47f8aca8c34c54d0a3204576c2e03d3668cb",
+    "imageSignature": "16777229:28777867:5099217:1796560709274407445"
+  },
+  "assets_library/wardrobe/21_char_flova_seedream_5_5_aa0d161bed.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "脸部正侧视五官、妆容与基准图高度一致；极黑无袖半高领上衣配高腰阔腿褶皱西裤还原服装参考剪裁，正侧背层次连贯无穿模，仅特写肩头边缘略显硬挺。",
+    "cacheKey": "5c7d19580f313fd0e83b4687a7b1e97656fe6572b1712eb1aad2a17d6573f3a4",
+    "imageSignature": "16777229:28777869:5057886:1796560882301212282"
+  },
+  "assets_library/wardrobe/22_char_flova_seedream_5_5_6e185d0ff0.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧视五官轮廓与基准脸高度一致；黑方领五分袖针织上衣、细黑皮带与暖象牙白高腰阔腿裤均准确还原服装参考，正侧背结构统一，仅米白裤面料质感较原图略偏光滑。",
+    "cacheKey": "546b4e70f202d66338ba369478dd089cf3ea143ff9f194e2403a04d8270c8778",
+    "imageSignature": "16777229:28777871:5056835:1796560885553854451"
+  },
+  "assets_library/wardrobe/23_char_flova_seedream_5_5_a00f95ab3c.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "脸部正侧视五官、妆发与基准图高度一致；极黑驳领西装、挽袖褶皱、象牙白V领缎面内搭及黑西裤整体贴合服装参考且三视图连贯，仅侧面挽袖褶皱略平且裤筒较原图稍收窄。",
+    "cacheKey": "c50f8441f9f5d9a7ac5194d26dfcf7274bece8c63c353842043c66d1edee4203",
+    "imageSignature": "16777229:28777873:5184467:1796560888892437838"
+  },
+  "assets_library/wardrobe/24_char_flova_seedream_5_5_6406ea9442.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧视五官比例与妆容高度还原基准脸；深咖棕一字领肩褶七分袖上衣、金扣咖色皮带与燕麦米白中缝直筒裤准确还原服装参考且正侧背一致，仅裤色较原图略偏暖深。",
+    "cacheKey": "bc6004d6ad0615fda3dbc4a4b9be60921d4361433953214b028977819b24ed1a",
+    "imageSignature": "16777229:28777875:5219804:1796560895343667648"
+  },
+  "assets_library/wardrobe/29_char_flova_seedream_5_5_bdc32f32c6.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写与正侧视五官脸廓高度贴合基准；冷烟灰交叠V领五分袖上衣与哑光黑高腰铅笔裙剪裁及三视图一致，仅特写领口褶皱较参考略平。",
+    "cacheKey": "13b4161c87e7f671d1ef2a658c88107eb615f8e8d3a15a8d52c2d1da08377295",
+    "imageSignature": "16777229:28777888:5134202:1796561041651622696"
+  },
+  "assets_library/wardrobe/30_char_flova_seedream_5_5_ade7a4f014.png": {
+    "faceRestoration": 96,
+    "outfitFit": 92,
+    "note": "特写与正侧视脸部高度还原基准；纯黑无袖小立领水滴镂空直筒长裙版型与三视图准确无穿模，主要扣分点为立领高度较参考略低且前胸水滴开叉稍宽。",
+    "cacheKey": "79926ff5ac2c23743f45dc69d5bfe57e833b5fccb281e47b575fed8cde543545",
+    "imageSignature": "16777229:28777890:5024743:1796561044766238121"
+  },
+  "assets_library/wardrobe/31_char_flova_seedream_5_5_2733be6a4a.png": {
+    "faceRestoration": 95,
+    "outfitFit": 92,
+    "note": "正特写与正侧视眉眼鼻唇及脸廓与基准高度一致；深摩卡棕针织开衫配霜白高腰阔腿裤与细皮带材质及三视图一致，主要扣分点为上衣下摆完全塞腰且领口翻折较参考略平。",
+    "cacheKey": "5203913966c3fe94af0139962c7a62d72d409fd31edf8a4998f9af23ce11815c",
+    "imageSignature": "16777229:28777893:5185237:1796561172529471078"
+  },
+  "assets_library/wardrobe/32_char_flova_seedream_5_5_8954159365.png": {
+    "faceRestoration": 96,
+    "outfitFit": 91,
+    "note": "特写及正侧视五官脸廓与基准高度一致；骨白无袖小立领暗门襟衬衫配深炭灰双褶阔腿裤及黑腰带剪裁还原准确，主要扣分点为立领高度略低且配鞋由德比鞋变为高跟鞋。",
+    "cacheKey": "ce9157f82529a5970b146bba6b8c2488874a7eecb5820ca4b4f00d508f9e92fd",
+    "imageSignature": "16777229:28777895:5281042:1796561180387473622"
+  },
+  "assets_library/wardrobe/37_char_flova_seedream_5_5_37a9e067cf.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写与正侧视五官、妆容及脸廓高度还原基准图；柔雾暖灰半高领短袖针织衫与深炭黑双褶阔腿裤、细黑腰带还原准确，正侧背剪裁与材质一致，仅侧视吊坠微露边缘细节略欠自然。",
+    "cacheKey": "9f87cdb81b49e60c536739cad9dd2cd3a66a527eecfaa1b7d27fc6059c913e63",
+    "imageSignature": "16777229:28777906:5664680:1796561320208531121"
+  },
+  "assets_library/wardrobe/38_char_flova_seedream_5_5_f732e8b4dd.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正面特写及正侧视五官、妆容、脸型与基准图高度一致；深可可黑暗门襟衬衫配直筒西裤与细黑腰带版型颜色准确、正侧背统一，仅袖口卷边较原服装图略软塌。",
+    "cacheKey": "6b86bcb3024a6fa10c3c5fdeb1b8d1ed0e808d8ef604552879150fac06fc7fba",
+    "imageSignature": "16777229:28777909:5052727:1796561324723665811"
+  },
+  "assets_library/wardrobe/39_char_flova_seedream_5_5_b73b6cb0dd.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写与正侧视五官、妆容及脸廓高度一致；暖象牙白船领收腰A字中长连衣裙的剪裁、公主线、腰节线、面料质感及后背拉链均精准还原，仅袖长较原服装图略短。",
+    "cacheKey": "df58b9c422760bdd23fa72a06988c5b822f9015b40f078eac06d56e38a8ff0a8",
+    "imageSignature": "16777229:28777920:5224732:1796561330783064895"
+  },
+  "assets_library/wardrobe/40_char_flova_seedream_5_5_5bbf47d3b2.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "特写与正侧视五官、妆容、脸廓与基准图高度一致；炭黑方领重磅绉纱中长连衣裙的方领廓形、公主线、腰线与裙摆垂感还原准确，正侧背一致，仅袖筒比原服装图略修身且略短。",
+    "cacheKey": "dfb39806295d8a329191c2b5c9c5a79fc1903ade35075ce1db5faf190d2656b5",
+    "imageSignature": "16777229:29043192:5188793:1796587369186913265"
+  },
+  "assets_library/wardrobe/41_char_flova_seedream_5_5_7c2ac9c026.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "特写与正侧脸部五官、脸廓及妆发高度还原基准图，暖燕麦色V领短袖直筒裙、细腰带与四视图剪裁一致；主要扣分点为特写V领开口略宽于参考图的窄V领。",
+    "cacheKey": "943e20022db286ed0ceef1cb9a9f76182a9937bcc2bd2f2b6bc2e780bb796ccd",
+    "imageSignature": "16777229:29043193:5395054:1796587369190977524"
+  },
+  "assets_library/wardrobe/42_char_flova_seedream_5_5_43239bddb4.png": {
+    "faceRestoration": 97,
+    "outfitFit": 89,
+    "note": "四视图脸部与基准图高度一致，深墨蓝折纸领无袖收腰中长裙版型与领口折褶还原准确；主要扣分点为特写中翡翠项链叠在高领表面，左侧链条在领片处直接中断。",
+    "cacheKey": "7da9c28907af599592b151f2a715bae32bb8ff715e4a1578f8823ee20b92021d",
+    "imageSignature": "16777229:29043194:5064445:1796587369195137450"
+  },
+  "assets_library/wardrobe/43_char_flova_seedream_5_5_c8e17fcdd5.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "特写与正侧脸部高度还原基准图，冷雾灰低立领、暗门襟、七分袖扣、系带腰带及垂感大摆裙四视图一致，配饰与领口衔接自然无明显瑕疵。",
+    "cacheKey": "5f226bf4e9fe9bde2c740dae3b1071f39eea318085d1eb638b450e5d6f960f18",
+    "imageSignature": "16777229:29043195:5272753:1796587369198978334"
+  },
+  "assets_library/wardrobe/44_char_flova_seedream_5_5_306a54e089.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "脸部五官与基准图高度一致，深炭灰西装翻领、挽袖褶皱、象牙白丝质V领内搭及烟管西裤剪裁材质高度吻合；主要扣分点为背面视图双臂下垂露手与正面交叠手姿略有不一致。",
+    "cacheKey": "206b918cbdd60537b62df1d155705d716a86daa551b9476a02ce27318bf15950",
+    "imageSignature": "16777229:29043196:5404334:1796587369203271385"
+  },
+  "assets_library/wardrobe/33_char_flova_seedream_5_5_aff6abf6e6.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "脸部近景及正侧视与基准图高度一致；黑色不对称斜叠领五分袖上衣配暗炭灰直筒西裤与参考图高度还原，四视图剪裁配色统一无穿模。",
+    "cacheKey": "8e9fddfda6995e364420ead6cc6b650cfd58ce6f18b7825bb66a94b313865a22",
+    "imageSignature": "16777229:28777897:5076916:1796561187712829652"
+  },
+  "assets_library/wardrobe/34_char_flova_seedream_5_5_eccfc4122f.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "脸部与基准图高度一致且正侧视稳定；无袖纯黑西装领收腰连衣裙的翻领、腰带及中长裙结构准确还原参考图，仅正面裙摆略宽于参考图。",
+    "cacheKey": "1e387addde5e6a6b9ad2a4a62547e39702f179a2e5558f748a0dfc250798e248",
+    "imageSignature": "16777229:28777899:5056710:1796561193174782670"
+  },
+  "assets_library/wardrobe/35_char_flova_seedream_5_5_a1e5b63093.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "脸部近景及正侧视高度还原基准图；深墨橄榄黑圆领七分袖上衣配深棕细皮带与暖灰褐褶皱西裤高度贴合参考图，仅正面袖筒略收窄、上衣扎腰余量略少。",
+    "cacheKey": "227636285d3cc75a4a7fa34fe47d3ba4356927efb8593f78d9338620bcc4405c",
+    "imageSignature": "16777229:28777901:5233778:1796561198907159829"
+  },
+  "assets_library/wardrobe/36_char_flova_seedream_5_5_3f60c9e008.png": {
+    "faceRestoration": 96,
+    "outfitFit": 72,
+    "note": "脸部与基准图高度一致；上衣斜门襟与收腰下摆较还原，但下装裙长偏短且正侧背版型明显不一致，正面为褶皱A字裙，侧面与背面变为包臀鱼尾裙。",
+    "cacheKey": "0f352fa45f9de44929592c559d9f90be2ee24812c1bbcba0ebed29e8d9dfb6cf",
+    "imageSignature": "16777229:28777903:5116678:1796561316324608858"
+  },
+  "assets_library/wardrobe/45_char_flova_seedream_5_5_31d9f28aea.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "脸型五官、妆发与基准图高度一致；无领暖灰驼色西服与高腰阔腿西裤版型质感还原准确，主要扣分点为特写图袖长接近手腕，与三视图中的七分袖长度略有出入。",
+    "cacheKey": "d689ee0e8b375e70d56844579ef1e073f5732fd8c4b439d0332b3cead99e8f3b",
+    "imageSignature": "16777229:29043197:5556330:1796587369207466061"
+  },
+  "assets_library/wardrobe/46_char_flova_seedream_5_5_3c2544fb08.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "正侧脸与妆容高度还原基准图；曜石黑短款西装、象牙白内搭与高腰铅笔裙剪裁层次及四视图一致性佳，仅特写袖口偏长于三视图七分袖。",
+    "cacheKey": "ed080e81e86c6bced73b127908518447bb39351ed83e42cf25dbfd2713588ca5",
+    "imageSignature": "16777229:29043198:5025749:1796587369211722571"
+  },
+  "assets_library/wardrobe/47_char_flova_seedream_5_5_a2be224db8.png": {
+    "faceRestoration": 97,
+    "outfitFit": 89,
+    "note": "人脸五官与正侧视高度还原基准图；冷岩灰羊毛三件套的马甲层次、领型与直筒裤还原度高，主要扣分点为三视图西装袖子被推至手肘附近呈褶皱状，与原服装图的垂顺长袖翻边结构有偏差。",
+    "cacheKey": "e3d920ceac9cde11a6c03ff34eff81653c8f86d8d9c329a7ed814db9bc424c98",
+    "imageSignature": "16777229:29043199:5604146:1796587369215858539"
+  },
+  "assets_library/wardrobe/48_char_flova_seedream_5_5_81ca0de4ec.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "脸部五官、妆发与基准图高度一致；暖象牙白立领无袖网球裙的墨绿细滚边、半拉链、百褶裙摆及内衬短裤在四视图中还原准确无穿模，主要扣分点为搭配黑色皮质平底鞋略显违和，且领口拉链较原图拉开更深。",
+    "cacheKey": "b52df40acf8bff0a7a01c8daf226617881a3cd18d7a2e5b87c571a1828388346",
+    "imageSignature": "16777229:29043200:5179676:1796587369220579466"
+  },
+  "assets_library/wardrobe/49_char_flova_seedream_5_5_b508977b86.png": {
+    "faceRestoration": 96,
+    "outfitFit": 91,
+    "note": "基准脸五官妆容与正侧视高度还原，无袖黑Polo与白百褶网球裙及内衬短裤贴合原图；主要扣分点为搭配了黑色平底皮鞋略偏离网球运动风格。",
+    "cacheKey": "34b4d254cda0cfcdbaffdcc6c0822ffcb3876a4d3a1e47614e1df66300f381c0",
+    "imageSignature": "16777229:29043201:5006467:1796587369225467727"
+  },
+  "assets_library/wardrobe/50_char_flova_seedream_5_5_8a1842022f.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧脸廓与妆容高度一致，冷灰褐半拉链插肩上衣与炭黑修身长裤剪裁材质及黑运动鞋四视图统一；轻微差异为拉链敞开露出项链。",
+    "cacheKey": "63bbffbcb3d1e9c5998cd15716ada88a1f853991b1a8a4206c184bca54ed212d",
+    "imageSignature": "16777229:29043202:5268262:1796587369229375069"
+  },
+  "assets_library/wardrobe/51_char_flova_seedream_5_5_674608c387.png": {
+    "faceRestoration": 96,
+    "outfitFit": 76,
+    "note": "脸部还原度高且骑行服黑灰拼接与短裤剪裁准确；主要扣分点为正面全身穿黑色尖头高跟鞋，与侧面及背面的黑色骑行鞋明显不一致。",
+    "cacheKey": "002a94e5a01362e884430522f6a5ae2f06cfaaba873dd28623869799b78e2161",
+    "imageSignature": "16777229:29043203:5181806:1796587369233641996"
+  },
+  "assets_library/wardrobe/52_char_flova_seedream_5_5_2cb4433c22.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "基准脸五官与侧颜高度一致，柔雾白针织T恤、黑色皮带与深原色直筒牛仔裤材质版型及鞋履正侧背统一，无明显扣分点。",
+    "cacheKey": "f64175a1fff38da295a6e08506aa8f6cb9cd38fa20748f515ab8714033f74e49",
+    "imageSignature": "16777229:29043204:5265885:1796587369237569213"
+  },
+  "assets_library/wardrobe/53_char_flova_seedream_5_5_4174205e17.png": {
+    "faceRestoration": 96,
+    "outfitFit": 84,
+    "note": "近景与正侧脸五官脸型妆容及配饰高度还原基准图；服装版型、暗扣立领、挽袖与高腰打褶阔腿裤及腰带剪裁自然一致，主要扣分点为衬衫颜色较参考图的深燕麦褐明显偏浅发米白，与米白裤色差减弱。",
+    "cacheKey": "cb578e6193fa0293ca763bd43e93827d5bd1c233bfd6c60bed7cd837968c7dab",
+    "imageSignature": "16777229:29043205:5475395:1796587369241865181"
+  },
+  "assets_library/wardrobe/54_char_flova_seedream_5_5_f092d53f46.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "近景与正侧脸五官轮廓妆容及配饰与基准图高度一致；深炭黑罗纹船领七分袖针织衫与深墨橄榄高腰打褶锥形裤及深棕腰带在颜色、肌理、剪裁比例与正侧背视图上均高度贴合参考图，无明显扣分点。",
+    "cacheKey": "62b7797852be2cd9d00e392a7655d76ee1ae9a834a5cbe76ff215b80c26e493a",
+    "imageSignature": "16777229:29043206:5341825:1796587369246020482"
+  },
+  "assets_library/wardrobe/55_char_flova_seedream_5_5_25638e5529.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "近景与正侧脸五官比例妆容及配饰高度还原基准图；暖灰褐连帽拉链羊绒开衫、象牙白背心与炭黑中缝垂坠长裤的层次、颜色、拉链及兜帽结构在四视图均贴合参考图，仅开衫袖口因姿态略微上推，无明显瑕疵。",
+    "cacheKey": "2a706ca2a7bbd8cc4caec4d9228dc5ed2707cc08f0b21c9bc3e83ca5935f1491",
+    "imageSignature": "16777229:29043207:5590319:1796587369250408200"
+  },
+  "assets_library/wardrobe/56_char_flova_seedream_5_5_b7eabbb5a8.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "近景与正侧脸五官轮廓妆容及配饰与基准图高度一致；墨玉黑哑光重磅真丝立领斜襟七分袖上衣与同色垂坠阔腿裤的领口开衩、斜襟暗扣细节、面料质感及正侧背一致性还原度高，仅翡翠项链叠戴在黑色立领外略显刻意。",
+    "cacheKey": "c3a20584743c6c6905efda1276cb4eafc753b6aa5c51b4068e715a1cda414d39",
+    "imageSignature": "16777229:29043208:5023892:1796587369254476376"
+  },
+  "assets_library/wardrobe/57_char_flova_seedream_5_5_3e0234b66a.png": {
+    "faceRestoration": 96,
+    "outfitFit": 92,
+    "note": "近景与正侧脸型五官妆容几乎完全复刻基准图；月白暗门襟立领衫与墨黑改良马面中长裙版型、褶裥及四视图一致性优秀，仅近景翡翠吊坠略压住领口盘扣且侧视领口项链细节略简略。",
+    "cacheKey": "6e966b749a14180b9f5bd32c4ddabce0299cfcfab40b6d41cded6e0c1867b045",
+    "imageSignature": "16777229:29043209:5053000:1796587369258375801"
+  },
+  "assets_library/wardrobe/58_char_flova_seedream_5_5_50522417d3.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧脸五官、妆容与基准图高度一致；深茶褐真丝亚麻立领收腰短袖衫与暖象牙白褶裥阔腿裤材质、剪裁及四视图衔接准确，仅裤腰细节被上衣下摆轻微遮挡。",
+    "cacheKey": "50b87a416ac567e6ed1ef7ac4c830c63bf3af76aba9a4586bd5e309fc5906364",
+    "imageSignature": "16777229:29043210:5189882:1796587369262224685"
+  },
+  "assets_library/wardrobe/59_char_flova_seedream_5_5_cd25cd0780.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "近景及正侧脸型五官与基准图几乎无偏差；青黛灰重绉改良长裙的立领斜襟、七分袖、收腰及双侧开衩在四视图中还原精准，无明显穿模或结构瑕疵。",
+    "cacheKey": "cd711d097773847feb26289a82225e5496e238c88299778ee4193b38fb3e9b50",
+    "imageSignature": "16777229:29043211:5305040:1796587369266272444"
+  },
+  "assets_library/wardrobe/60_char_flova_seedream_5_5_25be2c4572.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧脸五官、妆容与基准图高度一致；曜石黑一字船领雕塑长礼服廓形、七分袖与曳地裙摆四视图统一，仅袖口折边与前身公主线立体细节较参考图略弱化。",
+    "cacheKey": "e464f8b6be577a2352913804e1904b6a68edeb33f794f7a25b9fb5bee7d195fc",
+    "imageSignature": "16777229:29573927:5017330:1796632840209277413"
+  },
+  "assets_library/wardrobe/61_char_flova_seedream_5_5_8fa75513a1.png": {
+    "faceRestoration": 95,
+    "outfitFit": 93,
+    "note": "特写及正侧脸五官妆发与基准图高度一致；暖象牙白方领长礼服配同色短裁七分袖外套剪裁、材质与三视图统一，仅外套后领立度较参考图略平。",
+    "cacheKey": "fa73c7e6d6c2d16be0418e46fe4344fa312210f4d4680e24f90d64b129da8755",
+    "imageSignature": "16777229:29573932:5005362:1796632840213527715"
+  },
+  "assets_library/wardrobe/62_char_flova_seedream_5_5_8c274615c8.png": {
+    "faceRestoration": 95,
+    "outfitFit": 94,
+    "note": "特写及正侧脸与基准图高度一致；墨翠黑削肩立领长礼服的色泽、胸侧省道及微鱼尾剪裁与参考图高度贴合且三视图统一，仅全身正面立领略偏低贴。",
+    "cacheKey": "f30ea1bb645b536fe3ba9ca5cca4973f62e4f157e067d89af8ca232f868a1696",
+    "imageSignature": "16777229:29573933:5010306:1796632840217909560"
+  },
+  "assets_library/wardrobe/63_char_flova_seedream_5_5_d88bdd5fc5.png": {
+    "faceRestoration": 95,
+    "outfitFit": 88,
+    "note": "特写及正侧脸与基准图高度一致；极黑无袖枪驳领上衣与垂坠阔腿裤质感及三视图统一，主要扣分点是上衣做成外放衣摆，与参考图齐腰衔接高腰裤头的结构略有出入。",
+    "cacheKey": "b037d07772bc01a43c1573f7f2060bf6542bff5fcf7af9507fc9089b00254aa0",
+    "imageSignature": "16777229:29573934:5057809:1796632840222169987"
+  },
+  "assets_library/wardrobe/64_char_flova_seedream_5_5_10363b5e80.png": {
+    "faceRestoration": 88,
+    "outfitFit": 81,
+    "note": "特写与正面脸还原度高但第三视图由纯右侧面变为3/4左斜视；深波尔多黑不对称斜领礼服颜色领型准确，但缺失参考图腰侧斜向抓褶且第三视图裙摆拖尾长于正背面。",
+    "cacheKey": "3976f9303c535d1bf2c509077c695ded38a426af5ab5f0d19022533328bb8501",
+    "imageSignature": "16777229:29573936:5059521:1796632840226587540"
+  },
+  "assets_library/wardrobe/65_char_flova_seedream_5_5_87b25b6408.png": {
+    "faceRestoration": 96,
+    "outfitFit": 78,
+    "note": "正侧脸五官、妆容与基准图高度一致；暖象牙白单肩礼服正面与背面剪裁材质准确，但右侧视图在原本露肩的右肩处多出一条肩带，正侧背结构不一致。",
+    "cacheKey": "572721453f92742334b92793cca466a2f90dda4f0096d5ce24a39b2bbb0e893a",
+    "imageSignature": "16777229:29573937:4912964:1796632840230845551"
+  },
+  "assets_library/wardrobe/66_char_flova_seedream_5_5_637866d864.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧脸五官、脸廓与基准图高度一致；浅青瓷灰无袖礼服的圆领、胸前立体垂坠折片及胯部斜向分割线与参考图高度吻合，正侧背一致无穿模。",
+    "cacheKey": "c544d80d3e513c2f5d0fc3c0ee9ee656916d43f739eddb4fb4296f36574eddfa",
+    "imageSignature": "16777229:29573938:5265342:1796632840235278020"
+  },
+  "assets_library/wardrobe/67_char_flova_seedream_5_5_79c71be316.png": {
+    "faceRestoration": 96,
+    "outfitFit": 92,
+    "note": "正侧脸五官、妆容与基准图高度一致；曜石黑无袖V领长裙领型与重磅真丝质感还原准确且三视图一致，仅裙摆较参考图略偏鱼尾且微开衩不够明显。",
+    "cacheKey": "5635dbb10be6224e5d4617f7cb690a778e0632c1dfa5291da392da30f75675df",
+    "imageSignature": "16777229:29573939:5040412:1796632840239599697"
+  },
+  "assets_library/wardrobe/68_char_flova_seedream_5_5_8568509a34.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "正侧脸五官、妆容与基准图高度一致；暖沙金无袖船领收腰上衣与光泽感长裙的两件套层次、省道及材质对比还原度高，正侧背连贯无多余结构。",
+    "cacheKey": "28063d08dbc8a5970b6b41aab313ef54ad7acc1a5b684cf0e676e727c4c015a0",
+    "imageSignature": "16777229:29573940:5248496:1796632840244129501"
+  },
+  "assets_library/wardrobe/73_char_flova_seedream_5_5_2512964459.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "四视图人脸五官、妆容与基准高度一致，深午夜蓝三件套窄驳领、针织内搭、黑腰带及阔腿西裤还原准确，仅侧面大衣下摆略显微A字展开。",
+    "cacheKey": "1068e3ed4ce3591f8fde30a8db5d7954b29a5a2a1375ffe22f60488b37e206de",
+    "imageSignature": "16777229:29573945:5187812:1796632840267402434"
+  },
+  "assets_library/wardrobe/74_char_flova_seedream_5_5_64dbcff379.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧面人脸五官与基准高度吻合，柔雾米灰羊绒大衣落肩、翻折袖口及黑针织长裙层次还原精准，仅内搭领口略低于服装参考的微高领且正面多一颗小纽扣。",
+    "cacheKey": "75065b2b2d74850bbbf8f51e09b2275ab859559193dc8ca01a66de54009cbb6a",
+    "imageSignature": "16777229:29573946:5565499:1796632840272031071"
+  },
+  "assets_library/wardrobe/75_char_flova_seedream_5_5_aa7af2705b.png": {
+    "faceRestoration": 95,
+    "outfitFit": 91,
+    "note": "人脸五官及正侧视与基准高度一致，曜石黑高立领大衣、深灰高领针织与黑西裤质感与四视统一，仅特写领口翻折略不对称且腰带较服装参考略宽。",
+    "cacheKey": "ab8967b1744985e24d0e3f140b2c292be3ff815b3345cd4d989626cfd9c85a0c",
+    "imageSignature": "16777229:29573947:5188412:1796632840276868625"
+  },
+  "assets_library/wardrobe/76_char_flova_seedream_5_5_b0e6f7206a.png": {
+    "faceRestoration": 95,
+    "outfitFit": 94,
+    "note": "四视图人脸五官与基准高度一致，深浓缩咖啡哑光羽绒大衣立领、绗缝、卡扣腰带及米白高领毛衣与同色西裤还原精准，仅下摆蓬松度较服装参考略宽。",
+    "cacheKey": "a2c45e55c28826ca6a75535f15d430a611b7594bd298497604e9d6be87c9fcb2",
+    "imageSignature": "16777229:29573948:5264683:1796632840281037593"
+  },
+  "assets_library/wardrobe/69_char_flova_seedream_5_5_1b64cadf1d.png": {
+    "faceRestoration": 91,
+    "outfitFit": 95,
+    "note": "四视图与深午夜蓝斗篷袖长礼服的船领、飘逸斗篷袖及垂坠质感高度一致，仅特写脸部由微张唇变为闭唇且轮廓略有柔化。",
+    "cacheKey": "7c0355faf638cfc7bb72d049d321d1adcb36aef83af9ead426014b9e43210dc3",
+    "imageSignature": "16777229:29573941:4944225:1796632840248452928"
+  },
+  "assets_library/wardrobe/70_char_flova_seedream_5_5_f6184cd437.png": {
+    "faceRestoration": 97,
+    "outfitFit": 88,
+    "note": "基准脸及正侧视高度还原，暖燕麦色羊绒系带大衣与深灰西裤材质版型准确，主要扣分点为内搭由参考图翻折高领改成了低圆领。",
+    "cacheKey": "278ddc771459ffe771e3c05fdfc960dcce8e55f424b58daedd19c2f355747d13",
+    "imageSignature": "16777229:29573942:5645082:1796632840253155982"
+  },
+  "assets_library/wardrobe/71_char_flova_seedream_5_5_e6e7dbccf2.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "基准脸高度还原，深炭黑无领直筒长外套、灰半高领内搭露袖口及黑西裤四视图一致，仅前襟多出参考图未见的细小纽扣细节。",
+    "cacheKey": "c32d64960d1b88aeb4e160732df47a563408e339ac0a7dae57b7081ec6897596",
+    "imageSignature": "16777229:29573943:5455412:1796632840258087036"
+  },
+  "assets_library/wardrobe/72_char_flova_seedream_5_5_8dcdc45c79.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "基准脸高度还原，浅灰驼立领短款斗篷外套配深棕内搭与米白阔腿裤色彩及侧背廓形准确，仅正面下摆荷叶弧度略偏软且项链与立领交界略生硬。",
+    "cacheKey": "b5cea6342ed0030db6d61a4b02963b84a3c9f5a9aa0059473e0dbb73391d22ba",
+    "imageSignature": "16777229:29573944:5534360:1796632840262842089"
+  },
+  "assets_library/wardrobe/77_char_flova_seedream_5_5_3f1cc62324.png": {
+    "faceRestoration": 93,
+    "outfitFit": 91,
+    "note": "正脸特写与全身正面五官妆容及深棕红长发高度还原基准图，冷岩灰麦尔登大衣配米白高领及黑西裤版型材质一致；主要扣分点为侧视图偏3/4侧脸而非基准纯正侧面，且大衣领角与门襟出现参考图未有的外露小扣。",
+    "cacheKey": "184b81b5ee8d9a4d0afd3e81bb6fd297259b18a2e7a0966b831ab6e6e528bbce",
+    "imageSignature": "16777229:29573949:5696062:1796632840285448230"
+  },
+  "assets_library/wardrobe/78_char_flova_seedream_5_5_df873da263.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "特写与正侧背四视图五官脸型及侧面轮廓高度贴合基准图，霜白双面呢系带长外套与暖灰驼高领针织及阔腿裤的颜色材质、领型腰带及配饰均与参考图高度一致，无明显穿模或多余结构。",
+    "cacheKey": "a43a74c6b87e68573baba7be949fb65f04f5a861cafc78e7925ddd452d45742f",
+    "imageSignature": "16777229:29573950:5450169:1796632840289886407"
+  },
+  "assets_library/wardrobe/79_char_flova_seedream_5_5_d71be80a33.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "特写与正侧面五官妆容及轮廓高度一致，墨黑哑光无毛领连帽派克大衣配黑高领与深灰黑直筒裤剪裁比例及正侧背结构连贯；细微扣分点为正面门襟拉链尾及帽绳细节略多于极简参考图。",
+    "cacheKey": "7326be7c7d413d18775042fe22b75d5a2aeaa5a7df80134ea2cc2830b7627880",
+    "imageSignature": "16777229:29573951:5183913:1796632840294364544"
+  },
+  "assets_library/wardrobe/gen_general_pro_1b869c6fc38b.png": {
+    "faceRestoration": 96,
+    "outfitFit": 65,
+    "note": "特写与正侧脸五官、妆容及轮廓与基准图高度一致；服装特写及正侧视的燕麦卡其色、短袖翻领与腰间系带还原准确，但主要扣分点为正侧背严重不一致——正面和侧面是及膝直筒裹身裙，背面却变成及踝鱼尾长裙摆。",
+    "cacheKey": "66c35c4718cea1fd2ce123c51ccc2ff5b3b3973c8e12c827a603aa2f1cceecbe",
+    "imageSignature": "16777229:30168698:5135456:1796708605624599687"
+  },
+  "assets_library/wardrobe/83_char_flow_nano_banana_3_ea56ca43.png": {
+    "faceRestoration": 97,
+    "outfitFit": 94,
+    "note": "正侧视五官、脸廓、妆发与基准高度一致；纯黑无袖半高领绉纱上衣及高腰打褶阔腿裤四视图还原准确无穿模，仅特写肩部外沿略硬挺。",
+    "cacheKey": "3ce11570187c5c35baa7e5e10c0d97c1a8c9050f53c5d5863c71d5351cffa676",
+    "imageSignature": "16777230:31479405:4793725:1796812197262103726"
+  },
+  "assets_library/wardrobe/84_char_flow_nano_banana_3_da420aee.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "正侧视五官、脸廓、妆发与基准高度一致；暖燕麦色小V缺口领、五分袖、细腰带及直筒长裙后开衩在四视图中还原精准，无明显瑕疵。",
+    "cacheKey": "9a8734b850df8333acbdb193a85e5a21180652e62dbee6d2c3bb33219207aa1e",
+    "imageSignature": "16777230:31479408:4955917:1796812197586669191"
+  },
+  "assets_library/wardrobe/85_char_flow_nano_banana_3_54c5d717.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "正侧视五官、脸廓、妆发与基准高度一致；暖象牙白方领长礼服与同色短裁七分袖外套层次、领型及材质还原度高，仅侧视裙摆较原图略微外扩。",
+    "cacheKey": "71ec5213772daeb8c6f5c7919a162374937d9b3b6cc15a7e0a8fdb3e5c030160",
+    "imageSignature": "16777230:31479410:4751956:1796812197909194359"
+  },
+  "assets_library/wardrobe/86_char_flow_nano_banana_3_d7a4d37e.png": {
+    "faceRestoration": 97,
+    "outfitFit": 96,
+    "note": "正侧视五官、脸廓、妆发与基准高度一致；黑色方领精纺针织上衣、细黑皮带与象牙白高腰打褶阔腿西裤的领型、材质及四视图比例均准确贴合。",
+    "cacheKey": "9d30582ea309a1600eb24563ae2d7be1c25e995ee51f95e1cb6874638c45e682",
+    "imageSignature": "16777230:31479412:4852438:1796812198231812778"
+  },
+  "assets_library/wardrobe/80_char_flow_nano_banana_3_268963e4.png": {
+    "faceRestoration": 97,
+    "outfitFit": 94,
+    "note": "四视图五官、妆容与侧脸轮廓高度还原基准；立领开襟真丝衬衫、细皮带与高腰西裤的版型、褶皱及正侧背一致度高，仅卷袖袖口外翻形态略收紧于服装参考图。",
+    "cacheKey": "684a83f98c0ab9dee434ba9fa559bc4bf04dddd206f744877d8ee492d2a328ef",
+    "imageSignature": "16777230:31473314:4741103:1796811319374468400"
+  },
+  "assets_library/wardrobe/81_char_flow_nano_banana_3_b72b4c64.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "正侧视五官与妆容高度贴合基准图；一字船领、前片公主线、七分袖与重磅绉纱垂坠长裙高度还原服装参考图且正侧背一致，仅正面裙摆略微放宽、袖口收边层次稍弱。",
+    "cacheKey": "127166f311e0675c67c3b3d64e6c4fae4961608f2d06fc65624ec37eab0ffc2b",
+    "imageSignature": "16777230:31479393:4749213:1796812196621190442"
+  },
+  "assets_library/wardrobe/82_char_flow_nano_banana_3_2d5759ed.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "四视图五官、脸廓与妆容高度还原基准；方领剪裁、公主线、收腰与重磅绉纱A字裙摆贴合自然且正侧背一致，仅特写方领开口略宽且裙长比服装参考图略偏长至脚踝上方。",
+    "cacheKey": "8e038a547cc7332a51e219378042e13fdc3141565b4a3e3709a618ebacc1ccdd",
+    "imageSignature": "16777230:31479395:4848810:1796812196938976972"
+  },
+  "assets_library/wardrobe/87_char_flow_nano_banana_3_d917fa20.png": {
+    "faceRestoration": 98,
+    "outfitFit": 95,
+    "note": "五官、妆发与正侧视与基准图几乎完全一致；墨翠黑削肩立领长礼服的立领高度、斜向省道、哑光丝绉质感及三视图裙摆高度还原参考图，仅特写肩部略偏平直。",
+    "cacheKey": "94eff02a9b424d3b791f1c72a2303bb9850de086e24fb7b9ce758e857202a2c7",
+    "imageSignature": "16777230:31479416:4855978:1796812198550813394"
+  },
+  "assets_library/wardrobe/88_char_flow_nano_banana_3_13ccae23.png": {
+    "faceRestoration": 98,
+    "outfitFit": 94,
+    "note": "人脸五官、妆容及正侧视与基准图高度一致；深墨蓝折纸领无袖中长裙的不对称折纸领结构、收腰剪裁、后开衩及三视图比例还原准确，仅特写领口比参考图略低以配合吊坠。",
+    "cacheKey": "61dab799f1786f3cc65905bf866004eeeeb7e0a2c28f3477d76a465d574a1b7f",
+    "imageSignature": "16777230:31479420:4783423:1796812198875069484"
+  },
+  "assets_library/wardrobe/89_char_flow_nano_banana_3_9bab0ba1.png": {
+    "faceRestoration": 94,
+    "outfitFit": 94,
+    "note": "人物五官与正侧视高度还原基准图，仅特写嘴唇由微张变为闭合；黑西装、象牙白真丝V领内搭及直筒西裤的七分褶皱袖、材质层次与三视图比例与参考图高度契合。",
+    "cacheKey": "9900aacc7cf2a763bd0ea60c53241432c463019d7d9db8436922789dc2325753",
+    "imageSignature": "16777230:31479430:4813140:1796812199195541439"
+  },
+  "assets_library/wardrobe/90_char_flow_nano_banana_3_3021bd42.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "五官、妆发与正侧视与基准图高度一致；冷雾灰低立领暗门襟衬衫裙的V型领口、暗门襟、七分袖口、系带腰带及垂坠褶皱三视图还原准确，仅裙长略长于参考图。",
+    "cacheKey": "1f1e71fd368a635665c5d12bfdb0405c7c68d5291810759b5f117aca4c929403",
+    "imageSignature": "16777230:31479433:5011240:1796812199519894612"
+  },
+  "assets_library/wardrobe/91_char_flow_nano_banana_3_35c1709a.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "特写与正侧面五官妆容和基准图高度一致；无袖缎面戗驳领吸烟装剪裁贴合、正侧背连贯，仅裤脚略短于参考图的堆褶长度且前片中缝稍柔和。",
+    "cacheKey": "b978bff9438b7f2f405145008cdc7d55fa84fa87a0f587f3957af15ad6f33544",
+    "imageSignature": "16777230:31482022:4810258:1796812593644506980"
+  },
+  "assets_library/wardrobe/92_char_flow_nano_banana_3_f2bde404.png": {
+    "faceRestoration": 97,
+    "outfitFit": 96,
+    "note": "正侧视脸廓眉眼唇妆与基准图高度一致；深咖啡船领肩褶真丝七分袖上衣、细皮带、燕麦色直筒西裤与短靴还原精准，仅特写未露出七分袖口。",
+    "cacheKey": "dab825f1983765f0c26a61eecab43f28aee454a7b41c328628ba4e9c2e21022a",
+    "imageSignature": "16777230:31482024:4896126:1796812593970963409"
+  },
+  "assets_library/wardrobe/93_char_flow_nano_banana_3_5b815eaf.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "特写与正侧面五官比例及妆容还原度极高；深炭灰西装套装与象牙白丝质背心质感准确、三视图一致，扣分点为特写袖长至腕部与全身挽袖长度略有差异且袖口大翻边被简化。",
+    "cacheKey": "86d5f898686e76013a21ebb4a6d44baf96b067b6aceeda09e0a481bffea87a15",
+    "imageSignature": "16777230:31482027:5055957:1796812594311610710"
+  },
+  "assets_library/wardrobe/94_char_flow_nano_banana_3_9cb83d51.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "正侧视面部特征与基准图高度吻合；深波尔多黑不对称斜领与立体翻折袖口还原到位、裙摆垂坠自然，扣分点为V领开口比参考图更低且腰侧抓褶因手部遮挡略弱。",
+    "cacheKey": "69af47317df33b226960d70adf582b9f2eaf2610bd796654ccf36b6ae33e4502",
+    "imageSignature": "16777230:31482039:4926958:1796812594642109524"
+  },
+  "assets_library/wardrobe/99_char_flow_nano_banana_3_cdb28070.png": {
+    "faceRestoration": 98,
+    "outfitFit": 95,
+    "note": "脸部五官、妆容与正侧视和基准图高度一致；曜石黑短款戗驳领西装、象牙白内搭与高腰铅笔裙剪裁及正侧背连贯度极佳，仅内搭领口较参考图略微偏低。",
+    "cacheKey": "427471aa2668d53a5d510c9c80c45d8522dd1838c5572a3d0355d5f6ab125b13",
+    "imageSignature": "16777230:31482056:4737008:1796812596393284159"
+  },
+  "assets_library/wardrobe/100_char_flow_nano_banana_3_c5e3228d.png": {
+    "faceRestoration": 98,
+    "outfitFit": 96,
+    "note": "五官、妆容与正侧视脸型和基准图高度一致；浅青瓷灰无袖立领礼服、胸前垂坠长条褶片与斜向拼缝高度还原参考图且无穿模，仅裙摆拖尾略收窄。",
+    "cacheKey": "e7745ee5e5aed957537ba050f3bb1d8fc652a7a6073a71011386b5fe6fd7aeb2",
+    "imageSignature": "16777230:31482069:4977498:1796812596728552695"
+  },
+  "assets_library/wardrobe/101_char_flow_nano_banana_3_90a65b74.png": {
+    "faceRestoration": 98,
+    "outfitFit": 95,
+    "note": "脸部五官、妆容及正侧视和基准图高度一致；暖象牙白罗纹半高领无袖针织与炭黑毛呢高腰A字裙材质和版型还原度高，仅裙长与下摆幅度比参考图略长略宽。",
+    "cacheKey": "d6995e35a1fe9d487978fcc0b8a09c1388e1c4d7660cd197d7569e1500d8b045",
+    "imageSignature": "16777230:31484465:5026652:1796812947842343247"
+  },
+  "assets_library/wardrobe/102_char_flow_nano_banana_3_d6eba379.png": {
+    "faceRestoration": 98,
+    "outfitFit": 93,
+    "note": "脸部特征、妆容与正侧视和基准图高度一致；冷岩灰哑光羊毛西装、V领马甲与直筒西裤三件套层次清晰、正侧背一致，主要偏差为西装袖口未还原参考图的翻折设计。",
+    "cacheKey": "74a14269784e81a2d72565713c507df58d113dcecd17b4fb5fba77cdb2703fdf",
+    "imageSignature": "16777230:31484467:5219579:1796812948164295372"
+  },
+  "assets_library/wardrobe/95_char_flow_nano_banana_3_5188ce03.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧视五官妆容与基准脸高度一致，深炭灰斜襟无袖马甲与前褶阔腿裤版型方向与参考图吻合且正侧背统一；轻微扣分点为特写V领口略宽于参考图。",
+    "cacheKey": "1f56d1fe567d824033e59f96e4fbfa340b31d227abc09577772eef1cf5e2d22d",
+    "imageSignature": "16777230:31482042:5093516:1796812594971929838"
+  },
+  "assets_library/wardrobe/96_char_flow_nano_banana_3_9a4dad53.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧视五官轮廓与基准脸高度一致，暖灰驼色无领斜襟西服、八分袖长及高腰阔腿裤均准确还原参考图；轻微扣分点为正面交叠手臂处袖身褶皱略多。",
+    "cacheKey": "01abf7cffef5b26939746c99db4d343e0701629c135134c65e6d1d41e14e826b",
+    "imageSignature": "16777230:31482044:5259429:1796812595303740698"
+  },
+  "assets_library/wardrobe/97_char_flow_nano_banana_3_4e1367a1.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧视五官妆容与基准脸高度一致，暖象牙白单肩长礼服在正、侧、背三视图中左肩带与裸右肩的左右拓扑逻辑完全正确；轻微扣分点为特写左肩带被长发遮挡较多且正面胸前垂褶略简化。",
+    "cacheKey": "b3a61e061c040c4d3adfa8622198b258bc4873d91f24ecdd81e746b13edd5861",
+    "imageSignature": "16777230:31482046:4768291:1796812595641559741"
+  },
+  "assets_library/wardrobe/98_char_flow_nano_banana_3_01d0433a.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "正侧视五官妆容与基准脸高度一致，哑光黑无袖V领连体裤的腰间系带与阔腿裤型在正侧背均自然衔接无穿模；轻微扣分点为特写V领开口略深于参考图且裤脚改为齐鞋面长度。",
+    "cacheKey": "d98c1db1fb262531e7372a8f10b6ba473f303463cbc686b5e44b72a27474343a",
+    "imageSignature": "16777230:31482048:4758113:1796812595969838592"
+  },
+  "assets_library/wardrobe/107_char_flow_nano_banana_3_18f601f3.png": {
+    "faceRestoration": 97,
+    "outfitFit": 94,
+    "note": "五官妆容与正侧脸几乎与基准图完全一致；冷烟灰交叉翻领中袖上衣与纯黑高腰直筒长裙的领型、叠襟方向、材质及三视图衔接均高度还原，仅裙长略偏长至脚踝上方。",
+    "cacheKey": "9b42348c9917154be1c1c68faf8d0accc1ddb80831e460282d74831152a12e61",
+    "imageSignature": "16777230:31484490:4847991:1796812949774686749"
+  },
+  "assets_library/wardrobe/108_char_flow_nano_banana_3_466ce4dc.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "正侧脸五官、妆容与发丝高度还原基准图；黑色无袖针织Polo领口开襟与霜白高腰微百褶短裙（含内衬短裤层）三视图准确一致，主要小扣分点在于搭配了黑色低跟乐福鞋与网球运动风格略微违和。",
+    "cacheKey": "044a97197b63ff49fa319127f1d18d73528ead61e0ed27da62216308acc099b7",
+    "imageSignature": "16777230:31484492:4879308:1796812950100522218"
+  },
+  "assets_library/wardrobe/109_char_flow_nano_banana_3_d5d5b4d5.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "五官、妆容与正侧视脸部高度一致；深午夜蓝船领斗篷袖长礼服的肩部褶皱、腰线及曳地裙摆在三视图中均自然统一，仅受亮棚光影响衣色较参考图略浅半度。",
+    "cacheKey": "3bdafc29770c1f66991f79bfde7d96ed32a24696fb4d668038668ca8c0a3264e",
+    "imageSignature": "16777230:31484494:4928707:1796812950418544665"
+  },
+  "assets_library/wardrobe/110_char_flow_nano_banana_3_011c35c5.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "脸部特征、妆容与正侧视角几乎完全还原基准图；哑光黑低立领水滴镂空无袖直筒长裙的领口、肩线与三视图剪裁准确自然，仅特写中翡翠吊坠叠压在立领与水滴开衩上方略显拥挤。",
+    "cacheKey": "bac93b56383abec311ecd18690344bbbd71c6003a6812202af7c26039bab1b9d",
+    "imageSignature": "16777230:31484496:4763772:1796812950738646702"
+  },
+  "assets_library/wardrobe/103_char_flow_nano_banana_3_61ccb3b1.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "正侧视五官妆容与基准脸高度一致；曜石黑无袖V领长裙与侧开衩还原准确，仅特写V领略偏深、侧视下摆微拖尾略继承基准廓形。",
+    "cacheKey": "a1483553009b858204aa9833ca0d38509e1bc5ab5d2c70b9aaccfc5db5e9009e",
+    "imageSignature": "16777230:31484471:4792300:1796812948483022946"
+  },
+  "assets_library/wardrobe/104_char_flow_nano_banana_3_7b39cdc2.png": {
+    "faceRestoration": 97,
+    "outfitFit": 94,
+    "note": "正侧视五官妆容高度还原基准脸；午夜蓝无领短西装、缎面内搭及黑色微喇西裤版型色彩与服装图高度吻合，三视图连贯无穿模。",
+    "cacheKey": "c9ec73cda817765d4d2e5dacba1473d9af6254ece1e9488d93709a35500671e1",
+    "imageSignature": "16777230:31484474:4869116:1796812948799708599"
+  },
+  "assets_library/wardrobe/105_char_flow_nano_banana_3_e9c23498.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "正侧视五官妆容高度还原基准脸；象牙白立领网球裙的墨绿细滚边、百褶与内置短裤三视图一致，仅特写拉链拉低露吊坠略异于原服装图。",
+    "cacheKey": "40792edfe949a0dab7ba39731f9a775ac003dd251ab5d46e23d2443c8c2602e7",
+    "imageSignature": "16777230:31484477:4870640:1796812949123371937"
+  },
+  "assets_library/wardrobe/106_char_flow_nano_banana_3_a6f01610.png": {
+    "faceRestoration": 97,
+    "outfitFit": 94,
+    "note": "正侧视五官妆容高度还原基准脸；暖沙金米色亚麻感无袖上衣与真丝缎面长裙的材质对比、船领及腰摆剪裁精准，仅侧视裙摆微拖尾略继承基准廓形。",
+    "cacheKey": "adaf975203ed5314b25ad5b87c1626e51b9044e0cb7b7a98da97a0f7f1f9894c",
+    "imageSignature": "16777230:31484479:5042838:1796812949451744870"
+  },
+  "assets_library/wardrobe/111_char_flow_nano_banana_3_04faaa05.png": {
+    "faceRestoration": 98,
+    "outfitFit": 93,
+    "note": "五官、妆容与正侧脸轮廓与基准图几乎完全一致；冷灰褐插肩半拉链上衣与炭黑高腰慢跑裤版型、材质及三视图高度贴合参考图，仅半拉链改为敞开领口以露出吊坠，与原图闭合立领略有差异。",
+    "cacheKey": "7fc2666fea35ac639d622dadfabfe74676e7c0337dff52e2a5e0661fb76d0eb2",
+    "imageSignature": "16777230:31486716:5054287:1796813309365819175"
+  },
+  "assets_library/wardrobe/112_char_flow_nano_banana_3_1fa86d64.png": {
+    "faceRestoration": 98,
+    "outfitFit": 92,
+    "note": "脸部五官、妆容与正侧视与基准图高度一致；暖燕麦羊绒系带大衣、米白高领内搭与深灰长裤材质层次及三视图整体准确，仅正面袖口翻折结构弱于参考图且与侧面翻折袖口略有不一致。",
+    "cacheKey": "6b854dba1a0ecddb51c0c99284aca4e02a314cdd970bc9990a3a02f9e59398bf",
+    "imageSignature": "16777230:31486718:5381542:1796813309694957443"
+  },
+  "assets_library/wardrobe/113_char_flow_nano_banana_3_caecaaa3.png": {
+    "faceRestoration": 98,
+    "outfitFit": 93,
+    "note": "正侧脸五官、脸廓与妆容与基准图几乎无差；深摩卡针织开衫、细腰带与霜白垂坠阔腿裤配色质感及三视图一致性优秀，仅领口翻折立领细节较参考图偏平，呈常规圆领解扣效果。",
+    "cacheKey": "6082a40232966427742e994f6821ecadabb6551abfc03fbf413df0a5fbad887a",
+    "imageSignature": "16777230:31486720:5133509:1796813310035710162"
+  },
+  "assets_library/wardrobe/114_char_flow_nano_banana_3_afe99d49.png": {
+    "faceRestoration": 98,
+    "outfitFit": 91,
+    "note": "五官比例、妆容及正侧脸一致性与基准图高度吻合；曜石黑拼雾灰骑行服与骑行短裤面料、后背口袋及三视图剪裁自然，仅雾灰拼色块改为左右对称且特写与全身图腰侧灰块宽度略有差异。",
+    "cacheKey": "16ca833b11969c8ad016ce460e3d90f794293f90665858ecbe836be986ce65c3",
+    "imageSignature": "16777230:31486723:4862419:1796813310361519381"
+  },
+  "assets_library/wardrobe/119_char_flow_nano_banana_3_125054cc.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "四视图脸部五官、妆容与侧面轮廓高度一致；极黑斜领针织中袖上衣与暗炭灰西裤的叠片领口、材质及正侧背版型高度还原，仅特写处斜领口略低于参考图。",
+    "cacheKey": "211bfa21715783e55ad646f33189d6335be1402c9c28ebd32219c10da3431027",
+    "imageSignature": "16777230:31486741:4838219:1796813312006334434"
+  },
+  "assets_library/wardrobe/120_char_flow_nano_banana_3_998b7923.png": {
+    "faceRestoration": 96,
+    "outfitFit": 93,
+    "note": "四视图面部与基准图高度一致；深午夜蓝大衣三件套的窄驳领、精纺羊毛质感、内搭层次与后开衩均准确还原，仅大衣袖口未像参考图那样微露内搭针织袖边。",
+    "cacheKey": "b3e0989bd90f3431758434d2d155027eda5bbf6382660e4c0f24d1cbc77bc345",
+    "imageSignature": "16777230:31486744:5035674:1796813312335878622"
+  },
+  "assets_library/wardrobe/121_char_flow_nano_banana_3_0afd175d.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "四视图脸部五官与妆容高度一致；深燕麦色暗扣亚麻衬衫、挽袖、深棕细腰带及暖白双褶阔腿裤的材质与正侧背剪裁还原度极高，仅衬衫塞腰较参考图略偏规整。",
+    "cacheKey": "fcafc129b37c015b9635738800749a3163fd8a8ecf710c33c34740c3d02f4309",
+    "imageSignature": "16777230:31489668:5185422:1796813655357907514"
+  },
+  "assets_library/wardrobe/122_char_flow_nano_banana_3_5de4d263.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "四视图脸部与基准图高度一致；极黑无袖西装马甲裙的驳领、无袖肩线、本布腰带及建筑感A字裙摆在正侧背均连贯准确，仅正面双手遮挡腰带中段细节。",
+    "cacheKey": "b5179d97c5f290733c9e0879edfa842fbb2b9bdc77b57c761119248f0ad99463",
+    "imageSignature": "16777230:31489670:4827493:1796813655683189022"
+  },
+  "assets_library/wardrobe/115_char_flow_nano_banana_3_15f262cc.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧视五官妆容与基准图高度一致；深炭黑无领长外套、灰高领针织与黑直筒裤版型材质及正侧背衔接准确，仅侧视未露出参考图内搭灰袖口细节。",
+    "cacheKey": "4e21dcf265fc84c8f7535312a026dcc026b83f10cfdc085772f8530f034d9d2b",
+    "imageSignature": "16777230:31486725:5182707:1796813310702241056"
+  },
+  "assets_library/wardrobe/116_char_flow_nano_banana_3_a9132db5.png": {
+    "faceRestoration": 96,
+    "outfitFit": 92,
+    "note": "正侧视五官轮廓与基准图高度一致；骨白无袖立领衬衫、黑皮带、深炭灰双褶阔腿西裤与黑皮鞋还原准确，仅前领口为露吊坠略微敞开，与参考图全扣立领略有差异。",
+    "cacheKey": "682f2061e4daa5451d991efdb4b56c49c332508516ab404a7b9a34c06d46fda7",
+    "imageSignature": "16777230:31486735:4927759:1796813311030676658"
+  },
+  "assets_library/wardrobe/117_char_flow_nano_banana_3_35e6009c.png": {
+    "faceRestoration": 96,
+    "outfitFit": 95,
+    "note": "正侧视五官妆容与基准图高度一致；柔雾白短袖针织T恤、黑皮带与深原色直筒牛仔裤的版型、明线细节及正侧背一致性均自然准确。",
+    "cacheKey": "bca79efe64453be1cde82c09c2fecfca4995c4ec8cc3a4755f1106018c4d2ff8",
+    "imageSignature": "16777230:31486737:5005337:1796813311352105615"
+  },
+  "assets_library/wardrobe/118_char_flow_nano_banana_3_2cf82588.png": {
+    "faceRestoration": 96,
+    "outfitFit": 73,
+    "note": "正侧视五官妆容与基准图高度一致；浅灰驼斗篷材质与米白阔腿裤还原较好，但正面双臂从开衩伸出且两侧垂挂空袖筒，而侧背面双臂穿在袖筒内，正侧背袖型结构不一致。",
+    "cacheKey": "2ac3dc3986ebf704e425e5691b422a230d6117b0566983ac5c6294aaa4534cf0",
+    "imageSignature": "16777230:31486739:5228718:1796813311679657254"
+  },
+  "assets_library/wardrobe/123_char_flow_nano_banana_3_9903a03b.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "五官妆容及正侧视与基准图高度一致；米灰羊绒大衣翻领、材质及内搭黑裙比例还原准确，仅正面全身袖口卷边不如参考图明显且腰际多出一枚小纽扣。",
+    "cacheKey": "73bf82cb39f161e38e5c7b00e88442044af17401e776155bdbee7775b52670f0",
+    "imageSignature": "16777230:31489686:5398027:1796813656073235833"
+  },
+  "assets_library/wardrobe/124_char_flow_nano_banana_3_cf3d7058.png": {
+    "faceRestoration": 97,
+    "outfitFit": 85,
+    "note": "面部与侧颜高度还原基准图；深炭黑罗纹船领质感、橄榄色褶皱裤及细皮带一致，主要扣分点为七分袖偏长近全袖、锥形裤版型偏宽长直筒。",
+    "cacheKey": "ac05ea83effe68eec30c32ce7138744b1c9726b21c590d326cd4e58f6fdc45ce",
+    "imageSignature": "16777230:31489688:4979496:1796813656405299109"
+  },
+  "assets_library/wardrobe/125_char_flow_nano_banana_3_2b77af69.png": {
+    "faceRestoration": 97,
+    "outfitFit": 91,
+    "note": "五官妆容及正侧视与基准高度一致；墨橄榄黑绉纱圆领七分袖上衣及暖灰褐腰带西裤颜色质感与袖长还原精准，仅裤腿较参考图略偏直筒偏长。",
+    "cacheKey": "39d151ec57bead10c230b165582e9c99661a0bcf651906bd69b32f82de3d664f",
+    "imageSignature": "16777230:31489695:4940970:1796813656765955757"
+  },
+  "assets_library/wardrobe/126_char_flow_nano_banana_3_671af8bd.png": {
+    "faceRestoration": 97,
+    "outfitFit": 76,
+    "note": "面部与侧颜还原度极高，内搭灰高领、黑直筒裤及大衣质感准确；主要扣分点为参考图核心的高立领防风立领被改为普通平翻领，细腰带也变为宽腰带系紧裹身款。",
+    "cacheKey": "ee968b82d2774a11ae1069a511d3969fc74f5e0b27f4e585ffad93f433cbfe47",
+    "imageSignature": "16777230:31489706:5000361:1796813657121079931"
+  },
+  "assets_library/wardrobe/127_char_flow_nano_banana_3_2a853419.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "五官、妆容及正侧视与基准图高度一致；暖灰褐连帽羊绒拉链开衫、象牙白背心与炭黑中缝垂坠长裤的版型、针织肌理及正侧背一致性均准确还原，无穿模或多余结构。",
+    "cacheKey": "61009e073bbf87b612c7baccaabb77beba4d8c8f051e76840eea81dad11ce4d5",
+    "imageSignature": "16777230:31489713:5377199:1796813657495299030"
+  },
+  "assets_library/wardrobe/128_char_flow_nano_banana_3_1cef1714.png": {
+    "faceRestoration": 97,
+    "outfitFit": 92,
+    "note": "五官、妆容与正侧视脸型高度还原基准图；哑光黑短袖斜门襟收腰荷叶边上衣与同色百褶长伞裙剪裁及正侧背一致，仅特写图翡翠吊坠被圆领遮挡而正面全身图吊坠外露，存在轻微配饰层次不一致。",
+    "cacheKey": "f158bfd31b7e229fa05c78229cb94184f577736e4855f9b98f06ed5c61c5e867",
+    "imageSignature": "16777230:31489715:4937683:1796813657823127672"
+  },
+  "assets_library/wardrobe/129_char_flow_nano_banana_3_47067bbe.png": {
+    "faceRestoration": 97,
+    "outfitFit": 96,
+    "note": "五官、妆容与正侧视脸部高度还原基准图；墨玉黑重磅真丝斜襟立领七分袖上衣配高腰垂坠阔腿裤的领口、斜襟盘扣、面料垂感及正侧背三视图均高度一致且自然贴合。",
+    "cacheKey": "bb04183d13d639ce88a001161088993c383f3fc839553cb60cc197c373205ddc",
+    "imageSignature": "16777230:31489726:4778362:1796813658150110894"
+  },
+  "assets_library/wardrobe/130_char_flow_nano_banana_3_e388e37b.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "五官、妆容及正侧视与基准图高度一致；深浓缩咖啡色哑光立领长款羽绒大衣、腰带、象牙白高领内搭与同色长裤的配色、绗缝比例及正侧背一致，仅特写胸肩处羽绒蓬松感略弱于全身图且耳饰由原款变为绿色吊坠。",
+    "cacheKey": "6509974d1168043a0d601857e24fe108dee4058254194e1f34d153992bf92b34",
+    "imageSignature": "16777230:31489730:5185438:1796813658486674725"
+  },
+  "assets_library/wardrobe/131_char_flow_nano_banana_3_09f1c7a0.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "四视图五官妆容与侧脸轮廓高度一致，暖灰短袖半高领针织与炭黑高腰阔腿西裤的材质、腰带及正侧背剪裁均忠实还原，仅近景半高领高度略低于服装参考图。",
+    "cacheKey": "a0ae94772754d2343e8d25b74a1e5ad1bd04541be44d3fa08eb974c4b74d4ae8",
+    "imageSignature": "16777230:31494680:5336518:1796813964406722443"
+  },
+  "assets_library/wardrobe/132_char_flow_nano_banana_3_5da62c66.png": {
+    "faceRestoration": 97,
+    "outfitFit": 91,
+    "note": "五官、妆容与正侧脸轮廓与基准图高度一致；冷岩灰大衣配米白高领打底与黑西裤的层次和正侧背版型自然，主要扣分点为正面全身图大衣门襟多出两颗外露深色纽扣，与参考图的暗扣门襟略有偏差。",
+    "cacheKey": "af3a22872008826a4e0ba58d459351207170c2bff474fd81e192fc4b20686509",
+    "imageSignature": "16777230:31494685:5391709:1796813964767495090"
+  },
+  "assets_library/wardrobe/133_char_flow_nano_banana_3_5d06ce84.png": {
+    "faceRestoration": 97,
+    "outfitFit": 95,
+    "note": "正侧脸五官、妆容与基准图高度一致；月白色立领暗单扣衫的盘扣与暗门襟细节准确，墨黑改良马面裙正侧背剪裁统一，仅裙摆垂坠略偏柔和、建筑感硬挺度稍弱于参考图。",
+    "cacheKey": "d1511aea961a69e517e054729d63ed3f42704bfb09b1b4776c59cccabc4a8858",
+    "imageSignature": "16777230:31494695:4830857:1796813965136238093"
+  },
+  "assets_library/wardrobe/134_char_flow_nano_banana_3_a08c0a6b.png": {
+    "faceRestoration": 97,
+    "outfitFit": 90,
+    "note": "正侧脸五官与妆容高度还原基准图；暗门襟卷袖衬衫与高腰直筒西裤的剪裁、腰带及正侧背一致性良好，主要扣分点为整套服装色相偏冷炭黑，未能完全呈现参考图的深可可黑暖棕调。",
+    "cacheKey": "a37c7539694e32caccdeb27f5a8bc618fd9b25ebaa4c833301e0b5d3503fe34e",
+    "imageSignature": "16777230:31494700:4822993:1796813965474329761"
+  },
+  "assets_library/wardrobe/135_char_flow_nano_banana_3_874b84ca.png": {
+    "faceRestoration": 96,
+    "outfitFit": 94,
+    "note": "正侧视及特写五官、妆容与脸廓与基准图高度一致；深茶褐立领短袖衫与暖象牙白阔腿裤材质剪裁还原准确，仅侧面衣身略显宽松、裤长偏长。",
+    "cacheKey": "4404afdc342af989d0c7ea63b05f417adc65efcd67aa2061d465b6f4ddc4a6a3",
+    "imageSignature": "16777230:31494705:4996581:1796813965825919467"
+  },
+  "assets_library/wardrobe/136_char_flow_nano_banana_3_0e4f14a9.png": {
+    "faceRestoration": 96,
+    "outfitFit": 91,
+    "note": "正侧视及特写人脸与基准图高度一致；霜白大衣与暖灰驼高领毛衣长裤配色材质准确、正侧背连贯，主要扣分点为大衣领型较参考图更平贴，未完全还原高立翻领包裹感。",
+    "cacheKey": "37f9419c071676fc1fc4a48cbf8785145277f74b52ff2997aa63831bafa1d302",
+    "imageSignature": "16777230:31494707:5046670:1796813966174938083"
+  },
+  "assets_library/wardrobe/137_char_flow_nano_banana_3_19c6913c.png": {
+    "faceRestoration": 96,
+    "outfitFit": 84,
+    "note": "正侧视及特写五官、妆容与基准图高度一致；方船领与暖象牙白双面羊毛质感还原较好，主要扣分点为裙长由参考图过膝中长款拉长成拖地长裙，且正面袖长略长于侧面七分袖。",
+    "cacheKey": "fd83ac4df4f046103f9219d08cc80cb8f660944cf5c77da8469395a7f017c75a",
+    "imageSignature": "16777230:31494709:4917459:1796813966527298456"
+  },
+  "assets_library/wardrobe/138_char_flow_nano_banana_3_3bb87492.png": {
+    "faceRestoration": 96,
+    "outfitFit": 88,
+    "note": "正侧视及特写人脸与基准图高度一致；无毛领哑光派克大衣、深灰高领内搭与长裤整体廓形和材质准确，主要扣分点为门襟多出明扣且面料略偏藏青黑，侧视与背视帽子和长发的遮挡层次略有出入。",
+    "cacheKey": "3cd58a552731c4dd355fce31fe77efc202bd22c37d0c8264862de7dc069571f0",
+    "imageSignature": "16777230:31494712:5064868:1796813966872281478"
+  },
+  "assets_library/wardrobe/139_char_flow_nano_banana_3_3fcd6f39.png": {
+    "faceRestoration": 97,
+    "outfitFit": 93,
+    "note": "正脸特写及全身正侧背四视图五官轮廓、妆容与发型与基准图高度一致；青黛灰真丝重绉质感、立领、右侧斜襟拼缝、九分袖及双侧下摆开叉均准确还原且四视图连贯，仅项链压于立领外缘略显生硬且裙摆较参考图略偏长。",
+    "cacheKey": "1ce127951880bd4d8c4f66ca600d2918b911af3aee10b2963c1028487fbd9345",
+    "imageSignature": "16777230:31494722:4961436:1796813967219463297"
+  }
+}

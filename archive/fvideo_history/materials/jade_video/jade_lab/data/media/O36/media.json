@@ -1,0 +1,178 @@
+{
+  "duration": 28.125,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.458,
+      "frame": 0.708,
+      "image": "01.jpg",
+      "speech": "在香港的頂級夜宴上想",
+      "frame_index": 17,
+      "change": 0.0
+    },
+    {
+      "start": 1.458,
+      "end": 2.667,
+      "frame": 2.042,
+      "image": "02.jpg",
+      "speech": "不動聲色的影很大千",
+      "frame_index": 49,
+      "change": 31.83
+    },
+    {
+      "start": 2.667,
+      "end": 3.792,
+      "frame": 3.208,
+      "image": "03.jpg",
+      "speech": "萬別帶鑽石",
+      "frame_index": 77,
+      "change": 43.05
+    },
+    {
+      "start": 3.792,
+      "end": 4.583,
+      "frame": 4.208,
+      "image": "04.jpg",
+      "speech": "因為真",
+      "frame_index": 101,
+      "change": 31.51
+    },
+    {
+      "start": 4.583,
+      "end": 8.125,
+      "frame": 6.375,
+      "image": "05.jpg",
+      "speech": "正的老錢都在錦蟬珠寶的雲端夜宴上循璃石頭跨",
+      "frame_index": 153,
+      "change": 40.24
+    },
+    {
+      "start": 8.125,
+      "end": 10.958,
+      "frame": 9.542,
+      "image": "06.jpg",
+      "speech": "越太平洋直飛的孤品只在這個圈子裡流通極",
+      "frame_index": 229,
+      "change": 41.83
+    },
+    {
+      "start": 10.958,
+      "end": 15.125,
+      "frame": 13.042,
+      "image": "07.jpg",
+      "speech": "品滿綠苛刻起光帶出去不僅壓場子更壓得住時間專",
+      "frame_index": 313,
+      "change": 68.57
+    },
+    {
+      "start": 15.125,
+      "end": 18.417,
+      "frame": 16.792,
+      "image": "08.jpg",
+      "speech": "櫃大幾十萬這裡源頭價直接讓你實現珠",
+      "frame_index": 403,
+      "change": 55.33
+    },
+    {
+      "start": 18.417,
+      "end": 19.292,
+      "frame": 18.833,
+      "image": "09.jpg",
+      "speech": "寶自由全",
+      "frame_index": 452,
+      "change": 44.25
+    },
+    {
+      "start": 19.292,
+      "end": 20.417,
+      "frame": 19.833,
+      "image": "10.jpg",
+      "speech": "美包油包稅",
+      "frame_index": 476,
+      "change": 48.82
+    },
+    {
+      "start": 20.417,
+      "end": 20.583,
+      "frame": 20.5,
+      "image": "11.jpg",
+      "speech": "",
+      "frame_index": 492,
+      "change": 27.62
+    },
+    {
+      "start": 20.583,
+      "end": 22.917,
+      "frame": 21.792,
+      "image": "12.jpg",
+      "speech": "金庫及安保全球安全之達今天",
+      "frame_index": 523,
+      "change": 30.98
+    },
+    {
+      "start": 22.917,
+      "end": 27.583,
+      "frame": 25.25,
+      "image": "13.jpg",
+      "speech": "夜宴內部圖鑑想拿捏氣場的評論區留個氣場我發你底",
+      "frame_index": 606,
+      "change": 42.33
+    },
+    {
+      "start": 27.583,
+      "end": 28.125,
+      "frame": 27.833,
+      "image": "14.jpg",
+      "speech": "價",
+      "frame_index": 668,
+      "change": 22.69
+    }
+  ],
+  "media_version": 1,
+  "sha256": "386cad99e7eb9e26ca5b2ff48462711576a51bd5a2e147c5d20a83b936bd6917",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.46,
+      "text": "在香港的頂級夜宴上想不動聲色的影很大千萬別帶鑽石"
+    },
+    {
+      "start": 4.1,
+      "end": 7.76,
+      "text": "因為真正的老錢都在錦蟬珠寶的雲端夜宴上循璃石頭"
+    },
+    {
+      "start": 7.76,
+      "end": 10.72,
+      "text": "跨越太平洋直飛的孤品只在這個圈子裡流通"
+    },
+    {
+      "start": 10.72,
+      "end": 14.8,
+      "text": "極品滿綠苛刻起光帶出去不僅壓場子更壓得住時間"
+    },
+    {
+      "start": 14.8,
+      "end": 18.94,
+      "text": "專櫃大幾十萬這裡源頭價直接讓你實現珠寶自由"
+    },
+    {
+      "start": 18.94,
+      "end": 22.6,
+      "text": "全美包油包稅金庫及安保全球安全之達"
+    },
+    {
+      "start": 22.6,
+      "end": 27.94,
+      "text": "今天夜宴內部圖鑑想拿捏氣場的評論區留個氣場我發你底價"
+    }
+  ],
+  "transcript": "在香港的頂級夜宴上想不動聲色的影很大千萬別帶鑽石因為真正的老錢都在錦蟬珠寶的雲端夜宴上循璃石頭跨越太平洋直飛的孤品只在這個圈子裡流通極品滿綠苛刻起光帶出去不僅壓場子更壓得住時間專櫃大幾十萬這裡源頭價直接讓你實現珠寶自由全美包油包稅金庫及安保全球安全之達今天夜宴內部圖鑑想拿捏氣場的評論區留個氣場我發你底價",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "yue"
+}

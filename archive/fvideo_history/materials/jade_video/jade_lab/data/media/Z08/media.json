@@ -1,0 +1,229 @@
+{
+  "duration": 26.4,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.333,
+      "frame": 0.167,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 5,
+      "change": 0.0
+    },
+    {
+      "start": 0.333,
+      "end": 1.1,
+      "frame": 0.667,
+      "image": "02.jpg",
+      "speech": "还",
+      "frame_index": 20,
+      "change": 54.9
+    },
+    {
+      "start": 1.1,
+      "end": 4.7,
+      "frame": 2.9,
+      "image": "03.jpg",
+      "speech": "没有近距离感受过锦蝉珠宝魅力的朋友,千万别错过这展会。20",
+      "frame_index": 87,
+      "change": 47.84
+    },
+    {
+      "start": 4.7,
+      "end": 8.5,
+      "frame": 6.633,
+      "image": "04.jpg",
+      "speech": "26年12月1-2日,就在中国台湾台北锦蝉珠宝展。源",
+      "frame_index": 199,
+      "change": 41.35
+    },
+    {
+      "start": 8.5,
+      "end": 11.333,
+      "frame": 9.967,
+      "image": "05.jpg",
+      "speech": "头职工,价格透明,静电还有惊喜福利。全",
+      "frame_index": 299,
+      "change": 41.33
+    },
+    {
+      "start": 11.333,
+      "end": 12.467,
+      "frame": 11.9,
+      "image": "06.jpg",
+      "speech": "是源头A货,款",
+      "frame_index": 357,
+      "change": 41.22
+    },
+    {
+      "start": 12.467,
+      "end": 12.9,
+      "frame": 12.7,
+      "image": "07.jpg",
+      "speech": "式多",
+      "frame_index": 381,
+      "change": 67.75
+    },
+    {
+      "start": 12.9,
+      "end": 13.4,
+      "frame": 13.167,
+      "image": "08.jpg",
+      "speech": "样,阴影",
+      "frame_index": 395,
+      "change": 55.68
+    },
+    {
+      "start": 13.4,
+      "end": 13.6,
+      "frame": 13.5,
+      "image": "09.jpg",
+      "speech": "静",
+      "frame_index": 405,
+      "change": 49.94
+    },
+    {
+      "start": 13.6,
+      "end": 13.933,
+      "frame": 13.767,
+      "image": "10.jpg",
+      "speech": "有,",
+      "frame_index": 413,
+      "change": 72.41
+    },
+    {
+      "start": 13.933,
+      "end": 14.767,
+      "frame": 14.367,
+      "image": "11.jpg",
+      "speech": "随便挑。现",
+      "frame_index": 431,
+      "change": 51.15
+    },
+    {
+      "start": 14.767,
+      "end": 15.767,
+      "frame": 15.267,
+      "image": "12.jpg",
+      "speech": "场不仅可以近距",
+      "frame_index": 458,
+      "change": 81.9
+    },
+    {
+      "start": 15.767,
+      "end": 16.167,
+      "frame": 15.967,
+      "image": "13.jpg",
+      "speech": "离见",
+      "frame_index": 479,
+      "change": 85.78
+    },
+    {
+      "start": 16.167,
+      "end": 16.6,
+      "frame": 16.367,
+      "image": "14.jpg",
+      "speech": "长各种",
+      "frame_index": 491,
+      "change": 23.48
+    },
+    {
+      "start": 16.6,
+      "end": 16.933,
+      "frame": 16.767,
+      "image": "15.jpg",
+      "speech": "高端",
+      "frame_index": 503,
+      "change": 27.9
+    },
+    {
+      "start": 16.933,
+      "end": 17.667,
+      "frame": 17.3,
+      "image": "16.jpg",
+      "speech": "翡翠,还可以",
+      "frame_index": 519,
+      "change": 66.61
+    },
+    {
+      "start": 17.667,
+      "end": 19.067,
+      "frame": 18.367,
+      "image": "17.jpg",
+      "speech": "DIY随心搭配。全部",
+      "frame_index": 551,
+      "change": 64.28
+    },
+    {
+      "start": 19.067,
+      "end": 19.767,
+      "frame": 19.4,
+      "image": "18.jpg",
+      "speech": "支持现",
+      "frame_index": 582,
+      "change": 47.23
+    },
+    {
+      "start": 19.767,
+      "end": 20.4,
+      "frame": 20.067,
+      "image": "19.jpg",
+      "speech": "场专业鉴",
+      "frame_index": 602,
+      "change": 74.97
+    },
+    {
+      "start": 20.4,
+      "end": 20.933,
+      "frame": 20.667,
+      "image": "20.jpg",
+      "speech": "定,买得",
+      "frame_index": 620,
+      "change": 61.05
+    },
+    {
+      "start": 20.933,
+      "end": 21.6,
+      "frame": 21.267,
+      "image": "21.jpg",
+      "speech": "放心。",
+      "frame_index": 638,
+      "change": 52.72
+    },
+    {
+      "start": 21.6,
+      "end": 22.767,
+      "frame": 22.2,
+      "image": "22.jpg",
+      "speech": "想了解的朋友,评",
+      "frame_index": 666,
+      "change": 43.78
+    },
+    {
+      "start": 22.767,
+      "end": 26.4,
+      "frame": 24.533,
+      "image": "23.jpg",
+      "speech": "论区抠翡翠,我发最新资料给你。期待展会见。",
+      "frame_index": 736,
+      "change": 39.05
+    }
+  ],
+  "media_version": 1,
+  "sha256": "1f78a595795e12cf3902a535fdfae1a038c11f326eab0a36feb9ffafb83cc295",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.76,
+      "end": 25.72,
+      "text": "还没有近距离感受过锦蝉珠宝魅力的朋友,千万别错过这展会。2026年12月1-2日,就在中国台湾台北锦蝉珠宝展。源头职工,价格透明,静电还有惊喜福利。全是源头A货,款式多样,阴影静有,随便挑。现场不仅可以近距离见长各种高端翡翠,还可以DIY随心搭配。全部支持现场专业鉴定,买得放心。想了解的朋友,评论区抠翡翠,我发最新资料给你。期待展会见。"
+    }
+  ],
+  "transcript": "还没有近距离感受过锦蝉珠宝魅力的朋友,千万别错过这展会。2026年12月1-2日,就在中国台湾台北锦蝉珠宝展。源头职工,价格透明,静电还有惊喜福利。全是源头A货,款式多样,阴影静有,随便挑。现场不仅可以近距离见长各种高端翡翠,还可以DIY随心搭配。全部支持现场专业鉴定,买得放心。想了解的朋友,评论区抠翡翠,我发最新资料给你。期待展会见。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

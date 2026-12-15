@@ -1,0 +1,61 @@
+{
+  "key": "742215131336c8b69cdcbdde76164ccdfd3069bbe722c3ee34ec41f731bc81bf",
+  "project_id": "91ac912249c241dfa8a20ee6d26e6e1b",
+  "project_url": "https://www.flova.tv/project/",
+  "stage": "returned",
+  "stream_chat_id": "a785251285c94b61a412a635c55bb8c7",
+  "exit_code": 0,
+  "code": 0,
+  "message": "success",
+  "terminal": true,
+  "status": "completed",
+  "pending_actions": [],
+  "assistant_messages": [
+    {
+      "artifacts": [
+        {
+          "artifact_role": "image_asset",
+          "media_type": "image",
+          "resource_id": "b53244aad42e45b08f83eecaee68d9e7",
+          "status": "success"
+        },
+        {
+          "artifact_role": "image_asset",
+          "media_type": "image",
+          "resource_id": "077efa950cfe4c7a96182a71d66044c2",
+          "status": "success"
+        }
+      ],
+      "contents": [
+        {
+          "text": "两张台北图已生成，我先核对一遍招牌文字和场景细节。",
+          "type": "text"
+        }
+      ],
+      "message_id": "d2c858411ff845de8f78f7c2347bc2f1"
+    },
+    {
+      "artifacts": [],
+      "contents": [
+        {
+          "text": "两张台北场景参考图已经做好，Seedream 5.5、16:9 横图、2K，各自独立输出，没有拼图，也没有复用香港或新加坡的建筑形态，同样没有生成视频、音频或任何其他变体。\n\n我逐张核对了一遍：\n\n**Taiwan_Taipei_Storefront（街景）**：招牌五个字逐字是「拾花集珠寶」，末字确认是标准繁體「寶」，字形完整清晰，画面里没有其他可读文字、地址或门牌号。门面为台湾常见的带柱骑楼（亭仔脚），米灰洗石子墙面、磨石子地坪，二楼公寓是二丁挂瓷砖墙、窄铝窗加金属防盗格栅，午后自然光带树影。招牌、落地展示窗、玻璃主门与门槛台阶全部完整入镜；背景右侧廊道阴影处停着两三辆机车，没有遮挡店门和橱窗。整体是典型台北静巷风貌，没有香港高楼坡巷或新加坡娘惹粉彩立面的特征，横平竖直、四周余量充足。\n\n**Taiwan_Taipei_Showroom（室内）**：远端木质额匾同样是「拾花集珠寶」，末字为繁體「寶」，除此之外没有任何可读文字、字幕或水印。浅橡木柜体、米白磨石地面、圆角玻璃展示柜，右后方有木质试戴桌、软包座椅与茶具；柜内陈列绿色与冰种翡翠手镯、吊坠项链，比例写实。左前方有门外投进来的柔和自然光，入口通道宽阔，足够模拟顾客走入门店。无人物，透视线条规整，没有畸变或错位。\n\n这两张可以直接拿去做图生视频的室外与室内场景参考。如果希望台北街景那辆机车再少一些，或者室内想更突出试戴区，我可以只重出对应的那一张。",
+          "type": "text"
+        }
+      ],
+      "message_id": "13384f34fb0845759faec196e2f15615"
+    }
+  ],
+  "retry_status": "flova run status 91ac912249c241dfa8a20ee6d26e6e1b --stream-chat-id a785251285c94b61a412a635c55bb8c7",
+  "retry_result": "flova run result 91ac912249c241dfa8a20ee6d26e6e1b --stream-chat-id a785251285c94b61a412a635c55bb8c7",
+  "data_fields": [
+    "assistant_messages",
+    "pending_actions",
+    "project_id",
+    "project_url",
+    "retry_result",
+    "retry_status",
+    "status",
+    "stream_chat_id",
+    "terminal"
+  ]
+}

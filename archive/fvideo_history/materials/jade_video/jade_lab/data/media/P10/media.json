@@ -1,0 +1,148 @@
+{
+  "duration": 26.7,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 4.467,
+      "frame": 2.233,
+      "image": "01.jpg",
+      "speech": "在台湾,如果你只有一天时间想一次性配骑一套高端翡翠,一定要来自家。翡",
+      "frame_index": 67,
+      "change": 0.0
+    },
+    {
+      "start": 4.467,
+      "end": 5.867,
+      "frame": 5.167,
+      "image": "02.jpg",
+      "speech": "翠源头看看,上万款",
+      "frame_index": 155,
+      "change": 56.86
+    },
+    {
+      "start": 5.867,
+      "end": 7.0,
+      "frame": 6.4,
+      "image": "03.jpg",
+      "speech": "高端翡翠,实景成",
+      "frame_index": 192,
+      "change": 52.52
+    },
+    {
+      "start": 7.0,
+      "end": 8.633,
+      "frame": 7.767,
+      "image": "04.jpg",
+      "speech": "练,风格齐全,随便挑。",
+      "frame_index": 233,
+      "change": 44.03
+    },
+    {
+      "start": 8.633,
+      "end": 9.2,
+      "frame": 8.9,
+      "image": "05.jpg",
+      "speech": "手镯、吊",
+      "frame_index": 267,
+      "change": 44.72
+    },
+    {
+      "start": 9.2,
+      "end": 9.633,
+      "frame": 9.4,
+      "image": "06.jpg",
+      "speech": "坠一排",
+      "frame_index": 282,
+      "change": 30.56
+    },
+    {
+      "start": 9.633,
+      "end": 10.033,
+      "frame": 9.833,
+      "image": "07.jpg",
+      "speech": "猪串,",
+      "frame_index": 295,
+      "change": 32.46
+    },
+    {
+      "start": 10.033,
+      "end": 10.5,
+      "frame": 10.267,
+      "image": "08.jpg",
+      "speech": "全都有,",
+      "frame_index": 308,
+      "change": 30.38
+    },
+    {
+      "start": 10.5,
+      "end": 11.467,
+      "frame": 11.0,
+      "image": "09.jpg",
+      "speech": "一套全配骑。专",
+      "frame_index": 330,
+      "change": 41.13
+    },
+    {
+      "start": 11.467,
+      "end": 14.467,
+      "frame": 12.967,
+      "image": "10.jpg",
+      "speech": "业搭配师一对一帮你搭配,打造属于你的翡翠收藏。",
+      "frame_index": 389,
+      "change": 57.61
+    },
+    {
+      "start": 14.467,
+      "end": 18.533,
+      "frame": 16.5,
+      "image": "11.jpg",
+      "speech": "我们自家源头工厂,自产自销,全链路,严控品质,",
+      "frame_index": 495,
+      "change": 48.16
+    },
+    {
+      "start": 18.533,
+      "end": 22.367,
+      "frame": 20.467,
+      "image": "12.jpg",
+      "speech": "没有中间商,没有品牌印价,还支持个性化定制。",
+      "frame_index": 614,
+      "change": 39.07
+    },
+    {
+      "start": 22.367,
+      "end": 23.9,
+      "frame": 23.133,
+      "image": "13.jpg",
+      "speech": "想要来看货的,",
+      "frame_index": 694,
+      "change": 39.25
+    },
+    {
+      "start": 23.9,
+      "end": 26.7,
+      "frame": 25.3,
+      "image": "14.jpg",
+      "speech": "评论区扣888发给你最新价目。",
+      "frame_index": 759,
+      "change": 41.99
+    }
+  ],
+  "media_version": 1,
+  "sha256": "de5321020a0be4a8f94ebf0bef34d1df5e3b634335d6951cc886e14184998ba5",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 26.36,
+      "text": "在台湾,如果你只有一天时间想一次性配骑一套高端翡翠,一定要来自家。翡翠源头看看,上万款高端翡翠,实景成练,风格齐全,随便挑。手镯、吊坠一排猪串,全都有,一套全配骑。专业搭配师一对一帮你搭配,打造属于你的翡翠收藏。我们自家源头工厂,自产自销,全链路,严控品质,没有中间商,没有品牌印价,还支持个性化定制。想要来看货的,评论区扣888发给你最新价目。"
+    }
+  ],
+  "transcript": "在台湾,如果你只有一天时间想一次性配骑一套高端翡翠,一定要来自家。翡翠源头看看,上万款高端翡翠,实景成练,风格齐全,随便挑。手镯、吊坠一排猪串,全都有,一套全配骑。专业搭配师一对一帮你搭配,打造属于你的翡翠收藏。我们自家源头工厂,自产自销,全链路,严控品质,没有中间商,没有品牌印价,还支持个性化定制。想要来看货的,评论区扣888发给你最新价目。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

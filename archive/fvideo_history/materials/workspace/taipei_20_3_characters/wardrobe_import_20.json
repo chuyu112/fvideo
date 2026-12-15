@@ -1,0 +1,454 @@
+{
+  "project_url": "https://www.flova.tv/project/",
+  "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+  "size": [
+    2816,
+    1584
+  ],
+  "outfits": [
+    {
+      "id": "outfit_tp3_01_25be2c",
+      "name": "曜石黑重磅绉纱一字船领雕塑长礼服",
+      "path": "assets_library/wardrobe/60_char_flova_seedream_5_5_25be2c4572.png",
+      "filename": "60_char_flova_seedream_5_5_25be2c4572.png",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/01_曜石黑重磅绉纱一字船领雕塑长礼服.png",
+      "sourceDesc": "曜石黑重磅绉纱一字船领雕塑长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_02_8fa755",
+      "name": "暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套",
+      "path": "assets_library/wardrobe/61_char_flova_seedream_5_5_8fa75513a1.png",
+      "filename": "61_char_flova_seedream_5_5_8fa75513a1.png",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/02_暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套.png",
+      "sourceDesc": "暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_03_8c2746",
+      "name": "墨翠黑重磅哑光丝绉削肩立领长礼服",
+      "path": "assets_library/wardrobe/62_char_flova_seedream_5_5_8c274615c8.png",
+      "filename": "62_char_flova_seedream_5_5_8c274615c8.png",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/03_墨翠黑重磅哑光丝绉削肩立领长礼服.png",
+      "sourceDesc": "墨翠黑重磅哑光丝绉削肩立领长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_04_d88bdd",
+      "name": "极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）",
+      "path": "assets_library/wardrobe/63_char_flova_seedream_5_5_d88bdd5fc5.png",
+      "filename": "63_char_flova_seedream_5_5_d88bdd5fc5.png",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/04_极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）.png",
+      "sourceDesc": "极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_05_10363b",
+      "name": "深波尔多黑重磅醋酸不对称斜领修身长礼服",
+      "path": "assets_library/wardrobe/64_char_flova_seedream_5_5_10363b5e80.png",
+      "filename": "64_char_flova_seedream_5_5_10363b5e80.png",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/05_深波尔多黑重磅醋酸不对称斜领修身长礼服.png",
+      "sourceDesc": "深波尔多黑重磅醋酸不对称斜领修身长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_06_87b25b",
+      "name": "暖象牙白重磅真丝单肩建筑感垂坠长礼服",
+      "path": "assets_library/wardrobe/65_char_flova_seedream_5_5_87b25b6408.png",
+      "filename": "65_char_flova_seedream_5_5_87b25b6408.png",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png",
+      "sourceDesc": "暖象牙白重磅真丝单肩建筑感垂坠长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_07_637866",
+      "name": "浅青瓷灰极简挂脖无袖真丝垂坠长礼服",
+      "path": "assets_library/wardrobe/66_char_flova_seedream_5_5_637866d864.png",
+      "filename": "66_char_flova_seedream_5_5_637866d864.png",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/07_浅青瓷灰极简挂脖无袖真丝垂坠长礼服.png",
+      "sourceDesc": "浅青瓷灰极简挂脖无袖真丝垂坠长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_08_79c71b",
+      "name": "曜石黑重磅真丝无袖极简V领微开衩晚宴长裙",
+      "path": "assets_library/wardrobe/67_char_flova_seedream_5_5_79c71be316.png",
+      "filename": "67_char_flova_seedream_5_5_79c71be316.png",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/08_曜石黑重磅真丝无袖极简V领微开衩晚宴长裙.png",
+      "sourceDesc": "曜石黑重磅真丝无袖极简V领微开衩晚宴长裙｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_09_856850",
+      "name": "暖沙金米色真丝亚麻建筑感无袖两件套晚宴装",
+      "path": "assets_library/wardrobe/68_char_flova_seedream_5_5_8568509a34.png",
+      "filename": "68_char_flova_seedream_5_5_8568509a34.png",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/09_暖沙金米色真丝亚麻建筑感无袖两件套晚宴装.png",
+      "sourceDesc": "暖沙金米色真丝亚麻建筑感无袖两件套晚宴装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_10_1b64ca",
+      "name": "深午夜蓝轻盈真丝重绉极简斗篷袖长礼服",
+      "path": "assets_library/wardrobe/69_char_flova_seedream_5_5_1b64cadf1d.png",
+      "filename": "69_char_flova_seedream_5_5_1b64cadf1d.png",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/10_深午夜蓝轻盈真丝重绉极简斗篷袖长礼服.png",
+      "sourceDesc": "深午夜蓝轻盈真丝重绉极简斗篷袖长礼服｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_11_f6184c",
+      "name": "暖燕麦色双面羊绒极简浴袍系带长款大衣套装",
+      "path": "assets_library/wardrobe/70_char_flova_seedream_5_5_f6184cd437.png",
+      "filename": "70_char_flova_seedream_5_5_f6184cd437.png",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/11_暖燕麦色双面羊绒极简浴袍系带长款大衣套装.png",
+      "sourceDesc": "暖燕麦色双面羊绒极简浴袍系带长款大衣套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_12_e6e7db",
+      "name": "深炭黑无领建筑感双面羊毛直筒长外套套装",
+      "path": "assets_library/wardrobe/71_char_flova_seedream_5_5_e6e7dbccf2.png",
+      "filename": "71_char_flova_seedream_5_5_e6e7dbccf2.png",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/12_深炭黑无领建筑感双面羊毛直筒长外套套装.png",
+      "sourceDesc": "深炭黑无领建筑感双面羊毛直筒长外套套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_13_8dcdc4",
+      "name": "浅灰驼色双面羊毛短款立领斗篷式外套套装",
+      "path": "assets_library/wardrobe/72_char_flova_seedream_5_5_8dcdc45c79.png",
+      "filename": "72_char_flova_seedream_5_5_8dcdc45c79.png",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/13_浅灰驼色双面羊毛短款立领斗篷式外套套装.png",
+      "sourceDesc": "浅灰驼色双面羊毛短款立领斗篷式外套套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_14_251296",
+      "name": "深午夜蓝窄驳领精纺羊毛H型大衣三件套",
+      "path": "assets_library/wardrobe/73_char_flova_seedream_5_5_2512964459.png",
+      "filename": "73_char_flova_seedream_5_5_2512964459.png",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/14_深午夜蓝窄驳领精纺羊毛H型大衣三件套.png",
+      "sourceDesc": "深午夜蓝窄驳领精纺羊毛H型大衣三件套｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_15_64dbcf",
+      "name": "柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙",
+      "path": "assets_library/wardrobe/74_char_flova_seedream_5_5_64dbcff379.png",
+      "filename": "74_char_flova_seedream_5_5_64dbcff379.png",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/15_柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙.png",
+      "sourceDesc": "柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_16_aa7af2",
+      "name": "曜石黑重磅高立领防风双面羊绒大衣套装",
+      "path": "assets_library/wardrobe/75_char_flova_seedream_5_5_aa7af2705b.png",
+      "filename": "75_char_flova_seedream_5_5_aa7af2705b.png",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/16_曜石黑重磅高立领防风双面羊绒大衣套装.png",
+      "sourceDesc": "曜石黑重磅高立领防风双面羊绒大衣套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_17_b0e6f7",
+      "name": "深浓缩咖啡色极简哑光高定长款羽绒大衣套装",
+      "path": "assets_library/wardrobe/76_char_flova_seedream_5_5_b0e6f7206a.png",
+      "filename": "76_char_flova_seedream_5_5_b0e6f7206a.png",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/17_深浓缩咖啡色极简哑光高定长款羽绒大衣套装.png",
+      "sourceDesc": "深浓缩咖啡色极简哑光高定长款羽绒大衣套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_18_3f1cc6",
+      "name": "冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装",
+      "path": "assets_library/wardrobe/77_char_flova_seedream_5_5_3f1cc62324.png",
+      "filename": "77_char_flova_seedream_5_5_3f1cc62324.png",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/18_冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装.png",
+      "sourceDesc": "冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_19_df873d",
+      "name": "霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装",
+      "path": "assets_library/wardrobe/78_char_flova_seedream_5_5_df873da263.png",
+      "filename": "78_char_flova_seedream_5_5_df873da263.png",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/19_霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装.png",
+      "sourceDesc": "霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    },
+    {
+      "id": "outfit_tp3_20_d71be8",
+      "name": "墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装",
+      "path": "assets_library/wardrobe/79_char_flova_seedream_5_5_d71be80a33.png",
+      "filename": "79_char_flova_seedream_5_5_d71be80a33.png",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/20_墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装.png",
+      "sourceDesc": "墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装｜以对应纯服装图为准进行全套换装，保存花花基准角色四视图、基准脸型五官、深棕红侧分顺直长发、原妆容与圆耳钉、翡翠项链、翡翠戒指、圆盘腕表。",
+      "generatedByModel": "Flova · Seedream 5.5"
+    }
+  ],
+  "reviews": {
+    "1": {
+      "result": "pass",
+      "sha256": "e6a14e2d08ef3b48554d29b3f7366de2579008616f8fb0ed1dbc66bf15c4162b",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "eaeaabf98c840544d1dd259dab709cfa6f51d6ac8f56a38f46a079a6fc865527",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "2": {
+      "result": "pass",
+      "sha256": "fe31caf364d6d4424de9ffd6716a3af8a6fd8c1735eb8ae3107a5ea8b0d4b256",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "8d52fefb9997ccc3ea50efa64f0f17a3acba1a0883e134e168f8bc438f078705",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "3": {
+      "result": "pass",
+      "sha256": "6d398f42210af75efc603d17f288432bf3da83c6d13cbdfd1c9db5d34e411d3b",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "063fe2793ea66a5528f8069f70dc7c6874fc14d7120f6bc002db685c07e541b5",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "4": {
+      "result": "pass",
+      "sha256": "6abe6b5df7196671e3cf805809705c07052341299462d37bf57f024656264be0",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "305b948ef2742a5b0c272e990ca9619bec78033c893ac90027ed2941e6e5d419",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "7": {
+      "result": "pass",
+      "sha256": "8c991e0f9bef5fd719c064328e1f18ae92edc2710c563f5416e2781b47351460",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "fd2d0a45dbf8c44d6f8bcaafcbbd9e6515a24621dbdb307a4a8136e3497974a0",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "9": {
+      "result": "pass",
+      "sha256": "94a4a03d8fae9ccf81a40e853f6f0dcb842d3c6841c8a07e1e4cf6d6deabdcfa",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "c35965135a792f1cd05addbfbd71fcafc04b0a16a41d56f21f7cf5df81c0e107",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "11": {
+      "result": "pass",
+      "sha256": "7f1a02518e6703be1bb6021d4d92cf5d656872b4a7c0551964a04435064d57b9",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "b60942a1f3d36333127b201c3b4f5c7dcdc6b661c92003a788d0ae30418ab3f7",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "12": {
+      "result": "pass",
+      "sha256": "68ea3ede92189abbb90f9e9f487ae91bd569597aaffdf9f2d200572101fb9916",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "f8a565508f6e3ef3ed72aec7ba54804da2e3f090ea050f4596061aae1de30036",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "13": {
+      "result": "pass",
+      "sha256": "5b5ffdb7606f1b6f58841df67298066929558e6a2d421d7efb1e11d0590db2fd",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "c85293ef95a31ec85b2bdcd6e7bd1d3bfbbcbb5732bacba334a3bcc3b19423e0",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "14": {
+      "result": "pass",
+      "sha256": "5f224b6b6c046c6e73b9e7b25a07419e4b4d0ca7e4ef436b5410d7b2c619f4c5",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "1654a919b2c14ad8d238cafda31003acef1a40f9ede0711b63b8d4d6756234e9",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "15": {
+      "result": "pass",
+      "sha256": "71b115da25c5224de7fa3d0dd17718a6778850c65865f80ab6f56edd32adadf0",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "f1595ce0437cf4acab5db783593e30dc1814645cd567f973fb6fc32bd726d4ac",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "16": {
+      "result": "pass",
+      "sha256": "85781f0aaf8dbc7a0cb065bc3085e2623b1924118b6f40bdafe35618c6bb06ce",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "eac0751dfdd1c76a4cbe98864c273f32acd37df8f3d357e2cee20b3e6b15e54c",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "17": {
+      "result": "pass",
+      "sha256": "5a6a70730a07626cfcd736399a42548b4c6d562d7eefd41f3e9c78463f347a86",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "ceb55b500eafab0954ec1b439a85b7f0b3200a01bbfe9f4f901cb23e3ab8edb1",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "19": {
+      "result": "pass",
+      "sha256": "73f088674fa74e77ddef6bd774c44f8e16469f2e683253df48a71fa860f8d991",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "0419f6c8033e5c7fe67bb3aa783ee563572c00fa7e08cc2695dace598f4efa4d",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "5": {
+      "result": "pass",
+      "sha256": "923536c357ac70ec6d8e74a56423f9f1023c3574016c3d9945b010fe80ec1566",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "fc4d5c06fd1609fb3415d7257662acda981e5bd2a6d919bae2e54f725344c5ad",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ],
+      "visual_note": "特写保留翡翠吊坠，正面全身的吊坠被斜领遮挡，侧视格为斜侧角度。"
+    },
+    "6": {
+      "result": "pass",
+      "sha256": "cf2133a972bdca505798acc77c418a640faf8afc65c612084bb191b550fdf4a4",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "750e2094013f28221c00c8538669dc0e19523f35079eee709aa10ac166eff779",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "8": {
+      "result": "pass",
+      "sha256": "b628aafef49638a79f23981de814c4ec1d27c0a4c6994edd9c2dc78598a2c9f6",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "209f95e261709cb0b4086e9477c408c8d034884671c4da3c4cf5b20db98b7ea5",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "10": {
+      "result": "pass",
+      "sha256": "88ea7128180e1e6d8df12f810288f14a0d27b798c49c51ca706d54840bb5f7ac",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "6f92843bd06a4022b40fea100b21a961934bed6213c73ba6362051dac16e8782",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    },
+    "18": {
+      "result": "pass",
+      "sha256": "7efe5dfc5bb49dc79f20efb58f3d42bddca597801df06b14db6949e9ad93d9f2",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "fe74631c0ee931f552fd00860fcc15feac9b1ed8605bf5dbe314c47a74375da5",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ],
+      "visual_note": "全身三格已恢复鞋脚，侧视格为略转身的斜侧角度。"
+    },
+    "20": {
+      "result": "pass",
+      "sha256": "119ea2946645cdc84e002afd050d471666ce5724c24dd6a4a1e0c5d159797a4f",
+      "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+      "garment_sha256": "af95d020b05f588c5c24ac29246d30862566bb4b2be1e912304ff23d29ae52f2",
+      "checks": [
+        "花花脸型五官与妆容",
+        "深棕红侧分长发与各视图发型",
+        "基准款圆耳钉、翡翠吊坠、翡翠戒指与腕表",
+        "对应纯服装与白底四视图"
+      ]
+    }
+  }
+}

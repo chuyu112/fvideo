@@ -1,0 +1,28 @@
+【独立静态图片资产生成任务 - 第 07、08、09、10、11 套（共 5 张）】
+上一轮生成的服装单图已确认保留，请勿修改已有图片。
+本轮请仅生成以下 5 套服装的独立静态全身单图（Standalone Image Assets），严禁创建分镜脚本、严禁生成视频或音频、严禁装配时间线或导出。
+
+生成参数硬性要求（每张均须严格遵守）：
+- 模型：全部严格使用 Seedream 5.5（TextToImage）
+- 画幅比例：3:4（竖版全身单图，严禁多视图拼接）
+- 分辨率：2K
+- 张数：每套各生成 1 张，共 5 张
+- 资产命名：请分别命名为 `Standalone_outfit07_img`、`Standalone_outfit08_img`、`Standalone_outfit09_img`、`Standalone_outfit10_img`、`Standalone_outfit11_img`
+- 提示词要求：请严格逐字使用下面每一套对应的英文提示词，不要合并、不要删减细节，全部保持纯服装无人物隐形人台 3D 立体剪裁效果。
+
+### 第 07 套：哑光黑重磅三醋酸无袖小V领连体裤（资产名：`Standalone_outfit07_img`）
+Full-body invisible mannequin product photography, clothes only, no people. An ultra-clean minimalist Taipei quiet-luxury full-length jumpsuit tailored for slender East Asian narrow-shoulder proportions: crafted in matte obsidian-black heavy triacetate fabric, featuring a modest sharp V-neckline, structured narrow sleeveless shoulders, completely seamless clutter-free chest front, subtly defined high waist with a matching matte fabric sash, and sleek full-length straight-wide tailored trouser legs. Composed, sleek, high-authority luxury jewelry host aesthetic. Full-length centered studio shot, garment holding crisp 3D tailored structure against a clean warm-grey backdrop, soft commercial lighting, photorealistic matte triacetate drape and precision seams. Strictly exclude: people, human, model, face, skin, arms, feet, visible mannequin, shiny fabric, zippers showing, pockets bulging, ruffles, deep cleavage, casual utility style, logos.
+
+### 第 08 套：暖象牙白无袖半高领针织+炭黑高腰A字中长裙（资产名：`Standalone_outfit08_img`）
+Full-body ghost mannequin product photography, clothes only, no people. A poised Taipei minimalist full-body outfit set tailored for slender East Asian proportions: a warm ivory fine-gauge structured matte knit sleeveless mock-neck top with clean narrow-shoulder sculpting and a smooth uninterrupted chest silhouette. Tucked cleanly into a high-waisted deep charcoal-black matte heavy wool-blend structured A-line midi skirt with crisp clean lines and concealed side zip. Refined, intellectual, approachable luxury jadeite expert aesthetic. Full-length studio presentation, empty 3D sculpted garment silhouette against a neutral light-grey studio background, soft diffused studio lighting, photorealistic knit ribbing and heavy matte wool drape. Strictly exclude: people, human, model, face, skin, legs, visible mannequin, sheer fabric, lace, pleats, ruffles, girly flare, logos, shiny satin, boxy fit.
+
+### 第 09 套：深午夜蓝无领短款七分袖小西装+哑光黑微喇西裤（资产名：`Standalone_outfit09_img`）
+Full-body invisible mannequin fashion studio shot, clothes only, no people. A sleek, understated Taipei quiet-luxury outfit set cut for narrow East Asian shoulders: a deep midnight-navy matte wool-crepe collarless cropped jacket with a clean curved jewel-to-V opening, completely concealed front closure, tailored waist, and crisp three-quarter length sleeves. Layered over a minimalist matching midnight-navy matte silk shell top, paired with high-waisted jet-black tailored slim-flare trousers with clean elongated lines. Trustworthy, authoritative, modern Taipei jewelry connoisseur aesthetic. Full-length studio framing on a clean neutral warm-grey background, balanced soft commercial lighting, ultra-realistic matte wool-crepe texture and tailored precision. Strictly exclude: people, human, model, face, skin, hands, visible mannequin, gold buttons, tweed trim, chanel-style fringe, oversized shoulder pads, shiny satin, logos, casual denim.
+
+### 第 10 套：冷烟灰重磅绉纱交叉裹身中袖上衣+纯黑直筒长裙（资产名：`Standalone_outfit10_img`）
+Full-body ghost mannequin product photography, clothes only, no people. A refined minimalist Taipei designer outfit set tailored specifically for slender East Asian narrow-shoulder frames: a cool slate-grey matte heavy crepe surplice V-neck blouse with clean origami-like tailored drape, clutter-free smooth front, and neat elbow-length sleeves. Paired with a high-waisted jet-black matte heavy crepe column midi skirt with a clean tailored waistband and crisp straight silhouette. Composed, elegant, modern jadeite curator aesthetic. Full-length vertical studio presentation, 3D tailored garments floating cleanly against a soft off-white studio backdrop, even commercial studio lighting, photorealistic heavy matte crepe texture. Strictly exclude: people, human, model, face, skin, legs, visible mannequin, excessive draping, shiny fabric, deep plunging neckline, ruffles, lace, floral patterns, logos, boxy silhouette.
+
+### 第 11 套：哑光黑极简低立领水滴扣无袖直筒中长裙（资产名：`Standalone_outfit11_img`）
+Full-body invisible mannequin studio photography, clothes only, no people. A modern neo-minimalist Taipei luxury dress tailored specifically for slender East Asian narrow-shoulder proportions: a jet-black heavy matte double-crepe sleeveless tailored shift midi dress featuring a sleek ultra-low Mandarin stand collar, a tiny crisp geometric slit below the collar, completely smooth flat chest canvas with zero decorative clutter, subtle architectural waist darting, and a clean straight calf-length hem. Contemporary oriental minimalism without traditional clichés. Full-length front-facing studio shot, 3D sculpted garment form against a clean warm-grey studio background, soft diffused studio lighting, photorealistic dense matte crepe fabric grain. Strictly exclude: people, human, model, face, skin, visible mannequin, traditional cheongsam, qipao, frog buttons, embroidery, silk jacquard patterns, shiny satin, lace, side high slit, vintage style.
+
+全部生成完成后，请在回复中逐条列出 `编号 | 资产名 | resource_id`，便于本地核对下载。

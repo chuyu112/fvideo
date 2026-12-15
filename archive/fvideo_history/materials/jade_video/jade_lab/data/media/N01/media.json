@@ -1,0 +1,139 @@
+{
+  "duration": 24.792,
+  "width": 576,
+  "height": 1000,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.583,
+      "frame": 1.292,
+      "image": "01.jpg",
+      "speech": "老苏翡翠源头翡翠展会开幕,",
+      "frame_index": 31,
+      "change": 0.0
+    },
+    {
+      "start": 2.583,
+      "end": 4.625,
+      "frame": 3.583,
+      "image": "02.jpg",
+      "speech": "刷到别错过开幕福利。",
+      "frame_index": 86,
+      "change": 47.34
+    },
+    {
+      "start": 4.625,
+      "end": 7.125,
+      "frame": 5.875,
+      "image": "03.jpg",
+      "speech": "缅甸天然翡翠,云南加工,",
+      "frame_index": 141,
+      "change": 50.24
+    },
+    {
+      "start": 7.125,
+      "end": 9.042,
+      "frame": 8.083,
+      "image": "04.jpg",
+      "speech": "翡翠展带到台湾来了,",
+      "frame_index": 194,
+      "change": 37.69
+    },
+    {
+      "start": 9.042,
+      "end": 12.083,
+      "frame": 10.625,
+      "image": "05.jpg",
+      "speech": "为什么都来看展会主打源头直贡?",
+      "frame_index": 255,
+      "change": 49.72
+    },
+    {
+      "start": 12.083,
+      "end": 15.042,
+      "frame": 13.542,
+      "image": "06.jpg",
+      "speech": "开幕还有特别优惠,不用层层传手,",
+      "frame_index": 325,
+      "change": 49.27
+    },
+    {
+      "start": 15.042,
+      "end": 16.125,
+      "frame": 15.583,
+      "image": "07.jpg",
+      "speech": "源头精选",
+      "frame_index": 374,
+      "change": 56.78
+    },
+    {
+      "start": 16.125,
+      "end": 17.125,
+      "frame": 16.625,
+      "image": "08.jpg",
+      "speech": "翡翠,",
+      "frame_index": 399,
+      "change": 40.06
+    },
+    {
+      "start": 17.125,
+      "end": 18.375,
+      "frame": 17.75,
+      "image": "09.jpg",
+      "speech": "直接到展会",
+      "frame_index": 426,
+      "change": 42.7
+    },
+    {
+      "start": 18.375,
+      "end": 20.042,
+      "frame": 19.208,
+      "image": "10.jpg",
+      "speech": "品质看得见。",
+      "frame_index": 461,
+      "change": 38.92
+    },
+    {
+      "start": 20.042,
+      "end": 21.333,
+      "frame": 20.667,
+      "image": "11.jpg",
+      "speech": "想知道具体报价",
+      "frame_index": 496,
+      "change": 37.74
+    },
+    {
+      "start": 21.333,
+      "end": 23.333,
+      "frame": 22.375,
+      "image": "12.jpg",
+      "speech": "和图册的台湾翠友,评",
+      "frame_index": 537,
+      "change": 36.48
+    },
+    {
+      "start": 23.333,
+      "end": 24.792,
+      "frame": 24.042,
+      "image": "13.jpg",
+      "speech": "论区抠翡翠。",
+      "frame_index": 577,
+      "change": 49.97
+    }
+  ],
+  "media_version": 1,
+  "sha256": "85d9f6cff9d4d8d5e292f3a41cf020692fbb97a2703f66127ce746d45452f1ff",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 24.48,
+      "text": "老苏翡翠源头翡翠展会开幕,刷到别错过开幕福利。缅甸天然翡翠,云南加工,翡翠展带到台湾来了,为什么都来看展会主打源头直贡?开幕还有特别优惠,不用层层传手,源头精选翡翠,直接到展会品质看得见。想知道具体报价和图册的台湾翠友,评论区抠翡翠。"
+    }
+  ],
+  "transcript": "老苏翡翠源头翡翠展会开幕,刷到别错过开幕福利。缅甸天然翡翠,云南加工,翡翠展带到台湾来了,为什么都来看展会主打源头直贡?开幕还有特别优惠,不用层层传手,源头精选翡翠,直接到展会品质看得见。想知道具体报价和图册的台湾翠友,评论区抠翡翠。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

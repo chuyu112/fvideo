@@ -1,0 +1,114 @@
+{
+  "duration": 18.1,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.3,
+      "frame": 0.133,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 4,
+      "change": 0.0
+    },
+    {
+      "start": 0.3,
+      "end": 4.233,
+      "frame": 2.267,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 68,
+      "change": 66.75
+    },
+    {
+      "start": 4.233,
+      "end": 5.8,
+      "frame": 5.0,
+      "image": "03.jpg",
+      "speech": "",
+      "frame_index": 150,
+      "change": 66.0
+    },
+    {
+      "start": 5.8,
+      "end": 6.2,
+      "frame": 6.0,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 180,
+      "change": 52.62
+    },
+    {
+      "start": 6.2,
+      "end": 6.367,
+      "frame": 6.267,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 188,
+      "change": 27.37
+    },
+    {
+      "start": 6.367,
+      "end": 6.6,
+      "frame": 6.5,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 195,
+      "change": 34.63
+    },
+    {
+      "start": 6.6,
+      "end": 7.233,
+      "frame": 6.933,
+      "image": "07.jpg",
+      "speech": "",
+      "frame_index": 208,
+      "change": 53.51
+    },
+    {
+      "start": 7.233,
+      "end": 7.667,
+      "frame": 7.433,
+      "image": "08.jpg",
+      "speech": "",
+      "frame_index": 223,
+      "change": 43.8
+    },
+    {
+      "start": 7.667,
+      "end": 9.333,
+      "frame": 8.5,
+      "image": "09.jpg",
+      "speech": "",
+      "frame_index": 255,
+      "change": 59.59
+    },
+    {
+      "start": 9.333,
+      "end": 12.733,
+      "frame": 11.033,
+      "image": "10.jpg",
+      "speech": "",
+      "frame_index": 331,
+      "change": 51.03
+    },
+    {
+      "start": 12.733,
+      "end": 18.1,
+      "frame": 15.4,
+      "image": "11.jpg",
+      "speech": "",
+      "frame_index": 462,
+      "change": 57.44
+    }
+  ],
+  "media_version": 1,
+  "sha256": "2878a7e275b79cb695e570d51301083185024a9fa3162c6ca7679a2453d462fa",
+  "warnings": [],
+  "segments": [],
+  "transcript": "",
+  "transcript_source": "等待转写"
+}

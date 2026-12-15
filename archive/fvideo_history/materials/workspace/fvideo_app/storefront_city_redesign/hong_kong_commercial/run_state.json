@@ -1,0 +1,55 @@
+{
+  "project_id": "91ac912249c241dfa8a20ee6d26e6e1b",
+  "project_url": "https://www.flova.tv/project/",
+  "key": "17c16d447d397ab72627bd33447364a2d87d044973c97139dcd5d98d2ac074db",
+  "stage": "returned",
+  "stream_chat_id": "5dc47383141749bdb3f0bb4c23713cdb",
+  "exit_code": 0,
+  "code": 0,
+  "message": "success",
+  "terminal": true,
+  "status": "completed",
+  "pending_actions": [],
+  "assistant_messages": [
+    {
+      "artifacts": [],
+      "contents": [
+        {
+          "text": "香港门头这张我按尖沙咀广东道的商业街风格重做一张，仍是 Seedream 5.5、16:9、2K，独立成图。",
+          "type": "text"
+        }
+      ],
+      "message_id": "9eb10173d382488ca1cc87dca71e7392"
+    },
+    {
+      "artifacts": [
+        {
+          "artifact_role": "image_asset",
+          "media_type": "image",
+          "resource_id": "c172a52f18a94a0d9f958db813c26f05",
+          "status": "success"
+        }
+      ],
+      "contents": [
+        {
+          "text": "香港这张已经重做好了，资产名 `Hong_Kong_Tsim_Sha_Tsui_Commercial_Storefront`，Seedream 5.5、16:9 横图、2K，单张独立输出。新加坡那张保持原样，本轮没有动它，也没有生成视频、音频或任何其他变体。\n\n我逐项核对了一遍画面：\n\n**招牌**：中央主招牌是完整五个立体金属字「拾花集珠寶」，末字确认是标准繁體「寶」，宀下结构完整清晰，没有写成简体「宝」或日文变形。牌面只有这五个字，没有多余英文、数字、门牌地址、水印或假门店号。\n\n**场景**：尖沙咀广东道的高端商业街质感，平坦开阔的人行道与规整石材铺装，近景可见路缘与沥青车道；没有石板阶梯、坡巷、后巷、栏杆挡门、夜景海港或购物中心室内。\n\n**门面**：门楣完整无裁切，左右两组挑高玻璃翡翠橱窗，中间是清晰可走入的双开玻璃正门，门槛与地面接缝完整入镜；橱窗内有翡翠吊坠与手镯陈列，店内暖色灯槽打出琥珀光。\n\n**遮挡与运镜余量**：左后方远处有路人和一辆香港红色的士，都在街景纵深位置，没有遮挡门头、橱窗或出入口；上下左右都留出了较充裕的缓冲，适合缓慢推近、拉远或小幅摇摄。\n\n这张可以直接作为图生视频的场景参考。若你想调整门店色调、招牌字体粗细，或让街道层面的路人再少一些，告诉我方向我就只改这一张。",
+          "type": "text"
+        }
+      ],
+      "message_id": "9b5ac61312c84166bdf89b4fc68b86de"
+    }
+  ],
+  "retry_status": "flova run status 91ac912249c241dfa8a20ee6d26e6e1b --stream-chat-id 5dc47383141749bdb3f0bb4c23713cdb",
+  "retry_result": "flova run result 91ac912249c241dfa8a20ee6d26e6e1b --stream-chat-id 5dc47383141749bdb3f0bb4c23713cdb",
+  "data_fields": [
+    "assistant_messages",
+    "pending_actions",
+    "project_id",
+    "project_url",
+    "retry_result",
+    "retry_status",
+    "status",
+    "stream_chat_id",
+    "terminal"
+  ]
+}

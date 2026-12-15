@@ -1,0 +1,66 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "3f70c0e1219416097bd53e9093d7908f",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [],
+        "contents": [
+          {
+            "text": "第 17–20 套角色换装四视图开始生成，参考图锁定同一基准四视图，第 18、20 套使用你确认的 v2 版本服装单品图。",
+            "type": "text"
+          }
+        ],
+        "message_id": "8948dc20e3524a719821ff071ea11655"
+      },
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "3f60c9e008d4434f85ffad624d39fb6b",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/92fc70a6323fe13c908ec297ccc262f5f7e40c1164555774e72e7649182b92f7_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "37a9e067cfac44e6a33e0f4364a9501e",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/17d293a8d92efdc8daadf674b8c720b6ffc014d2368535da42855a980123cecd_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "f732e8b4dd8445a8a0463589961f9eb4",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/3f4ffb7e9e8bbc312c5d68545444c640e85fa577f9fcf21790a75c488091985b_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "b73b6cb0dd564291824c869c0df795a7",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/cb601fb6f83c4a580682c85eb0930bec7825fc9cc056c37d382809f6efbd7dec_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "第 17–20 套角色换装四视图已全部生成完成，此前已有的 Char_outfit01–16 角色图与全部 20 套纯服装单品图均保持原样、未被改动。至此，花花 20 套服装的角色换装四视图已全部齐备。\n\n**生成结果清单**\n\n| 编号 | 资产名 | resource_id |\n|---|---|---|\n| 17 | Char_outfit17_img | 3f60c9e008d4434f85ffad624d39fb6b |\n| 18 | Char_outfit18_img | 37a9e067cfac44e6a33e0f4364a9501e |\n| 19 | Char_outfit19_img | f732e8b4dd8445a8a0463589961f9eb4 |\n| 20 | Char_outfit20_img | b73b6cb0dd564291824c869c0df795a7 |\n\n**生成参数**\n- 路径与模型:全部为 ImageToImage(Seedream 5.5)\n- 画幅与分辨率:16:9 横版四视图、2K,每套 1 张\n- 参考图 1:花花的 16:9 白底基准四视图,统一使用\n- 参考图 2:分别为第 17 套单品图、第 18 套 v2(已确认的无首饰纯净版)、第 19 套单品图、第 20 套 v2(已确认的居中纯背景版)\n\n四项铁律——面部与发型锁定、首饰保留且翡翠呈满绿阳绿、精准整套换装、构图与纯白无缝背景不变——均已完整写入提示词。其中第 17 套圆领、第 18 套半高领、第 20 套方船领，都特别强调了翡翠吊坠要清晰垂挂在衣领外侧胸前正中。\n\n本轮仅生成这 4 张角色图，未创建分镜、未生成视频或音频、未装配时间线也未导出。\n\n建议重点核对：第 17 套公主线收腰与伞裙克制的量感、第 18 套暖灰针织在浅色衣面下翡翠的翠绿通透度、第 20 套方船领开口处吊坠的位置。若某套有偏差，告诉我具体编号与问题位置，我再单独重做那一张。",
+            "type": "text"
+          }
+        ],
+        "message_id": "80d0a1ccb0684e7a8d6005aaeb4f46f4"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id 4e154002e2014ab69c258b73ff02ffd2",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id 4e154002e2014ab69c258b73ff02ffd2",
+    "status": "completed",
+    "stream_chat_id": "4e154002e2014ab69c258b73ff02ffd2",
+    "terminal": true
+  }
+}

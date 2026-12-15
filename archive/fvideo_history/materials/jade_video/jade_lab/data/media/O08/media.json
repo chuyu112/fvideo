@@ -1,0 +1,130 @@
+{
+  "duration": 20.917,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.583,
+      "frame": 0.792,
+      "image": "01.jpg",
+      "speech": "这下全",
+      "frame_index": 19,
+      "change": 0.0
+    },
+    {
+      "start": 1.583,
+      "end": 1.75,
+      "frame": 1.667,
+      "image": "02.jpg",
+      "speech": "都",
+      "frame_index": 40,
+      "change": 52.86
+    },
+    {
+      "start": 1.75,
+      "end": 3.083,
+      "frame": 2.375,
+      "image": "03.jpg",
+      "speech": "要羡慕新加坡了。从",
+      "frame_index": 57,
+      "change": 30.04
+    },
+    {
+      "start": 3.083,
+      "end": 5.167,
+      "frame": 4.125,
+      "image": "04.jpg",
+      "speech": "明天开始正式开启了一个",
+      "frame_index": 99,
+      "change": 56.91
+    },
+    {
+      "start": 5.167,
+      "end": 7.417,
+      "frame": 6.292,
+      "image": "05.jpg",
+      "speech": "翡翠购物新地标。全",
+      "frame_index": 151,
+      "change": 54.92
+    },
+    {
+      "start": 7.417,
+      "end": 10.5,
+      "frame": 8.958,
+      "image": "06.jpg",
+      "speech": "是来自缅甸源头的天然A货翡翠。开",
+      "frame_index": 215,
+      "change": 59.8
+    },
+    {
+      "start": 10.5,
+      "end": 12.25,
+      "frame": 11.375,
+      "image": "07.jpg",
+      "speech": "柜补贴直接拉满,少",
+      "frame_index": 273,
+      "change": 60.31
+    },
+    {
+      "start": 12.25,
+      "end": 14.083,
+      "frame": 13.167,
+      "image": "08.jpg",
+      "speech": "一层铺住少一笔钱,挑",
+      "frame_index": 316,
+      "change": 66.04
+    },
+    {
+      "start": 14.083,
+      "end": 15.75,
+      "frame": 14.917,
+      "image": "09.jpg",
+      "speech": "到关柜还问有没有,一",
+      "frame_index": 358,
+      "change": 56.76
+    },
+    {
+      "start": 15.75,
+      "end": 16.833,
+      "frame": 16.292,
+      "image": "10.jpg",
+      "speech": "排排摆开样",
+      "frame_index": 391,
+      "change": 67.73
+    },
+    {
+      "start": 16.833,
+      "end": 17.917,
+      "frame": 17.375,
+      "image": "11.jpg",
+      "speech": "样齐全。评",
+      "frame_index": 417,
+      "change": 53.22
+    },
+    {
+      "start": 17.917,
+      "end": 20.917,
+      "frame": 19.417,
+      "image": "12.jpg",
+      "speech": "论区扣猪串,我把新款和报价发你。",
+      "frame_index": 466,
+      "change": 84.02
+    }
+  ],
+  "media_version": 1,
+  "sha256": "5e60d0baea6a4b1d375f11b251ed10b40c97cba14de7cf0b780ca34bb456355c",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.7,
+      "end": 20.66,
+      "text": "这下全都要羡慕新加坡了。从明天开始正式开启了一个翡翠购物新地标。全是来自缅甸源头的天然A货翡翠。开柜补贴直接拉满,少一层铺住少一笔钱,挑到关柜还问有没有,一排排摆开样样齐全。评论区扣猪串,我把新款和报价发你。"
+    }
+  ],
+  "transcript": "这下全都要羡慕新加坡了。从明天开始正式开启了一个翡翠购物新地标。全是来自缅甸源头的天然A货翡翠。开柜补贴直接拉满,少一层铺住少一笔钱,挑到关柜还问有没有,一排排摆开样样齐全。评论区扣猪串,我把新款和报价发你。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

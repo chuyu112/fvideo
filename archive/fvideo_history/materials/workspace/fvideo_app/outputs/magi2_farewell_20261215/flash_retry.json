@@ -1,0 +1,26 @@
+{
+  "node": "eec1a001-cacd-45a7-92f8-b93521cf6935",
+  "project_id": "c96c9902e0cd4ba0aae551ac65d177ef",
+  "image": "48002c91-528e-47bc-b56e-46ae6b664c00",
+  "video": "f2f2c9be-80a6-4ff2-89ef-3dd27fff1546",
+  "count": 1,
+  "model": "seedance_2_5_flash",
+  "duration": 5,
+  "resolution": "480p",
+  "ratio": "16:9",
+  "reference": {
+    "path": "assets_library/libtv_reference/neutral_gray_2s_16x9.mp4",
+    "sha256": "818f061d6158c8aebdb4b4d55a130ab17cc63561bf7a4acb3cec76bacf8aba32",
+    "duration": 2.0,
+    "size": 185504
+  },
+  "previous_failed_task": "20261215222703466689963",
+  "previous_credit_returned": 24,
+  "key": "4413f0be7e9afd2a575c013c655695f55bc777f2f072edd9474109427c06e04c",
+  "submitted": true,
+  "submitted_at": "2026-12-15T22:33:34+08:00",
+  "canvas_base": 91,
+  "canvas_quoted": 24,
+  "first_correction_task": "20261215223303103959963",
+  "first_correction_refunded": 24
+}

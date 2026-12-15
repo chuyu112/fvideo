@@ -1,0 +1,64 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "c26d4b1800c7ea89b8d2651cf1fd559f",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [],
+        "contents": [
+          {
+            "text": "收到，只重做第 18 套和第 20 套这两张，其余图片全部保持不动。我现在按你修正后的英文提示词重新生成这两张。",
+            "type": "text"
+          }
+        ],
+        "message_id": "ed06db8259ef4511a2305f000135e945"
+      },
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "a099f0e0248949918389af3ad965f3b3",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/9f9a779978b95e0b1eca0892f00d3528a83785e61b1a5b304f81c467890fdce8_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "021d73f280aa4d1da7be79d9d0458bfe",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/0decfbfa5c0618370605b6aeb56565ebc91cf2439e779dae89bb36bce40738e3_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "两张修正版单图已重做完成，第 01–17 套与第 19 套，以及第 18、20 套的旧版本，全部保持原样、未被改动。\n\n**重做结果清单**\n\n| 编号 | 资产名 | resource_id |\n|---|---|---|\n| 18 | Standalone_outfit18_v2_img | a099f0e0248949918389af3ad965f3b3 |\n| 20 | Standalone_outfit20_v2_img | 021d73f280aa4d1da7be79d9d0458bfe |\n\n两张均使用 Seedream 5.5（TextToImage）、3:4 竖版全身单图、2K 分辨率，提示词按你提供的修正版英文原文逐字使用。\n\n- **第 18 套 v2**：此前胸前多出的绿色吊坠项链已去除，胸前改为纯净无饰品的哑光针织面。\n- **第 20 套 v2**：改为正面居中构图，背景处理为纯净无缝的柔暖灰棚拍纯色背景，避免墙面纹理、立板或地毯等杂物。\n\n请重点核对第 18 套的胸前是否彻底干净、第 20 套是否居中且背景无杂物。若仍有偏差，告诉我具体是哪一处，我再单独微调这一张。",
+            "type": "text"
+          },
+          {
+            "text": "{\"content\": \"两张修正版单图已重做完成，第 01–17 套与第 19 套，以及第 18、20 套的旧版本，全部保持原样、未被改动。\\n\\n**重做结果清单**\\n\\n| 编号 | 资产名 | resource_id |\\n|---|---|---|\\n| 18 | Standalone_outfit18_v2_img | a099f0e0248949918389af3ad965f3b3 |\\n| 20 | Standalone_outfit20_v2_img | 021d73f280aa4d1da7be79d9d0458bfe |\\n\\n两张均使用 Seedream 5.5（TextToImage）、3:4 竖版全身单图、2K 分辨率，提示词按你提供的修正版英文原文逐字使用。\\n\\n- **第 18 套 v2**：此前胸前多出的绿色吊坠项链已去除，胸前改为纯净无饰品的哑光针织面。\\n- **第 20 套 v2**：改为正面居中构图，背景处理为纯净无缝的柔暖灰棚拍纯色背景，避免墙面纹理、立板或地毯等杂物。\\n\\n请重点核对第 18 套的胸前是否彻底干净、第 20 套是否居中且背景无杂物。若仍有偏差，告诉我具体是哪一处，我再单独微调这一张。\", \"cards\": [{\"question\": \"两张修正版已生成，接下来怎么做？\", \"selection_mode\": \"single\", \"options\": [{\"label\": \"两张都可以，确认保留\", \"description\": \"以第 18 套 v2 与第 20 套 v2 作为最终版本，旧版保留备查，本批 20 套服装单图全部完成\"}, {\"label\": \"第 18 套再清洁一次胸前\", \"description\": \"若胸前仍有任何吊坠、项链或饰品残留痕迹，进一步强化无配饰约束并重做第 18 套\"}, {\"label\": \"第 20 套再校正构图与背景\", \"description\": \"若仍有偏右、背景有墙板纹理或杂物，进一步强化居中构图与无缝纯色背景后重做第 20 套\"}]}]}",
+            "type": "text"
+          }
+        ],
+        "message_id": "e927b9e8642842e48d8a1bdf5cce3d63"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id f902737ba43346e294c570e5dcf856dd",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id f902737ba43346e294c570e5dcf856dd",
+    "status": "completed",
+    "stream_chat_id": "f902737ba43346e294c570e5dcf856dd",
+    "terminal": true
+  },
+  "_notice": {
+    "update": {
+      "current": "v0.0.10",
+      "latest": "v0.0.17",
+      "message": "A new Flova CLI and Skill version is available.",
+      "command": "flova update"
+    }
+  }
+}

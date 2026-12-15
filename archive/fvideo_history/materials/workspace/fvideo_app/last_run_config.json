@@ -1,0 +1,12 @@
+{
+  "badge": "Codex · gpt-6.3-astra (xhigh)",
+  "model_id": "gpt-6.3-astra",
+  "model_name": "GPT-6.3-Astra (Codex)",
+  "not_the_director_model": true,
+  "panel": "left",
+  "provider": "codex",
+  "provider_name": "Codex",
+  "reasoning_effort": "xhigh",
+  "role": "copy_storyboard",
+  "this_file_is": "left_panel_copy_model_at_launch"
+}

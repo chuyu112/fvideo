@@ -1,0 +1,73 @@
+{
+  "duration": 19.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.5,
+      "frame": 1.767,
+      "image": "01.jpg",
+      "speech": "寻找中国台湾35到65岁的哥哥姐姐们,能",
+      "frame_index": 53,
+      "change": 0.0
+    },
+    {
+      "start": 3.5,
+      "end": 13.667,
+      "frame": 8.533,
+      "image": "02.jpg",
+      "speech": "不能给我点个小星星?我们是来自云南翡翠源头,一手好料子,温润耐看,性价比高,自留送礼都合适。",
+      "frame_index": 256,
+      "change": 42.87
+    },
+    {
+      "start": 13.667,
+      "end": 15.167,
+      "frame": 14.433,
+      "image": "03.jpg",
+      "speech": "想",
+      "frame_index": 433,
+      "change": 44.8
+    },
+    {
+      "start": 15.167,
+      "end": 19.233,
+      "frame": 17.2,
+      "image": "04.jpg",
+      "speech": "看款式的朋友直接扣666,远远给你发详细报价目录。好",
+      "frame_index": 516,
+      "change": 59.91
+    }
+  ],
+  "media_version": 1,
+  "sha256": "7a7206ac5e377ac6a3338c55f59a45e05f4be11f487aff4592c09e5049f8f31b",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 4.58,
+      "text": "寻找中国台湾35到65岁的哥哥姐姐们,能不能给我点个小星星?"
+    },
+    {
+      "start": 5.3,
+      "end": 13.22,
+      "text": "我们是来自云南翡翠源头,一手好料子,温润耐看,性价比高,自留送礼都合适。"
+    },
+    {
+      "start": 14.78,
+      "end": 18.98,
+      "text": "想看款式的朋友直接扣666,远远给你发详细报价目录。"
+    },
+    {
+      "start": 18.98,
+      "end": 19.04,
+      "text": "好"
+    }
+  ],
+  "transcript": "寻找中国台湾35到65岁的哥哥姐姐们,能不能给我点个小星星?我们是来自云南翡翠源头,一手好料子,温润耐看,性价比高,自留送礼都合适。想看款式的朋友直接扣666,远远给你发详细报价目录。好",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

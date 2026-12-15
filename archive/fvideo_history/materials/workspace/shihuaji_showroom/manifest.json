@@ -1,0 +1,432 @@
+{
+  "provider": "LibTV",
+  "model": "Seedream 5.5",
+  "images": {
+    "storefront_01": {
+      "cache_key": "31d9774a5c2ba4f40d1ba57ae7205b48a420dd9afa19f1ab33c53b5dd6c0b1e3",
+      "attempts": [
+        {
+          "node": "f89fdf17-f853-4be8-b793-f9f9830491bc",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_01.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "10f5a6ee9fd2003a32ab98b12ca155f15e9000b5597638e4219ffb0383500bda",
+      "title": "正立面日景"
+    },
+    "interior_01": {
+      "cache_key": "2af8bf3250869e77ee497dfb3ab429e7f6743d6a9bee320afa9cf8c8c432d352",
+      "attempts": [
+        {
+          "node": "46e7376b-df9b-4e4c-9c9f-00120b566e12",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_01.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "3352ee23bb08287b84478f9ca8eb1e940e13177622e240758560c2d08b24f74b",
+      "title": "中轴大厅"
+    },
+    "storefront_02": {
+      "cache_key": "e8005068df8c1921a97ec494d73200e8f7130669e2c61df23d710ccded4c238c",
+      "attempts": [
+        {
+          "node": "44b27d05-ba8b-4f5e-9269-8df94e637063",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_02.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "bd396e2940aa855126e3b487e314fb70edd43a6fe7d618990091a697d06fbad4",
+      "title": "街角左前方"
+    },
+    "interior_02": {
+      "cache_key": "17eaba6f4c96e752d39f10dea28997107d84a3dfe9d1e00f8a0dcdc51e743f44",
+      "attempts": [
+        {
+          "node": "11132a7e-2365-4e8f-ae86-79b1e84aa4aa",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_02.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "eb04f99cae3b04834d764c3ea5265ef589d5d591faa5dbd16d0850e3a50052d2",
+      "title": "手镯展示长廊"
+    },
+    "storefront_03": {
+      "cache_key": "fe1b9eb6ad082c06bcafc1382b9079d3181b6b9c44a327d8b42bbb01455ada25",
+      "attempts": [
+        {
+          "node": "65b96697-4e98-42af-b666-b5c995d263cd",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_03.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "ea1a34369e92b22f4f3fe7f913477d388a7ecb9371b2e92550ecf55f0f066e9d",
+      "title": "街角右前方"
+    },
+    "interior_03": {
+      "cache_key": "b748a232553419c2667abc97fc87e65675303839e11669421893a1cfd14348dc",
+      "attempts": [
+        {
+          "node": "901e75b5-20b9-45fd-95dd-be08f85f726b",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_03.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "b8382939716c56b68bae94db30a599c75271b22ef9d6815a0eadbe8de5e159b6",
+      "title": "吊坠与蛋面专区"
+    },
+    "storefront_04": {
+      "cache_key": "3987dac70d6ee9a1abc600ac9bc661d86c79192c18fb9a07c9fe62525797707b",
+      "attempts": [
+        {
+          "node": "f9423c6b-666a-4682-a752-3e7a24c8aa13",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_04.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "c6fbf8125d62c9e2ae11a6e5f0008d6dd618427b4f8dccf13d2f53a27e13f6e7",
+      "title": "蓝调夜景"
+    },
+    "interior_04": {
+      "cache_key": "e857a6b297b186c71aa3b14784afc1eccc0866f575b9f1483c320846d7d3a567",
+      "attempts": [
+        {
+          "node": "ab0dc2b4-e87c-4e11-be15-b4b4d849bc39",
+          "submitted": true
+        },
+        {
+          "node": "2b7534c5-0000-4cde-a88f-1ef419cbbf6b",
+          "submitted": true
+        },
+        {
+          "node": "dfb8baa0-8096-4905-b1d7-896eaf85e034",
+          "submitted": true
+        }
+      ],
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "d45937f04d2c990c15cbd0d2b3c087bb897e299b7e36b49a68218407b13f109f",
+      "title": "中央岛柜斜侧",
+      "previous": [
+        {
+          "file": "review/interior_04-variant-1.png",
+          "sha256": "8db7b5b285ff13c7b15222d5c0e0a3db65fe6c7cd74d3919e270cb70aca83bf8",
+          "size": [
+            2816,
+            1584
+          ]
+        }
+      ],
+      "file": "reference_images/interior/interior_04.png"
+    },
+    "storefront_05": {
+      "cache_key": "f2f4eae858135ded0bf23c1d2ad7174cceb0af140c852bc17100e39e15529917",
+      "attempts": [
+        {
+          "node": "c137bbfa-fac4-45aa-a097-0f4ff9779913",
+          "submitted": true
+        },
+        {
+          "node": "63da6852-e050-4cf7-8be5-304be429ccc1",
+          "submitted": true
+        }
+      ],
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "eb1f1eab015319502cebb0b8023d5a31532d168467957ec66acd14c6eb83cb11",
+      "title": "门楣近景",
+      "previous": [
+        {
+          "file": "review/storefront_05-variant-1.png",
+          "sha256": "92db16174fffee226e79254917743175b63aa8ced7617ab08a9c584c5ffed7b6",
+          "size": [
+            2816,
+            1584
+          ]
+        }
+      ],
+      "file": "reference_images/storefront/storefront_05.png"
+    },
+    "interior_05": {
+      "cache_key": "90f0c1ad6a8586a5c9df14fbe284a1c3edc272b4531a3cbbf704bba15a44436d",
+      "attempts": [
+        {
+          "node": "66dcd37d-0379-48d3-be4a-2e64f9721a14",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_05.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "42b963948e50d4d097867e60a2b3f6b01a33ebf2e12078323fb55a38d8495682",
+      "title": "接待与入口回望"
+    },
+    "storefront_06": {
+      "cache_key": "50c9c63506ab4f4feebb9eca5d9e0645a6c8e84aa7b85b1d37ca5da947bdefc5",
+      "attempts": [
+        {
+          "node": "6685a8e6-7ab8-4231-85aa-78a47c9cb844",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_06.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "890e59744ee253dc0314b13d7c52e93baef54dfceaae3c98f51e4b6814591c12",
+      "title": "雨后街面"
+    },
+    "interior_06": {
+      "cache_key": "b8a7c298f2f31a2fdc92deb311b98e71af7d6f51397279e63379b2f12db838c1",
+      "attempts": [
+        {
+          "node": "4e1f332c-88f2-43f7-b7f0-b6e3e6ab8c53",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_06.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "c134e8787bb8220acbaebc7615dbf7c2465e42812d98aad858eebffb7ac30156",
+      "title": "自然光试戴区"
+    },
+    "storefront_07": {
+      "cache_key": "32140e9578dd494ea31927375c867a3af9e868806f945af3402105d448d1cd07",
+      "attempts": [
+        {
+          "node": "64649206-02fd-4520-82ff-242439fc4175",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_07.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "a8cf3314ea0bb6808a3332aa95d6ae6b26e55f5e3e949e7d33ae8b74eb5662fb",
+      "title": "橱窗与入口"
+    },
+    "interior_07": {
+      "cache_key": "c108c250d30119c4c4bcdbf1eb6a9ccda5c8b0ebf4a9bfed724038ac07715e25",
+      "attempts": [
+        {
+          "node": "b23e8a0d-e865-45c3-999d-c59df3960f04",
+          "submitted": true
+        },
+        {
+          "node": "13408d86-b367-4020-bb6e-97da33d95645",
+          "submitted": true
+        }
+      ],
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "a8a273c37782c0879c059f9807c1fcff857a504e5df21b3da1d939412431bbe0",
+      "title": "独立品鉴室",
+      "previous": [
+        {
+          "file": "review/interior_07-variant-1.png",
+          "sha256": "10f0473615496ae968d73e54167754fc087a7f572195f814c128a9650dba39f0",
+          "size": [
+            2816,
+            1584
+          ]
+        }
+      ],
+      "file": "reference_images/interior/interior_07.png"
+    },
+    "storefront_08": {
+      "cache_key": "a8898589fdb72f294fb66d1ffa775071f5feb1cee2e45fbf0a29b38269c19e42",
+      "attempts": [
+        {
+          "node": "462b33d7-d1de-4c48-9e2b-e7e9c44b4afd",
+          "submitted": true
+        },
+        {
+          "node": "b4ed7536-76d3-4d0d-bf16-ce9dbbffde59",
+          "submitted": true
+        }
+      ],
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "3b5bb4164f77debf1e2e46e0e4b501ee490f73adcb4ec45cf0754d11f217d010",
+      "title": "对街远景",
+      "previous": [
+        {
+          "file": "review/storefront_08-variant-1.png",
+          "sha256": "9a6a35855b4d8e7b4e8544c2d5f9b4f68e61f93b5459d8ff420daf2f7a309194",
+          "size": [
+            2816,
+            1584
+          ]
+        }
+      ],
+      "file": "reference_images/storefront/storefront_08.png"
+    },
+    "interior_08": {
+      "cache_key": "e1341d2ce03697bb234974d256cbb96c1b16e61648eaa2ccff03aafb2ed2e862",
+      "attempts": [
+        {
+          "node": "8ac87904-9668-4409-9bdc-3354619ae277",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_08.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "d727c14181265acf6fa30d82f9064ecb6a737310ddbcce1ab989ea4e466bdbe7",
+      "title": "品牌背景与端景"
+    },
+    "storefront_09": {
+      "cache_key": "2c192771c2606ce70e03cef620b075c5435fd6fe94a48357d7dd5c6404d26602",
+      "attempts": [
+        {
+          "node": "c401841c-e112-4a6a-bf14-76287d124d5d",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/storefront/storefront_09.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "9fd2f520a9c4d60d3293d0e6f4febc6c7b5545984cd18521ee53f1097e0403f2",
+      "title": "傍晚暖光"
+    },
+    "interior_09": {
+      "cache_key": "8f8109166c875fda901913f8323cec4f59a8174bf4d52c39ea45d3b98f6b3bc6",
+      "attempts": [
+        {
+          "node": "d34a119a-0141-44cc-9d9a-c5d9b24bba63",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_09.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "830a2d278fd16d44b0ff173fdccccf84e3095eec8b0055737a2cf52a779a59f9",
+      "title": "墙龛珠宝陈列"
+    },
+    "interior_10": {
+      "cache_key": "b9d33138214d5556a4ca996155bfbcf3db6ca22e7820d7ddd52a4c30808c049e",
+      "attempts": [
+        {
+          "node": "3bc07582-0d43-43e6-8e41-0d342c7f635c",
+          "submitted": true
+        }
+      ],
+      "file": "reference_images/interior/interior_10.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "6abd1da42eff8200d3245840c1c2c61933457e64657d96f3afbed1cdbe329b97",
+      "title": "闭店前暖光全景"
+    },
+    "storefront_10": {
+      "cache_key": "58838af9b3021ad832d8700cd49e8491a529a491d6d7d5fbfe19eb15d45c2266",
+      "attempts": [
+        {
+          "node": "9689e1ac-bd5b-45cc-8d0f-7d7ec6fff758",
+          "submitted": true
+        },
+        {
+          "node": "2e559f7f-f020-4bf8-9d64-bcca720120ad",
+          "submitted": true
+        }
+      ],
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "b90bb63dcadb4544f686f75eb8c0d34ecbf927a13a2185f511f5fdd252af0f36",
+      "title": "柱廊侧入口",
+      "previous": [
+        {
+          "file": "review/storefront_10-variant-1.png",
+          "sha256": "efc0234a8324d4a5ee2c8cbc32ccae51ca0c5b047751345889ae5a2aefc382d7",
+          "size": [
+            2816,
+            1584
+          ]
+        }
+      ],
+      "file": "reference_images/storefront/storefront_10.png"
+    }
+  },
+  "references": {
+    "storefront": {
+      "sha256": "06af3dd6a9479303769e3a274ed9c7395c035ccbe36c9d59ecb0da405248bc0f",
+      "node": "4ef5d212-cb9e-481c-8d43-dee6af3453c7"
+    },
+    "interior": {
+      "sha256": "8ce182fb223d661259bda2473a4b6d1ed736b1f41a8bb51fbaef52811bf6b635",
+      "node": "51574230-4bfe-4c48-8f4b-e6289403f282"
+    },
+    "storefront_side": {
+      "sha256": "ea1a34369e92b22f4f3fe7f913477d388a7ecb9371b2e92550ecf55f0f066e9d",
+      "node": "e9346b88-1341-433b-9967-7c4a5d67586c"
+    }
+  },
+  "project_id": "5cbaab892071426f8811dae2988e746f",
+  "storefront_10_alternate_original": {
+    "cache_key": "80bb4af0c10e7efa6f1d93d1a48244bfc76e740f0d6085be35b339a11cb91f4a",
+    "attempts": [
+      {
+        "node": "8977be59-0545-4bc3-8955-feba4d779407",
+        "submitted": true
+      },
+      {
+        "node": "57de463e-60eb-446d-90a3-cf2b0adee50a",
+        "submitted": true
+      },
+      {
+        "node": "867413b9-61ae-4612-9d20-a04ec2cac3a8",
+        "submitted": true
+      }
+    ]
+  }
+}

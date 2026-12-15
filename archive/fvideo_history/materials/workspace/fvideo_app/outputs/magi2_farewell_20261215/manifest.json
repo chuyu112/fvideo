@@ -1,0 +1,47 @@
+{
+  "key": "da3dd7160e763fe61b1adbd5e0b59a7dae0ce31cd360f1f8b654afd5d240d1c8",
+  "model": "magi_2",
+  "duration": 5,
+  "ratio": "16:9",
+  "resolution": "1080p",
+  "count": 1,
+  "quote": {
+    "credits_used": 245.0,
+    "credits_source": "estimated",
+    "cost_cny": 8.52,
+    "credits_discount": 1.0,
+    "credits_discount_source": "base",
+    "credits_reference_seconds": 2.0,
+    "credits_conditional": 50.0,
+    "credits_conditional_discount": 0.6,
+    "cost_cny_conditional": 1.74
+  },
+  "offer": {
+    "discount": 0.6,
+    "ends_at": 1797523200,
+    "note": "活动时间：12月1日–12月17日24点。\n活动期间新购至尊版会员身份，使用MAGI-2模型（携带参考视频），即可享14天6折优惠。\n特别注意：每个账户限享1次，多次购买不叠加、不延长；会员失效后优惠即时终止。",
+    "discounted_credits_per_sec": 7.2,
+    "reference_seconds": 2,
+    "reference_duration": 2.0
+  },
+  "prepared_at": "2026-12-15T22:16:30+08:00",
+  "reference": {
+    "path": "assets_library/libtv_reference/neutral_gray_2s_16x9.mp4",
+    "sha256": "818f061d6158c8aebdb4b4d55a130ab17cc63561bf7a4acb3cec76bacf8aba32",
+    "duration": 2.0,
+    "size": 185504
+  },
+  "project_id": "c96c9902e0cd4ba0aae551ac65d177ef",
+  "image": "48002c91-528e-47bc-b56e-46ae6b664c00",
+  "video": "f2f2c9be-80a6-4ff2-89ef-3dd27fff1546",
+  "node": "9ebff13e-b484-40bc-9154-40c486b25070",
+  "submitted": true,
+  "submitted_at": "2026-12-15T22:18:49+08:00",
+  "canvas_base": 84,
+  "canvas_quoted": 50,
+  "output": "~/Desktop/Finished videos/舍不得_MAGI2_5s_16x9.mp4",
+  "output_sha256": "b7c1bd6ead84f84b0e1caec1e6f801a0d67442b784147b1d318c304278dcc310",
+  "task_id": "20261215221803371709963",
+  "status": "2",
+  "downloaded_at": "2026-12-15T22:49:08+08:00"
+}

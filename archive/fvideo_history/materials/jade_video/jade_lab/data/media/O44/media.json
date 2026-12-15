@@ -1,0 +1,123 @@
+{
+  "duration": 27.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 5.167,
+      "frame": 2.6,
+      "image": "01.jpg",
+      "speech": "在台湾的朋友注意了,中国云南大型青奢翡翠拿货基地被我挖到了。",
+      "frame_index": 78,
+      "change": 0.0
+    },
+    {
+      "start": 5.167,
+      "end": 7.267,
+      "frame": 6.233,
+      "image": "02.jpg",
+      "speech": "全是翡",
+      "frame_index": 187,
+      "change": 58.42
+    },
+    {
+      "start": 7.267,
+      "end": 8.2,
+      "frame": 7.767,
+      "image": "03.jpg",
+      "speech": "翠源头工厂",
+      "frame_index": 233,
+      "change": 49.89
+    },
+    {
+      "start": 8.2,
+      "end": 8.667,
+      "frame": 8.433,
+      "image": "04.jpg",
+      "speech": "出厂",
+      "frame_index": 253,
+      "change": 42.76
+    },
+    {
+      "start": 8.667,
+      "end": 9.167,
+      "frame": 8.933,
+      "image": "05.jpg",
+      "speech": "价。",
+      "frame_index": 268,
+      "change": 46.34
+    },
+    {
+      "start": 9.167,
+      "end": 12.033,
+      "frame": 10.6,
+      "image": "06.jpg",
+      "speech": "翡翠款式超级多。",
+      "frame_index": 318,
+      "change": 74.3
+    },
+    {
+      "start": 12.033,
+      "end": 13.5,
+      "frame": 12.767,
+      "image": "07.jpg",
+      "speech": "想看什么款式,",
+      "frame_index": 383,
+      "change": 55.25
+    },
+    {
+      "start": 13.5,
+      "end": 15.167,
+      "frame": 14.333,
+      "image": "08.jpg",
+      "speech": "评论区告诉我。",
+      "frame_index": 430,
+      "change": 68.12
+    },
+    {
+      "start": 15.167,
+      "end": 27.233,
+      "frame": 21.2,
+      "image": "09.jpg",
+      "speech": "同品质,一件的价格,这里可以买两三件。还不知道渠道的评论区抠翡翠,我立马发你。",
+      "frame_index": 636,
+      "change": 53.15
+    }
+  ],
+  "media_version": 1,
+  "sha256": "95ec74d875b7a585591adb297fce655f98663134b13416a938217ef588805d41",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 4.74,
+      "text": "在台湾的朋友注意了,中国云南大型青奢翡翠拿货基地被我挖到了。"
+    },
+    {
+      "start": 6.48,
+      "end": 11.24,
+      "text": "全是翡翠源头工厂出厂价。翡翠款式超级多。"
+    },
+    {
+      "start": 12.36,
+      "end": 14.68,
+      "text": "想看什么款式,评论区告诉我。"
+    },
+    {
+      "start": 15.08,
+      "end": 18.54,
+      "text": "同品质,一件的价格,这里可以买两三件。"
+    },
+    {
+      "start": 22.18,
+      "end": 25.78,
+      "text": "还不知道渠道的评论区抠翡翠,我立马发你。"
+    }
+  ],
+  "transcript": "在台湾的朋友注意了,中国云南大型青奢翡翠拿货基地被我挖到了。全是翡翠源头工厂出厂价。翡翠款式超级多。想看什么款式,评论区告诉我。同品质,一件的价格,这里可以买两三件。还不知道渠道的评论区抠翡翠,我立马发你。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

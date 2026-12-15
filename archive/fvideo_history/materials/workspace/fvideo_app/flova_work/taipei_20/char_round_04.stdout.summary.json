@@ -1,0 +1,48 @@
+{
+  "code": 0,
+  "status": "completed",
+  "project_url": "https://www.flova.tv/project/",
+  "stream_chat_id": "237a902206b2483baccbd8bc11c0fff7",
+  "downloaded": [
+    {
+      "label": "char12",
+      "resource_id": "2733be6a4ab7423d8ee481195a015537",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char12_2733be6a4a.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5185237
+    },
+    {
+      "label": "char13",
+      "resource_id": "8954159365b84c3d81b12091b5cd838f",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char13_8954159365.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5281042
+    },
+    {
+      "label": "char14",
+      "resource_id": "aff6abf6e67e40c2a16dc4945a7fc9a6",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char14_aff6abf6e6.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5076916
+    },
+    {
+      "label": "char15",
+      "resource_id": "eccfc4122fd44effa299e35ae3c98236",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char15_eccfc4122f.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5056710
+    },
+    {
+      "label": "char16",
+      "resource_id": "a1e5b63093cc4dbcb00012a2306f076d",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char16_a1e5b63093.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5233778
+    }
+  ]
+}

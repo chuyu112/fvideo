@@ -1,0 +1,25 @@
+【独立静态图片资产生成任务 - 第 17、18、19、20 套（共 4 张）】
+上一轮生成的服装单图已确认保留，请勿修改已有图片。
+本轮请仅生成以下 4 套服装的独立静态全身单图（Standalone Image Assets），严禁创建分镜脚本、严禁生成视频或音频、严禁装配时间线或导出。
+
+生成参数硬性要求（每张均须严格遵守）：
+- 模型：全部严格使用 Seedream 5.5（TextToImage）
+- 画幅比例：3:4（竖版全身单图，严禁多视图拼接）
+- 分辨率：2K
+- 张数：每套各生成 1 张，共 4 张
+- 资产命名：请分别命名为 `Standalone_outfit17_img`、`Standalone_outfit18_img`、`Standalone_outfit19_img`、`Standalone_outfit20_img`
+- 提示词要求：请严格逐字使用下面每一套对应的英文提示词，不要合并、不要删减细节，全部保持纯服装无人物隐形人台 3D 立体剪裁效果。
+
+### 第 17 套：哑光黑丝毛混纺短袖立裁收腰上衣+同色极简中长伞裙（资产名：`Standalone_outfit17_img`）
+Full-body invisible mannequin product photography, clothes only, no people. A classic modern Taipei luxury jewelry advisor two-piece outfit set tailored for slender East Asian narrow-shoulder proportions: a jet-black matte silk-wool blend structured short-sleeve top featuring a clean jewel neckline, precise princess-seam waist sculpting, subtle architectural flared hem, and smooth flat front panel. Paired with a matching jet-black matte silk-wool clean structured midi skirt with minimal tailored drape and zero extra volume. Poised, refined, ultra-polished quiet-luxury aesthetic. Full-length centered studio view, 3D sculpted garments on a clean neutral warm-grey background, soft diffused studio lighting, photorealistic matte silk-wool fine sheenless weave. Strictly exclude: people, human, model, face, skin, arms, legs, visible mannequin, shiny satin, tulle, lace, bows, puffy sleeves, overly voluminous ballgown skirt, logos, vintage retro look.
+
+### 第 18 套：柔雾暖灰羊绒羊毛混纺短袖半高领针织+炭黑高腰阔腿西裤（资产名：`Standalone_outfit18_img`）
+Full-body ghost mannequin product photography, clothes only, no people. A serene Taipei quiet-luxury full-body outfit set proportioned for slender East Asian narrow shoulders: a soft warm-grey fine cashmere-wool blend structured knit top featuring a neat low half-mock neckline, clean elbow-length sleeves, and an ultra-smooth matte surface that softly highlights translucent jadeite. Tucked neatly into high-waisted deep charcoal-black matte wool tailored wide-leg trousers with clean vertical drape and a slim matte black belt. Gentle yet authoritative high-end jadeite specialist aesthetic. Full-length vertical studio presentation, 3D invisible-mannequin garment silhouette against a clean pale grey studio backdrop, soft commercial lighting, ultra-realistic fine cashmere-wool texture and crisp tailored pleats. Strictly exclude: people, human, model, face, skin, hands, visible mannequin, fuzzy pilling knit, chunky cable knit, slouchy oversized sweater, shiny satin, logos, casual wear.
+
+### 第 19 套：深可可黑暗门襟重磅真丝卷袖衬衫+同色高腰直筒西裤（资产名：`Standalone_outfit19_img`）
+Full-body invisible mannequin studio photography, clothes only, no people. A monochromatic Taipei quiet-luxury full-body outfit set tailored specifically for slender East Asian narrow-shoulder proportions: a deep espresso-black heavy matte crepe-de-chine silk shirt featuring a clean open flat collar, completely concealed button placket for an uninterrupted chest display surface, and sleeves neatly rolled and cuffed to the mid-forearm. Tucked into matching deep espresso-black high-waisted tailored straight-leg matte wool-silk trousers with a slim matching matte leather belt. Rich, composed, executive jadeite connoisseur aesthetic. Full-length front-facing studio framing, garments holding crisp 3D tailored form on a neutral warm-grey minimalist studio background, soft diffused studio lighting, photorealistic heavy matte silk drape and wool suiting grain. Strictly exclude: people, human, model, face, skin, hands, visible mannequin, glossy shiny silk glare, visible buttons, chest pockets, wrinkles, ruffles, boxy western shirt fit, logos.
+
+### 第 20 套：暖象牙白双面羊毛极简方船领七分袖连衣裙（资产名：`Standalone_outfit20_img`）
+Full-body ghost mannequin fashion studio photography, clothes only, no people. An immaculate Taipei quiet-luxury minimalist tailored dress cut specifically for slender East Asian narrow-shoulder proportions: a warm ivory matte double-faced wool-crepe midi dress featuring a crisp architectural square-boat neckline, completely smooth flat front chest canvas with zero decorative stitching, subtly cinched natural waist, clean three-quarter length sleeves, and a refined tailored column-to-subtle-A-line midi skirt. Pure, authoritative, museum-grade modern jadeite specialist aesthetic. Full-length vertical studio framing, empty 3D tailored garment silhouette floating cleanly against a soft warm-grey studio background, balanced diffused commercial lighting, photorealistic dense matte double-faced wool texture and precision tailoring. Strictly exclude: people, human, model, face, skin, hands, feet, visible mannequin, bridal wedding dress look, lace, embroidery, sheer fabric, shiny satin, ruffles, bows, girly flare, logos.
+
+全部生成完成后，请在回复中逐条列出 `编号 | 资产名 | resource_id`，便于本地核对下载。

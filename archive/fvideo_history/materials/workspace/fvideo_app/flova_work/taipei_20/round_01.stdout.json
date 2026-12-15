@@ -1,0 +1,57 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "3c6be58a2fa1d09ba497acd798420289",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [],
+        "contents": [
+          {
+            "text": "已确认当前平台支持 `Seedream 5.5`（TextToImage，支持 3:4 与 2K），可以直接按你的要求生成这张独立服装单图。",
+            "type": "text"
+          }
+        ],
+        "message_id": "1d4f2cb3952a4323b3ce15aa5dcea698"
+      },
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "f5af2d2e37844fb996aa7f5d4459e163",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/782de16d467f596bef85da134dad001c8073fead80d6645e114efd6308fe21f3_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "第 01 套服装的独立单图已生成完成。\n\n**生成结果**\n- 资产：`Standalone_outfit01_charcoal_shirt_trousers_img`\n- 生成路径：TextToImage（Seedream 5.5）\n- 画幅比例：3:4 竖版全身单图\n- 分辨率：2K\n- 数量：1 张\n- 资源 ID：`f5af2d2e37844fb996aa7f5d4459e163`\n\n提示词按你提供的英文原文逐字使用，未增删服装细节；本次仅生成这一张静态服装图片，没有创建分镜、没有生成视频或音频、未装配时间线也未导出。\n\n请查看这张图的版型、哑光醋酸面料质感与烟管西裤的利落线条是否符合预期，如需调整（例如配色、袖口长度、裤型挺度或背景灰度），告诉我具体方向即可。",
+            "type": "text"
+          },
+          {
+            "text": "{\"content\": \"第 01 套服装的独立单图已生成完成。\\n\\n**生成结果**\\n- 资产：`Standalone_outfit01_charcoal_shirt_trousers_img`\\n- 生成路径：TextToImage（Seedream 5.5）\\n- 画幅比例：3:4 竖版全身单图\\n- 分辨率：2K\\n- 数量：1 张\\n- 资源 ID：`f5af2d2e37844fb996aa7f5d4459e163`\\n\\n提示词按你提供的英文原文逐字使用，未增删服装细节；本次仅生成这一张静态服装图片，没有创建分镜、没有生成视频或音频、未装配时间线也未导出。\\n\\n请查看这张图的版型、哑光醋酸面料质感与烟管西裤的利落线条是否符合预期，如需调整（例如配色、袖口长度、裤型挺度或背景灰度），告诉我具体方向即可。\", \"cards\": [{\"question\": \"第 01 套服装单图已生成，接下来怎么做？\", \"selection_mode\": \"single\", \"options\": [{\"label\": \"确认这套服装\", \"description\": \"这套保持现状，等待我提供第 02 套服装的名称与提示词后继续生成下一张独立单图\"}, {\"label\": \"重做这张图\", \"description\": \"用同样的 Seedream 5.5、3:4、2K 参数和同样的提示词再生成一版这张第 01 套服装单图\"}, {\"label\": \"调整面料与版型细节\", \"description\": \"让衬衫醋酸面料垂坠感更厚重、哑光质感更强，西裤前褶线更挺括锐利，整体更接近实物剪裁\"}, {\"label\": \"调整背景与打光\", \"description\": \"把暖灰背景调得更纯净均匀、减少阴影杂色，并用更柔和的商业棚拍光让服装立体剪裁更清晰\"}]}]}",
+            "type": "text"
+          }
+        ],
+        "message_id": "9d405677cff64425b8722d43906b471d"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id 357600d09b224f16a09573682d64f473",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id 357600d09b224f16a09573682d64f473",
+    "status": "completed",
+    "stream_chat_id": "357600d09b224f16a09573682d64f473",
+    "terminal": true
+  },
+  "_notice": {
+    "update": {
+      "current": "v0.0.10",
+      "latest": "v0.0.17",
+      "message": "A new Flova CLI and Skill version is available.",
+      "command": "flova update"
+    }
+  }
+}

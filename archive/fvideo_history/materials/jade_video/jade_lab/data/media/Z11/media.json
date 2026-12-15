@@ -1,0 +1,106 @@
+{
+  "duration": 19.267,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.067,
+      "frame": 1.533,
+      "image": "01.jpg",
+      "speech": "为什么在台湾到处都见到有人带翡翠?不是",
+      "frame_index": 46,
+      "change": 0.0
+    },
+    {
+      "start": 3.067,
+      "end": 7.533,
+      "frame": 5.3,
+      "image": "02.jpg",
+      "speech": "因为台湾人有钱,而是台湾多了一家翡翠源头选货地。",
+      "frame_index": 159,
+      "change": 53.86
+    },
+    {
+      "start": 7.533,
+      "end": 11.133,
+      "frame": 9.333,
+      "image": "03.jpg",
+      "speech": "云南直贡的高端A货翡翠没有多余一价,一件也是",
+      "frame_index": 280,
+      "change": 58.0
+    },
+    {
+      "start": 11.133,
+      "end": 14.033,
+      "frame": 12.6,
+      "image": "04.jpg",
+      "speech": "源头价,包邮到家。自然光试拍,所",
+      "frame_index": 378,
+      "change": 40.3
+    },
+    {
+      "start": 14.033,
+      "end": 15.133,
+      "frame": 14.567,
+      "image": "05.jpg",
+      "speech": "见基本所得。还",
+      "frame_index": 437,
+      "change": 40.89
+    },
+    {
+      "start": 15.133,
+      "end": 19.267,
+      "frame": 17.2,
+      "image": "06.jpg",
+      "speech": "不知道这个靠谱渠道的朋友评论区扣666我发给你",
+      "frame_index": 516,
+      "change": 60.86
+    }
+  ],
+  "media_version": 1,
+  "sha256": "2e85a7f4dc46af5896e3e4e72b96d6542c6b73de69a5179341f39fa5087f9d6f",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.72,
+      "text": "为什么在台湾到处都见到有人带翡翠?"
+    },
+    {
+      "start": 2.88,
+      "end": 7.26,
+      "text": "不是因为台湾人有钱,而是台湾多了一家翡翠源头选货地。"
+    },
+    {
+      "start": 7.48,
+      "end": 12.48,
+      "text": "云南直贡的高端A货翡翠没有多余一价,一件也是源头价,包邮到家。"
+    },
+    {
+      "start": 12.8,
+      "end": 14.9,
+      "text": "自然光试拍,所见基本所得。"
+    },
+    {
+      "start": 14.9,
+      "end": 16.8,
+      "text": "还不知道这个靠谱渠道的朋友"
+    },
+    {
+      "start": 16.8,
+      "end": 18.12,
+      "text": "评论区扣666"
+    },
+    {
+      "start": 18.12,
+      "end": 18.94,
+      "text": "我发给你"
+    }
+  ],
+  "transcript": "为什么在台湾到处都见到有人带翡翠?不是因为台湾人有钱,而是台湾多了一家翡翠源头选货地。云南直贡的高端A货翡翠没有多余一价,一件也是源头价,包邮到家。自然光试拍,所见基本所得。还不知道这个靠谱渠道的朋友评论区扣666我发给你",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

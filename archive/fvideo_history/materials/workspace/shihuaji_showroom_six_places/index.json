@@ -1,0 +1,269 @@
+{
+  "model": "LibTV · Seedream 5.5",
+  "images": [
+    {
+      "place": "香港上环",
+      "style": "港式街铺现代主义",
+      "type": "门头",
+      "file": "香港上环/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "a809909a8d0840a5fd18d145f618f1dc69a9c82cddee56b339efe5c8dffaab5f"
+    },
+    {
+      "place": "香港上环",
+      "style": "港式街铺现代主义",
+      "type": "大厅",
+      "file": "香港上环/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "dc30c8c4718548cd33f523f1a58caadcfa0f191efd37f96ee1613b6e82113342"
+    },
+    {
+      "place": "日本京都",
+      "style": "町家侘寂",
+      "type": "门头",
+      "file": "日本京都/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "ced87152f9036d2e949a45e7e66bd7844d32a0e100bef8fb2f34f750e26edaae"
+    },
+    {
+      "place": "日本京都",
+      "style": "町家侘寂",
+      "type": "大厅",
+      "file": "日本京都/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "c591c4f56c4819067df71bf426b2fdc03e27e3b147ff686eaf1f0b82707e3caa"
+    },
+    {
+      "place": "加拿大温哥华",
+      "style": "西海岸雪松与灰石",
+      "type": "门头",
+      "file": "加拿大温哥华/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "c9ca6e16ab0a5dc55e4e14a7f5b50bd1d26138e9d90d127ba10767f3b0d391b8"
+    },
+    {
+      "place": "加拿大温哥华",
+      "style": "西海岸雪松与灰石",
+      "type": "大厅",
+      "file": "加拿大温哥华/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "631c2b78031e3996c31fbe0c2e6a0bfa13afdf002be70a896888e554aedb81bc"
+    },
+    {
+      "place": "美国纽约",
+      "style": "苏豪铸铁画廊",
+      "type": "门头",
+      "file": "美国纽约/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "b8243c6abef5e52e69efee79dd7efa5f0304453d311d355b0a6842c34ae5f2e7"
+    },
+    {
+      "place": "美国纽约",
+      "style": "苏豪铸铁画廊",
+      "type": "大厅",
+      "file": "美国纽约/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "e2ac9c4ffa9f841d2c0a5f4f014f7bade8b3d6a2f4d06cd607dc5cf85c361dc8"
+    },
+    {
+      "place": "澳大利亚墨尔本",
+      "style": "赤陶与维州砖仓",
+      "type": "门头",
+      "file": "澳大利亚墨尔本/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "c1ef72b4566cca1d3b2562f9789933cc23d6f79a8ab4bca9105ef7d3165ecd06"
+    },
+    {
+      "place": "澳大利亚墨尔本",
+      "style": "赤陶与维州砖仓",
+      "type": "大厅",
+      "file": "澳大利亚墨尔本/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "d9834cdeb0d20253a5e6288c3ab4eda9d20fa65632955837f3bb4c2772f5eb4b"
+    },
+    {
+      "place": "泰国曼谷",
+      "style": "当代泰式庭园",
+      "type": "门头",
+      "file": "泰国曼谷/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "bb28a9c05a0bf3b150cebfeb59a080af131e4bccb01df95c58b16b8d86c47ecb"
+    },
+    {
+      "place": "泰国曼谷",
+      "style": "当代泰式庭园",
+      "type": "大厅",
+      "file": "泰国曼谷/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "da2ec75b1bf49edd06925aa93a1e2f457de6e40fefebc88fd4110e8f90586e0c"
+    },
+    {
+      "place": "香港西贡",
+      "style": "海边矿物风",
+      "type": "门头",
+      "file": "香港西贡/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "7fc20fce6d07fad49919533b325a8d1e1da2fff1c8ae6266a1f82fbc24970163"
+    },
+    {
+      "place": "香港西贡",
+      "style": "海边矿物风",
+      "type": "大厅",
+      "file": "香港西贡/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "f3036edfe36c289cf3d844170338fcdfc787ab8748ab4e61f66d8e2b4cd3382a"
+    },
+    {
+      "place": "日本东京",
+      "style": "青山清水混凝土画廊",
+      "type": "门头",
+      "file": "日本东京/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "63587c2582d398672e1c0707edac96064ae065fc8dab59508fc555cead4685b3"
+    },
+    {
+      "place": "日本东京",
+      "style": "青山清水混凝土画廊",
+      "type": "大厅",
+      "file": "日本东京/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "2ba0b44fdd98aed24e549de948eb1a8a3eb34748f620a049c793891d9c0b2a80"
+    },
+    {
+      "place": "加拿大蒙特利尔",
+      "style": "旧城石屋与胡桃木",
+      "type": "门头",
+      "file": "加拿大蒙特利尔/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "1f9dd23f41db6e22965cb56f4d580119dea6548d8b9970a1779386547993fb01"
+    },
+    {
+      "place": "加拿大蒙特利尔",
+      "style": "旧城石屋与胡桃木",
+      "type": "大厅",
+      "file": "加拿大蒙特利尔/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "ae0003725396f04ec9509b3362b6e941c78f949a707f01cbf9ddf5a2e9f5eea0"
+    },
+    {
+      "place": "美国洛杉矶",
+      "style": "加州西班牙复兴式",
+      "type": "门头",
+      "file": "美国洛杉矶/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "868520ca88b18d9d3fb26e9b07a09dd6004c6d5c5236a950b6b4411c09cf8398"
+    },
+    {
+      "place": "美国洛杉矶",
+      "style": "加州西班牙复兴式",
+      "type": "大厅",
+      "file": "美国洛杉矶/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "433550b6774ae6e7e8dd5531146a6888143dd4024a286820ebef8c39a2851fd3"
+    },
+    {
+      "place": "澳大利亚悉尼",
+      "style": "联排宅邸与澳式海岸色",
+      "type": "门头",
+      "file": "澳大利亚悉尼/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "2bcf4e99f4fa2935715dfd0fb0826c769b91aff170107150aed31d990d39eb54"
+    },
+    {
+      "place": "澳大利亚悉尼",
+      "style": "联排宅邸与澳式海岸色",
+      "type": "大厅",
+      "file": "澳大利亚悉尼/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "7fc45ff53ef7e031fb8c459e017947e13ec65d91696e63dcde2c3dd627abb107"
+    },
+    {
+      "place": "泰国清迈",
+      "style": "兰纳柚木砖宅",
+      "type": "门头",
+      "file": "泰国清迈/门头.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "9ade47017cdb71890f732b10a80dcb340407415bfaeef6963299213656b6f3cd"
+    },
+    {
+      "place": "泰国清迈",
+      "style": "兰纳柚木砖宅",
+      "type": "大厅",
+      "file": "泰国清迈/大厅.png",
+      "dimensions": [
+        2816,
+        1584
+      ],
+      "sha256": "169491321922a23e0b1418ecfb12553c93039f26c3e95a98ecae41837393f255"
+    }
+  ]
+}

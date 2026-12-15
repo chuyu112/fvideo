@@ -1,0 +1,94 @@
+{
+  "duration": 16.967,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.467,
+      "frame": 1.3,
+      "image": "01.jpg",
+      "speech": "台湾是要疯了吗?真是气死我了。刚",
+      "frame_index": 39,
+      "change": 0.0
+    },
+    {
+      "start": 2.467,
+      "end": 4.3,
+      "frame": 3.367,
+      "image": "02.jpg",
+      "speech": "在台湾商场买完翡翠,就刷",
+      "frame_index": 101,
+      "change": 53.08
+    },
+    {
+      "start": 4.3,
+      "end": 5.833,
+      "frame": 5.067,
+      "image": "03.jpg",
+      "speech": "到了他们的拿货工厂。这里",
+      "frame_index": 152,
+      "change": 59.92
+    },
+    {
+      "start": 5.833,
+      "end": 7.567,
+      "frame": 6.767,
+      "image": "04.jpg",
+      "speech": "全是高端翡翠。专",
+      "frame_index": 203,
+      "change": 79.83
+    },
+    {
+      "start": 7.567,
+      "end": 9.067,
+      "frame": 8.3,
+      "image": "05.jpg",
+      "speech": "做高端翡翠搭配,",
+      "frame_index": 249,
+      "change": 97.5
+    },
+    {
+      "start": 9.067,
+      "end": 10.733,
+      "frame": 9.9,
+      "image": "06.jpg",
+      "speech": "A货天然无优化。当",
+      "frame_index": 297,
+      "change": 67.69
+    },
+    {
+      "start": 10.733,
+      "end": 13.067,
+      "frame": 11.9,
+      "image": "07.jpg",
+      "speech": "地商场买一件,这里能买两三件。想",
+      "frame_index": 357,
+      "change": 64.34
+    },
+    {
+      "start": 13.067,
+      "end": 16.967,
+      "frame": 15.033,
+      "image": "08.jpg",
+      "speech": "看食物款式和报价,评论区打翡翠,我发给你最新图册。",
+      "frame_index": 451,
+      "change": 60.3
+    }
+  ],
+  "media_version": 1,
+  "sha256": "1d179eea73f055e276230066c235ec7e1ae5fcd373804412874078b690c610bc",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 16.6,
+      "text": "台湾是要疯了吗?真是气死我了。刚在台湾商场买完翡翠,就刷到了他们的拿货工厂。这里全是高端翡翠。专做高端翡翠搭配,A货天然无优化。当地商场买一件,这里能买两三件。想看食物款式和报价,评论区打翡翠,我发给你最新图册。"
+    }
+  ],
+  "transcript": "台湾是要疯了吗?真是气死我了。刚在台湾商场买完翡翠,就刷到了他们的拿货工厂。这里全是高端翡翠。专做高端翡翠搭配,A货天然无优化。当地商场买一件,这里能买两三件。想看食物款式和报价,评论区打翡翠,我发给你最新图册。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,112 @@
+{
+  "duration": 18.207,
+  "width": 576,
+  "height": 1024,
+  "fps": 29.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.207,
+      "frame": 0.103,
+      "image": "01.jpg",
+      "speech": "在",
+      "frame_index": 3,
+      "change": 0.0
+    },
+    {
+      "start": 0.207,
+      "end": 1.034,
+      "frame": 0.621,
+      "image": "02.jpg",
+      "speech": "新加坡想",
+      "frame_index": 18,
+      "change": 52.98
+    },
+    {
+      "start": 1.034,
+      "end": 3.069,
+      "frame": 2.069,
+      "image": "03.jpg",
+      "speech": "要买天然翡翠不需要到处比价只",
+      "frame_index": 60,
+      "change": 47.4
+    },
+    {
+      "start": 3.069,
+      "end": 4.793,
+      "frame": 3.931,
+      "image": "04.jpg",
+      "speech": "要来云南源头直销展会,源",
+      "frame_index": 114,
+      "change": 52.63
+    },
+    {
+      "start": 4.793,
+      "end": 6.379,
+      "frame": 5.586,
+      "image": "05.jpg",
+      "speech": "头价就能全程搞定。从",
+      "frame_index": 162,
+      "change": 55.04
+    },
+    {
+      "start": 6.379,
+      "end": 9.207,
+      "frame": 7.793,
+      "image": "06.jpg",
+      "speech": "云南源头直达新加坡展会一站式服务。选",
+      "frame_index": 226,
+      "change": 63.76
+    },
+    {
+      "start": 9.207,
+      "end": 11.034,
+      "frame": 10.138,
+      "image": "07.jpg",
+      "speech": "择我们云南源头翡翠直销展省",
+      "frame_index": 294,
+      "change": 62.73
+    },
+    {
+      "start": 11.034,
+      "end": 13.517,
+      "frame": 12.448,
+      "image": "08.jpg",
+      "speech": "下中间商赚差价只买一条也给源头价天",
+      "frame_index": 361,
+      "change": 94.2
+    },
+    {
+      "start": 13.517,
+      "end": 14.931,
+      "frame": 14.207,
+      "image": "09.jpg",
+      "speech": "然A货总类齐全。如果你",
+      "frame_index": 412,
+      "change": 60.35
+    },
+    {
+      "start": 14.931,
+      "end": 18.207,
+      "frame": 16.586,
+      "image": "10.jpg",
+      "speech": "也要买翡翠评论区扣8我发最新的报告。",
+      "frame_index": 481,
+      "change": 74.38
+    }
+  ],
+  "media_version": 1,
+  "sha256": "285e16cacf57020182fc3e45cfaeb8b96837723a68927aca5844908fce0f7b1e",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 17.76,
+      "text": "在新加坡想要买天然翡翠不需要到处比价只要来云南源头直销展会,源头价就能全程搞定。从云南源头直达新加坡展会一站式服务。选择我们云南源头翡翠直销展省下中间商赚差价只买一条也给源头价天然A货总类齐全。如果你也要买翡翠评论区扣8我发最新的报告。"
+    }
+  ],
+  "transcript": "在新加坡想要买天然翡翠不需要到处比价只要来云南源头直销展会,源头价就能全程搞定。从云南源头直达新加坡展会一站式服务。选择我们云南源头翡翠直销展省下中间商赚差价只买一条也给源头价天然A货总类齐全。如果你也要买翡翠评论区扣8我发最新的报告。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

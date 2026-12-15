@@ -1,0 +1,109 @@
+{
+  "duration": 19.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.533,
+      "frame": 1.3,
+      "image": "01.jpg",
+      "speech": "这下全都要羡慕台湾了。从",
+      "frame_index": 39,
+      "change": 0.0
+    },
+    {
+      "start": 2.533,
+      "end": 7.533,
+      "frame": 5.033,
+      "image": "02.jpg",
+      "speech": "明天开始正式开启了一个翡翠购物新地标。云",
+      "frame_index": 151,
+      "change": 54.35
+    },
+    {
+      "start": 7.533,
+      "end": 9.567,
+      "frame": 8.533,
+      "image": "03.jpg",
+      "speech": "南直贡、手镯、",
+      "frame_index": 256,
+      "change": 59.56
+    },
+    {
+      "start": 9.567,
+      "end": 10.8,
+      "frame": 10.2,
+      "image": "04.jpg",
+      "speech": "吊坠、界",
+      "frame_index": 306,
+      "change": 47.72
+    },
+    {
+      "start": 10.8,
+      "end": 11.833,
+      "frame": 11.333,
+      "image": "05.jpg",
+      "speech": "面、种水",
+      "frame_index": 340,
+      "change": 51.99
+    },
+    {
+      "start": 11.833,
+      "end": 13.733,
+      "frame": 12.767,
+      "image": "06.jpg",
+      "speech": "色地清清楚楚。",
+      "frame_index": 383,
+      "change": 51.46
+    },
+    {
+      "start": 13.733,
+      "end": 15.167,
+      "frame": 14.467,
+      "image": "07.jpg",
+      "speech": "想看翡翠的朋友评",
+      "frame_index": 434,
+      "change": 83.84
+    },
+    {
+      "start": 15.167,
+      "end": 19.233,
+      "frame": 17.2,
+      "image": "08.jpg",
+      "speech": "论抠翡翠发你完整选购方法。",
+      "frame_index": 516,
+      "change": 50.73
+    }
+  ],
+  "media_version": 1,
+  "sha256": "e86010351ef93ab07615f20d923c12f55b7db48b7628f0fbac6ffa21ef3a80e1",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.2,
+      "text": "这下全都要羡慕台湾了。"
+    },
+    {
+      "start": 2.36,
+      "end": 6.96,
+      "text": "从明天开始正式开启了一个翡翠购物新地标。"
+    },
+    {
+      "start": 7.16,
+      "end": 13.3,
+      "text": "云南直贡、手镯、吊坠、界面、种水色地清清楚楚。"
+    },
+    {
+      "start": 13.64,
+      "end": 18.46,
+      "text": "想看翡翠的朋友评论抠翡翠发你完整选购方法。"
+    }
+  ],
+  "transcript": "这下全都要羡慕台湾了。从明天开始正式开启了一个翡翠购物新地标。云南直贡、手镯、吊坠、界面、种水色地清清楚楚。想看翡翠的朋友评论抠翡翠发你完整选购方法。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,150 @@
+{
+  "duration": 30.25,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.833,
+      "frame": 0.958,
+      "image": "01.jpg",
+      "speech": "昨",
+      "frame_index": 23,
+      "change": 0.0
+    },
+    {
+      "start": 1.833,
+      "end": 6.667,
+      "frame": 4.292,
+      "image": "02.jpg",
+      "speech": "天已经有近50位新加坡老板收到我们锦蝉珠宝的翡翠产品了。",
+      "frame_index": 103,
+      "change": 55.96
+    },
+    {
+      "start": 6.667,
+      "end": 7.167,
+      "frame": 6.917,
+      "image": "03.jpg",
+      "speech": "都",
+      "frame_index": 166,
+      "change": 49.17
+    },
+    {
+      "start": 7.167,
+      "end": 7.667,
+      "frame": 7.417,
+      "image": "04.jpg",
+      "speech": "说后",
+      "frame_index": 178,
+      "change": 59.4
+    },
+    {
+      "start": 7.667,
+      "end": 8.5,
+      "frame": 8.083,
+      "image": "05.jpg",
+      "speech": "悔了,",
+      "frame_index": 194,
+      "change": 43.22
+    },
+    {
+      "start": 8.5,
+      "end": 8.917,
+      "frame": 8.708,
+      "image": "06.jpg",
+      "speech": "后悔没有",
+      "frame_index": 209,
+      "change": 40.19
+    },
+    {
+      "start": 8.917,
+      "end": 9.375,
+      "frame": 9.125,
+      "image": "07.jpg",
+      "speech": "早点",
+      "frame_index": 219,
+      "change": 46.68
+    },
+    {
+      "start": 9.375,
+      "end": 10.708,
+      "frame": 10.042,
+      "image": "08.jpg",
+      "speech": "刷到我们。",
+      "frame_index": 241,
+      "change": 35.63
+    },
+    {
+      "start": 10.708,
+      "end": 18.583,
+      "frame": 14.625,
+      "image": "09.jpg",
+      "speech": "因为我们是云南少有的翡翠源头工厂。在我们这里配一整套,还不到新加坡当地的三分之一。在",
+      "frame_index": 351,
+      "change": 60.9
+    },
+    {
+      "start": 18.583,
+      "end": 22.25,
+      "frame": 20.375,
+      "image": "10.jpg",
+      "speech": "新加坡不需要飞到云南,也能买到我们的翡翠,包",
+      "frame_index": 489,
+      "change": 41.01
+    },
+    {
+      "start": 22.25,
+      "end": 28.125,
+      "frame": 25.167,
+      "image": "11.jpg",
+      "speech": "税清官配送到家。如果你近期正好要买翡翠产品评论区抠手镯远远",
+      "frame_index": 604,
+      "change": 28.2
+    },
+    {
+      "start": 28.125,
+      "end": 30.25,
+      "frame": 29.208,
+      "image": "12.jpg",
+      "speech": "给你最新翡翠款式的报价",
+      "frame_index": 701,
+      "change": 27.15
+    }
+  ],
+  "media_version": 1,
+  "sha256": "6748ffc693dff4653015768a97212736d041c3af1405603e77c5253e595e2414",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 1.42,
+      "end": 14.62,
+      "text": "昨天已经有近50位新加坡老板收到我们锦蝉珠宝的翡翠产品了。都说后悔了,后悔没有早点刷到我们。因为我们是云南少有的翡翠源头工厂。"
+    },
+    {
+      "start": 14.92,
+      "end": 23.46,
+      "text": "在我们这里配一整套,还不到新加坡当地的三分之一。在新加坡不需要飞到云南,也能买到我们的翡翠,包税清官配送到家。"
+    },
+    {
+      "start": 23.46,
+      "end": 26.16,
+      "text": "如果你近期正好要买翡翠产品"
+    },
+    {
+      "start": 26.16,
+      "end": 27.66,
+      "text": "评论区抠手镯"
+    },
+    {
+      "start": 27.66,
+      "end": 29.92,
+      "text": "远远给你最新翡翠款式的报价"
+    }
+  ],
+  "transcript": "昨天已经有近50位新加坡老板收到我们锦蝉珠宝的翡翠产品了。都说后悔了,后悔没有早点刷到我们。因为我们是云南少有的翡翠源头工厂。在我们这里配一整套,还不到新加坡当地的三分之一。在新加坡不需要飞到云南,也能买到我们的翡翠,包税清官配送到家。如果你近期正好要买翡翠产品评论区抠手镯远远给你最新翡翠款式的报价",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

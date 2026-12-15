@@ -1,0 +1,163 @@
+{
+  "duration": 29.1,
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 4.9,
+      "frame": 2.433,
+      "image": "01.jpg",
+      "speech": "你知道为什么现在的台湾人都爱戴翡翠吗?",
+      "frame_index": 73,
+      "change": 0.0
+    },
+    {
+      "start": 4.9,
+      "end": 7.5,
+      "frame": 6.2,
+      "image": "02.jpg",
+      "speech": "不是因为他们人人都很有钱,而",
+      "frame_index": 186,
+      "change": 42.73
+    },
+    {
+      "start": 7.5,
+      "end": 10.2,
+      "frame": 8.833,
+      "image": "03.jpg",
+      "speech": "是他们知道开车20分钟就可以",
+      "frame_index": 265,
+      "change": 41.41
+    },
+    {
+      "start": 10.2,
+      "end": 13.433,
+      "frame": 11.867,
+      "image": "04.jpg",
+      "speech": "到台湾最大的云南翡翠源头展。手",
+      "frame_index": 356,
+      "change": 55.11
+    },
+    {
+      "start": 13.433,
+      "end": 14.3,
+      "frame": 13.867,
+      "image": "05.jpg",
+      "speech": "镯、",
+      "frame_index": 416,
+      "change": 65.33
+    },
+    {
+      "start": 14.3,
+      "end": 15.1,
+      "frame": 14.7,
+      "image": "06.jpg",
+      "speech": "吊坠、",
+      "frame_index": 441,
+      "change": 48.78
+    },
+    {
+      "start": 15.1,
+      "end": 20.033,
+      "frame": 17.567,
+      "image": "07.jpg",
+      "speech": "挂件,一件也是批发价,专柜买一件的钱,这里可以买两三件,",
+      "frame_index": 527,
+      "change": 38.94
+    },
+    {
+      "start": 20.033,
+      "end": 21.0,
+      "frame": 20.5,
+      "image": "08.jpg",
+      "speech": "可惜之前很多",
+      "frame_index": 615,
+      "change": 54.4
+    },
+    {
+      "start": 21.0,
+      "end": 21.667,
+      "frame": 21.333,
+      "image": "09.jpg",
+      "speech": "人刷不到",
+      "frame_index": 640,
+      "change": 21.75
+    },
+    {
+      "start": 21.667,
+      "end": 22.6,
+      "frame": 22.1,
+      "image": "10.jpg",
+      "speech": "我们。",
+      "frame_index": 663,
+      "change": 21.05
+    },
+    {
+      "start": 22.6,
+      "end": 24.833,
+      "frame": 23.7,
+      "image": "11.jpg",
+      "speech": "如果你有意义来选购翡翠的话,评",
+      "frame_index": 711,
+      "change": 36.57
+    },
+    {
+      "start": 24.833,
+      "end": 26.467,
+      "frame": 25.633,
+      "image": "12.jpg",
+      "speech": "论区抠翡翠,我",
+      "frame_index": 769,
+      "change": 42.37
+    },
+    {
+      "start": 26.467,
+      "end": 28.033,
+      "frame": 27.267,
+      "image": "13.jpg",
+      "speech": "发您新款图测和",
+      "frame_index": 818,
+      "change": 18.02
+    },
+    {
+      "start": 28.033,
+      "end": 29.1,
+      "frame": 28.567,
+      "image": "14.jpg",
+      "speech": "逛展流程。",
+      "frame_index": 857,
+      "change": 35.34
+    }
+  ],
+  "media_version": 1,
+  "sha256": "0c27cd73de0ae308a34adb4e145ac7fe915f5c8d5b2f38a70517aa255215ec44",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.2,
+      "text": "你知道为什么现在的台湾人都爱戴翡翠吗?"
+    },
+    {
+      "start": 4.86,
+      "end": 12.96,
+      "text": "不是因为他们人人都很有钱,而是他们知道开车20分钟就可以到台湾最大的云南翡翠源头展。"
+    },
+    {
+      "start": 13.22,
+      "end": 22.02,
+      "text": "手镯、吊坠、挂件,一件也是批发价,专柜买一件的钱,这里可以买两三件,可惜之前很多人刷不到我们。"
+    },
+    {
+      "start": 22.52,
+      "end": 28.9,
+      "text": "如果你有意义来选购翡翠的话,评论区抠翡翠,我发您新款图测和逛展流程。"
+    }
+  ],
+  "transcript": "你知道为什么现在的台湾人都爱戴翡翠吗?不是因为他们人人都很有钱,而是他们知道开车20分钟就可以到台湾最大的云南翡翠源头展。手镯、吊坠、挂件,一件也是批发价,专柜买一件的钱,这里可以买两三件,可惜之前很多人刷不到我们。如果你有意义来选购翡翠的话,评论区抠翡翠,我发您新款图测和逛展流程。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

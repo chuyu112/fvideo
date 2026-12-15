@@ -1,0 +1,16 @@
+{
+  "code": 0,
+  "status": "completed",
+  "project_url": "https://www.flova.tv/project/",
+  "stream_chat_id": "a2ba522f9d324028a7d4ebd21de47c3b",
+  "downloaded": [
+    {
+      "label": "char01",
+      "resource_id": "063201bad4ac4c31bed0c967d36c1584",
+      "path": "workspace/fvideo_app/flova_work/taipei_20/characters/char01_063201bad4.png",
+      "width": 2816,
+      "height": 1584,
+      "size_bytes": 5099217
+    }
+  ]
+}

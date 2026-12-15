@@ -1,0 +1,105 @@
+{
+  "duration": 16.533,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.1,
+      "frame": 1.067,
+      "image": "01.jpg",
+      "speech": "香港的街坊,你真的猜到這裡是哪裏?",
+      "frame_index": 32,
+      "change": 0.0
+    },
+    {
+      "start": 2.1,
+      "end": 4.1,
+      "frame": 3.1,
+      "image": "02.jpg",
+      "speech": "這裡就是直攻鄉的圓冷翡翠、",
+      "frame_index": 93,
+      "change": 32.23
+    },
+    {
+      "start": 4.1,
+      "end": 6.033,
+      "frame": 5.067,
+      "image": "03.jpg",
+      "speech": "圓頭展翡翠、鹽虎、羅貨基地。同",
+      "frame_index": 152,
+      "change": 38.42
+    },
+    {
+      "start": 6.033,
+      "end": 10.1,
+      "frame": 8.067,
+      "image": "04.jpg",
+      "speech": "款同質素的翡翠比香港文田平差不得半。過",
+      "frame_index": 242,
+      "change": 46.23
+    },
+    {
+      "start": 10.1,
+      "end": 11.967,
+      "frame": 11.033,
+      "image": "05.jpg",
+      "speech": "千款不同設計的翡翠適",
+      "frame_index": 331,
+      "change": 37.26
+    },
+    {
+      "start": 11.967,
+      "end": 13.367,
+      "frame": 12.667,
+      "image": "06.jpg",
+      "speech": "合不同飛達需要。還",
+      "frame_index": 380,
+      "change": 35.02
+    },
+    {
+      "start": 13.367,
+      "end": 16.533,
+      "frame": 14.933,
+      "image": "07.jpg",
+      "speech": "不知道渠道的,評論區混合,我發追新圖資給你。",
+      "frame_index": 448,
+      "change": 45.62
+    }
+  ],
+  "media_version": 1,
+  "sha256": "68779939b9a3114a45d99e1e7e0cd8aa75d95b8fa472078fb473392953cd4dd6",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.18,
+      "text": "香港的街坊,你真的猜到這裡是哪裏?"
+    },
+    {
+      "start": 2.36,
+      "end": 5.74,
+      "text": "這裡就是直攻鄉的圓冷翡翠、圓頭展翡翠、鹽虎、羅貨基地。"
+    },
+    {
+      "start": 5.88,
+      "end": 9.66,
+      "text": "同款同質素的翡翠比香港文田平差不得半。"
+    },
+    {
+      "start": 9.92,
+      "end": 12.94,
+      "text": "過千款不同設計的翡翠適合不同飛達需要。"
+    },
+    {
+      "start": 13.18,
+      "end": 16.3,
+      "text": "還不知道渠道的,評論區混合,我發追新圖資給你。"
+    }
+  ],
+  "transcript": "香港的街坊,你真的猜到這裡是哪裏?這裡就是直攻鄉的圓冷翡翠、圓頭展翡翠、鹽虎、羅貨基地。同款同質素的翡翠比香港文田平差不得半。過千款不同設計的翡翠適合不同飛達需要。還不知道渠道的,評論區混合,我發追新圖資給你。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "yue"
+}

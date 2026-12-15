@@ -1,0 +1,10 @@
+{
+  "node": "98776ce1-fabb-4cda-baf7-92030ac34433",
+  "cloud_task": "20261215223803866669963",
+  "ledger_entry": "879665211",
+  "ledger_debit": 24,
+  "source": "existing_completed_canvas_node",
+  "duration": 5,
+  "output": "~/Desktop/Finished videos/舍不得_Seedance2.5Flash_5s_16x9.mp4",
+  "sha256": "d761cb88627412e85518fee028cd8059a1532ab40a37fc8581223803ab5941ca"
+}

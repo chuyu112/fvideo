@@ -1,0 +1,85 @@
+{
+  "duration": 14.0,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.292,
+      "frame": 1.125,
+      "image": "01.jpg",
+      "speech": "新加坡30-50岁的姐姐,",
+      "frame_index": 27,
+      "change": 0.0
+    },
+    {
+      "start": 2.292,
+      "end": 3.417,
+      "frame": 2.875,
+      "image": "02.jpg",
+      "speech": "这对翡翠尔是",
+      "frame_index": 69,
+      "change": 42.47
+    },
+    {
+      "start": 3.417,
+      "end": 6.625,
+      "frame": 5.042,
+      "image": "03.jpg",
+      "speech": "耳珠云静,橙色清透,",
+      "frame_index": 121,
+      "change": 38.6
+    },
+    {
+      "start": 6.625,
+      "end": 9.917,
+      "frame": 8.292,
+      "image": "04.jpg",
+      "speech": "含蓄内敛的东方美,门槛不高。觉得",
+      "frame_index": 199,
+      "change": 59.51
+    },
+    {
+      "start": 9.917,
+      "end": 11.167,
+      "frame": 10.542,
+      "image": "05.jpg",
+      "speech": "合适的评论区",
+      "frame_index": 253,
+      "change": 56.78
+    },
+    {
+      "start": 11.167,
+      "end": 12.417,
+      "frame": 11.792,
+      "image": "06.jpg",
+      "speech": "留耳饰,我给",
+      "frame_index": 283,
+      "change": 22.32
+    },
+    {
+      "start": 12.417,
+      "end": 14.0,
+      "frame": 13.208,
+      "image": "07.jpg",
+      "speech": "你细说细节。",
+      "frame_index": 317,
+      "change": 53.68
+    }
+  ],
+  "media_version": 1,
+  "sha256": "c10109e7060f0bfef53d0895415e5b2f317860d3a987d2d96b109a5e03cd8280",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 13.48,
+      "text": "新加坡30-50岁的姐姐,这对翡翠尔是耳珠云静,橙色清透,含蓄内敛的东方美,门槛不高。觉得合适的评论区留耳饰,我给你细说细节。"
+    }
+  ],
+  "transcript": "新加坡30-50岁的姐姐,这对翡翠尔是耳珠云静,橙色清透,含蓄内敛的东方美,门槛不高。觉得合适的评论区留耳饰,我给你细说细节。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

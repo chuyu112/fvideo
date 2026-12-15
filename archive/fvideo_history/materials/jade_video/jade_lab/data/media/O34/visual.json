@@ -1,0 +1,69 @@
+{
+  "duration": 22.167,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 4.333,
+      "frame": 2.125,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 51,
+      "change": 0.0
+    },
+    {
+      "start": 4.333,
+      "end": 8.417,
+      "frame": 6.292,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 151,
+      "change": 61.82
+    },
+    {
+      "start": 8.417,
+      "end": 11.375,
+      "frame": 9.958,
+      "image": "03.jpg",
+      "speech": "",
+      "frame_index": 239,
+      "change": 73.75
+    },
+    {
+      "start": 11.375,
+      "end": 14.5,
+      "frame": 12.958,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 311,
+      "change": 62.09
+    },
+    {
+      "start": 14.5,
+      "end": 18.417,
+      "frame": 16.458,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 395,
+      "change": 65.75
+    },
+    {
+      "start": 18.417,
+      "end": 22.167,
+      "frame": 20.292,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 487,
+      "change": 53.07
+    }
+  ],
+  "media_version": 1,
+  "sha256": "28935f5a81e0d9d5032761cbf9f121da44b04e602c0e1bab26f9fc781f34bdb9",
+  "warnings": [],
+  "segments": [],
+  "transcript": "",
+  "transcript_source": "等待转写"
+}

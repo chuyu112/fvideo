@@ -1,0 +1,167 @@
+{
+  "duration": 22.767,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.233,
+      "frame": 1.633,
+      "image": "01.jpg",
+      "speech": "为什么10个中国台湾人9个都会来这里挑翡翠?因为",
+      "frame_index": 49,
+      "change": 0.0
+    },
+    {
+      "start": 3.233,
+      "end": 6.5,
+      "frame": 4.8,
+      "image": "02.jpg",
+      "speech": "这里就是全台湾最大的翡翠一手货源仓。冰",
+      "frame_index": 144,
+      "change": 63.04
+    },
+    {
+      "start": 6.5,
+      "end": 7.567,
+      "frame": 7.033,
+      "image": "03.jpg",
+      "speech": "中手镯、满绿",
+      "frame_index": 211,
+      "change": 74.18
+    },
+    {
+      "start": 7.567,
+      "end": 8.233,
+      "frame": 7.9,
+      "image": "04.jpg",
+      "speech": "吊坠、平安",
+      "frame_index": 237,
+      "change": 42.22
+    },
+    {
+      "start": 8.233,
+      "end": 8.767,
+      "frame": 8.5,
+      "image": "05.jpg",
+      "speech": "扣、锦",
+      "frame_index": 255,
+      "change": 39.4
+    },
+    {
+      "start": 8.767,
+      "end": 9.233,
+      "frame": 9.0,
+      "image": "06.jpg",
+      "speech": "面、款",
+      "frame_index": 270,
+      "change": 36.06
+    },
+    {
+      "start": 9.233,
+      "end": 10.767,
+      "frame": 10.0,
+      "image": "07.jpg",
+      "speech": "式应有尽有。每一",
+      "frame_index": 300,
+      "change": 45.85
+    },
+    {
+      "start": 10.767,
+      "end": 13.167,
+      "frame": 12.0,
+      "image": "08.jpg",
+      "speech": "件都是源头价比商场便宜一半,而且",
+      "frame_index": 360,
+      "change": 75.69
+    },
+    {
+      "start": 13.167,
+      "end": 13.733,
+      "frame": 13.467,
+      "image": "09.jpg",
+      "speech": "支持先",
+      "frame_index": 404,
+      "change": 82.46
+    },
+    {
+      "start": 13.733,
+      "end": 14.467,
+      "frame": 14.067,
+      "image": "10.jpg",
+      "speech": "鉴定再",
+      "frame_index": 422,
+      "change": 80.12
+    },
+    {
+      "start": 14.467,
+      "end": 14.967,
+      "frame": 14.733,
+      "image": "11.jpg",
+      "speech": "购买。",
+      "frame_index": 442,
+      "change": 51.24
+    },
+    {
+      "start": 14.967,
+      "end": 16.0,
+      "frame": 15.5,
+      "image": "12.jpg",
+      "speech": "天然A货权威",
+      "frame_index": 465,
+      "change": 77.44
+    },
+    {
+      "start": 16.0,
+      "end": 16.8,
+      "frame": 16.4,
+      "image": "13.jpg",
+      "speech": "鉴定,一件",
+      "frame_index": 492,
+      "change": 66.76
+    },
+    {
+      "start": 16.8,
+      "end": 19.3,
+      "frame": 18.1,
+      "image": "14.jpg",
+      "speech": "也发百件也做,台湾全境包邮。想",
+      "frame_index": 543,
+      "change": 59.9
+    },
+    {
+      "start": 19.3,
+      "end": 22.767,
+      "frame": 21.067,
+      "image": "15.jpg",
+      "speech": "要的华人朋友评论区扣888,我发您最新报价。",
+      "frame_index": 632,
+      "change": 50.48
+    }
+  ],
+  "media_version": 1,
+  "sha256": "573e3694e837a8486649ef512728b0e0a0f1e648ea2aa8526d84ea3c850a8732",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.3,
+      "text": "为什么10个中国台湾人9个都会来这里挑翡翠?因为这里就是全台湾最大的翡翠一手货源仓。"
+    },
+    {
+      "start": 6.3,
+      "end": 19.06,
+      "text": "冰中手镯、满绿吊坠、平安扣、锦面、款式应有尽有。每一件都是源头价比商场便宜一半,而且支持先鉴定再购买。天然A货权威鉴定,一件也发百件也做,台湾全境包邮。"
+    },
+    {
+      "start": 19.16,
+      "end": 22.58,
+      "text": "想要的华人朋友评论区扣888,我发您最新报价。"
+    }
+  ],
+  "transcript": "为什么10个中国台湾人9个都会来这里挑翡翠?因为这里就是全台湾最大的翡翠一手货源仓。冰中手镯、满绿吊坠、平安扣、锦面、款式应有尽有。每一件都是源头价比商场便宜一半,而且支持先鉴定再购买。天然A货权威鉴定,一件也发百件也做,台湾全境包邮。想要的华人朋友评论区扣888,我发您最新报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

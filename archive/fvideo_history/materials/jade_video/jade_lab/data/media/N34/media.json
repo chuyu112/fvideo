@@ -1,0 +1,121 @@
+{
+  "duration": 19.5,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.417,
+      "frame": 1.208,
+      "image": "01.jpg",
+      "speech": "中国台湾的哥哥姐姐们别划走,这",
+      "frame_index": 29,
+      "change": 0.0
+    },
+    {
+      "start": 2.417,
+      "end": 5.167,
+      "frame": 3.792,
+      "image": "02.jpg",
+      "speech": "家职工中国台湾宝藏翡翠工厂终",
+      "frame_index": 91,
+      "change": 54.99
+    },
+    {
+      "start": 5.167,
+      "end": 8.292,
+      "frame": 6.667,
+      "image": "03.jpg",
+      "speech": "于曝光了,全是高端品质翡翠。手",
+      "frame_index": 160,
+      "change": 72.77
+    },
+    {
+      "start": 8.292,
+      "end": 9.083,
+      "frame": 8.708,
+      "image": "04.jpg",
+      "speech": "镯、吊",
+      "frame_index": 209,
+      "change": 76.4
+    },
+    {
+      "start": 9.083,
+      "end": 9.667,
+      "frame": 9.375,
+      "image": "05.jpg",
+      "speech": "坠、戒",
+      "frame_index": 225,
+      "change": 65.57
+    },
+    {
+      "start": 9.667,
+      "end": 10.25,
+      "frame": 9.958,
+      "image": "06.jpg",
+      "speech": "指、套",
+      "frame_index": 239,
+      "change": 56.74
+    },
+    {
+      "start": 10.25,
+      "end": 10.833,
+      "frame": 10.542,
+      "image": "07.jpg",
+      "speech": "链一",
+      "frame_index": 253,
+      "change": 58.43
+    },
+    {
+      "start": 10.833,
+      "end": 11.792,
+      "frame": 11.292,
+      "image": "08.jpg",
+      "speech": "站买齐,商",
+      "frame_index": 271,
+      "change": 68.51
+    },
+    {
+      "start": 11.792,
+      "end": 17.333,
+      "frame": 14.625,
+      "image": "09.jpg",
+      "speech": "场买一件翡翠的钱,这里能买两三件,品质直接吊打专柜。评论回",
+      "frame_index": 351,
+      "change": 60.86
+    },
+    {
+      "start": 17.333,
+      "end": 17.75,
+      "frame": 17.542,
+      "image": "10.jpg",
+      "speech": "复5,",
+      "frame_index": 421,
+      "change": 56.35
+    },
+    {
+      "start": 17.75,
+      "end": 19.5,
+      "frame": 18.625,
+      "image": "11.jpg",
+      "speech": "我给您发翡翠家务。",
+      "frame_index": 447,
+      "change": 24.07
+    }
+  ],
+  "media_version": 1,
+  "sha256": "2829e1ce6451e88883325fff1cb51da673b754972542fedcaa9ec603f51e1d3b",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 19.34,
+      "text": "中国台湾的哥哥姐姐们别划走,这家职工中国台湾宝藏翡翠工厂终于曝光了,全是高端品质翡翠。手镯、吊坠、戒指、套链一站买齐,商场买一件翡翠的钱,这里能买两三件,品质直接吊打专柜。评论回复5,我给您发翡翠家务。"
+    }
+  ],
+  "transcript": "中国台湾的哥哥姐姐们别划走,这家职工中国台湾宝藏翡翠工厂终于曝光了,全是高端品质翡翠。手镯、吊坠、戒指、套链一站买齐,商场买一件翡翠的钱,这里能买两三件,品质直接吊打专柜。评论回复5,我给您发翡翠家务。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

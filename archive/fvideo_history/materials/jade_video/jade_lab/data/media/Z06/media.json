@@ -1,0 +1,130 @@
+{
+  "duration": 19.958,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.125,
+      "frame": 1.083,
+      "image": "01.jpg",
+      "speech": "没想到一觉醒来,我在台湾",
+      "frame_index": 26,
+      "change": 0.0
+    },
+    {
+      "start": 2.125,
+      "end": 3.75,
+      "frame": 2.958,
+      "image": "02.jpg",
+      "speech": "的翡翠全火了。因为",
+      "frame_index": 71,
+      "change": 46.26
+    },
+    {
+      "start": 3.75,
+      "end": 4.625,
+      "frame": 4.167,
+      "image": "03.jpg",
+      "speech": "在这儿不到",
+      "frame_index": 100,
+      "change": 60.98
+    },
+    {
+      "start": 4.625,
+      "end": 5.875,
+      "frame": 5.25,
+      "image": "04.jpg",
+      "speech": "一万台币,直接",
+      "frame_index": 126,
+      "change": 84.39
+    },
+    {
+      "start": 5.875,
+      "end": 8.083,
+      "frame": 7.0,
+      "image": "05.jpg",
+      "speech": "配齐整套高端翡翠,连",
+      "frame_index": 168,
+      "change": 45.04
+    },
+    {
+      "start": 8.083,
+      "end": 9.75,
+      "frame": 8.917,
+      "image": "06.jpg",
+      "speech": "同行都跑来抄作业。全",
+      "frame_index": 214,
+      "change": 84.34
+    },
+    {
+      "start": 9.75,
+      "end": 10.958,
+      "frame": 10.333,
+      "image": "07.jpg",
+      "speech": "是源头直贡,百月",
+      "frame_index": 248,
+      "change": 63.41
+    },
+    {
+      "start": 10.958,
+      "end": 12.792,
+      "frame": 11.875,
+      "image": "08.jpg",
+      "speech": "光手镯只要2500台币,",
+      "frame_index": 285,
+      "change": 59.35
+    },
+    {
+      "start": 12.792,
+      "end": 14.667,
+      "frame": 13.708,
+      "image": "09.jpg",
+      "speech": "戒指1800台币,各",
+      "frame_index": 329,
+      "change": 32.63
+    },
+    {
+      "start": 14.667,
+      "end": 15.583,
+      "frame": 15.125,
+      "image": "10.jpg",
+      "speech": "种款式都有,比",
+      "frame_index": 363,
+      "change": 54.29
+    },
+    {
+      "start": 15.583,
+      "end": 16.875,
+      "frame": 16.292,
+      "image": "11.jpg",
+      "speech": "专柜便宜一半。评",
+      "frame_index": 391,
+      "change": 54.33
+    },
+    {
+      "start": 16.875,
+      "end": 19.958,
+      "frame": 18.417,
+      "image": "12.jpg",
+      "speech": "论区抠手镯,我发你详细报价。",
+      "frame_index": 442,
+      "change": 77.5
+    }
+  ],
+  "media_version": 1,
+  "sha256": "47aea60050533c8179bbc8db67375a9e48e22e309ae2ad24a1145c536e50e00e",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 19.1,
+      "text": "没想到一觉醒来,我在台湾的翡翠全火了。因为在这儿不到一万台币,直接配齐整套高端翡翠,连同行都跑来抄作业。全是源头直贡,百月光手镯只要2500台币,戒指1800台币,各种款式都有,比专柜便宜一半。评论区抠手镯,我发你详细报价。"
+    }
+  ],
+  "transcript": "没想到一觉醒来,我在台湾的翡翠全火了。因为在这儿不到一万台币,直接配齐整套高端翡翠,连同行都跑来抄作业。全是源头直贡,百月光手镯只要2500台币,戒指1800台币,各种款式都有,比专柜便宜一半。评论区抠手镯,我发你详细报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

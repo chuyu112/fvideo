@@ -1,0 +1,67 @@
+{
+  "duration": 15.0,
+  "width": 720,
+  "height": 1280,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.083,
+      "frame": 0.542,
+      "image": "01.jpg",
+      "speech": "新加坡的姐姐,想",
+      "frame_index": 13,
+      "change": 0.0
+    },
+    {
+      "start": 1.083,
+      "end": 2.917,
+      "frame": 2.0,
+      "image": "02.jpg",
+      "speech": "日常待见讲究的这",
+      "frame_index": 48,
+      "change": 52.01
+    },
+    {
+      "start": 2.917,
+      "end": 7.083,
+      "frame": 5.042,
+      "image": "03.jpg",
+      "speech": "条翡翠项链色根自然。低头也舒服,",
+      "frame_index": 121,
+      "change": 47.53
+    },
+    {
+      "start": 7.083,
+      "end": 10.75,
+      "frame": 8.917,
+      "image": "04.jpg",
+      "speech": "不挑年纪也不挑衣服,一顿饭钱的事。",
+      "frame_index": 214,
+      "change": 58.34
+    },
+    {
+      "start": 10.75,
+      "end": 15.0,
+      "frame": 12.875,
+      "image": "05.jpg",
+      "speech": "觉得合适的评论区打上《我要一个》,圆圆帮你留档。",
+      "frame_index": 309,
+      "change": 52.27
+    }
+  ],
+  "media_version": 1,
+  "sha256": "789d23fbd1ad8b4fff5076a526e4afc32e746d5addf0b8fc0a3a022deb00f023",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 14.76,
+      "text": "新加坡的姐姐,想日常待见讲究的这条翡翠项链色根自然。低头也舒服,不挑年纪也不挑衣服,一顿饭钱的事。觉得合适的评论区打上《我要一个》,圆圆帮你留档。"
+    }
+  ],
+  "transcript": "新加坡的姐姐,想日常待见讲究的这条翡翠项链色根自然。低头也舒服,不挑年纪也不挑衣服,一顿饭钱的事。觉得合适的评论区打上《我要一个》,圆圆帮你留档。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

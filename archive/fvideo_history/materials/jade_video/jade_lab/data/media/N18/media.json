@@ -1,0 +1,157 @@
+{
+  "duration": 17.967,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.333,
+      "frame": 0.167,
+      "image": "01.jpg",
+      "speech": "一",
+      "frame_index": 5,
+      "change": 0.0
+    },
+    {
+      "start": 0.333,
+      "end": 0.9,
+      "frame": 0.567,
+      "image": "02.jpg",
+      "speech": "觉醒来,",
+      "frame_index": 17,
+      "change": 78.27
+    },
+    {
+      "start": 0.9,
+      "end": 4.4,
+      "frame": 2.633,
+      "image": "03.jpg",
+      "speech": "全世界都在关注即将在中国台湾举办的锦蝉珠宝翡翠展。",
+      "frame_index": 79,
+      "change": 47.37
+    },
+    {
+      "start": 4.4,
+      "end": 5.267,
+      "frame": 4.833,
+      "image": "04.jpg",
+      "speech": "因为全部是",
+      "frame_index": 145,
+      "change": 53.59
+    },
+    {
+      "start": 5.267,
+      "end": 5.5,
+      "frame": 5.367,
+      "image": "05.jpg",
+      "speech": "源",
+      "frame_index": 161,
+      "change": 70.39
+    },
+    {
+      "start": 5.5,
+      "end": 6.433,
+      "frame": 5.967,
+      "image": "06.jpg",
+      "speech": "头A货,货",
+      "frame_index": 179,
+      "change": 53.8
+    },
+    {
+      "start": 6.433,
+      "end": 6.767,
+      "frame": 6.6,
+      "image": "07.jpg",
+      "speech": "真",
+      "frame_index": 198,
+      "change": 54.04
+    },
+    {
+      "start": 6.767,
+      "end": 7.433,
+      "frame": 7.1,
+      "image": "08.jpg",
+      "speech": "价实,",
+      "frame_index": 213,
+      "change": 48.74
+    },
+    {
+      "start": 7.433,
+      "end": 8.333,
+      "frame": 7.867,
+      "image": "09.jpg",
+      "speech": "所以回头客特",
+      "frame_index": 236,
+      "change": 68.18
+    },
+    {
+      "start": 8.333,
+      "end": 9.167,
+      "frame": 8.733,
+      "image": "10.jpg",
+      "speech": "别多。",
+      "frame_index": 262,
+      "change": 48.91
+    },
+    {
+      "start": 9.167,
+      "end": 9.9,
+      "frame": 9.533,
+      "image": "11.jpg",
+      "speech": "来这里,",
+      "frame_index": 286,
+      "change": 56.65
+    },
+    {
+      "start": 9.9,
+      "end": 11.333,
+      "frame": 10.6,
+      "image": "12.jpg",
+      "speech": "想挑几件挑几件,",
+      "frame_index": 318,
+      "change": 82.5
+    },
+    {
+      "start": 11.333,
+      "end": 12.567,
+      "frame": 11.933,
+      "image": "13.jpg",
+      "speech": "随心挑随心选,挑",
+      "frame_index": 358,
+      "change": 43.2
+    },
+    {
+      "start": 12.567,
+      "end": 13.667,
+      "frame": 13.1,
+      "image": "14.jpg",
+      "speech": "到满意为止。",
+      "frame_index": 393,
+      "change": 30.57
+    },
+    {
+      "start": 13.667,
+      "end": 17.967,
+      "frame": 15.8,
+      "image": "15.jpg",
+      "speech": "之前线上发信息咨询的朋友,我在锦蝉珠宝展会等你。",
+      "frame_index": 474,
+      "change": 90.43
+    }
+  ],
+  "media_version": 1,
+  "sha256": "a4bb8c6432ca8aa36ded66f7ffdd507f87702787bef02534fb93ef98b7a52079",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 17.62,
+      "text": "一觉醒来,全世界都在关注即将在中国台湾举办的锦蝉珠宝翡翠展。因为全部是源头A货,货真价实,所以回头客特别多。来这里,想挑几件挑几件,随心挑随心选,挑到满意为止。之前线上发信息咨询的朋友,我在锦蝉珠宝展会等你。"
+    }
+  ],
+  "transcript": "一觉醒来,全世界都在关注即将在中国台湾举办的锦蝉珠宝翡翠展。因为全部是源头A货,货真价实,所以回头客特别多。来这里,想挑几件挑几件,随心挑随心选,挑到满意为止。之前线上发信息咨询的朋友,我在锦蝉珠宝展会等你。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,150 @@
+{
+  "duration": 22.767,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.233,
+      "frame": 1.633,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 49,
+      "change": 0.0
+    },
+    {
+      "start": 3.233,
+      "end": 6.5,
+      "frame": 4.8,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 144,
+      "change": 63.04
+    },
+    {
+      "start": 6.5,
+      "end": 7.567,
+      "frame": 7.033,
+      "image": "03.jpg",
+      "speech": "",
+      "frame_index": 211,
+      "change": 74.18
+    },
+    {
+      "start": 7.567,
+      "end": 8.233,
+      "frame": 7.9,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 237,
+      "change": 42.22
+    },
+    {
+      "start": 8.233,
+      "end": 8.767,
+      "frame": 8.5,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 255,
+      "change": 39.4
+    },
+    {
+      "start": 8.767,
+      "end": 9.233,
+      "frame": 9.0,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 270,
+      "change": 36.06
+    },
+    {
+      "start": 9.233,
+      "end": 10.767,
+      "frame": 10.0,
+      "image": "07.jpg",
+      "speech": "",
+      "frame_index": 300,
+      "change": 45.85
+    },
+    {
+      "start": 10.767,
+      "end": 13.167,
+      "frame": 12.0,
+      "image": "08.jpg",
+      "speech": "",
+      "frame_index": 360,
+      "change": 75.69
+    },
+    {
+      "start": 13.167,
+      "end": 13.733,
+      "frame": 13.467,
+      "image": "09.jpg",
+      "speech": "",
+      "frame_index": 404,
+      "change": 82.46
+    },
+    {
+      "start": 13.733,
+      "end": 14.467,
+      "frame": 14.067,
+      "image": "10.jpg",
+      "speech": "",
+      "frame_index": 422,
+      "change": 80.12
+    },
+    {
+      "start": 14.467,
+      "end": 14.967,
+      "frame": 14.733,
+      "image": "11.jpg",
+      "speech": "",
+      "frame_index": 442,
+      "change": 51.24
+    },
+    {
+      "start": 14.967,
+      "end": 16.0,
+      "frame": 15.5,
+      "image": "12.jpg",
+      "speech": "",
+      "frame_index": 465,
+      "change": 77.44
+    },
+    {
+      "start": 16.0,
+      "end": 16.8,
+      "frame": 16.4,
+      "image": "13.jpg",
+      "speech": "",
+      "frame_index": 492,
+      "change": 66.76
+    },
+    {
+      "start": 16.8,
+      "end": 19.3,
+      "frame": 18.1,
+      "image": "14.jpg",
+      "speech": "",
+      "frame_index": 543,
+      "change": 59.9
+    },
+    {
+      "start": 19.3,
+      "end": 22.767,
+      "frame": 21.067,
+      "image": "15.jpg",
+      "speech": "",
+      "frame_index": 632,
+      "change": 50.48
+    }
+  ],
+  "media_version": 1,
+  "sha256": "573e3694e837a8486649ef512728b0e0a0f1e648ea2aa8526d84ea3c850a8732",
+  "warnings": [],
+  "segments": [],
+  "transcript": "",
+  "transcript_source": "等待转写"
+}

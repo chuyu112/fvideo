@@ -1,0 +1,227 @@
+{
+  "brand": "拾花集珠宝",
+  "generator": "LibTV · Seedream 5.5",
+  "aspect_ratio": "16:9",
+  "shots": [
+    {
+      "id": "storefront_01",
+      "title": "正立面日景",
+      "group": "storefront",
+      "file": "storefront/storefront_01.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "10f5a6ee9fd2003a32ab98b12ca155f15e9000b5597638e4219ffb0383500bda"
+    },
+    {
+      "id": "storefront_02",
+      "title": "街角左前方",
+      "group": "storefront",
+      "file": "storefront/storefront_02.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "bd396e2940aa855126e3b487e314fb70edd43a6fe7d618990091a697d06fbad4"
+    },
+    {
+      "id": "storefront_03",
+      "title": "街角右前方",
+      "group": "storefront",
+      "file": "storefront/storefront_03.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "ea1a34369e92b22f4f3fe7f913477d388a7ecb9371b2e92550ecf55f0f066e9d"
+    },
+    {
+      "id": "storefront_04",
+      "title": "蓝调夜景",
+      "group": "storefront",
+      "file": "storefront/storefront_04.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "c6fbf8125d62c9e2ae11a6e5f0008d6dd618427b4f8dccf13d2f53a27e13f6e7"
+    },
+    {
+      "id": "storefront_05",
+      "title": "门楣近景",
+      "group": "storefront",
+      "file": "storefront/storefront_05.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "eb1f1eab015319502cebb0b8023d5a31532d168467957ec66acd14c6eb83cb11"
+    },
+    {
+      "id": "storefront_06",
+      "title": "雨后街面",
+      "group": "storefront",
+      "file": "storefront/storefront_06.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "890e59744ee253dc0314b13d7c52e93baef54dfceaae3c98f51e4b6814591c12"
+    },
+    {
+      "id": "storefront_07",
+      "title": "橱窗与入口",
+      "group": "storefront",
+      "file": "storefront/storefront_07.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "a8cf3314ea0bb6808a3332aa95d6ae6b26e55f5e3e949e7d33ae8b74eb5662fb"
+    },
+    {
+      "id": "storefront_08",
+      "title": "对街远景",
+      "group": "storefront",
+      "file": "storefront/storefront_08.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "3b5bb4164f77debf1e2e46e0e4b501ee490f73adcb4ec45cf0754d11f217d010"
+    },
+    {
+      "id": "storefront_09",
+      "title": "傍晚暖光",
+      "group": "storefront",
+      "file": "storefront/storefront_09.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "9fd2f520a9c4d60d3293d0e6f4febc6c7b5545984cd18521ee53f1097e0403f2"
+    },
+    {
+      "id": "storefront_10",
+      "title": "柱廊侧入口",
+      "group": "storefront",
+      "file": "storefront/storefront_10.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "b90bb63dcadb4544f686f75eb8c0d34ecbf927a13a2185f511f5fdd252af0f36"
+    },
+    {
+      "id": "interior_01",
+      "title": "中轴大厅",
+      "group": "interior",
+      "file": "interior/interior_01.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "3352ee23bb08287b84478f9ca8eb1e940e13177622e240758560c2d08b24f74b"
+    },
+    {
+      "id": "interior_02",
+      "title": "手镯展示长廊",
+      "group": "interior",
+      "file": "interior/interior_02.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "eb04f99cae3b04834d764c3ea5265ef589d5d591faa5dbd16d0850e3a50052d2"
+    },
+    {
+      "id": "interior_03",
+      "title": "吊坠与蛋面专区",
+      "group": "interior",
+      "file": "interior/interior_03.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "b8382939716c56b68bae94db30a599c75271b22ef9d6815a0eadbe8de5e159b6"
+    },
+    {
+      "id": "interior_04",
+      "title": "中央岛柜斜侧",
+      "group": "interior",
+      "file": "interior/interior_04.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "d45937f04d2c990c15cbd0d2b3c087bb897e299b7e36b49a68218407b13f109f"
+    },
+    {
+      "id": "interior_05",
+      "title": "接待与入口回望",
+      "group": "interior",
+      "file": "interior/interior_05.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "42b963948e50d4d097867e60a2b3f6b01a33ebf2e12078323fb55a38d8495682"
+    },
+    {
+      "id": "interior_06",
+      "title": "自然光试戴区",
+      "group": "interior",
+      "file": "interior/interior_06.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "c134e8787bb8220acbaebc7615dbf7c2465e42812d98aad858eebffb7ac30156"
+    },
+    {
+      "id": "interior_07",
+      "title": "独立品鉴室",
+      "group": "interior",
+      "file": "interior/interior_07.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "a8a273c37782c0879c059f9807c1fcff857a504e5df21b3da1d939412431bbe0"
+    },
+    {
+      "id": "interior_08",
+      "title": "品牌背景与端景",
+      "group": "interior",
+      "file": "interior/interior_08.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "d727c14181265acf6fa30d82f9064ecb6a737310ddbcce1ab989ea4e466bdbe7"
+    },
+    {
+      "id": "interior_09",
+      "title": "墙龛珠宝陈列",
+      "group": "interior",
+      "file": "interior/interior_09.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "830a2d278fd16d44b0ff173fdccccf84e3095eec8b0055737a2cf52a779a59f9"
+    },
+    {
+      "id": "interior_10",
+      "title": "闭店前暖光全景",
+      "group": "interior",
+      "file": "interior/interior_10.png",
+      "size": [
+        2816,
+        1584
+      ],
+      "sha256": "6abd1da42eff8200d3245840c1c2c61933457e64657d96f3afbed1cdbe329b97"
+    }
+  ]
+}

@@ -1,0 +1,331 @@
+[
+  {
+    "source_num": "34",
+    "category": "hand_body_wearing",
+    "sub_type": "柜台手部试戴",
+    "title_zh": "满绿翡翠蛋面戒指柜台试戴",
+    "jadeite_categories": [
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "黑绒戒托衬底，暖调柜灯照亮手背，抛光蛋面带柔亮点光，银色围镶呈细碎反光。",
+    "camera_movement": "从手背斜上方缓慢微推，焦点锁定戒面，收在试戴后的轻转动作。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_trust"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，暖光珠宝柜台，50mm手部近景。淡粉甲手背朝镜伸来，店员双手扶住手指，将满绿翡翠蛋面戒指轻推到指根。戒面饱满近枕形，绿意匀净通透，银色细钻围镶闪出点光。手背微转，镜头缓推，柜台下沿的黑绒戒托与后景自然浅景深柔和虚化，画面简洁。",
+    "t2v_prompt_en": "Vertical 9:16, a warm jewelry counter in a 50mm close-up. The shopper presents the back of a hand with pale pink nails. An attendant steadies the finger and eases on a vivid green jadeite cabochon ring. As the hand turns slightly, a slow push-in catches the translucent cushion-shaped dome and fine diamond halo above a softly blurred black velvet tray.",
+    "tags": [
+      "柜台试戴",
+      "满绿蛋面",
+      "黑绒戒托",
+      "暖柜灯"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/34_C_真人实戴_c017.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Graceful_jadeite,_reward_yourself_with_lasting_beauty._#_日本_-6d259db7d444.mp4",
+    "source_ts_sec": 12.1
+  },
+  {
+    "source_num": "35",
+    "category": "hand_body_wearing",
+    "sub_type": "双手悬托项链",
+    "title_zh": "铜色拱架前托展示满绿心形项链",
+    "jadeite_categories": [
+      "翡翠项链",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "深铜色金属拱架立在墨绿绒座上，柔和侧光勾亮细链、心形主石和银色围镶。",
+    "camera_movement": "沿细链缓慢下移至心形吊坠，焦点落在托起吊坠的指腹前。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_macro",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm近景，深铜色金属拱架立于墨绿绒座。上方一手提起银色细链，下方一手摊开指腹托衬吊坠。满绿心形翡翠吊坠轻晃，银色细钻围边映出柔光，一侧链段串着两枚绿色小石和一粒白珠。镜头沿链缓慢下移至心形主石，灰褐后景自然虚化。",
+    "t2v_prompt_en": "Vertical 9:16, 50mm close-up. A dark bronze arch rises from a deep green velvet base. One hand lifts a fine silver-toned chain while the other opens beneath the pendant. The vivid green jadeite heart sways inside a diamond halo. Two green accents flank a white bead on one side. The camera glides down the chain to the heart against a softly blurred taupe background.",
+    "tags": [
+      "心形吊坠",
+      "双手悬托",
+      "铜色拱架",
+      "墨绿绒座"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/35_C_真人实戴_c037.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "你也想拥有这种吗？_#新加坡_#新加坡珠宝_#新加坡日常_#新加坡华人-27000afef921.mp4",
+    "source_ts_sec": 4.2
+  },
+  {
+    "source_num": "37",
+    "category": "hand_body_wearing",
+    "sub_type": "指尖双件微距",
+    "title_zh": "指尖展示成对冰白叶形翡翠耳饰",
+    "jadeite_categories": [
+      "翡翠耳饰"
+    ],
+    "jadeite_colors": [
+      "冰白",
+      "翠绿"
+    ],
+    "surface_and_lighting": "灰青柔焦背景配柔和侧光，圆形冰白蛋面呈透亮水光，叶形镶面泛细碎反光。",
+    "camera_movement": "微距缓推，随指尖轻倾保持两枚主石清晰。",
+    "recommended_duration_sec": 2.2,
+    "applicable_slots": [
+      "middle_macro",
+      "middle_wear"
+    ],
+    "t2v_prompt_zh": "9:16竖屏微距，两指并拢托住一对镜像叶形翡翠耳饰，一高一低铺在指腹。每只耳饰以高冰白色圆蛋面为中心，银色密镶叶片内侧露出一抹翠绿细叶，金色细线沿叶脉弯折。指尖轻倾，镜头缓推，柔和侧光掠过蛋面弧顶，灰青背景融成柔焦。",
+    "t2v_prompt_en": "Vertical 9:16 macro. Two fingertips support a mirrored pair of jadeite leaf earrings at slightly different heights. Each translucent icy white round cabochon sits inside a silver-toned pavé leaf with a slim green accent and a curved gold-toned vein. The fingertips tilt gently as the camera pushes in, catching diffused side light against a soft blue-gray background.",
+    "tags": [
+      "冰白蛋面",
+      "双件并排",
+      "叶形耳饰",
+      "指腹微距"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/37_C_真人实戴_c041.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "老彭台湾2",
+    "source_video": "翡翠百搭单品你敢信？#台湾#台湾生活#翡翠#翡翠饰品-8709f1f326cc.mp4",
+    "source_ts_sec": 7.5
+  },
+  {
+    "source_num": "38",
+    "category": "hand_body_wearing",
+    "sub_type": "耳畔短坠实戴",
+    "title_zh": "冰白叶形翡翠耳坠耳畔实戴",
+    "jadeite_categories": [
+      "翡翠耳坠"
+    ],
+    "jadeite_colors": [
+      "冰白",
+      "翠绿"
+    ],
+    "surface_and_lighting": "柔和侧光保留耳廓和脸颊的肤质，冰白圆蛋面带润透亮点，银色叶片反光细密。",
+    "camera_movement": "耳侧微距缓推，跟住耳坠随轻转产生的一次小幅摆动。",
+    "recommended_duration_sec": 2.3,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏耳畔微距，深色发丝拢向耳后，画框取耳廓、局部脸颊与淡色衣领。耳垂悬一只叶形翡翠耳坠，冰白高冰圆蛋面嵌在银色细钻叶片中，内侧点缀一线翠绿。佩戴者轻转头，短坠微摆，镜头缓慢贴近，柔和侧光映出蛋面水润弧光和自然肤质。",
+    "t2v_prompt_en": "Vertical 9:16 macro framing the ear, part of the cheek and a pale collar, with dark hair tucked back. A leaf-shaped jadeite drop holds an icy, translucent white round cabochon in silver-toned pavé with a sliver of green. A slight head turn sets the short drop swaying as the camera eases closer in soft side light.",
+    "tags": [
+      "耳畔实戴",
+      "短耳坠",
+      "冰白翡翠",
+      "叶形镶嵌"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/38_C_真人实戴_c042.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "老彭台湾2",
+    "source_video": "翡翠百搭单品你敢信？#台湾#台湾生活#翡翠#翡翠饰品-8709f1f326cc.mp4",
+    "source_ts_sec": 10.8
+  },
+  {
+    "source_num": "39",
+    "category": "hand_body_wearing",
+    "sub_type": "双掌捧展示长耳坠",
+    "title_zh": "双掌捧展示满绿枝叶形翡翠长耳坠",
+    "jadeite_categories": [
+      "翡翠长耳坠"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "冰白"
+    ],
+    "surface_and_lighting": "暖灰展柜与下方深色托盘虚化，柔和柜灯映出绿蛋面水光和银色枝叶镶面的亮点。",
+    "camera_movement": "从双掌正前方缓慢微推，保留两只耳坠的完整长度。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_macro",
+      "middle_wear",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm近景，淡粉甲双手在深色托盘上方拢成浅弧，掌心并托一对枝叶形翡翠长耳坠。两枚满绿蛋面各居一侧中央，银色密镶叶片沿枝条层层伸展，一侧可见冰白圆珠点缀。双掌略微抬倾，镜头缓推并保留完整坠尾，柔和柜灯扫过叶片，暖灰后景虚化。",
+    "t2v_prompt_en": "Vertical 9:16, 50mm close-up. Two cupped hands with pale pink nails hold a pair of long jadeite earrings above a dark tray. A vivid green cabochon anchors each branching silver-toned pavé design, with an icy white bead visible on one side. The palms tilt slightly as the camera pushes in, keeping both tips in frame under soft display lighting.",
+    "tags": [
+      "双掌捧展示",
+      "枝叶形长耳坠",
+      "满绿蛋面",
+      "成对陈列"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/39_C_真人实戴_c052.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "#新加坡_#新加坡珠宝_#新加坡日常_#新加坡华人-d8211274716e.mp4",
+    "source_ts_sec": 4.14
+  },
+  {
+    "source_num": "40",
+    "category": "hand_body_wearing",
+    "sub_type": "侧颜长耳坠实戴",
+    "title_zh": "低发髻侧颜实戴满绿翡翠长耳坠",
+    "jadeite_categories": [
+      "翡翠长耳坠"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "暖灰背景衬浅灰缎面领口，漫射侧光照出自然肤质、翡翠透光与银色叶片反光。",
+    "camera_movement": "贴近侧颜缓慢横移，焦点停在绿蛋面，保留摆动的坠尖。",
+    "recommended_duration_sec": 2.8,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_wear"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm侧颜近景，黑发束成低髻，取耳廓、半侧脸颊与浅灰缎面领口。枝叶形翡翠长耳坠自耳垂垂下，银色细钻叶片层层展开，中央满绿蛋面透出柔润亮光。佩戴者微转下颌，长坠轻摆后回落，镜头沿侧颜缓慢横移，暖灰空间柔和虚化。",
+    "t2v_prompt_en": "Vertical 9:16, 50mm profile close-up. A low dark bun reveals the ear above a pale gray satin neckline. A long jadeite earring falls from the lobe, with layered silver-toned pavé leaves around a luminous green cabochon. The wearer turns her chin slightly. The drop sways and settles as the camera glides sideways against a soft warm gray background.",
+    "tags": [
+      "侧颜实戴",
+      "低发髻",
+      "满绿长耳坠",
+      "枝叶镶嵌"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/40_C_真人实戴_c053.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "#新加坡_#新加坡珠宝_#新加坡日常_#新加坡华人-d8211274716e.mp4",
+    "source_ts_sec": 7.4
+  },
+  {
+    "source_num": "41",
+    "category": "hand_body_wearing",
+    "sub_type": "颈模叠穿搭配",
+    "title_zh": "颈模叠穿展示六边形满绿翡翠吊坠",
+    "jadeite_categories": [
+      "翡翠项链",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "深满绿",
+      "翠绿"
+    ],
+    "surface_and_lighting": "米白针织、象牙白衬衫和深蓝外套形成明暗层次，暖中性漫射光照亮切面和阶梯围镶。",
+    "camera_movement": "从衣领对称构图缓慢下移并微推，收在胸前六边形吊坠。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_wear",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm正面近景，米白颈模穿浅色高领针织内搭、敞领白衬衫与深蓝外套。银色细链在胸前垂成自然V形，末端吊着六边形满绿翡翠吊坠，银色阶梯围镶上方接透明圆饰和小绿石。镜头由翻领缓慢下移并微推，暖调漫射光映亮翡翠切面与织物纹理。",
+    "t2v_prompt_en": "Vertical 9:16, frontal 50mm close-up. An ivory display bust wears a pale ribbed turtleneck, an open white shirt and a navy jacket. A fine silver-toned chain forms a V around a faceted deep green hexagonal jadeite pendant with a stepped halo, clear round link and small green accent. The camera glides down from the collar in warm diffused light.",
+    "tags": [
+      "颈模展示",
+      "白衬衫叠穿",
+      "六边形翡翠吊坠",
+      "阶梯镶边"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/41_C_真人实戴_c080.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "#新加坡#翡翠#新加坡生活-f2ac3c6bae47.mp4",
+    "source_ts_sec": 6.7
+  },
+  {
+    "source_num": "42",
+    "category": "hand_body_wearing",
+    "sub_type": "耳垂贴耳耳钉实戴",
+    "title_zh": "矩形围镶满绿翡翠蛋面耳钉实戴",
+    "jadeite_categories": [
+      "翡翠耳钉"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "柔和侧光勾亮深色发丝与自然肤质，椭圆绿蛋面起润光，矩形阶梯镶口呈清晰反光。",
+    "camera_movement": "耳侧微距轻推，随佩戴者微转保持耳钉贴耳位置清晰。",
+    "recommended_duration_sec": 2.1,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏耳垂微距，深色直发掖至耳后，侧脸边缘与颈部留在画框一侧。耳垂贴戴一枚纵向矩形围镶翡翠耳钉，中央椭圆满绿蛋面起润荧光，两侧银色阶梯镶口排列清晰。佩戴者轻轻转头，镜头缓推，柔和侧光在圆弧上滑动，后方长发渐入柔焦。",
+    "t2v_prompt_en": "Vertical 9:16 macro on the earlobe, with straight dark hair tucked back and a sliver of cheek and neck in frame. A close-fitting rectangular stud surrounds an oval vivid green jadeite cabochon with stepped silver-toned accents. The wearer turns slightly as the camera eases in and soft side light travels across the polished dome.",
+    "tags": [
+      "耳垂实戴",
+      "矩形围镶",
+      "椭圆蛋面",
+      "贴耳耳钉"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/42_C_真人实戴_c084.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "没人会拒绝的翡翠!#新加坡_#新加坡珠宝_#新加坡日常_#新加坡华人没人会拒绝的翡翠!-9e4310a5b854.mp4",
+    "source_ts_sec": 10.08
+  },
+  {
+    "source_num": "43",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "白手套灯下查验",
+    "title_zh": "白手套台灯下展示满绿翡翠笑佛与证书",
+    "jadeite_categories": [
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "冷白罩灯聚光照向深棕硬盒的象牙白软衬，白手套与浅灰台面衬出雕件深绿；前景证书自然浅景深柔和虚化。",
+    "camera_movement": "从台面略俯的正面机位微推，跟随提起轻转的吊坠，焦点停在笑佛浮雕。",
+    "recommended_duration_sec": 3.0,
+    "applicable_slots": [
+      "middle_trust",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm略俯近景，白色罩灯照亮深棕礼盒的象牙白软衬。一只白手套捏住吊头提起满绿翡翠吊坠，另一手扶盒沿。圆润笑佛浮雕微转，银色围镶映出冷白点光。镜头缓推并锁焦雕纹，前景平放的鉴定证书自然浅景深柔和虚化、画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, slightly elevated 50mm close-up. A white inspection lamp lights an ivory-lined dark brown box. One white-gloved hand steadies the box while the other lifts and gently turns a vivid green jadeite Laughing Buddha pendant by its bail. The camera pushes toward the relief as the silver-toned halo catches light. The foreground gem report dissolves into soft blur with every marking fully illegible.",
+    "tags": [
+      "白手套",
+      "台灯查验",
+      "翡翠笑佛",
+      "证书虚焦"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/43_D_开盒验真挑货_c015.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "老彭新加坡1",
+    "source_video": "第一件翡翠想买得轻松一点？从平价款看起，选个平时上班也能戴的颜色。_#新加坡_#新加坡生活_#云南源头_#翡翠展览_#锦-a738d969982a.mp4",
+    "source_ts_sec": 21.1
+  },
+  {
+    "source_num": "44",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "绒面礼盒开盒",
+    "title_zh": "墨绿绒盒揭盖展示满绿翡翠笑佛吊坠",
+    "jadeite_categories": [
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "墨绿绒面吸收杂散光，亮黑玻璃保留盒身倒影，暖柜灯照出翠绿雕纹和银色围镶。",
+    "camera_movement": "略俯正面缓推，随揭盖动作靠近盒中吊坠并停在笑佛雕纹。",
+    "recommended_duration_sec": 2.9,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_trust",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm略俯近景，亮黑玻璃柜台映出墨绿绒面礼盒。双手将盒盖从半开扶至直立，指尖轻扶盒沿，露出绒垫正中的满绿翡翠笑佛吊坠。云纹状银色围镶托住饱满雕身，吊头点一粒小绿石。暖柜灯扫亮浮雕弧面，镜头缓推，深色衣身自然虚化。",
+    "t2v_prompt_en": "Vertical 9:16, slightly elevated 50mm close-up. A glossy black glass counter reflects a deep green velvet box. Two hands raise the half-open lid and steady the rim, revealing a vivid green jadeite Laughing Buddha pendant centered on the cushion. A scalloped silver-toned halo and small green bail accent catch warm display light as the camera gently pushes toward the carving.",
+    "tags": [
+      "礼盒揭盖",
+      "墨绿绒面",
+      "满绿翡翠笑佛",
+      "玻璃倒影"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/44_D_开盒验真挑货_c021.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾的姐妹们，挑翡翠手镯，最怕的就是买到处理货。我们云南矿区直发，每只飘花镯的每一处花色都不一样，天然冰透，戴在手上百搭-d6f0689da859.mp4",
+    "source_ts_sec": 17.5
+  }
+]

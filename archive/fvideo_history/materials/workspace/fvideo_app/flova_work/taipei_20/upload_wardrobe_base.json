@@ -1,0 +1,11 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "api_version": "v2",
+    "file_name": "wardrobe_base.png",
+    "file_type": "image",
+    "file_url": "https://cdn-ap.flova.tv/images/a3a6c85dd5d445ecba923271a26cfd15.png",
+    "instant": false
+  }
+}

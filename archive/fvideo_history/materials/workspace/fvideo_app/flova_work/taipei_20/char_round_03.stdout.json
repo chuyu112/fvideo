@@ -1,0 +1,73 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "ca2723fb75bff863944796439e23369c",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [],
+        "contents": [
+          {
+            "text": "第 07–11 套角色换装四视图开始生成，将统一锁定花花基准四视图与对应纯服装单品图。",
+            "type": "text"
+          }
+        ],
+        "message_id": "e15ed26fdaea4e3597aecd3580bcf59a"
+      },
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "8aa9f145d72349ed9038091a5c47cfc8",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/cfad6d912ff98715b84f99a73588f163e969d1235b528f3378a8aa04b92995ce_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "4cf51722a46547e9a6ab143c4263b8ae",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/23992f0819b3ad6882698b3879301c8f09d64742d22381e26bf0212210c1679e_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "61684b871f21416aa2cba057365a1cb1",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/c9c452d3e1bdc07d04e478257432f76f5747dfabcbdda6f83549b71aee0a8a7b_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "bdc32f32c6f54005aa3b8a310a868ecb",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/9e40e4a001af7a25a66898c1b921e1389b4aa4a5c12fad8eb8d4e3794b196c88_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "ade7a4f014f54d559b1953d6878514b7",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/6c8279f6515977eada4c90d3e66fa7ff541ca2bc96c65de4d24ca2883fb83fec_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "第 07–11 套角色换装四视图已全部生成完成，此前的角色图与全部纯服装单品图均保持原样、未被改动。\n\n**生成结果清单**\n\n| 编号 | 资产名 | resource_id |\n|---|---|---|\n| 07 | Char_outfit07_img | 8aa9f145d72349ed9038091a5c47cfc8 |\n| 08 | Char_outfit08_img | 4cf51722a46547e9a6ab143c4263b8ae |\n| 09 | Char_outfit09_img | 61684b871f21416aa2cba057365a1cb1 |\n| 10 | Char_outfit10_img | bdc32f32c6f54005aa3b8a310a868ecb |\n| 11 | Char_outfit11_img | ade7a4f014f54d559b1953d6878514b7 |\n\n五张均使用 ImageToImage（Seedream 5.5）、16:9 横版四视图、2K 分辨率；参考图 1 统一为花花的白底基准四视图，参考图 2 分别为第 07–11 套的纯服装单品图。四项铁律（人脸与发型锁定、首饰保留且翡翠满绿阳绿、精准整套换装、构图与纯白无缝背景不变）已完整写入提示词，其中第 08 套半高领与第 11 套低立领款式已特别强调翡翠吊坠需清晰垂挂在衣领外侧胸前正中。\n\n本轮仅生成这 5 张角色图，未创建分镜、未生成视频或音频、未装配时间线也未导出。\n\n建议重点核对三处：面部与深棕红侧分直发是否与基准图一致；第 07 套连体裤的布腰带系结与阔腿量感、第 09 套无领短西装的七分袖层次、第 10 套交叉裹身领口是否还原准确；以及正/侧/背三视图的剪裁与垂坠是否前后统一。若某套有偏差，告诉我具体编号与问题位置，我再单独重做那一张。",
+            "type": "text"
+          }
+        ],
+        "message_id": "bef91af9bffb4cbda4948f6c6a3f3376"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id 2e68e89d12954464895e36690d2f2b96",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id 2e68e89d12954464895e36690d2f2b96",
+    "status": "completed",
+    "stream_chat_id": "2e68e89d12954464895e36690d2f2b96",
+    "terminal": true
+  }
+}

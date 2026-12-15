@@ -1,0 +1,121 @@
+{
+  "duration": 12.8,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.4,
+      "frame": 0.7,
+      "image": "01.jpg",
+      "speech": "吃的用的全都贵,翡",
+      "frame_index": 21,
+      "change": 0.0
+    },
+    {
+      "start": 1.4,
+      "end": 2.667,
+      "frame": 2.033,
+      "image": "02.jpg",
+      "speech": "翠却不用花大钱。",
+      "frame_index": 61,
+      "change": 57.33
+    },
+    {
+      "start": 2.667,
+      "end": 4.2,
+      "frame": 3.433,
+      "image": "03.jpg",
+      "speech": "今天和姐妹逛锦蝉珠宝日本",
+      "frame_index": 103,
+      "change": 50.4
+    },
+    {
+      "start": 4.2,
+      "end": 5.167,
+      "frame": 4.633,
+      "image": "04.jpg",
+      "speech": "翡翠巡展,挑",
+      "frame_index": 139,
+      "change": 56.14
+    },
+    {
+      "start": 5.167,
+      "end": 6.033,
+      "frame": 5.6,
+      "image": "05.jpg",
+      "speech": "了一堆挂件,",
+      "frame_index": 168,
+      "change": 60.07
+    },
+    {
+      "start": 6.033,
+      "end": 7.0,
+      "frame": 6.533,
+      "image": "06.jpg",
+      "speech": "500多就搞定。源",
+      "frame_index": 196,
+      "change": 72.0
+    },
+    {
+      "start": 7.0,
+      "end": 8.033,
+      "frame": 7.467,
+      "image": "07.jpg",
+      "speech": "头直攻保真,几",
+      "frame_index": 224,
+      "change": 60.6
+    },
+    {
+      "start": 8.033,
+      "end": 9.333,
+      "frame": 8.667,
+      "image": "08.jpg",
+      "speech": "万款手镯任意挑。别",
+      "frame_index": 260,
+      "change": 66.72
+    },
+    {
+      "start": 9.333,
+      "end": 10.167,
+      "frame": 9.767,
+      "image": "09.jpg",
+      "speech": "处单件价格这里",
+      "frame_index": 293,
+      "change": 66.26
+    },
+    {
+      "start": 10.167,
+      "end": 11.667,
+      "frame": 10.933,
+      "image": "10.jpg",
+      "speech": "带走七八件,想要地点评",
+      "frame_index": 328,
+      "change": 56.61
+    },
+    {
+      "start": 11.667,
+      "end": 12.8,
+      "frame": 12.233,
+      "image": "11.jpg",
+      "speech": "论区抠777。",
+      "frame_index": 367,
+      "change": 48.91
+    }
+  ],
+  "media_version": 1,
+  "sha256": "0d7eb1437f77571c993492add93c8653e5116e2a133f7dce4617d0567c975e2d",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 12.62,
+      "text": "吃的用的全都贵,翡翠却不用花大钱。今天和姐妹逛锦蝉珠宝日本翡翠巡展,挑了一堆挂件,500多就搞定。源头直攻保真,几万款手镯任意挑。别处单件价格这里带走七八件,想要地点评论区抠777。"
+    }
+  ],
+  "transcript": "吃的用的全都贵,翡翠却不用花大钱。今天和姐妹逛锦蝉珠宝日本翡翠巡展,挑了一堆挂件,500多就搞定。源头直攻保真,几万款手镯任意挑。别处单件价格这里带走七八件,想要地点评论区抠777。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

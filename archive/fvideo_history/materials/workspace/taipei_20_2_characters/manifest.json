@@ -1,0 +1,683 @@
+{
+  "project_id": "bbcefdee712e48ed992901c4f193c71a",
+  "project_link": "www.flova.tv/project/?id=bbcefdee712e48ed992901c4f193c71a",
+  "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+  "images": {
+    "1": {
+      "resource_id": "5bbf47d3b2214ef9976b2816a1873cd2",
+      "cache_key": "da43dc55330408fb15c459f0af0316d76baf93a4695a55e1959fab9e5c2f1fb6",
+      "sha256": "e64a75c9e1d28d4a30bd16f3ea65dabf596a21b910fb40b06046cf7a24db8da5",
+      "file": "HH02-01.png",
+      "garment_file": "assets_library/garments/taipei_20_2/01_炭黑建筑感方领重磅绉纱中长连衣裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "4": {
+      "resource_id": "c8e17fcdd5af40b6a0f12c2c525a91bb",
+      "cache_key": "b1e4f1b2eac8f0e1553bde85f49d6c0997664a51745f2c28e412b463e9a0d4d4",
+      "sha256": "91cd7a40e590ac7f38cc304d1cbc89384b985147bd367ae67ad1302112801e65",
+      "file": "HH02-04.png",
+      "garment_file": "assets_library/garments/taipei_20_2/04_冷雾灰三醋酸低立领暗门襟衬衫裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "2": {
+      "resource_id": "7c2ac9c026b643a59eab50f4d0b595e8",
+      "cache_key": "a7e66af53199a59577c879a3287e8140d8ff4d38c118b0fd67991345c042ba46",
+      "sha256": "79de1f0e8c3dfeedafb2cd8a8ff2466573d4d8f95f0bbe302448523b43fbbc0b",
+      "file": "HH02-02.png",
+      "garment_file": "assets_library/garments/taipei_20_2/02_暖燕麦色真丝羊毛极简V领直筒连衣裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "3": {
+      "resource_id": "43239bddb47d4afc99c528821aad7289",
+      "cache_key": "e99448c5eb61f70eb8b2a6329a39e396f0f4fceb59102e728d7e450e487158f2",
+      "sha256": "bcea8b6581fec8077afc163cb578be450b95036ea3349ec5bb02d201997102de",
+      "file": "HH02-03.png",
+      "garment_file": "assets_library/garments/taipei_20_2/03_深墨蓝折纸领无袖收腰中长连衣裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "5": {
+      "resource_id": "306a54e089244671a52b4c958c768905",
+      "cache_key": "31169e69f8969fa45d896103be9dc3c14e1f98d0581d9b51faa37427999282a7",
+      "sha256": "0a27285c9a0c7a3d4eb6add14c25fab90c4da40a335534a77fce35e3bf26c3b8",
+      "file": "HH02-05.png",
+      "garment_file": "assets_library/garments/taipei_20_2/05_深炭灰单粒暗扣西装 + 象牙白丝质背心 + 烟管西裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "6": {
+      "resource_id": "31d9f28aea3c438ba673e9191432a8c9",
+      "cache_key": "53d5ba9504d2c2dd96ec4858086881926a3cb71161a9e66ba9b044ad563e483c",
+      "sha256": "e66ad65b098ef74eeaef8957817897a5ef37d610a0547f9bdba2a9d709d9ee06",
+      "file": "HH02-06.png",
+      "garment_file": "assets_library/garments/taipei_20_2/06_暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "7": {
+      "resource_id": "3c2544fb08b84f24b2c2914939de549f",
+      "cache_key": "1f34ea51de09889f596a2f26f2216a7bbb0c9a4699f460db65ab8b9af451c3fa",
+      "sha256": "7ae95ebbaa2d003cf7d3d850145bc03061c35f17c53230efb2041c45dfea6551",
+      "file": "HH02-07.png",
+      "garment_file": "assets_library/garments/taipei_20_2/07_曜石黑短款收腰西装 + 象牙白内搭 + 高腰铅笔中长裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "8": {
+      "resource_id": "a2be224db864464da3b6cd6bd3349227",
+      "cache_key": "5d7c4377726a1f8000c47de080b314b4818c489e86d1a376579c87cef9446d3e",
+      "sha256": "0d3a6be6af739b50a74521985d93437458f70be097ffb789f4bdb3bde68e2944",
+      "file": "HH02-08.png",
+      "garment_file": "assets_library/garments/taipei_20_2/08_冷岩灰哑光羊毛三件套（西装 + 修身马甲 + 直筒西裤）.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "9": {
+      "resource_id": "81ca0de4ecea443385a49eb248c44d2a",
+      "cache_key": "9255f1f9db9484598923db19aeccb3edd59d15dfd6c20f3bf18f1ef956483b49",
+      "sha256": "2c00acdf8f2f62460b90eacd9ebb724f98ecd6ecc03533278683563fdcb6652a",
+      "file": "HH02-09.png",
+      "garment_file": "assets_library/garments/taipei_20_2/09_【网球】暖象牙白极简立领无袖网球裙套装（墨绿细滚边）.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "11": {
+      "resource_id": "8a1842022ff14bf3842078835f55f841",
+      "cache_key": "a56cd363fab2bed7b3126b8742350f2f3c6e7678a959d8efd580c95a432b050a",
+      "sha256": "c24a37c2daccb039acfcee2f553f545e5e0646bc3970ddfb772247f6baf7aa17",
+      "file": "HH02-11.png",
+      "garment_file": "assets_library/garments/taipei_20_2/11_【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "14": {
+      "resource_id": "4174205e17ae466d81b9f4c005267cf2",
+      "cache_key": "3ec303f957618a167527c57617d953d21d30d65d0a74d1a167f699ad1f5f236c",
+      "sha256": "d46d7570c935e8ffd97a03a5762438e744a692d21d62408b43f1d659feb213be",
+      "file": "HH02-14.png",
+      "garment_file": "assets_library/garments/taipei_20_2/14_深燕麦色亚麻真丝暗扣七分袖衬衫 + 暖白阔腿亚麻长裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "15": {
+      "resource_id": "f092d53f46a74d6b925915bf0f671880",
+      "cache_key": "55449ccae25fe1892af5b1d897341064187ac603f8366dbf75fc8a82110d1aaf",
+      "sha256": "f23b79ae4112da6127119739d298beea169b7eb47cc99f8fe9e1a7e60a2abad6",
+      "file": "HH02-15.png",
+      "garment_file": "assets_library/garments/taipei_20_2/15_深炭黑罗纹船领七分袖针织衫 + 深墨橄榄高腰锥形休闲裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "17": {
+      "resource_id": "b7eabbb5a8f74f938165a79820b6094a",
+      "cache_key": "e45a6d686a30368ed4e48b511456853427ede092b9caf546af6790f077c06f78",
+      "sha256": "428eb565b56e24fe5ae7de9a9f4eee888f02b3a88e59457137daed0efa46f9c8",
+      "file": "HH02-17.png",
+      "garment_file": "assets_library/garments/taipei_20_2/17_墨玉黑哑光重磅真丝斜襟立领上衣 + 同色垂坠阔腿裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "18": {
+      "resource_id": "3e0234b66a424af5a2626be0d4d25ec6",
+      "cache_key": "dc09f42627573a5ad9b69fd2c27d76cf4a3a8a55ed8a661d6b199802549dc269",
+      "sha256": "ada1e2f35d8d5866912e038970db769a3856336fd9a8344b379df3b2c1e8dc1c",
+      "file": "HH02-18.png",
+      "garment_file": "assets_library/garments/taipei_20_2/18_月白色哑光醋酸暗单扣立领衫 + 墨黑建筑感改良马面中长裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "19": {
+      "resource_id": "50522417d39447f8978a09b403325f15",
+      "cache_key": "65cd85143309d09565c24149b5e00ec776b952806a065ef8d4ad04f2b05e9c06",
+      "sha256": "ffafa43a4d77e531969853c4ce3b3bf1a86d58fedc793577adc984aabb36b326",
+      "file": "HH02-19.png",
+      "garment_file": "assets_library/garments/taipei_20_2/19_深茶褐真丝亚麻对襟立领短袖衫 + 暖象牙白阔腿长裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "20": {
+      "resource_id": "cd25cd078068469599e05b1f2a6c1d28",
+      "cache_key": "62d97609c02022ff77d26ff023ae6cf990f19979d25ce7d18b0cb9a14b74df8f",
+      "sha256": "37b20b9ffab89d1fac2008c7d388a491cd557238a81daf0f1fc9b6d7af120262",
+      "file": "HH02-20.png",
+      "garment_file": "assets_library/garments/taipei_20_2/20_青黛灰真丝重绉现代极简改良长裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "10": {
+      "resource_id": "b508977b863f401eb2f6ed164fa5795c",
+      "cache_key": "f657a8389ff3c4c7c1fb07b3fce961115df10453ea0f1d8745289106aac15d01",
+      "sha256": "3dee6857f8e2404d1007d259b97ebfb33a6575b4f16fe74a6b7d63d17f2c5c66",
+      "file": "HH02-10.png",
+      "garment_file": "assets_library/garments/taipei_20_2/10_【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "12": {
+      "resource_id": "674608c38799450083de21be06189096",
+      "cache_key": "199e467b5d97d4958758341d87ba30eb1d3a02dca8ae1ab7ccfbc79fb46daac6",
+      "sha256": "82d952a5721750d02a32c64e6159d61ce8ada45f76d5b189eea6834c51ab03c5",
+      "file": "HH02-12.png",
+      "garment_file": "assets_library/garments/taipei_20_2/12_【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "13": {
+      "resource_id": "2cb4433c22624de6965987a61f0c436c",
+      "cache_key": "a3e977180ff93752349afed98becd8a1719238b26d94dc6000fc2ee2628f599f",
+      "sha256": "95396bf10c620c765cb1782b7a101105d40c6430c857f36476e09ba2e7abdfb4",
+      "file": "HH02-13.png",
+      "garment_file": "assets_library/garments/taipei_20_2/13_柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "16": {
+      "resource_id": "25638e5529454058a69ccfd504b79366",
+      "cache_key": "8cb5d072d53cc1b2b41f7820557a08d7e4a25f3972cff88191a3a09208175557",
+      "sha256": "dc919ef8c7f95087b5c8babe4cd3e3a410501d5a9c8b3cf31719a457241e3bf5",
+      "file": "HH02-16.png",
+      "garment_file": "assets_library/garments/taipei_20_2/16_暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    }
+  },
+  "runs": [
+    {
+      "ids": [
+        1,
+        4
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7740434dcc204732981ed5ca041c4768",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "e08a9c3426a4487eb64f86ea55ca8bba",
+      "previews": [],
+      "stream_chat_id": "9a8f32b075ae424a926ca474fe96234b",
+      "note": "我将以本轮上传的基准图为编辑底图，只替换服装像素，分别套用两款已生成的服装资产，并通过 Seedream 5.5 ImageToImage 输出 16:9 横向 2K 图纸。\n两版局部换装图已按你的规格生成完毕：均使用 Seedream 5.5 的 ImageToImage 模式，16:9 横向 2K（2816×1584），每个编号独立 1 张，共 2 张。基准底图统一为本轮上传的 wardrobe_base.png，第二参考图分别只取该编号自己指定的原纯服装图；模型与尺寸均未切换、未降分辨率，也未生成视频、分镜、音频或时间线。\n\n**HH02-01｜炭黑建筑感方领重磅绉纱中长连衣裙**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_01_charcoal_dress_img；资源显示名以 HH02-01 开头，画面内不印编号。\n\n**HH02-04｜冷雾灰三醋酸低立领暗门襟衬衫裙**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_04_mistgrey_shirtdress_img；资源显示名以 HH02-04 开头，画面内不印编号。\n\n两张均保留四视图排版、头部坐标、人物大小、角度、表情、站姿与手势、白底与细分隔线，仅替换服装像素；妆发与既有饰品按原样锁定，旧黑礼服腰间银色花饰已随旧衣移除，鞋型保持原有低调款。请逐张核对领口、袖长、套件、面料与裙摆长度，以及项链在领型前方的自然衔接；若某款需要收紧腰线、调整袖长或滚边细节，告诉我具体编号即可。",
+      "new_images": {
+        "fc35d0f2611e42ee8d41e9c05b20d243": "wardrobe_base.png",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb": "Standalone_HH02_04_mistgrey_shirtdress_outfit_img",
+        "5bbf47d3b2214ef9976b2816a1873cd2": "Standalone_HH02_01_charcoal_dress_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        2,
+        3,
+        5,
+        6
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7740434dcc204732981ed5ca041c4768",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "9a8f32b075ae424a926ca474fe96234b",
+      "previews": [],
+      "stream_chat_id": "8f4794bd6b6344eea704314572c54dc2",
+      "note": "四张局部换装图已按你的规格生成完毕：均使用 Seedream 5.5 的 ImageToImage 模式，16:9 横向 2K（2816×1584），每个编号独立 1 张，共 4 张。基准底图统一为本轮上传的 wardrobe_base.png，第二参考图分别只取该编号自己指定的原纯服装图；模型与尺寸均未切换、未降分辨率，也未生成视频、分镜、音频或时间线。\n\n**HH02-02｜暖燕麦色真丝羊毛极简V领直筒连衣裙**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_02_oatmeal_dress_img 的暖燕麦色真丝羊毛极简 V 领直筒连衣裙。\n\n**HH02-03｜深墨蓝折纸领无袖收腰中长连衣裙**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_03_navy_dress_img 的深墨蓝折纸领无袖收腰中长连衣裙。\n\n**HH02-05｜深炭灰单粒暗扣西装 + 象牙白丝质背心 + 烟管西裤**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_05_charcoal_suit_img 的三件式：深炭灰单粒暗扣西装、象牙白丝质背心与烟管西裤。\n\n**HH02-06｜暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤**\n以 wardrobe_base.png 为编辑底图，服装源自 Standalone_TW02_06_taupe_suit_img 的两件式：暖灰驼色无领双排暗扣西服与同色高腰阔腿西裤。\n\n四张均按基准图保留四视图排版、头部坐标、人物大小、角度、表情、站姿与手势、白底与细分隔线，仅替换服装像素；妆发与既有饰品按原样锁定，旧黑礼服腰间银色花饰已随旧衣移除，鞋型保持原有低调款。请逐张核对领口形状、袖长、组套件数与裙摆/裤脚长度，以及项链在 V 领与无领领型前方的自然衔接；若某款需要收紧腰线、调整袖长或裤长，告诉我具体编号即可。",
+      "new_images": {
+        "7c2ac9c026b643a59eab50f4d0b595e8": "Standalone_HH02_02_oatmeal_dress_outfit_img",
+        "43239bddb47d4afc99c528821aad7289": "Standalone_HH02_03_navy_dress_outfit_img",
+        "306a54e089244671a52b4c958c768905": "Standalone_HH02_05_charcoal_suit_outfit_img",
+        "31d9f28aea3c438ba673e9191432a8c9": "Standalone_HH02_06_taupe_suit_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        7,
+        8,
+        9,
+        10
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "306a54e089244671a52b4c958c768905",
+        "31d9f28aea3c438ba673e9191432a8c9",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "43239bddb47d4afc99c528821aad7289",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7740434dcc204732981ed5ca041c4768",
+        "7c2ac9c026b643a59eab50f4d0b595e8",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "b1714d15a5224fa89ab644c0fe1eeb00",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "8f4794bd6b6344eea704314572c54dc2",
+      "previews": [],
+      "stream_chat_id": "d34d8b122be840c08d2928c9be478d34",
+      "note": "四张局部换装图已按你的规格生成完毕：均真正调用 Seedream 5.5 的 ImageToImage 模式，16:9 横向 2K（2816×1584），每个编号独立 1 张，共 4 张。基准底图统一为本轮上传的 wardrobe_base.png，第二参考图分别只取该编号自己指定的原纯服装图；模型与尺寸均未切换、未降分辨率，也未生成视频、分镜、音频或时间线。\n\n**HH02-07｜曜石黑短款收腰西装 + 象牙白内搭 + 高腰铅笔中长裙**\n底图 = wardrobe_base.png，服装参考 = 曜石黑短款收腰西装套装图。\n\n**HH02-08｜冷岩灰哑光羊毛三件套（西装 + 修身马甲 + 直筒西裤）**\n底图 = wardrobe_base.png，服装参考 = 冷岩灰哑光羊毛三件套图。\n\n**HH02-09｜【网球】暖象牙白极简立领无袖网球裙套装（墨绿细滚边）**\n底图 = wardrobe_base.png，服装参考 = 暖象牙白立领无袖网球裙图。\n\n**HH02-10｜【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙**\n底图 = wardrobe_base.png，服装参考 = 哑光黑无袖网球 Polo 与霜白高腰网球短裙图。\n\n四张均保留四视图排版（左侧半身近景 + 右侧正面/侧面/背面全身）、头部坐标、人物大小、角度、表情、站姿与手势、纯白背景与细分隔线，仅替换服装像素；妆发与基准饰品按原样锁定，旧黑礼服腰间银色花饰已随旧衣移除，鞋型保持原有低调款，画面内无编号、文字或水印。\n\n请逐张核对领口形状、袖长、组套件数与裙摆/裤脚长度，以及项链在立领与 Polo 领型前的自然衔接；若某款需要收紧腰线、调整袖长或裙长，告诉我具体编号即可。",
+      "new_images": {
+        "7149c41093d24917a520fd5d9aa9d8ba": "Standalone_HH02_10_tennis_polo_skort_outfit_img",
+        "a2be224db864464da3b6cd6bd3349227": "Standalone_HH02_08_stonegrey_suit_outfit_img",
+        "3c2544fb08b84f24b2c2914939de549f": "Standalone_HH02_07_obsidian_skirtsuit_outfit_img",
+        "81ca0de4ecea443385a49eb248c44d2a": "Standalone_HH02_09_tennis_dress_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        11,
+        12,
+        13,
+        14
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "306a54e089244671a52b4c958c768905",
+        "31d9f28aea3c438ba673e9191432a8c9",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "3c2544fb08b84f24b2c2914939de549f",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "43239bddb47d4afc99c528821aad7289",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "5618ef0195964f73b6689a3c97683e45",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7149c41093d24917a520fd5d9aa9d8ba",
+        "7740434dcc204732981ed5ca041c4768",
+        "7c2ac9c026b643a59eab50f4d0b595e8",
+        "81ca0de4ecea443385a49eb248c44d2a",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "a2be224db864464da3b6cd6bd3349227",
+        "b1714d15a5224fa89ab644c0fe1eeb00",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "d34d8b122be840c08d2928c9be478d34",
+      "previews": [],
+      "stream_chat_id": "ab7c4a2d9b5d49c292666de4120eb5e3",
+      "note": "四张局部换装图已按你指定的规格生成完毕：均实际调用 Seedream 5.5 的 ImageToImage 模式，16:9 横向 2K（2816×1584），每个编号独立 1 张，共 4 张。四张的基准底图统一为本轮上传的 wardrobe_base.png，第二参考图分别只取该编号自己指定的已生成服装资产；模型与尺寸均未切换、未降低分辨率，也未生成视频、分镜、音频或画布时间线。\n\n**HH02-11｜【慢跑】冷灰褐色半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤**\n服装来自冷灰褐色半拉链慢跑套装的原服装图：低立领配同色隐形半拉链，长袖袖口推至前臂中段，上衣有流线剪接；下配炭黑高腰压缩修身长裤，腰头平整，脚口为锥形。\n\n**HH02-12｜【骑行】曜石黑配雾灰极简专业骑行服 + 哑光黑背带骑行短裤**\n服装来自曜石黑配暖雾灰骑行套装的原服装图：短袖骑行服领口极低，前拉链全隐藏，袖口经热压收边，拼接为极简几何形；下配哑光黑高压缩背带骑行短裤，腿口边缘经激光裁切。\n\n**HH02-13｜柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤**\n服装来自雾白 T 恤与深原色牛仔裤的原服装图：雾白细针哑光针织短袖、干净罗纹圆领、窄肩剪裁；下搭高腰深原色未做旧直筒牛仔裤，线条利落，配细哑光黑皮带。\n\n**HH02-14｜深燕麦色亚麻真丝暗扣七分袖衬衫 + 暖白阔腿亚麻长裤**\n服装来自深燕麦衬衫与暖白阔腿裤的原服装图：深燕麦米色哑光亚麻真丝衬衫，开领干净、全暗门襟、无胸袋、袖口挽至七分；下配暖象牙白高腰垂顺阔腿长裤，前褶清晰，配细浓咖啡色皮带。\n\n四张均保留四视图排版（左侧半身近景 + 右侧正面、朝右侧面、背面全身）、头部坐标、人物大小、角度、表情、站姿与手势、纯白背景与细分隔线，只替换了服装像素；妆发与基准饰品按原样固定，旧黑礼服腰间的银色花饰已随旧衣移除，鞋型保持原有低调款，画面内无编号、文字或水印。\n\n请逐张核对领口形状、袖长、组套件数与裤长、裙摆长度，以及项链在半拉链高领与圆领前方的自然衔接；若某款需要收紧腰线、调整袖长或裤长，告诉我具体编号即可。",
+      "new_images": {
+        "4174205e17ae466d81b9f4c005267cf2": "Standalone_HH02_14_linen_outfit_img",
+        "bcc5b7e47b444c56b9668f316e299ae5": "Standalone_HH02_12_cycling_outfit_img",
+        "28660db662e141898cd1080bb3c1e9ff": "Standalone_HH02_13_tee_jeans_outfit_img",
+        "8a1842022ff14bf3842078835f55f841": "Standalone_HH02_11_jogging_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        15,
+        16,
+        17,
+        18
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "28660db662e141898cd1080bb3c1e9ff",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "306a54e089244671a52b4c958c768905",
+        "31d9f28aea3c438ba673e9191432a8c9",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "3c2544fb08b84f24b2c2914939de549f",
+        "4174205e17ae466d81b9f4c005267cf2",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "43239bddb47d4afc99c528821aad7289",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "5618ef0195964f73b6689a3c97683e45",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7149c41093d24917a520fd5d9aa9d8ba",
+        "7740434dcc204732981ed5ca041c4768",
+        "7c2ac9c026b643a59eab50f4d0b595e8",
+        "81ca0de4ecea443385a49eb248c44d2a",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8a1842022ff14bf3842078835f55f841",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "a2be224db864464da3b6cd6bd3349227",
+        "b1714d15a5224fa89ab644c0fe1eeb00",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "bcc5b7e47b444c56b9668f316e299ae5",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "e6add63306cd4ff7a9a17527acc0389c",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "ab7c4a2d9b5d49c292666de4120eb5e3",
+      "previews": [],
+      "stream_chat_id": "ec729ce2e8914a23b9392a600d36b9c9",
+      "note": "四张局部换装图已按你指定的规格生成完毕：均实际调用 Seedream 5.5 的 ImageToImage 模式，16:9 横向 2K（2816×1584），每个编号独立 1 张，共 4 张。四张的统一底图都是本轮上传的 wardrobe_base.png，第二参考图分别只取该编号自己指定的原纯服装图；模型与尺寸均未切换、未降低分辨率，也未生成视频、分镜、音频或画布时间线。\n\n**HH02-15｜深炭黑罗纹船领七分袖针织衫 + 深墨橄榄高腰锥形休闲裤**\n服装参考取自船领针织衫与深墨橄榄锥形裤的原服装图：横向开口船领、细罗纹哑光针织、七分袖；下配深墨橄榄高腰踝长锥形裤与细哑光深棕皮带。\n\n**HH02-16｜暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤**\n服装参考取自羊绒开衫三件套的原服装图：暖灰褐细针哑光羊绒羊毛混纺拉链开衫自然敞开、同色隐形拉链、极简连帽、袖口上推；内叠象牙白方领背心；下配炭黑重磅罗马布宽直筒长裤。\n\n**HH02-17｜墨玉黑哑光重磅真丝斜襟立领上衣 + 同色垂坠阔腿裤**\n服装参考取自墨玉黑真丝两件套的原服装图：超低立领、建筑感斜襟全隐藏暗扣、正面无多余装饰、七分袖；下配同色高腰重磅真丝阔腿裤。此款为立领，项链按原坠子中心位置与大小自然搭在衣前。\n\n**HH02-18｜月白色哑光醋酸暗单扣立领衫 + 墨黑建筑感改良马面中长裙**\n服装参考取自月白立领衫与墨黑马面裙的原服装图：月白重磅哑光醋酸立领衫，领口以极小同色布结点睛、正面全隐藏闭合、肘长袖；下塞高腰墨黑重磅双绉改良马面中长裙，前中平整、侧向结构褶锐利、无纹样。同为立领，项链保持原样搭在衣前。\n\n四张均保留四视图排版（左侧半身近景 + 右侧正面、朝右侧面、背面全身）、头部坐标、人物大小、角度、表情、站姿与手势、纯白背景与细分隔线，只替换了服装像素；妆发与基准饰品按原样固定，旧黑礼服腰间银色花饰已随旧衣移除，鞋型保持原有低调款，画面内无编号、文字或水印。\n\n请逐张核对领口形状、袖长、组套件数与裤长、裙摆长度，以及项链在立领衣前的自然衔接；若某款需要收紧腰线、调整袖长或裤长，告诉我具体编号即可。",
+      "new_images": {
+        "b7eabbb5a8f74f938165a79820b6094a": "Standalone_HH02_17_inkjade_outfit_img",
+        "f092d53f46a74d6b925915bf0f671880": "Standalone_HH02_15_boatneck_chino_outfit_img",
+        "3e0234b66a424af5a2626be0d4d25ec6": "Standalone_HH02_18_moonwhite_outfit_img",
+        "b028d9ea60af4efeb113d3dfb6b52763": "Standalone_HH02_16_cardigan_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        19,
+        20
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "28660db662e141898cd1080bb3c1e9ff",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "306a54e089244671a52b4c958c768905",
+        "31d9f28aea3c438ba673e9191432a8c9",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "3c2544fb08b84f24b2c2914939de549f",
+        "3e0234b66a424af5a2626be0d4d25ec6",
+        "4174205e17ae466d81b9f4c005267cf2",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "43239bddb47d4afc99c528821aad7289",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "5618ef0195964f73b6689a3c97683e45",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "67fa558dec2d41479073dd4260b9ce0b",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7149c41093d24917a520fd5d9aa9d8ba",
+        "7740434dcc204732981ed5ca041c4768",
+        "7c2ac9c026b643a59eab50f4d0b595e8",
+        "81ca0de4ecea443385a49eb248c44d2a",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8a1842022ff14bf3842078835f55f841",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "a2be224db864464da3b6cd6bd3349227",
+        "b028d9ea60af4efeb113d3dfb6b52763",
+        "b1714d15a5224fa89ab644c0fe1eeb00",
+        "b7eabbb5a8f74f938165a79820b6094a",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "bcc5b7e47b444c56b9668f316e299ae5",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "e6add63306cd4ff7a9a17527acc0389c",
+        "f092d53f46a74d6b925915bf0f671880",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "ec729ce2e8914a23b9392a600d36b9c9",
+      "previews": [],
+      "stream_chat_id": "6a7be64435ae41a58d23f68d6d145838",
+      "note": "本轮延续同一套换装流程，为两个编号生成图：HH02-19 和 HH02-20；仍以本轮上传的基准图作为编辑底图，各配指定的服装图。\n两张局部换装图已按你指定的规格生成完毕：均实际调用 Seedream 5.5 的 ImageToImage 模式，采用 16:9 横向 2K（2816×1584），每个编号独立生成 1 张，共 2 张。两张图的底图都统一使用本轮上传的 wardrobe_base.png，第二参考图分别只使用该编号自己指定的原纯服装图；模型与尺寸均未切换，也没有降低分辨率，并且未生成视频、分镜、音频或画布时间线。\n\n**HH02-19｜深茶褐真丝亚麻对襟立领短袖衫 + 暖象牙白阔腿长裤**\n服装参考来自深茶褐真丝亚麻两件套的原服装图：低立领带极细微几何开口，正面为全暗门襟，腰身微收，袖型干净且长度到肘部；下配暖象牙白高腰阔腿长裤，线条垂顺。\n\n**HH02-20｜青黛灰真丝重绉现代极简改良长裙**\n服装参考来自青黛灰真丝重绉改良长裙的原服装图：超低立领，斜向缉线门襟配隐藏闭合，胸前完全平滑，腰身微收，七分袖；裙身由筒型微收至 A 字，长度到小腿，并带侧下摆小开衩。\n\n两张均保留四视图排版（左侧半身近景 + 右侧正面、朝右侧面、背面全身）、头部坐标、人物大小、角度、表情、站姿与手势、纯白背景与细分隔线，只替换了服装像素；妆发与基准饰品按原样固定，两款的低立领处项链均自然搭在衣服前方并保持坠子中心位置与大小，旧黑礼服腰间的银色花饰已随旧衣移除，鞋型保持原有低调款，画面内无编号、文字或水印。\n\n请逐张核对领口高度、袖长与裙摆、裤脚长度，以及项链在立领前方的衔接；若某款需要微调立领高度、腰身或裙长，告诉我具体编号即可。",
+      "new_images": {
+        "50522417d39447f8978a09b403325f15": "Standalone_HH02_19_teabrown_outfit_img",
+        "cd25cd078068469599e05b1f2a6c1d28": "Standalone_HH02_20_slatecel_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        10,
+        12,
+        13,
+        16
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0fe3f4d0ab2944149ec864827b9836ed",
+        "1e14005e6707493494a9b183b644b00c",
+        "26a847f429f64bcd9b5145447a6f3d27",
+        "28660db662e141898cd1080bb3c1e9ff",
+        "2c0f9bc8d4a545e9b7ab0dbd849ef417",
+        "306a54e089244671a52b4c958c768905",
+        "31d9f28aea3c438ba673e9191432a8c9",
+        "340b12a24ee643cb8e1fb10b04d179ea",
+        "34928fb64f1b40d3ae7cf9d479585ea7",
+        "3c2544fb08b84f24b2c2914939de549f",
+        "3e0234b66a424af5a2626be0d4d25ec6",
+        "4174205e17ae466d81b9f4c005267cf2",
+        "418a7e8f790b4e94b71453a0d98d123b",
+        "43239bddb47d4afc99c528821aad7289",
+        "4cdfd68cc8e74c6db5dd5b73b113e869",
+        "50522417d39447f8978a09b403325f15",
+        "5618ef0195964f73b6689a3c97683e45",
+        "5bbf47d3b2214ef9976b2816a1873cd2",
+        "619d8d5eb846494eb537a45d539b922b",
+        "6211b851440845299fa2a62ef8d68e02",
+        "67fa558dec2d41479073dd4260b9ce0b",
+        "680a8c3b99864bec956463b0080fff2a",
+        "7149c41093d24917a520fd5d9aa9d8ba",
+        "7740434dcc204732981ed5ca041c4768",
+        "7c2ac9c026b643a59eab50f4d0b595e8",
+        "81ca0de4ecea443385a49eb248c44d2a",
+        "87aa03a419cc4a53afb167341f7cbce9",
+        "8a1842022ff14bf3842078835f55f841",
+        "8b891344e41042908fb8793dde9a656d",
+        "995c8553a2944cbcbfebb1272d1a6351",
+        "9cbe50dd4a3e43e79cdffafbf77a5277",
+        "a05a69ce1aba40b684d8f70d3c69f4d0",
+        "a2be224db864464da3b6cd6bd3349227",
+        "b028d9ea60af4efeb113d3dfb6b52763",
+        "b1714d15a5224fa89ab644c0fe1eeb00",
+        "b7eabbb5a8f74f938165a79820b6094a",
+        "b9e2b0a85908430d83d08b165e2dca35",
+        "bb464862e1db477498925ab1b9f48920",
+        "bcc5b7e47b444c56b9668f316e299ae5",
+        "c8e17fcdd5af40b6a0f12c2c525a91bb",
+        "cd25cd078068469599e05b1f2a6c1d28",
+        "cfb0f34865884f6c8d03de51b12847a6",
+        "d74de8fa38c04b65aa8e4dd846f54947",
+        "d7ac830a58fa4df6bc5c631b1a90f5c0",
+        "e5f896268e22416f8b50bbfb575932b3",
+        "e6add63306cd4ff7a9a17527acc0389c",
+        "f092d53f46a74d6b925915bf0f671880",
+        "f3c8e54f64774cf8bb60562591ceda8c",
+        "fc35d0f2611e42ee8d41e9c05b20d243",
+        "fddf7615802645db9a4cd3d78993cfb0"
+      ],
+      "prior_stream_id": "6a7be64435ae41a58d23f68d6d145838",
+      "previews": [],
+      "stream_chat_id": "c4c83b688c83441791f10147c09bb9f7",
+      "note": "四款修正版的换装图我将按你的规格本轮的基准底图和各自的服装参考图逐款重新生成。\n四张修正版换装图已按你指定的规格生成完毕：均实际调用 Seedream 5.5 的 ImageToImage 模式，采用 16:9 横向 2K（2816×1584），每个编号独立生成 1 张，共 4 张。四张图统一使用本轮上传的 wardrobe_base.png 作为编辑底图，第二参考图分别只使用该编号自己指定的原纯服装资产；模型与尺寸均未切换，也没有降低分辨率，并且未生成视频、分镜、音频或画布时间线。\n\n**HH02-10｜【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙**\n本张图片保持四视图原比例、不做裁切；正面、朝右侧面、背面三张全身视图都完整拍到两只鞋，并保留脚底白边与接地阴影，四视图的站姿与头身比统一；妆发和四件饰品均沿用基准图，Polo 与百褶裙一对一完整换装。\n\n**HH02-12｜【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤**\n背面深棕红直发保持与基准相同的长度和垂落范围，发梢未被拼色衣片遮挡，也未被剪短；正面全身视图的胸口与左侧半身近景都出现同一枚鲜绿圆翡翠蛋面小钻围边银链，位置在拉链前方；侧面保留黑色圆耳钉、翡翠戒指与白盘腕表。\n\n**HH02-13｜柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤**\n深靛蓝直筒裤的裤脚略高于原同款低调黑鞋的鞋面，正面、朝右侧面、背面都能看见黑鞋，并露出脚底白背景留边与自然接地阴影；裤腿由人体支撑、没有悬空，也没有出现无脚隐形人台；精纺白 T、细黑皮带与基准四件首饰均保留。\n\n**HH02-16｜暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤**\n连帽开衫的帽子保持放下，与基准图同长度、同顺直的深棕红长发完整垂在帽子与开衫外侧，从头顶垂至原图下背部，没有被藏进衣领，也没有被剪短；左侧半身近景的妆发与项链、耳钉、戒指、腕表一并保留，正、侧、背视图完整保留开衫、象牙白方领背心与炭黑阔腿裤三件套结构。\n\n请逐张核对这四项修正点：脚部是否完整入画、长发是否保留、翡翠坠是否在拉链前、黑鞋是否可见；如果某款还需要进一步微调，比如发梢高度、鞋面遮挡比例或裤长，告诉我具体编号即可。",
+      "new_images": {
+        "b508977b863f401eb2f6ed164fa5795c": "Standalone_HH02_10_tennis_polo_outfit_img",
+        "674608c38799450083de21be06189096": "Standalone_HH02_12_cycling_outfit_img",
+        "2cb4433c22624de6965987a61f0c436c": "Standalone_HH02_13_tee_jeans_outfit_img",
+        "25638e5529454058a69ccfd504b79366": "Standalone_HH02_16_cardigan_outfit_img"
+      },
+      "completion_ok": true
+    }
+  ],
+  "credits_start": "1365.000000",
+  "credits_latest": "1269.000000",
+  "retired": {
+    "10": {
+      "resource_id": "7149c41093d24917a520fd5d9aa9d8ba",
+      "cache_key": "f657a8389ff3c4c7c1fb07b3fce961115df10453ea0f1d8745289106aac15d01",
+      "sha256": "b130037f712242a7863fd091d595b98138995e1db7e11c20eb980fa8e44c37dd",
+      "file": "HH02-10.png",
+      "garment_file": "assets_library/garments/taipei_20_2/10_【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "12": {
+      "resource_id": "bcc5b7e47b444c56b9668f316e299ae5",
+      "cache_key": "199e467b5d97d4958758341d87ba30eb1d3a02dca8ae1ab7ccfbc79fb46daac6",
+      "sha256": "61cc9ddd072dbd1e23815e0a87a3196b7e8161ee9503ec9ffc6ce32846a04047",
+      "file": "HH02-12.png",
+      "garment_file": "assets_library/garments/taipei_20_2/12_【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "13": {
+      "resource_id": "28660db662e141898cd1080bb3c1e9ff",
+      "cache_key": "a3e977180ff93752349afed98becd8a1719238b26d94dc6000fc2ee2628f599f",
+      "sha256": "abfca76e57ca69dde8e2d717a88e7fa3aef51ce55ada3c3756810ff4bed652ea",
+      "file": "HH02-13.png",
+      "garment_file": "assets_library/garments/taipei_20_2/13_柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "16": {
+      "resource_id": "b028d9ea60af4efeb113d3dfb6b52763",
+      "cache_key": "8cb5d072d53cc1b2b41f7820557a08d7e4a25f3972cff88191a3a09208175557",
+      "sha256": "59eddd137161b8dc036fb7e7c47df383cebaffdc5481faf14590828c1d130a86",
+      "file": "HH02-16.png",
+      "garment_file": "assets_library/garments/taipei_20_2/16_暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤.png",
+      "size": [
+        2816,
+        1584
+      ]
+    }
+  }
+}

@@ -1,0 +1,452 @@
+{
+  "model": "LibTV · Seedream 5.5",
+  "images": {
+    "hong_kong/storefront": {
+      "attempts": [
+        {
+          "node": "58a6b32e-998f-4e34-be83-53165aa6196b",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "a1220fed3889b2536d047228f263914548d6eee67b399127b211b09fa86a0e32",
+      "file": "images/hong_kong/storefront.png",
+      "sha256": "a809909a8d0840a5fd18d145f618f1dc69a9c82cddee56b339efe5c8dffaab5f",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "japan/storefront": {
+      "attempts": [
+        {
+          "node": "6ad24b95-1d89-4347-a723-d8d08dda462e",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "550c60baa73a37ea0ec74533bd7b65771e377bec21e5869e9b09da7169f1f39d",
+      "file": "images/japan/storefront.png",
+      "sha256": "ced87152f9036d2e949a45e7e66bd7844d32a0e100bef8fb2f34f750e26edaae",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "canada/storefront": {
+      "attempts": [
+        {
+          "node": "e1ff10e1-55d8-4d46-b9ed-1e555f1f1518",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "bcc148d47c644e6ff09571ceb54f09f4030a9839535d9d37804aca10c8e3eb10",
+      "file": "images/canada/storefront.png",
+      "sha256": "c9ca6e16ab0a5dc55e4e14a7f5b50bd1d26138e9d90d127ba10767f3b0d391b8",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "usa/storefront": {
+      "attempts": [
+        {
+          "node": "135ba026-3a10-4058-8141-675f654b9c1e",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "90cf7861990490ef6bdbd39d49f295d24bbe5ae3a8aebc2f9824f35d15baf42d",
+      "file": "images/usa/storefront.png",
+      "sha256": "b8243c6abef5e52e69efee79dd7efa5f0304453d311d355b0a6842c34ae5f2e7",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "australia/storefront": {
+      "attempts": [
+        {
+          "node": "78221141-b6eb-4c64-8d9c-afe88e01390b",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "a46a6a503743cd84931baf86e522349d162591417601c963601922a5fee3dd53",
+      "file": "images/australia/storefront.png",
+      "sha256": "c1ef72b4566cca1d3b2562f9789933cc23d6f79a8ab4bca9105ef7d3165ecd06",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "thailand/storefront": {
+      "attempts": [
+        {
+          "node": "7fffc3c0-1ec0-4d1f-a011-5c6c7443e1aa",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "773edb03a6b60c824470dc3b4b81054a1233b9f06f1fe9d9a3e89f98fb205757",
+      "file": "images/thailand/storefront.png",
+      "sha256": "bb28a9c05a0bf3b150cebfeb59a080af131e4bccb01df95c58b16b8d86c47ecb",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "japan/interior": {
+      "attempts": [
+        {
+          "node": "dbcffcab-1895-4d0c-8ad9-db9878f985f2",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "50ecfd74e1c09badcab8c1836f8d04251150afedbf5a6ecd880c45c30dcd2e89",
+      "file": "images/japan/interior.png",
+      "sha256": "c591c4f56c4819067df71bf426b2fdc03e27e3b147ff686eaf1f0b82707e3caa",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "ced87152f9036d2e949a45e7e66bd7844d32a0e100bef8fb2f34f750e26edaae"
+    },
+    "canada/interior": {
+      "attempts": [
+        {
+          "node": "6c10e58f-d02e-4c12-9798-cd116a7dcdd3",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "43e451ef1ed420049a69ab07f89f521f0da2faf01831a0c7481d6edaa72dbae4",
+      "file": "images/canada/interior.png",
+      "sha256": "631c2b78031e3996c31fbe0c2e6a0bfa13afdf002be70a896888e554aedb81bc",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "c9ca6e16ab0a5dc55e4e14a7f5b50bd1d26138e9d90d127ba10767f3b0d391b8"
+    },
+    "hong_kong/interior": {
+      "attempts": [
+        {
+          "node": "8909b9d3-4d0e-4aaf-8b96-5cdd8cad35bb",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "ada15f2d5ccf82b7fa14cd8df36f3f3016e876825368b30fa746d55a9a1e6a59",
+      "file": "images/hong_kong/interior.png",
+      "sha256": "dc30c8c4718548cd33f523f1a58caadcfa0f191efd37f96ee1613b6e82113342",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "a809909a8d0840a5fd18d145f618f1dc69a9c82cddee56b339efe5c8dffaab5f"
+    },
+    "usa/interior": {
+      "attempts": [
+        {
+          "node": "aa8dd92d-da4a-4b8f-800e-060a6225a20f",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "a0937895c263e4bd0e945817c6a84e620665e8f6e44c50a86cf19103c535ff68",
+      "file": "images/usa/interior.png",
+      "sha256": "e2ac9c4ffa9f841d2c0a5f4f014f7bade8b3d6a2f4d06cd607dc5cf85c361dc8",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "b8243c6abef5e52e69efee79dd7efa5f0304453d311d355b0a6842c34ae5f2e7"
+    },
+    "australia/interior": {
+      "attempts": [
+        {
+          "node": "f58312b7-f306-4d3d-b16c-aceb87f9cdfc",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "14ed57a59b6956bf6b131028c357ee15a9fc88b197a9a6bb96d55811065b36f3",
+      "file": "images/australia/interior.png",
+      "sha256": "d9834cdeb0d20253a5e6288c3ab4eda9d20fa65632955837f3bb4c2772f5eb4b",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "c1ef72b4566cca1d3b2562f9789933cc23d6f79a8ab4bca9105ef7d3165ecd06"
+    },
+    "thailand/interior": {
+      "attempts": [
+        {
+          "node": "ce7e11af-c2eb-4ee5-8e58-9a18be36e3ef",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "2b68823573654bc5c3ecf978b92bf28e2f054cd7b89fdbadc79c2bb28a9bdc5f",
+      "file": "images/thailand/interior.png",
+      "sha256": "da2ec75b1bf49edd06925aa93a1e2f457de6e40fefebc88fd4110e8f90586e0c",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "bb28a9c05a0bf3b150cebfeb59a080af131e4bccb01df95c58b16b8d86c47ecb"
+    },
+    "hong_kong_sai_kung/storefront": {
+      "attempts": [
+        {
+          "node": "b33a16b8-8545-4b19-affe-cd13195425bd",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "3e13313b2f7de3d639db33f1bebf1583e8d3b45489ed729bc5b43f7234398e05",
+      "file": "images/hong_kong_sai_kung/storefront.png",
+      "sha256": "7fc20fce6d07fad49919533b325a8d1e1da2fff1c8ae6266a1f82fbc24970163",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "japan_tokyo/storefront": {
+      "attempts": [
+        {
+          "node": "c68620d9-7cb0-49b1-ad58-f8b30608e913",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "31cd700587895eab9245addba780fb0e069f5785d4ba76f63676f6adc8add0db",
+      "file": "images/japan_tokyo/storefront.png",
+      "sha256": "63587c2582d398672e1c0707edac96064ae065fc8dab59508fc555cead4685b3",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "canada_montreal/storefront": {
+      "attempts": [
+        {
+          "node": "71995697-4049-4365-9806-781fd3fe53b9",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "868824ed654f060ffe0ddd6d7e97df9f6f8dc46fc38a6e8800d0a3fccc397b7b",
+      "file": "images/canada_montreal/storefront.png",
+      "sha256": "1f9dd23f41db6e22965cb56f4d580119dea6548d8b9970a1779386547993fb01",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "usa_los_angeles/storefront": {
+      "attempts": [
+        {
+          "node": "7ff2c844-ca9d-4951-aef6-58c278626d94",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "457f5ae21c13056eea94b7082deee7ea1e286de499de4a025e1cf4ba8dd0e009",
+      "file": "images/usa_los_angeles/storefront.png",
+      "sha256": "868520ca88b18d9d3fb26e9b07a09dd6004c6d5c5236a950b6b4411c09cf8398",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "australia_sydney/storefront": {
+      "attempts": [
+        {
+          "node": "8bd2a370-cc11-406c-adfc-e5aa61ad78e3",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "515251e6e110d26b39c6ff8ded1ff19843258e8767942305b0a528a1df3f8f44",
+      "file": "images/australia_sydney/storefront.png",
+      "sha256": "2bcf4e99f4fa2935715dfd0fb0826c769b91aff170107150aed31d990d39eb54",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "thailand_chiang_mai/storefront": {
+      "attempts": [
+        {
+          "node": "ab602d45-9d53-412a-98cf-45a7a9deece1",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "845392108a06ff59ad8af2e7279adb279b5c688b00cbedbf7e1e986f5c3086c6",
+      "file": "images/thailand_chiang_mai/storefront.png",
+      "sha256": "9ade47017cdb71890f732b10a80dcb340407415bfaeef6963299213656b6f3cd",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "japan_tokyo/interior": {
+      "attempts": [
+        {
+          "node": "b66b19b6-1ac3-4084-af3d-ed4ff9962742",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "2a771224370fada7281c99496dcf1aa9ecaaaf5d682b95b4360475261b54ae9c",
+      "file": "images/japan_tokyo/interior.png",
+      "sha256": "2ba0b44fdd98aed24e549de948eb1a8a3eb34748f620a049c793891d9c0b2a80",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "63587c2582d398672e1c0707edac96064ae065fc8dab59508fc555cead4685b3"
+    },
+    "usa_los_angeles/interior": {
+      "attempts": [
+        {
+          "node": "6ad8f054-e6d5-4e48-96fe-b9aeeea6035e",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "9f8a8141054c4f63aa0484cdb5fbbb2b4d2ab31ef46a5a9307678cb0bcf2d6a0",
+      "file": "images/usa_los_angeles/interior.png",
+      "sha256": "433550b6774ae6e7e8dd5531146a6888143dd4024a286820ebef8c39a2851fd3",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "868520ca88b18d9d3fb26e9b07a09dd6004c6d5c5236a950b6b4411c09cf8398"
+    },
+    "hong_kong_sai_kung/interior": {
+      "attempts": [
+        {
+          "node": "13c0f459-3dea-4dc9-8406-7bce628fec68",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "1c7ae148dfc96680e7821e1fee6ae62b906e48dce58f40a14bc2761c82e0a910",
+      "file": "images/hong_kong_sai_kung/interior.png",
+      "sha256": "f3036edfe36c289cf3d844170338fcdfc787ab8748ab4e61f66d8e2b4cd3382a",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "7fc20fce6d07fad49919533b325a8d1e1da2fff1c8ae6266a1f82fbc24970163"
+    },
+    "canada_montreal/interior": {
+      "attempts": [
+        {
+          "node": "c45b00bc-d288-4c14-8eff-b12b49d743e8",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "0d096add1ef9ae1a733c6ec63d24006a92a587058a992c9b254c4b99585c0b8c",
+      "file": "images/canada_montreal/interior.png",
+      "sha256": "ae0003725396f04ec9509b3362b6e941c78f949a707f01cbf9ddf5a2e9f5eea0",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "1f9dd23f41db6e22965cb56f4d580119dea6548d8b9970a1779386547993fb01"
+    },
+    "australia_sydney/interior": {
+      "attempts": [
+        {
+          "node": "c3278803-a61e-49f7-859f-0a3955f6fd46",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "528c2690cbf505e1c7d45a74a107f6306e7e058d92147c0422be34b41b9e94ec",
+      "file": "images/australia_sydney/interior.png",
+      "sha256": "7fc45ff53ef7e031fb8c459e017947e13ec65d91696e63dcde2c3dd627abb107",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "2bcf4e99f4fa2935715dfd0fb0826c769b91aff170107150aed31d990d39eb54"
+    },
+    "thailand_chiang_mai/interior": {
+      "attempts": [
+        {
+          "node": "b4a1146f-7878-4f21-8a89-6b1a206bb5f5",
+          "submitted": true,
+          "saved": true
+        }
+      ],
+      "cache_key": "73b0f3eef61d519cccb05f1b67582b23b2858bbaf7ed821427ef0d2cd40b6235",
+      "file": "images/thailand_chiang_mai/interior.png",
+      "sha256": "169491321922a23e0b1418ecfb12553c93039f26c3e95a98ecae41837393f255",
+      "size": [
+        2816,
+        1584
+      ],
+      "reference_sha256": "9ade47017cdb71890f732b10a80dcb340407415bfaeef6963299213656b6f3cd"
+    }
+  },
+  "references": {
+    "japan": {
+      "node": "245e5088-47fe-4f88-8783-9743aacb57fe",
+      "sha256": "ced87152f9036d2e949a45e7e66bd7844d32a0e100bef8fb2f34f750e26edaae"
+    },
+    "canada": {
+      "node": "6aeccb76-64af-4c55-822a-6370eb9c3386",
+      "sha256": "c9ca6e16ab0a5dc55e4e14a7f5b50bd1d26138e9d90d127ba10767f3b0d391b8"
+    },
+    "hong_kong": {
+      "node": "eeea2b8f-ae53-4896-8597-459f9262eb2a",
+      "sha256": "a809909a8d0840a5fd18d145f618f1dc69a9c82cddee56b339efe5c8dffaab5f"
+    },
+    "usa": {
+      "node": "abcd686e-78b4-43a7-87a9-b4f08ac298b2",
+      "sha256": "b8243c6abef5e52e69efee79dd7efa5f0304453d311d355b0a6842c34ae5f2e7"
+    },
+    "australia": {
+      "node": "b0f2f1d1-a4a7-4177-841e-ec31a0f347d1",
+      "sha256": "c1ef72b4566cca1d3b2562f9789933cc23d6f79a8ab4bca9105ef7d3165ecd06"
+    },
+    "thailand": {
+      "node": "031e1b40-5f23-4b06-a328-7ed790848113",
+      "sha256": "bb28a9c05a0bf3b150cebfeb59a080af131e4bccb01df95c58b16b8d86c47ecb"
+    },
+    "japan_tokyo": {
+      "node": "3be5bfb9-5095-4d7e-91d2-6e500bb07c7e",
+      "sha256": "63587c2582d398672e1c0707edac96064ae065fc8dab59508fc555cead4685b3"
+    },
+    "usa_los_angeles": {
+      "node": "947bda73-33b2-4d3a-852e-220e0b32f3f5",
+      "sha256": "868520ca88b18d9d3fb26e9b07a09dd6004c6d5c5236a950b6b4411c09cf8398"
+    },
+    "hong_kong_sai_kung": {
+      "node": "5e5cd54e-964b-46af-a8db-071c68fc7460",
+      "sha256": "7fc20fce6d07fad49919533b325a8d1e1da2fff1c8ae6266a1f82fbc24970163"
+    },
+    "canada_montreal": {
+      "node": "d4cc3597-da06-4c3d-a74f-837bf6d0638b",
+      "sha256": "1f9dd23f41db6e22965cb56f4d580119dea6548d8b9970a1779386547993fb01"
+    },
+    "australia_sydney": {
+      "node": "8624594a-c0fc-420d-b81a-c14c1e080a65",
+      "sha256": "2bcf4e99f4fa2935715dfd0fb0826c769b91aff170107150aed31d990d39eb54"
+    },
+    "thailand_chiang_mai": {
+      "node": "348fc699-b09a-4360-b95c-7ce0278c529f",
+      "sha256": "9ade47017cdb71890f732b10a80dcb340407415bfaeef6963299213656b6f3cd"
+    }
+  },
+  "project_id": "e71368d719054a5dbdf3c7b4664e59b3"
+}

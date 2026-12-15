@@ -1,0 +1,85 @@
+{
+  "duration": 18.333,
+  "width": 576,
+  "height": 768,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.333,
+      "frame": 1.167,
+      "image": "01.jpg",
+      "speech": "这下全都要羡慕台湾人了。从",
+      "frame_index": 28,
+      "change": 0.0
+    },
+    {
+      "start": 2.333,
+      "end": 6.5,
+      "frame": 4.458,
+      "image": "02.jpg",
+      "speech": "明天开始正式开启了一个翡翠购物新地标。因为",
+      "frame_index": 107,
+      "change": 53.58
+    },
+    {
+      "start": 6.5,
+      "end": 10.333,
+      "frame": 8.417,
+      "image": "03.jpg",
+      "speech": "这里就是全台湾最大的翡翠源头选货地。没有",
+      "frame_index": 202,
+      "change": 56.81
+    },
+    {
+      "start": 10.333,
+      "end": 10.5,
+      "frame": 10.417,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 250,
+      "change": 45.79
+    },
+    {
+      "start": 10.5,
+      "end": 11.833,
+      "frame": 11.167,
+      "image": "05.jpg",
+      "speech": "多余溢价,一键",
+      "frame_index": 268,
+      "change": 18.52
+    },
+    {
+      "start": 11.833,
+      "end": 14.333,
+      "frame": 13.125,
+      "image": "06.jpg",
+      "speech": "也是源头价,包邮到家。如果你",
+      "frame_index": 315,
+      "change": 56.72
+    },
+    {
+      "start": 14.333,
+      "end": 18.333,
+      "frame": 16.333,
+      "image": "07.jpg",
+      "speech": "刚好刷到这条视频,评论call11,把你完整选购方法。",
+      "frame_index": 392,
+      "change": 52.32
+    }
+  ],
+  "media_version": 1,
+  "sha256": "2efdb1227e59b2cd8fd23dcfe8095b4af45384fcc6bce5b7b34184035ad5ead4",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 18.1,
+      "text": "这下全都要羡慕台湾人了。从明天开始正式开启了一个翡翠购物新地标。因为这里就是全台湾最大的翡翠源头选货地。没有多余溢价,一键也是源头价,包邮到家。如果你刚好刷到这条视频,评论call11,把你完整选购方法。"
+    }
+  ],
+  "transcript": "这下全都要羡慕台湾人了。从明天开始正式开启了一个翡翠购物新地标。因为这里就是全台湾最大的翡翠源头选货地。没有多余溢价,一键也是源头价,包邮到家。如果你刚好刷到这条视频,评论call11,把你完整选购方法。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

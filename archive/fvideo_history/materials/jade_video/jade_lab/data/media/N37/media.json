@@ -1,0 +1,160 @@
+{
+  "duration": 30.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.267,
+      "frame": 1.133,
+      "image": "01.jpg",
+      "speech": "我们在中国台湾居然出名了,",
+      "frame_index": 34,
+      "change": 0.0
+    },
+    {
+      "start": 2.267,
+      "end": 7.0,
+      "frame": 4.633,
+      "image": "02.jpg",
+      "speech": "因为我们是中国台湾为数不多的青奢翡翠源头工厂。",
+      "frame_index": 139,
+      "change": 64.48
+    },
+    {
+      "start": 7.0,
+      "end": 13.2,
+      "frame": 10.1,
+      "image": "03.jpg",
+      "speech": "很多朋友想买翡翠送礼,嫌商场太贵不敢出手。珠宝店老板想进翡翠,又",
+      "frame_index": 303,
+      "change": 47.72
+    },
+    {
+      "start": 13.2,
+      "end": 14.2,
+      "frame": 13.7,
+      "image": "04.jpg",
+      "speech": "找不到可靠的源",
+      "frame_index": 411,
+      "change": 82.49
+    },
+    {
+      "start": 14.2,
+      "end": 15.8,
+      "frame": 15.0,
+      "image": "05.jpg",
+      "speech": "头渠道。我们仅缠珠",
+      "frame_index": 450,
+      "change": 74.12
+    },
+    {
+      "start": 15.8,
+      "end": 17.833,
+      "frame": 16.8,
+      "image": "06.jpg",
+      "speech": "宝直接对接云南源头,",
+      "frame_index": 504,
+      "change": 63.16
+    },
+    {
+      "start": 17.833,
+      "end": 19.533,
+      "frame": 18.667,
+      "image": "07.jpg",
+      "speech": "35年老字号矿场直",
+      "frame_index": 560,
+      "change": 58.39
+    },
+    {
+      "start": 19.533,
+      "end": 20.133,
+      "frame": 19.833,
+      "image": "08.jpg",
+      "speech": "贡天然A",
+      "frame_index": 595,
+      "change": 62.74
+    },
+    {
+      "start": 20.133,
+      "end": 22.2,
+      "frame": 21.167,
+      "image": "09.jpg",
+      "speech": "货。自己买省一半,",
+      "frame_index": 635,
+      "change": 50.37
+    },
+    {
+      "start": 22.2,
+      "end": 23.4,
+      "frame": 22.8,
+      "image": "10.jpg",
+      "speech": "珠宝店拿",
+      "frame_index": 684,
+      "change": 57.21
+    },
+    {
+      "start": 23.4,
+      "end": 25.933,
+      "frame": 24.633,
+      "image": "11.jpg",
+      "speech": "货利润翻倍,包邮到家。评",
+      "frame_index": 739,
+      "change": 75.06
+    },
+    {
+      "start": 25.933,
+      "end": 30.233,
+      "frame": 28.033,
+      "image": "12.jpg",
+      "speech": "论区打,我想要翡翠,立马把目录和价格发你。我可以做的",
+      "frame_index": 841,
+      "change": 89.71
+    }
+  ],
+  "media_version": 1,
+  "sha256": "1373aa189c536f9e270e6194d1f0ff520f50e552d551260378ad6462c0d08bb1",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.46,
+      "text": "我们在中国台湾居然出名了,因为我们是中国台湾为数不多的青奢翡翠源头工厂。"
+    },
+    {
+      "start": 7.04,
+      "end": 10.76,
+      "text": "很多朋友想买翡翠送礼,嫌商场太贵不敢出手。"
+    },
+    {
+      "start": 11.16,
+      "end": 14.76,
+      "text": "珠宝店老板想进翡翠,又找不到可靠的源头渠道。"
+    },
+    {
+      "start": 14.98,
+      "end": 20.36,
+      "text": "我们仅缠珠宝直接对接云南源头,35年老字号矿场直贡天然A货。"
+    },
+    {
+      "start": 20.96,
+      "end": 25.22,
+      "text": "自己买省一半,珠宝店拿货利润翻倍,包邮到家。"
+    },
+    {
+      "start": 25.6,
+      "end": 29.48,
+      "text": "评论区打,我想要翡翠,立马把目录和价格发你。"
+    },
+    {
+      "start": 29.48,
+      "end": 29.62,
+      "text": "我可以做的"
+    }
+  ],
+  "transcript": "我们在中国台湾居然出名了,因为我们是中国台湾为数不多的青奢翡翠源头工厂。很多朋友想买翡翠送礼,嫌商场太贵不敢出手。珠宝店老板想进翡翠,又找不到可靠的源头渠道。我们仅缠珠宝直接对接云南源头,35年老字号矿场直贡天然A货。自己买省一半,珠宝店拿货利润翻倍,包邮到家。评论区打,我想要翡翠,立马把目录和价格发你。我可以做的",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

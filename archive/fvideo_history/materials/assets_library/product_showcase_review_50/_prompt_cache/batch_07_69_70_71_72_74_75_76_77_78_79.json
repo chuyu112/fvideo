@@ -1,0 +1,362 @@
+[
+  {
+    "source_num": "69",
+    "category": "full_tray_array",
+    "sub_type": "黑绒斜盘混色吊坠阵列",
+    "title_zh": "黑绒斜盘上的冰白、满绿与紫罗兰",
+    "jadeite_categories": [
+      "翡翠吊坠",
+      "平安扣",
+      "翡翠雕刻件"
+    ],
+    "jadeite_colors": [
+      "冰白",
+      "满绿",
+      "浅绿",
+      "紫罗兰"
+    ],
+    "surface_and_lighting": "黑色哑光绒面槽盘衬出冰润通透的抛光曲面，柜灯在翡翠表面形成弧形高光，银白色镶边泛起细碎亮点。",
+    "camera_movement": "沿斜盘槽线缓慢滑移，从前排平安扣和雕件移向后排带链叶形吊坠。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单斜俯拍黑色绒面槽盘。银白细链垂入后排，串起冰白平安扣与满绿叶形翡翠吊坠，前排错落摆放紫罗兰长条吊坠、浅绿平安扣与圆润雕件。镜头沿槽线缓慢滑移，柔和柜灯在抛光弧面映出细长亮弧，镶边闪过细碎光点。",
+    "t2v_prompt_en": "Vertical 9:16, oblique overhead view on a 50mm lens. Fine silver-toned chains drape into a black velvet tray, holding an icy white jadeite disc and vivid green leaf pendants. Lavender bars, pale green discs and rounded carvings fill the nearer grooves. Glide slowly along the rows as soft cabinet lights trace polished curves and glint off the settings.",
+    "tags": [
+      "黑绒槽盘",
+      "满绿叶形",
+      "紫罗兰",
+      "斜俯拍"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/069_B_满盘阵列_v062.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾姐姐，翡翠小鱼吊坠自由自在，灵动可爱，小朋友也适合戴，留言。_#台灣_#翡翠_#珠宝_#锦蝉珠宝_#翡翠合作_#珠宝-54b32dc7ce02.mp4",
+    "source_ts_sec": 14.12
+  },
+  {
+    "source_num": "70",
+    "category": "full_tray_array",
+    "sub_type": "拱顶展厅低机位手镯阵列",
+    "title_zh": "沿成排飘绿手镯望向拱顶展厅",
+    "jadeite_categories": [
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "冰白",
+      "浅青绿",
+      "飘绿",
+      "淡紫罗兰"
+    ],
+    "surface_and_lighting": "米白软垫分槽托住抛光手镯，暖金拱顶灯带与柜灯在冰透圈口形成柔亮反光。",
+    "camera_movement": "贴近展架槽口对准中央分列线，平稳小幅前推，保留手镯阵列与拱顶的纵深。",
+    "recommended_duration_sec": 3.0,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35mm微单低机位贴近米白分槽展架，冰白、淡紫与冰透飘绿的翡翠手镯逐排直立，近处圈口叠出纵深。镜头沿中线缓慢前推，柜灯照亮翠色团絮，展厅暖金拱顶灯带层层延伸。远处人影与招牌自然浅景深柔和虚化、画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, low 35mm view over cream display slots. Upright icy white, pale lavender and translucent jadeite bangles with green patches recede in rows. Ease forward on the centerline as cabinet lighting reveals the green inclusions and warm light bands follow the showroom vault. Distant figures and signage dissolve into soft natural bokeh, with all lettering unreadable.",
+    "tags": [
+      "拱顶展厅",
+      "手镯阵列",
+      "低机位",
+      "纵深"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/070_B_满盘阵列_v066.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾找翡翠的翠友这波看仔细，缅甸_A_货新到一批，自然光实拍，实物和图一致，戒指、花件都有，留言报价。#台灣_#台灣生活-20c1f0dbaa1d.mp4",
+    "source_ts_sec": 20.09
+  },
+  {
+    "source_num": "71",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "台灯下放大检查蛋面戒指",
+    "title_zh": "鉴定师在台灯下察看满绿蛋面戒指",
+    "jadeite_categories": [
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "满绿"
+    ],
+    "surface_and_lighting": "白色检视垫配暖色局部光斑，翡翠蛋面呈匀净翠绿，银白戒托在聚光下清晰反亮，后方展台柔和虚化。",
+    "camera_movement": "从侧前方中近景缓推，焦点落在检视光斑内轻转的戒指上。",
+    "recommended_duration_sec": 2.8,
+    "applicable_slots": [
+      "middle_trust",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单侧前方中近景，鉴定师佩戴头戴式双筒放大镜俯身检视。白手套持笔形检视灯，裸手在白垫上轻转翡翠蛋面戒指，匀净满绿蛋面在台灯光斑中透出莹润亮泽。镜头缓推至戒托，边缘鉴定证书自然浅景深柔和虚化、画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, three-quarter medium close-up on a 50mm lens. An appraiser leans over a white pad wearing head-mounted binocular loupes. A gloved hand aims a penlight while bare fingertips gently turn a jadeite cabochon ring under the desk lamp, revealing its even, vivid green glow. Push toward the setting as the peripheral certificate falls into soft natural bokeh with illegible lettering.",
+    "tags": [
+      "鉴定师",
+      "头戴放大镜",
+      "满绿蛋面",
+      "台灯检视"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/071_D_开盒验真挑货_v069.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾的姐妹们，挑翡翠手镯，最怕的就是买到处理货。我们云南矿区直发，每只飘花镯的每一处花色都不一样，天然冰透，戴在手上百搭-d6f0689da859.mp4",
+    "source_ts_sec": 14.58
+  },
+  {
+    "source_num": "72",
+    "category": "full_tray_array",
+    "sub_type": "黑色颈模与多盘展柜陈列",
+    "title_zh": "展厅黑色颈模与满绿翡翠展台",
+    "jadeite_categories": [
+      "翡翠吊坠",
+      "平安扣",
+      "翡翠蛋面戒指",
+      "翡翠雕刻件"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "浅青绿",
+      "冰白",
+      "淡紫罗兰"
+    ],
+    "surface_and_lighting": "哑黑颈模与深色绒盘衬出翠绿色泽和银白镶边，顶部白色射灯形成点状高光，陈列通道带暖色灯带。",
+    "camera_movement": "从前排斜放展盘缓慢侧滑，借颈模与后方长柜的视差展开陈列。",
+    "recommended_duration_sec": 2.9,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35mm微单沿展台缓慢侧滑。前景黑绒斜盘排布满绿镶钻翡翠吊坠、蛋面戒指与冰白平安扣，中景黑色颈模挂细银链，托出长方形翠绿吊坠和浅青雕件。顶部射灯点亮镶边，长柜伸向远处，顾客与墙面招牌自然浅景深柔和虚化、画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, slow 35mm lateral glide along a jewelry counter. Angled black velvet trays hold vivid green halo-set jadeite pendants, cabochon rings and icy white discs. Black necklace busts carry fine silver-toned chains with a rectangular green pendant and a pale green carving. Spotlights catch the mountings. Distant shoppers and wall signage fall into soft natural bokeh with illegible lettering.",
+    "tags": [
+      "黑色颈模",
+      "展柜长列",
+      "满绿镶嵌",
+      "侧向滑移"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/072_B_满盘阵列_v070.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾的姐姐们，女儿毕业、儿子结婚，一只镯比一束花更留得住。想看的留言＋1。_#台灣_#翡翠_#珠宝_#锦蝉珠宝_#翡翠合-c5d2293b949c.mp4",
+    "source_ts_sec": 5.06
+  },
+  {
+    "source_num": "74",
+    "category": "macro_single",
+    "sub_type": "暖光立式飘绿翡翠手镯微距",
+    "title_zh": "暖光下的高冰飘绿翡翠手镯",
+    "jadeite_categories": [
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "浅青绿",
+      "飘绿"
+    ],
+    "surface_and_lighting": "前景手镯立于浅米色光泽展面，暖色漫射光透过浅青镯身，局部飘绿与细长弧形高光清晰可见。",
+    "camera_movement": "正面微距极慢前推，焦点从镯身上缘移向右侧飘绿处，后排圈口保持柔焦。",
+    "recommended_duration_sec": 2.4,
+    "applicable_slots": [
+      "middle_macro",
+      "opening_visual"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，正面微距，一只高冰浅青翡翠手镯竖立在浅米色展面，底缘以细红线固定，镯身右上浮出一抹翠绿。镜头极慢前推，焦点由上缘落到飘绿处，暖色漫射光透过厚薄自然的镯身，沿抛光弧面形成细长高光，后排手镯化成层叠的柔焦圆环。",
+    "t2v_prompt_en": "Vertical 9:16, front-on macro of an icy pale green jadeite bangle standing on a warm beige display surface, secured at the base with fine red thread. Creep forward and shift focus to the green patch on the upper right. Warm diffuse light passes through the bangle, tracing its polished curve while the bangles behind soften into overlapping rings.",
+    "tags": [
+      "高冰飘绿",
+      "暖光透射",
+      "立式陈列",
+      "微距"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/074_A_单品微距_v074.jpg",
+    "source_category_raw": "A_单品微距",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾的朋友们，翡翠如意锁吉祥守护，老少皆宜，寓意平安如意，留言看款。_#台灣_#翡翠_#珠宝_#锦蝉珠宝_#翡翠合作_#-5bbc4595b3d4.mp4",
+    "source_ts_sec": 7.26
+  },
+  {
+    "source_num": "75",
+    "category": "hand_body_wearing",
+    "sub_type": "蛋面戒指实戴与柜台挑选",
+    "title_zh": "佩戴晴绿蛋面戒指的指尖挑选",
+    "jadeite_categories": [
+      "翡翠蛋面戒指",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "晴绿",
+      "冰白",
+      "满绿"
+    ],
+    "surface_and_lighting": "米灰软垫托盘与玻璃柜台衬托浅色袖口，暖柔柜灯勾亮指尖、匀净蛋面与银白戒托。",
+    "camera_movement": "以侧俯近景向指尖微推，先带出托盘散件，再停留在佩戴的戒指与指尖触点。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_trust"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单侧俯近景，长发女客俯身展柜，画框收在浅色衣袖与指尖。佩戴晴绿翡翠蛋面戒指的手轻点米灰软垫上的浅绿圆形翡翠吊坠，另一手指向旁边的冰白与满绿小件。镜头随指尖缓推，暖柔柜灯照出自然肤质、匀净蛋面与细亮戒托。",
+    "t2v_prompt_en": "Vertical 9:16, high three-quarter close-up on a 50mm lens. A long-haired shopper leans over the counter, framed around light sleeves and fingertips. The hand wearing a clear pale green jadeite cabochon ring taps a round pendant on a greige pad while the other indicates nearby icy white and vivid green pieces. Ease toward the gesture in warm cabinet light.",
+    "tags": [
+      "戒指实戴",
+      "女客挑选",
+      "指尖轻点",
+      "玻璃展柜"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/075_C_真人实戴_v075.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾的朋友们，翡翠如意锁吉祥守护，老少皆宜，寓意平安如意，留言看款。_#台灣_#翡翠_#珠宝_#锦蝉珠宝_#翡翠合作_#-5bbc4595b3d4.mp4",
+    "source_ts_sec": 11.46
+  },
+  {
+    "source_num": "76",
+    "category": "full_tray_array",
+    "sub_type": "浅绒多槽飘花翡翠手镯斜列",
+    "title_zh": "浅绒展架的满绿与飘花手镯",
+    "jadeite_categories": [
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "浅青绿",
+      "冰白飘绿"
+    ],
+    "surface_and_lighting": "浅米白绒面分槽搭配前缘香槟橙色内衬，柔暖展柜光透出翡翠手镯内的深浅翠色与连续亮弧。",
+    "camera_movement": "沿前排斜向缓慢横滑，利用近远圈口的视差表现多列陈列。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单斜拍浅米白绒面多槽展架，实物尺寸的翡翠手镯逐槽竖立，前排满绿镯身与冰透飘绿圈口相间，后排浅青手镯斜向延伸。镜头沿前排缓慢横滑，暖柜灯勾出镯身亮弧与翠色团絮，画框前缘带入一线香槟橙色内衬。",
+    "t2v_prompt_en": "Vertical 9:16, oblique 50mm close-up of a cream velvet rack. Life-size jadeite bangles stand upright in individual slots, alternating rich green with icy material mottled in green. Paler rows recede diagonally. Glide slowly along the front row as warm cabinet lights reveal colored clouds and polished curves, with a strip of champagne-orange lining at the near edge.",
+    "tags": [
+      "浅绒多槽",
+      "飘花手镯",
+      "斜向阵列",
+      "横滑"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/076_B_满盘阵列_v078.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾翠友看过来！缅甸_A_货翡翠新货刚到，全部自然光原相机实拍，图货一致不仙图，戒指、花件、平安扣都有，喜欢直接留言询价-7f2a558f5c36.mp4",
+    "source_ts_sec": 5.71
+  },
+  {
+    "source_num": "77",
+    "category": "full_tray_array",
+    "sub_type": "黑绒格盘满绿混款俯拍",
+    "title_zh": "黑绒格盘里的满绿手链与笑佛吊坠",
+    "jadeite_categories": [
+      "翡翠手链",
+      "翡翠吊坠",
+      "平安扣",
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "鲜满绿",
+      "浅翠绿",
+      "冰白",
+      "淡紫罗兰"
+    ],
+    "surface_and_lighting": "深色格盘与纹理软垫衬托鲜满绿和冰润浅翠，斜向柜灯照出抛光质感，高光落在银白镶边和链节。",
+    "camera_movement": "从平安扣与穿绳细节斜向滑过格盘，在跨格手链与满绿长形吊坠附近收住。",
+    "recommended_duration_sec": 2.5,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单斜俯拍多层黑绒格盘，鲜满绿长形翡翠吊坠、笑佛吊坠与蛋面戒指分格陈列。浅翠平安扣配深色编绳，点缀冰白与淡紫小件，银白镶绿翡翠手链斜搭格沿。镜头沿对角线缓滑，斜落的柜灯在抛光弧面和细密镶边上掠过。",
+    "t2v_prompt_en": "Vertical 9:16, oblique overhead shot on a 50mm lens. Stacked black velvet trays hold vivid green jadeite drop pendants, laughing Buddha pendants and cabochon rings. Pale green discs sit on dark braided cords beside icy white and lavender accents. A silver-toned green jadeite bracelet crosses a divider. Drift diagonally as cabinet light skims polished curves and finely set borders.",
+    "tags": [
+      "黑绒格盘",
+      "鲜满绿",
+      "笑佛吊坠",
+      "跨格手链"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/077_B_满盘阵列_v079.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾翠友看过来！缅甸_A_货翡翠新货刚到，全部自然光原相机实拍，图货一致不仙图，戒指、花件、平安扣都有，喜欢直接留言询价-7f2a558f5c36.mp4",
+    "source_ts_sec": 8.15
+  },
+  {
+    "source_num": "78",
+    "category": "full_tray_array",
+    "sub_type": "深色槽盘阳绿佛公与蛋面套装",
+    "title_zh": "阳绿佛公与满绿蛋面套装满盘陈列",
+    "jadeite_categories": [
+      "翡翠吊坠",
+      "佛公吊坠",
+      "翡翠蛋面戒指",
+      "翡翠耳饰",
+      "平安扣"
+    ],
+    "jadeite_colors": [
+      "阳绿",
+      "满绿",
+      "冰白"
+    ],
+    "surface_and_lighting": "黑色软垫槽盘配暖棕硬边，柜顶灯光勾出阳绿雕刻的轮廓、银白围镶的亮点与蛋面圆顶的光泽。",
+    "camera_movement": "斜俯机位从后排佛公缓缓下移，依次掠过蛋面戒指、成对耳饰与前排小件。",
+    "recommended_duration_sec": 2.8,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单斜俯拍暖棕边黑色槽盘。后排立起银白围镶的阳绿大佛公与椭圆翡翠吊坠，中前排密排列匀净满绿的翡翠蛋面戒指、平安扣和成对耳饰，间隔几枚冰白雕件。镜头从后排缓缓下移，柜灯映出圆顶蛋面的亮弧与镶边光点。",
+    "t2v_prompt_en": "Vertical 9:16, oblique 50mm view across a black grooved tray with a warm brown rim. Large vivid green jadeite Buddha carvings and oval pendants stand in silver-toned halos at the back. Even green cabochon rings, discs and paired earrings fill the front rows, spaced with icy white carvings. Slide gently downward as display lights catch domed surfaces and settings.",
+    "tags": [
+      "阳绿佛公",
+      "满绿蛋面",
+      "围镶",
+      "密集陈列"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/078_B_满盘阵列_v080.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台湾翠友看过来！缅甸_A_货翡翠新货刚到，全部自然光原相机实拍，图货一致不仙图，戒指、花件、平安扣都有，喜欢直接留言询价-7f2a558f5c36.mp4",
+    "source_ts_sec": 10.6
+  },
+  {
+    "source_num": "79",
+    "category": "full_tray_array",
+    "sub_type": "浅米阶梯展板冰种吊坠矩阵",
+    "title_zh": "浅米展板上的冰种飘花吊坠",
+    "jadeite_categories": [
+      "翡翠吊坠",
+      "佛公吊坠",
+      "平安扣",
+      "翡翠珠串",
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "冰白",
+      "浅青",
+      "浅绿飘花",
+      "淡紫灰"
+    ],
+    "surface_and_lighting": "浅米绒面阶梯板在柔白柜灯下呈细腻哑光，抛光件保留清亮弧形反光和半透明青绿层次。",
+    "camera_movement": "顺阶梯展板缓慢向下俯移，从小雕件过渡到前排较大的平安扣。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50mm微单斜俯拍浅米绒面阶梯展板，十余枚冰种翡翠吊坠整齐成行，后几阶排着浅青佛公及小雕件，前排摆放较大的冰白与浅绿飘花平安扣。镜头顺展板缓慢下移，柔白柜灯勾亮扣头与圆润抛光面，远端珠串和细手镯柔和虚化。",
+    "t2v_prompt_en": "Vertical 9:16, oblique overhead shot on a 50mm lens. Rows of icy jadeite pendants sit on stepped beige velvet boards, with small pale green Buddha carvings above and larger icy white and green-mottled discs in front. Drift slowly down the display as soft white cabinet light catches polished curves and metal bails. Distant bead strands and slim bangles blur softly.",
+    "tags": [
+      "浅米阶梯展板",
+      "冰种飘花",
+      "平安扣",
+      "规则阵列"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/079_B_满盘阵列_v083.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾1",
+    "source_video": "台灣的姐姐們，先別急著買翡翠！不要只看顏色，底子的細緻度很關鍵，影響整體氣質。想看這批新款的朋友留言。_#台灣_#台灣華-e5b176ca0456.mp4",
+    "source_ts_sec": 9.45
+  }
+]

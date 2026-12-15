@@ -1,0 +1,172 @@
+{
+  "duration": 20.667,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.7,
+      "frame": 1.833,
+      "image": "01.jpg",
+      "speech": "在中国台湾做翡翠的同行,拿什么和我卷?",
+      "frame_index": 55,
+      "change": 0.0
+    },
+    {
+      "start": 3.7,
+      "end": 4.433,
+      "frame": 4.067,
+      "image": "02.jpg",
+      "speech": "货都是",
+      "frame_index": 122,
+      "change": 66.42
+    },
+    {
+      "start": 4.433,
+      "end": 4.9,
+      "frame": 4.667,
+      "image": "03.jpg",
+      "speech": "自家",
+      "frame_index": 140,
+      "change": 46.14
+    },
+    {
+      "start": 4.9,
+      "end": 5.2,
+      "frame": 5.033,
+      "image": "04.jpg",
+      "speech": "的,",
+      "frame_index": 151,
+      "change": 54.42
+    },
+    {
+      "start": 5.2,
+      "end": 7.033,
+      "frame": 6.133,
+      "image": "05.jpg",
+      "speech": "缅甸矿场直贡。天",
+      "frame_index": 184,
+      "change": 81.34
+    },
+    {
+      "start": 7.033,
+      "end": 10.033,
+      "frame": 8.467,
+      "image": "06.jpg",
+      "speech": "然A货,支持负检,售后有保障。",
+      "frame_index": 254,
+      "change": 78.06
+    },
+    {
+      "start": 10.033,
+      "end": 13.1,
+      "frame": 11.633,
+      "image": "07.jpg",
+      "speech": "鉴定、打包、发货,都是我们自己的团队。",
+      "frame_index": 349,
+      "change": 44.74
+    },
+    {
+      "start": 13.1,
+      "end": 13.7,
+      "frame": 13.4,
+      "image": "08.jpg",
+      "speech": "手镯、吊",
+      "frame_index": 402,
+      "change": 58.9
+    },
+    {
+      "start": 13.7,
+      "end": 14.4,
+      "frame": 14.033,
+      "image": "09.jpg",
+      "speech": "坠、平安扣,",
+      "frame_index": 421,
+      "change": 56.12
+    },
+    {
+      "start": 14.4,
+      "end": 14.733,
+      "frame": 14.567,
+      "image": "10.jpg",
+      "speech": "源",
+      "frame_index": 437,
+      "change": 57.19
+    },
+    {
+      "start": 14.733,
+      "end": 14.933,
+      "frame": 14.833,
+      "image": "11.jpg",
+      "speech": "头",
+      "frame_index": 445,
+      "change": 80.82
+    },
+    {
+      "start": 14.933,
+      "end": 15.3,
+      "frame": 15.133,
+      "image": "12.jpg",
+      "speech": "价应",
+      "frame_index": 454,
+      "change": 24.23
+    },
+    {
+      "start": 15.3,
+      "end": 15.567,
+      "frame": 15.433,
+      "image": "13.jpg",
+      "speech": "有",
+      "frame_index": 463,
+      "change": 25.27
+    },
+    {
+      "start": 15.567,
+      "end": 16.1,
+      "frame": 15.833,
+      "image": "14.jpg",
+      "speech": "尽有。在",
+      "frame_index": 475,
+      "change": 49.32
+    },
+    {
+      "start": 16.1,
+      "end": 20.667,
+      "frame": 18.367,
+      "image": "15.jpg",
+      "speech": "中国台湾想拿翡翠的华人朋友评论区扣1,我马上给您发最新报价。",
+      "frame_index": 551,
+      "change": 64.79
+    }
+  ],
+  "media_version": 1,
+  "sha256": "7ae98619c4f94fec6b97468f463fd5699398992702a43cdbf1904dea802cbbd7",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.12,
+      "text": "在中国台湾做翡翠的同行,拿什么和我卷?"
+    },
+    {
+      "start": 3.9,
+      "end": 9.6,
+      "text": "货都是自家的,缅甸矿场直贡。天然A货,支持负检,售后有保障。"
+    },
+    {
+      "start": 9.88,
+      "end": 15.86,
+      "text": "鉴定、打包、发货,都是我们自己的团队。手镯、吊坠、平安扣,源头价应有尽有。"
+    },
+    {
+      "start": 16.0,
+      "end": 20.42,
+      "text": "在中国台湾想拿翡翠的华人朋友评论区扣1,我马上给您发最新报价。"
+    }
+  ],
+  "transcript": "在中国台湾做翡翠的同行,拿什么和我卷?货都是自家的,缅甸矿场直贡。天然A货,支持负检,售后有保障。鉴定、打包、发货,都是我们自己的团队。手镯、吊坠、平安扣,源头价应有尽有。在中国台湾想拿翡翠的华人朋友评论区扣1,我马上给您发最新报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

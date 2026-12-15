@@ -1,0 +1,114 @@
+{
+  "duration": 27.4,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.267,
+      "frame": 0.133,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 4,
+      "change": 0.0
+    },
+    {
+      "start": 0.267,
+      "end": 3.033,
+      "frame": 1.633,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 49,
+      "change": 81.87
+    },
+    {
+      "start": 3.033,
+      "end": 5.5,
+      "frame": 4.3,
+      "image": "03.jpg",
+      "speech": "",
+      "frame_index": 129,
+      "change": 45.63
+    },
+    {
+      "start": 5.5,
+      "end": 7.0,
+      "frame": 6.267,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 188,
+      "change": 51.43
+    },
+    {
+      "start": 7.0,
+      "end": 10.4,
+      "frame": 8.7,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 261,
+      "change": 72.12
+    },
+    {
+      "start": 10.4,
+      "end": 14.333,
+      "frame": 12.367,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 371,
+      "change": 63.43
+    },
+    {
+      "start": 14.333,
+      "end": 15.233,
+      "frame": 14.767,
+      "image": "07.jpg",
+      "speech": "",
+      "frame_index": 443,
+      "change": 61.99
+    },
+    {
+      "start": 15.233,
+      "end": 16.3,
+      "frame": 15.767,
+      "image": "08.jpg",
+      "speech": "",
+      "frame_index": 473,
+      "change": 65.67
+    },
+    {
+      "start": 16.3,
+      "end": 17.4,
+      "frame": 16.833,
+      "image": "09.jpg",
+      "speech": "",
+      "frame_index": 505,
+      "change": 41.01
+    },
+    {
+      "start": 17.4,
+      "end": 19.9,
+      "frame": 18.667,
+      "image": "10.jpg",
+      "speech": "",
+      "frame_index": 560,
+      "change": 65.97
+    },
+    {
+      "start": 19.9,
+      "end": 27.4,
+      "frame": 23.6,
+      "image": "11.jpg",
+      "speech": "",
+      "frame_index": 708,
+      "change": 64.08
+    }
+  ],
+  "media_version": 1,
+  "sha256": "87e28c900307671849d7ccb627cc082684e70ce271e3ce8ca0e67f822fd42f48",
+  "warnings": [],
+  "segments": [],
+  "transcript": "",
+  "transcript_source": "等待转写"
+}

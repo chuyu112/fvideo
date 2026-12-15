@@ -1,0 +1,103 @@
+{
+  "duration": 25.733,
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.833,
+      "frame": 1.433,
+      "image": "01.jpg",
+      "speech": "新加坡这波翡翠福利藏不住了。锦",
+      "frame_index": 43,
+      "change": 0.0
+    },
+    {
+      "start": 2.833,
+      "end": 6.733,
+      "frame": 4.767,
+      "image": "02.jpg",
+      "speech": "蝉珠宝在新加坡办了个天然翡翠会想展。源",
+      "frame_index": 143,
+      "change": 43.1
+    },
+    {
+      "start": 6.733,
+      "end": 9.267,
+      "frame": 8.0,
+      "image": "03.jpg",
+      "speech": "头直贡,会想福利价直接给。手",
+      "frame_index": 240,
+      "change": 43.25
+    },
+    {
+      "start": 9.267,
+      "end": 11.433,
+      "frame": 10.3,
+      "image": "04.jpg",
+      "speech": "镯1000新币,会想福利价。吊坠",
+      "frame_index": 309,
+      "change": 51.83
+    },
+    {
+      "start": 11.433,
+      "end": 13.867,
+      "frame": 12.633,
+      "image": "05.jpg",
+      "speech": "680新币,福利在加码。见面",
+      "frame_index": 379,
+      "change": 43.12
+    },
+    {
+      "start": 13.867,
+      "end": 16.1,
+      "frame": 14.967,
+      "image": "06.jpg",
+      "speech": "880新币,渐渐有福利。",
+      "frame_index": 449,
+      "change": 50.68
+    },
+    {
+      "start": 16.1,
+      "end": 18.333,
+      "frame": 17.133,
+      "image": "07.jpg",
+      "speech": "全场源头价,福利给到底,优",
+      "frame_index": 514,
+      "change": 58.28
+    },
+    {
+      "start": 18.333,
+      "end": 20.367,
+      "frame": 19.367,
+      "image": "08.jpg",
+      "speech": "惠成益,到场就知道。想",
+      "frame_index": 581,
+      "change": 53.12
+    },
+    {
+      "start": 20.367,
+      "end": 25.733,
+      "frame": 23.067,
+      "image": "09.jpg",
+      "speech": "买翡翠的新加坡华人朋友,评论区抠翡翠,我发你最新涂测和报价。",
+      "frame_index": 692,
+      "change": 43.36
+    }
+  ],
+  "media_version": 1,
+  "sha256": "61e49ae2f2c83a052e3d66d7a3d389f5bdc53d3874883e433d776cab85f3b8cb",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 25.4,
+      "text": "新加坡这波翡翠福利藏不住了。锦蝉珠宝在新加坡办了个天然翡翠会想展。源头直贡,会想福利价直接给。手镯1000新币,会想福利价。吊坠680新币,福利在加码。见面880新币,渐渐有福利。全场源头价,福利给到底,优惠成益,到场就知道。想买翡翠的新加坡华人朋友,评论区抠翡翠,我发你最新涂测和报价。"
+    }
+  ],
+  "transcript": "新加坡这波翡翠福利藏不住了。锦蝉珠宝在新加坡办了个天然翡翠会想展。源头直贡,会想福利价直接给。手镯1000新币,会想福利价。吊坠680新币,福利在加码。见面880新币,渐渐有福利。全场源头价,福利给到底,优惠成益,到场就知道。想买翡翠的新加坡华人朋友,评论区抠翡翠,我发你最新涂测和报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

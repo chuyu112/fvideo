@@ -1,0 +1,154 @@
+{
+  "duration": 19.433,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.733,
+      "frame": 1.367,
+      "image": "01.jpg",
+      "speech": "昨天有一位中国台湾台中的朋友问我,吊",
+      "frame_index": 41,
+      "change": 0.0
+    },
+    {
+      "start": 2.733,
+      "end": 5.4,
+      "frame": 4.0,
+      "image": "02.jpg",
+      "speech": "坠换香签接不接?我说当然接。",
+      "frame_index": 120,
+      "change": 51.81
+    },
+    {
+      "start": 5.4,
+      "end": 7.367,
+      "frame": 6.333,
+      "image": "03.jpg",
+      "speech": "我们锦蝉珠宝,源头直贡,哪",
+      "frame_index": 190,
+      "change": 71.73
+    },
+    {
+      "start": 7.367,
+      "end": 8.967,
+      "frame": 8.167,
+      "image": "04.jpg",
+      "speech": "怕只是换一条挂绳,",
+      "frame_index": 245,
+      "change": 53.28
+    },
+    {
+      "start": 8.967,
+      "end": 10.867,
+      "frame": 9.933,
+      "image": "05.jpg",
+      "speech": "像一个扣头我都能做。",
+      "frame_index": 298,
+      "change": 50.05
+    },
+    {
+      "start": 10.867,
+      "end": 12.033,
+      "frame": 11.433,
+      "image": "06.jpg",
+      "speech": "冰种手镯,满",
+      "frame_index": 343,
+      "change": 50.62
+    },
+    {
+      "start": 12.033,
+      "end": 12.867,
+      "frame": 12.433,
+      "image": "07.jpg",
+      "speech": "粒吊坠,源",
+      "frame_index": 373,
+      "change": 18.81
+    },
+    {
+      "start": 12.867,
+      "end": 14.2,
+      "frame": 13.5,
+      "image": "08.jpg",
+      "speech": "头架,水泥调。只",
+      "frame_index": 405,
+      "change": 50.8
+    },
+    {
+      "start": 14.2,
+      "end": 16.633,
+      "frame": 15.467,
+      "image": "09.jpg",
+      "speech": "要您在中国台湾范围内,",
+      "frame_index": 464,
+      "change": 59.77
+    },
+    {
+      "start": 16.633,
+      "end": 17.233,
+      "frame": 16.933,
+      "image": "10.jpg",
+      "speech": "评论区",
+      "frame_index": 508,
+      "change": 55.29
+    },
+    {
+      "start": 17.233,
+      "end": 17.733,
+      "frame": 17.5,
+      "image": "11.jpg",
+      "speech": "扣1,",
+      "frame_index": 525,
+      "change": 57.43
+    },
+    {
+      "start": 17.733,
+      "end": 17.967,
+      "frame": 17.833,
+      "image": "12.jpg",
+      "speech": "我",
+      "frame_index": 535,
+      "change": 53.3
+    },
+    {
+      "start": 17.967,
+      "end": 19.433,
+      "frame": 18.7,
+      "image": "13.jpg",
+      "speech": "发您最新报价。",
+      "frame_index": 561,
+      "change": 57.88
+    }
+  ],
+  "media_version": 1,
+  "sha256": "69768008e0c3bf326e41720a5f39c001e128aa667bb589c966cd956b692ef9c9",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 4.94,
+      "text": "昨天有一位中国台湾台中的朋友问我,吊坠换香签接不接?我说当然接。"
+    },
+    {
+      "start": 5.4,
+      "end": 10.56,
+      "text": "我们锦蝉珠宝,源头直贡,哪怕只是换一条挂绳,像一个扣头我都能做。"
+    },
+    {
+      "start": 10.82,
+      "end": 14.0,
+      "text": "冰种手镯,满粒吊坠,源头架,水泥调。"
+    },
+    {
+      "start": 14.1,
+      "end": 19.24,
+      "text": "只要您在中国台湾范围内,评论区扣1,我发您最新报价。"
+    }
+  ],
+  "transcript": "昨天有一位中国台湾台中的朋友问我,吊坠换香签接不接?我说当然接。我们锦蝉珠宝,源头直贡,哪怕只是换一条挂绳,像一个扣头我都能做。冰种手镯,满粒吊坠,源头架,水泥调。只要您在中国台湾范围内,评论区扣1,我发您最新报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,108 @@
+{
+  "duration": 15.933,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.233,
+      "frame": 1.067,
+      "image": "01.jpg",
+      "speech": "新加坡昨晚又发生了一件大事,已经开始",
+      "frame_index": 32,
+      "change": 0.0
+    },
+    {
+      "start": 2.233,
+      "end": 4.567,
+      "frame": 3.4,
+      "image": "02.jpg",
+      "speech": "人传人了。第一件是新加坡多了",
+      "frame_index": 102,
+      "change": 42.75
+    },
+    {
+      "start": 4.567,
+      "end": 6.133,
+      "frame": 5.367,
+      "image": "03.jpg",
+      "speech": "个翡翠购物新地标,全",
+      "frame_index": 161,
+      "change": 50.09
+    },
+    {
+      "start": 6.133,
+      "end": 7.767,
+      "frame": 7.0,
+      "image": "04.jpg",
+      "speech": "是行家眼里的硬货。种老",
+      "frame_index": 210,
+      "change": 65.89
+    },
+    {
+      "start": 7.767,
+      "end": 9.233,
+      "frame": 8.5,
+      "image": "05.jpg",
+      "speech": "水族错过难在狱,一",
+      "frame_index": 255,
+      "change": 35.68
+    },
+    {
+      "start": 9.233,
+      "end": 10.633,
+      "frame": 9.933,
+      "image": "06.jpg",
+      "speech": "件也是出厂价,商场买",
+      "frame_index": 298,
+      "change": 19.31
+    },
+    {
+      "start": 10.633,
+      "end": 12.067,
+      "frame": 11.333,
+      "image": "07.jpg",
+      "speech": "一件,这里能买两三件,",
+      "frame_index": 340,
+      "change": 96.27
+    },
+    {
+      "start": 12.067,
+      "end": 14.233,
+      "frame": 13.167,
+      "image": "08.jpg",
+      "speech": "品质吊打商场装柜。想要的朋友,",
+      "frame_index": 395,
+      "change": 50.58
+    },
+    {
+      "start": 14.233,
+      "end": 15.933,
+      "frame": 15.1,
+      "image": "09.jpg",
+      "speech": "不论区扣锦蝉吧。",
+      "frame_index": 453,
+      "change": 54.37
+    }
+  ],
+  "media_version": 1,
+  "sha256": "cf66a128bce34619936523ab5d8d21535d390ee684155b77040fe72f941e89e9",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 7.2,
+      "text": "新加坡昨晚又发生了一件大事,已经开始人传人了。第一件是新加坡多了个翡翠购物新地标,全是行家眼里的硬货。"
+    },
+    {
+      "start": 7.48,
+      "end": 15.54,
+      "text": "种老水族错过难在狱,一件也是出厂价,商场买一件,这里能买两三件,品质吊打商场装柜。想要的朋友,不论区扣锦蝉吧。"
+    }
+  ],
+  "transcript": "新加坡昨晚又发生了一件大事,已经开始人传人了。第一件是新加坡多了个翡翠购物新地标,全是行家眼里的硬货。种老水族错过难在狱,一件也是出厂价,商场买一件,这里能买两三件,品质吊打商场装柜。想要的朋友,不论区扣锦蝉吧。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

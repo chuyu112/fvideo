@@ -1,0 +1,223 @@
+{
+  "duration": 30.862,
+  "width": 576,
+  "height": 1024,
+  "fps": 29.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.828,
+      "frame": 1.897,
+      "image": "01.jpg",
+      "speech": "这几天整个中国台湾一直在传一个地方。",
+      "frame_index": 55,
+      "change": 0.0
+    },
+    {
+      "start": 3.828,
+      "end": 4.966,
+      "frame": 4.448,
+      "image": "02.jpg",
+      "speech": "说",
+      "frame_index": 129,
+      "change": 43.1
+    },
+    {
+      "start": 4.966,
+      "end": 6.793,
+      "frame": 5.862,
+      "image": "03.jpg",
+      "speech": "是中国台湾购物的新",
+      "frame_index": 170,
+      "change": 45.15
+    },
+    {
+      "start": 6.793,
+      "end": 7.069,
+      "frame": 6.931,
+      "image": "04.jpg",
+      "speech": "地标,",
+      "frame_index": 201,
+      "change": 64.38
+    },
+    {
+      "start": 7.069,
+      "end": 7.276,
+      "frame": 7.172,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 208,
+      "change": 57.35
+    },
+    {
+      "start": 7.276,
+      "end": 7.552,
+      "frame": 7.414,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 215,
+      "change": 48.39
+    },
+    {
+      "start": 7.552,
+      "end": 10.0,
+      "frame": 8.759,
+      "image": "07.jpg",
+      "speech": "号称翡翠剑列的蜜雪冰肠。",
+      "frame_index": 254,
+      "change": 56.88
+    },
+    {
+      "start": 10.0,
+      "end": 12.276,
+      "frame": 11.138,
+      "image": "08.jpg",
+      "speech": "你一定不知道,就是这里,",
+      "frame_index": 323,
+      "change": 62.78
+    },
+    {
+      "start": 12.276,
+      "end": 15.172,
+      "frame": 13.69,
+      "image": "09.jpg",
+      "speech": "锦蝉珠宝翡翠源头特价展,",
+      "frame_index": 397,
+      "change": 46.52
+    },
+    {
+      "start": 15.172,
+      "end": 16.655,
+      "frame": 15.966,
+      "image": "10.jpg",
+      "speech": "将近十万条翡",
+      "frame_index": 463,
+      "change": 60.36
+    },
+    {
+      "start": 16.655,
+      "end": 18.0,
+      "frame": 17.31,
+      "image": "11.jpg",
+      "speech": "翠手镯任你选。",
+      "frame_index": 502,
+      "change": 36.67
+    },
+    {
+      "start": 18.0,
+      "end": 19.345,
+      "frame": 18.655,
+      "image": "12.jpg",
+      "speech": "这里买翡翠比",
+      "frame_index": 541,
+      "change": 53.32
+    },
+    {
+      "start": 19.345,
+      "end": 21.276,
+      "frame": 20.345,
+      "image": "13.jpg",
+      "speech": "买菜还便宜。",
+      "frame_index": 590,
+      "change": 49.25
+    },
+    {
+      "start": 21.276,
+      "end": 21.828,
+      "frame": 21.552,
+      "image": "14.jpg",
+      "speech": "工",
+      "frame_index": 625,
+      "change": 46.44
+    },
+    {
+      "start": 21.828,
+      "end": 24.621,
+      "frame": 23.31,
+      "image": "15.jpg",
+      "speech": "厂的价格,商场的品质。",
+      "frame_index": 676,
+      "change": 51.94
+    },
+    {
+      "start": 24.621,
+      "end": 25.276,
+      "frame": 25.0,
+      "image": "16.jpg",
+      "speech": "买",
+      "frame_index": 725,
+      "change": 62.91
+    },
+    {
+      "start": 25.276,
+      "end": 27.655,
+      "frame": 26.517,
+      "image": "17.jpg",
+      "speech": "了差不多十件,五百都不用,",
+      "frame_index": 769,
+      "change": 59.06
+    },
+    {
+      "start": 27.655,
+      "end": 29.276,
+      "frame": 28.448,
+      "image": "18.jpg",
+      "speech": "想知道位置的,打个一。",
+      "frame_index": 825,
+      "change": 56.72
+    },
+    {
+      "start": 29.276,
+      "end": 30.862,
+      "frame": 30.069,
+      "image": "19.jpg",
+      "speech": "好",
+      "frame_index": 872,
+      "change": 32.45
+    }
+  ],
+  "media_version": 1,
+  "sha256": "de83e0852a27c660d6c408637f0492be21284ff078f5f59176bc98e33b8e4ae2",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.82,
+      "end": 3.56,
+      "text": "这几天整个中国台湾一直在传一个地方。"
+    },
+    {
+      "start": 4.48,
+      "end": 9.72,
+      "text": "说是中国台湾购物的新地标,号称翡翠剑列的蜜雪冰肠。"
+    },
+    {
+      "start": 10.02,
+      "end": 17.9,
+      "text": "你一定不知道,就是这里,锦蝉珠宝翡翠源头特价展,将近十万条翡翠手镯任你选。"
+    },
+    {
+      "start": 18.22,
+      "end": 20.8,
+      "text": "这里买翡翠比买菜还便宜。"
+    },
+    {
+      "start": 21.52,
+      "end": 24.16,
+      "text": "工厂的价格,商场的品质。"
+    },
+    {
+      "start": 25.04,
+      "end": 29.24,
+      "text": "买了差不多十件,五百都不用,想知道位置的,打个一。"
+    },
+    {
+      "start": 29.24,
+      "end": 29.74,
+      "text": "好"
+    }
+  ],
+  "transcript": "这几天整个中国台湾一直在传一个地方。说是中国台湾购物的新地标,号称翡翠剑列的蜜雪冰肠。你一定不知道,就是这里,锦蝉珠宝翡翠源头特价展,将近十万条翡翠手镯任你选。这里买翡翠比买菜还便宜。工厂的价格,商场的品质。买了差不多十件,五百都不用,想知道位置的,打个一。好",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

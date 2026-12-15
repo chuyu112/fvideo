@@ -1,0 +1,342 @@
+[
+  {
+    "source_num": "152",
+    "category": "full_tray_array",
+    "sub_type": "独立方格戒指阵列",
+    "title_zh": "黑盘阳绿围镶翡翠蛋面戒指",
+    "jadeite_categories": [
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "阳绿"
+    ],
+    "surface_and_lighting": "黑色哑光绒面软垫方格，柔和柜灯在蛋面聚成圆润高光，银白围镶带细小闪点。",
+    "camera_movement": "50mm斜俯近景，沿方格对角线低速侧滑，焦点停在中排。",
+    "recommended_duration_sec": 2.2,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，50mm斜俯近景。黑色独立方格托盘斜向铺满画面，每格软垫立放一枚翡翠蛋面戒指，圆形与椭圆形自然错落。阳绿蛋面色泽匀净，饱满弧面有清润折光，银白围镶亮点细碎。镜头沿盘面斜向缓滑，焦点停在中排，后方项链陈列柔和虚化。",
+    "t2v_prompt_en": "Vertical 9:16, oblique overhead 50mm close shot. A black tray fills the frame diagonally, with one jadeite cabochon ring upright in each padded square. Round and oval stones vary naturally in size. Vivid even green domes catch soft display light, with fine glints in their silvery halos. Glide slowly across the tray and settle focus on the middle row.",
+    "tags": [
+      "黑色方格",
+      "阳绿蛋面",
+      "银白围镶"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/152_B_满盘阵列_v236.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭新加坡1",
+    "source_video": "新加坡翠友，翡翠福豆连中三元，三颗饱满，学业顺遂，留言看款。#新加坡_#新加坡生活#锦蝉珠宝_#翡翠_#翡翠手镯_#Si-64908beff0da.mp4",
+    "source_ts_sec": 11.46
+  },
+  {
+    "source_num": "153",
+    "category": "full_tray_array",
+    "sub_type": "多色平安扣长柜矩阵",
+    "title_zh": "玻璃长柜三色平安扣满盘",
+    "jadeite_categories": [
+      "平安扣",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "阳绿",
+      "浅紫罗兰",
+      "冰白",
+      "浅青绿"
+    ],
+    "surface_and_lighting": "黑框白底托盘置于玻璃长柜上，柜灯在抛光圆面映出弧形高光，远处展厅人物虚化。",
+    "camera_movement": "35mm低机位斜俯，贴着近侧柜沿缓慢前推。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，35mm低机位斜俯玻璃长柜。黑框白底托盘上，大小自然的翡翠平安扣成排延伸，阳绿、浅紫罗兰、冰白与浅青绿交错，深色短绳顺孔搭在盘面。镜头贴柜沿缓推，前排圆润扣面呈现弧形灯影与通透折光，远处柜台和挑货人影自然虚化。",
+    "t2v_prompt_en": "Vertical 9:16, low oblique 35mm view along a glass counter. Rows of jadeite peace buckles in varied sizes fill a black-rimmed white tray, alternating vivid green, pale lavender, icy white, and pale green. Short dark cords rest across the tray. Push slowly along the counter edge as curved reflections skim the polished discs and distant shoppers soften into blur.",
+    "tags": [
+      "平安扣矩阵",
+      "黑框白盘",
+      "长柜低机位"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/153_B_满盘阵列_v238.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭新加坡1",
+    "source_video": "第一件翡翠想买得轻松一点？从平价款看起，选个平时上班也能戴的颜色。_#新加坡_#新加坡生活_#云南源头_#翡翠展览_#锦-a738d969982a.mp4",
+    "source_ts_sec": 11.13
+  },
+  {
+    "source_num": "154",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "长柜双侧挑选手镯",
+    "title_zh": "满柜翡翠手镯前的双侧挑选",
+    "jadeite_categories": [
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "浅青绿",
+      "白底飘绿",
+      "淡紫罗兰"
+    ],
+    "surface_and_lighting": "连续黑绒槽架与玻璃长柜形成纵深，排灯在手镯弧面映出柔亮点光。",
+    "camera_movement": "35mm柜面中央低位推进，焦点落在前排挑货手部和相邻手镯。",
+    "recommended_duration_sec": 3.0,
+    "applicable_slots": [
+      "middle_volume",
+      "middle_trust"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，35mm沿玻璃长柜中央低位缓推。黑绒槽内大小自然的翡翠手镯逐排竖放，浅青绿、白底飘绿和淡紫罗兰交错。两侧顾客俯身挑选，前景双手轻转一只淡紫翡翠手镯，另侧一截干净纤细的手腕只戴一只浅青翡翠手镯。成排顶灯向远处收束，内弧映出柔亮光点。",
+    "t2v_prompt_en": "Vertical 9:16, low 35mm push down a long glass counter. Pale green, lavender, and icy white jadeite bangles with green patches stand in black velvet slots. Shoppers lean in from both sides. Foreground hands gently turn a lavender bangle while a slender bare wrist opposite wears a single pale green bangle. Overhead lights recede and glint along the polished curves.",
+    "tags": [
+      "多人挑货",
+      "手镯纵深阵列",
+      "前景手部"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/154_D_开盒验真挑货_v239.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "老彭新加坡1",
+    "source_video": "第一件翡翠想买得轻松一点？从平价款看起，选个平时上班也能戴的颜色。_#新加坡_#新加坡生活_#云南源头_#翡翠展览_#锦-a738d969982a.mp4",
+    "source_ts_sec": 17.58
+  },
+  {
+    "source_num": "155",
+    "category": "full_tray_array",
+    "sub_type": "展厅阶梯吊坠阵列",
+    "title_zh": "天窗展厅白绒翡翠吊坠台",
+    "jadeite_categories": [
+      "翡翠吊坠",
+      "翡翠珠链"
+    ],
+    "jadeite_colors": [
+      "浓绿",
+      "浅青绿",
+      "冰白"
+    ],
+    "surface_and_lighting": "白绒斜托与玻璃柜台承接天窗漫射光，翡翠表面水润，细链反光柔和。",
+    "camera_movement": "35mm中近景从展台正前方缓推，焦点落在前排吊坠。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，35mm中近景。天窗漫射光落进多层展厅，玻璃柜上白绒斜托阶梯排开，细链悬着大小错落的浓绿、浅青和冰白翡翠吊坠。左后方浅色衣着的女导购抬手示意展台，镜头缓推至吊坠弧面，背景展牌自然浅景深柔和虚化，画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, medium close 35mm shot in a multilevel showroom with diffuse skylight. Tiered white velvet stands display fine chains with deep green, pale green, and icy white jadeite pendants in varied sizes. A presenter in light clothing gestures from behind left. Push toward the polished pendants as the background display sign falls into soft, unreadable bokeh.",
+    "tags": [
+      "白绒阶梯",
+      "天窗漫射光",
+      "导购示意"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/155_B_满盘阵列_v249.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "Attention_friends_in_Singapore_who_love_jade!_Natural_A-grad-8140fd2d5c65.mp4",
+    "source_ts_sec": 12.95
+  },
+  {
+    "source_num": "156",
+    "category": "full_tray_array",
+    "sub_type": "黑绒斜排混合首饰",
+    "title_zh": "黑绒多盘翡翠镶嵌首饰",
+    "jadeite_categories": [
+      "翡翠手链",
+      "翡翠项链",
+      "翡翠耳坠",
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "浓绿",
+      "浅青绿",
+      "冰白",
+      "蜜黄"
+    ],
+    "surface_and_lighting": "细金边黑绒托盘压暗底色，柔和斜打柜灯照亮通透翡翠和细密银白镶边。",
+    "camera_movement": "50mm斜俯近景，顺主盘长边平稳斜滑，带出相邻托盘。",
+    "recommended_duration_sec": 2.4,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，50mm斜俯近景。细金边黑绒大盘斜贯画面，翡翠蛋面戒指靠后排开，翡翠手链、细链吊坠和成对水滴耳坠依次铺陈。浓绿与浅青翡翠间点缀冰白和蜜黄，柜灯映出通透弧面与细密银白镶边。镜头顺托盘长边缓滑，邻盘链串从画面边缘掠入。",
+    "t2v_prompt_en": "Vertical 9:16, oblique 50mm close shot of a gold-edged black velvet tray. Rows of jadeite cabochon rings sit behind bracelets, fine-chain pendants, and paired teardrop earrings. Deep and pale greens mingle with icy white and honey yellow accents. Soft display lighting reveals translucent domes and fine silvery settings. Glide along the tray as neighboring chains enter at the edges.",
+    "tags": [
+      "黑绒金边",
+      "多品类镶嵌",
+      "水滴耳坠"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/156_B_满盘阵列_v254.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "Hey_brothers_and_sisters_in_Singapore,_the_emerald_parrot_is-9441d0b021c0.mp4",
+    "source_ts_sec": 15.15
+  },
+  {
+    "source_num": "157",
+    "category": "full_tray_array",
+    "sub_type": "白台手镯与雕件组合",
+    "title_zh": "白台双镯与绿翡翠雕牌",
+    "jadeite_categories": [
+      "翡翠手镯",
+      "翡翠吊坠",
+      "翡翠雕刻件"
+    ],
+    "jadeite_colors": [
+      "浓绿",
+      "浅灰绿"
+    ],
+    "surface_and_lighting": "白绒主台与独立白座置于玻璃柜上方，柔和射灯显出浓淡色带、圆弧光泽和浅浮雕层次。",
+    "camera_movement": "50mm三分之四侧视短程缓推，焦点从双镯前缘过渡到前排雕牌。",
+    "recommended_duration_sec": 2.5,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，50mm从侧前方看玻璃柜上的白绒展台。两只浓绿过渡到浅灰绿的翡翠手镯各在白座上竖立，前方平放一大一小两枚绿翡翠吊坠，大件山水雕牌居前。镜头缓推，焦点由手镯弧面移至雕牌起伏，柔和柜灯照出水润折光，柜下白托和远处颈模化为柔焦。",
+    "t2v_prompt_en": "Vertical 9:16, three-quarter 50mm view of a raised white velvet platform on a glass counter. Two upright jadeite bangles grade from rich green to pale gray-green. Two green jadeite pendants lie in front, led by a larger landscape carving. Push gently and shift focus from the polished bangles to the carving's relief under soft cabinet lights.",
+    "tags": [
+      "白绒展台",
+      "双镯竖陈",
+      "山水雕牌"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/157_B_满盘阵列_v256.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "你在专柜花几万买的翡翠，源头原来在这！#新加坡_#新加坡生活_#翡翠#手镯#珠宝-f06ee657e5f1.mp4",
+    "source_ts_sec": 3.8
+  },
+  {
+    "source_num": "158",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "柜台放大镜鉴赏",
+    "title_zh": "白衬衫顾问陪同放大鉴赏",
+    "jadeite_categories": [
+      "翡翠蛋面",
+      "翡翠吊坠",
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "鲜绿",
+      "浅青绿"
+    ],
+    "surface_and_lighting": "黑框白色检视盘与玻璃台面呈现冷白工作光，暖木展柜与顶灯柔焦。",
+    "camera_movement": "50mm肩侧近景小幅前推，焦点聚于金边镜沿和待检蛋面。",
+    "recommended_duration_sec": 2.8,
+    "applicable_slots": [
+      "middle_trust"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，50mm肩侧近景。玻璃柜上黑框白盘散置几枚鲜绿翡翠蛋面，白衬衫深色领带的顾问居中俯身示意，两侧人从画缘探手，右侧轻移金边放大镜察看弧面。镜头短程缓推，焦点落在镜沿与蛋面高光，柜下白托上的翡翠手镯和吊坠隐约可见。",
+    "t2v_prompt_en": "Vertical 9:16, shoulder-level 50mm close shot at a glass counter. Bright green jadeite cabochons rest in a white tray with a black rim. A white-shirted adviser in a dark tie leans in as hands enter from both sides. The right-hand visitor adjusts a gold-rimmed magnifier. Push gently toward the lens rim and polished stone, with jewelry softly visible below.",
+    "tags": [
+      "放大镜",
+      "顾问陪同",
+      "柜台鉴赏"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/158_D_开盒验真挑货_v257.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "你在专柜花几万买的翡翠，源头原来在这！#新加坡_#新加坡生活_#翡翠#手镯#珠宝-f06ee657e5f1.mp4",
+    "source_ts_sec": 6.65
+  },
+  {
+    "source_num": "159",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "曲柜双侧举珠比色",
+    "title_zh": "展厅曲柜前的翡翠珠串比色",
+    "jadeite_categories": [
+      "翡翠珠串",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "冰浅绿",
+      "鲜绿",
+      "浅青绿"
+    ],
+    "surface_and_lighting": "曲面玻璃柜内铺白托，暖铜色弧形楼层与点状顶灯在玻璃上形成柔和倒影。",
+    "camera_movement": "35mm柜角中近景缓推，焦点留在两侧手部与近处柜面。",
+    "recommended_duration_sec": 2.9,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_trust"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，35mm从弧形玻璃柜角缓推。柜内白托排放深浅错落的翡翠吊坠，左侧手指提起冰浅绿翡翠珠串，右侧双手托起鲜绿翡翠珠串，两串向柜心轻移比色。焦点落在珠粒透光与手部细节，后方挑货人群和暖铜色弧形楼层柔和虚化，顶灯在玻璃上流过。",
+    "t2v_prompt_en": "Vertical 9:16, slow 35mm push from the corner of a curved glass counter. White pads hold rows of jadeite pendants. Hands at left lift a pale icy green jadeite strand as hands at right raise a brighter green strand toward the center for comparison. Beads and hands stay sharp while shoppers and curving bronze balconies soften behind them.",
+    "tags": [
+      "柜台互动",
+      "珠串比色",
+      "弧形展厅"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/159_D_开盒验真挑货_v265.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "如果只挑一件平价翡翠，你会选一眼喜欢的颜色，还是每天都能配衣服的款式？_#新加坡_#新加坡生活_#云南源头_#翡翠展览_-c2de08f6a765.mp4",
+    "source_ts_sec": 10.41
+  },
+  {
+    "source_num": "160",
+    "category": "full_tray_array",
+    "sub_type": "双颈模与配套饰品阵列",
+    "title_zh": "弧形展柜浓绿蛋面套系",
+    "jadeite_categories": [
+      "翡翠项链",
+      "翡翠耳饰",
+      "翡翠蛋面戒指",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "浓绿",
+      "冰白"
+    ],
+    "surface_and_lighting": "焦糖色绒面颈模和素面斜托，暖色展灯勾勒弧形金属柜沿，银白镶口呈细亮反光。",
+    "camera_movement": "35mm沿弧形柜缓慢侧移，双颈模居画面中段，前排斜托产生视差。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "opening_visual",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，35mm沿弧形玻璃柜缓慢侧移。两座焦糖色绒面颈模并排，一座披银白花形翡翠项链与浓绿椭圆主坠，另一座陈列成排浓绿蛋面的叠搭套链。近处素面斜托排开翡翠蛋面戒指与长形翡翠吊坠，暖金灯带随弧形柜沿延伸，镶口泛出细亮反光。",
+    "t2v_prompt_en": "Vertical 9:16, slow 35mm lateral glide along a curved glass counter. Two caramel velvet busts display a silvery floral necklace with a deep green oval jadeite drop and layered necklaces set with green cabochons. Plain angled stands in front carry jadeite cabochon rings and elongated pendants. Warm ceiling strips trace the curve as silvery settings catch fine glints.",
+    "tags": [
+      "双颈模",
+      "弧形展柜",
+      "浓绿蛋面套系"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/160_B_满盘阵列_v266.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "如果只挑一件平价翡翠，你会选一眼喜欢的颜色，还是每天都能配衣服的款式？_#新加坡_#新加坡生活_#云南源头_#翡翠展览_-c2de08f6a765.mp4",
+    "source_ts_sec": 16.44
+  },
+  {
+    "source_num": "161",
+    "category": "macro_single",
+    "sub_type": "单戒蛋面与围镶微距",
+    "title_zh": "暖褐槽托阳绿蛋面戒指微距",
+    "jadeite_categories": [
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "阳绿"
+    ],
+    "surface_and_lighting": "暖褐细纹槽托与暖侧聚光，蛋面高光圆润，透明围镶与银白戒臂映出细密闪点。",
+    "camera_movement": "90mm微距斜侧机位短程缓推，焦点稳住中央蛋面前缘和围镶。",
+    "recommended_duration_sec": 2.1,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "竖屏9:16，90mm微距斜侧近景。暖褐细纹托槽中，中央一枚阳绿翡翠蛋面戒指挺立，匀净椭圆高拱蛋面由银白爪托起，透明圆钻围镶与细密戒臂承接暖侧光。镜头短程缓推，圆润高光掠过通透弧面，前后同款戒指沉入柔焦，焦点稳住中央镶口。",
+    "t2v_prompt_en": "Vertical 9:16, oblique 90mm macro. A vivid green jadeite cabochon ring stands in a finely textured warm brown display groove. Silvery prongs hold the even-colored high oval dome above a halo of clear round diamonds and a pavé band. Push in slowly as warm side light travels across the dome and neighboring rings melt into soft focus.",
+    "tags": [
+      "单戒微距",
+      "暖褐槽托",
+      "阳绿围镶"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/161_A_单品微距_v269.jpg",
+    "source_category_raw": "A_单品微距",
+    "source_folder": "张圆圆新加坡1",
+    "source_video": "新加坡的朋友们，云南源头翡翠好货来啦！天然A货翡翠，多种风格随心欣赏，温润雅致，尽显东方韵味！#新加坡_#新加坡生活_#-31f15d338825.mp4",
+    "source_ts_sec": 10.61
+  }
+]

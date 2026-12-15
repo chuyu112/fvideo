@@ -1,0 +1,675 @@
+{
+  "project_id": "0057b58d39734032bc00c9dd583b3ef8",
+  "project_link": "www.flova.tv/project/?id=0057b58d39734032bc00c9dd583b3ef8",
+  "base_sha256": "094fc7ae96e3a5e11ab550d9641de89a919d02d146a0fe07e43670b049cae4fd",
+  "images": {
+    "1": {
+      "resource_id": "25be2c4572594d778b5e571adc7d8ead",
+      "cache_key": "ae2465b47be13eb3f3355e78f5190beb9125cb24e4b932273b65c6e8400f21e6",
+      "sha256": "e6a14e2d08ef3b48554d29b3f7366de2579008616f8fb0ed1dbc66bf15c4162b",
+      "file": "HH03-01.png",
+      "garment_file": "assets_library/garments/taipei_20_3/01_曜石黑重磅绉纱一字船领雕塑长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "2": {
+      "resource_id": "8fa75513a1924fc488ff169b612f11f3",
+      "cache_key": "35844f91bfe371e0ba44f0ed5580305427da028448637b5a128f7c8d1bb7b1ee",
+      "sha256": "fe31caf364d6d4424de9ffd6716a3af8a6fd8c1735eb8ae3107a5ea8b0d4b256",
+      "file": "HH03-02.png",
+      "garment_file": "assets_library/garments/taipei_20_3/02_暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "3": {
+      "resource_id": "8c274615c8e94922b37b20a6255ff296",
+      "cache_key": "5753efbf3a59ea8f5e30b975b7055c747dafd4ad193f0744e8874c09a04b7ede",
+      "sha256": "6d398f42210af75efc603d17f288432bf3da83c6d13cbdfd1c9db5d34e411d3b",
+      "file": "HH03-03.png",
+      "garment_file": "assets_library/garments/taipei_20_3/03_墨翠黑重磅哑光丝绉削肩立领长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "4": {
+      "resource_id": "d88bdd5fc5294916b109d17bfff36c19",
+      "cache_key": "28c0c09259621ee52af29638aa7e372b4c2a4a7b56a08ae5c277b356e69d9901",
+      "sha256": "6abe6b5df7196671e3cf805809705c07052341299462d37bf57f024656264be0",
+      "file": "HH03-04.png",
+      "garment_file": "assets_library/garments/taipei_20_3/04_极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "7": {
+      "resource_id": "637866d864bc4c91bfb74b23787e2707",
+      "cache_key": "6d3e37af17043ae9deb869fbcf22f565fa7161bb6ffbcfd6caca212e0cc6ffe0",
+      "sha256": "8c991e0f9bef5fd719c064328e1f18ae92edc2710c563f5416e2781b47351460",
+      "file": "HH03-07.png",
+      "garment_file": "assets_library/garments/taipei_20_3/07_浅青瓷灰极简挂脖无袖真丝垂坠长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "9": {
+      "resource_id": "8568509a345d4504b7aa895068e87672",
+      "cache_key": "bc566175e99ece3509343e2e81c6b50f88cc224ad850aa2a8237056a3645c0d9",
+      "sha256": "94a4a03d8fae9ccf81a40e853f6f0dcb842d3c6841c8a07e1e4cf6d6deabdcfa",
+      "file": "HH03-09.png",
+      "garment_file": "assets_library/garments/taipei_20_3/09_暖沙金米色真丝亚麻建筑感无袖两件套晚宴装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "11": {
+      "resource_id": "f6184cd437f1446f93aea5c0d94b6c43",
+      "cache_key": "452d71c6b09f596a5e4b56bfc59e56483668a71cb721759adebe929c9f168808",
+      "sha256": "7f1a02518e6703be1bb6021d4d92cf5d656872b4a7c0551964a04435064d57b9",
+      "file": "HH03-11.png",
+      "garment_file": "assets_library/garments/taipei_20_3/11_暖燕麦色双面羊绒极简浴袍系带长款大衣套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "12": {
+      "resource_id": "e6e7dbccf21c4b74ae74670b0d699018",
+      "cache_key": "676fc147e4525065573950394309b792cbc8788d021a986de47d1b3aba535a83",
+      "sha256": "68ea3ede92189abbb90f9e9f487ae91bd569597aaffdf9f2d200572101fb9916",
+      "file": "HH03-12.png",
+      "garment_file": "assets_library/garments/taipei_20_3/12_深炭黑无领建筑感双面羊毛直筒长外套套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "13": {
+      "resource_id": "8dcdc45c79ea42b7b8c3e464291fbef5",
+      "cache_key": "3e7add541a7c5c242a7a353c3f5f04fb20a3e7e5f909b54daba016af941fa2ca",
+      "sha256": "5b5ffdb7606f1b6f58841df67298066929558e6a2d421d7efb1e11d0590db2fd",
+      "file": "HH03-13.png",
+      "garment_file": "assets_library/garments/taipei_20_3/13_浅灰驼色双面羊毛短款立领斗篷式外套套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "14": {
+      "resource_id": "2512964459554dc59b56443ab02d6e3b",
+      "cache_key": "fdc85d76f334cfa3c12d4220b23fadfe9040e7d5e8aea49cacbe0ae60c7ed086",
+      "sha256": "5f224b6b6c046c6e73b9e7b25a07419e4b4d0ca7e4ef436b5410d7b2c619f4c5",
+      "file": "HH03-14.png",
+      "garment_file": "assets_library/garments/taipei_20_3/14_深午夜蓝窄驳领精纺羊毛H型大衣三件套.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "15": {
+      "resource_id": "64dbcff3792b4abaadc066c1daf63ecc",
+      "cache_key": "2289bc6ba1efecb23c1b3461f206051145f19a0c064017917639d8c1798f3b7b",
+      "sha256": "71b115da25c5224de7fa3d0dd17718a6778850c65865f80ab6f56edd32adadf0",
+      "file": "HH03-15.png",
+      "garment_file": "assets_library/garments/taipei_20_3/15_柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "16": {
+      "resource_id": "aa7af2705bac49a7915315eea9cc59b9",
+      "cache_key": "3f74cdadcffc1675140cb76c0b2f5efd60cc404279eb66fb6ded5f8540f2ee92",
+      "sha256": "85781f0aaf8dbc7a0cb065bc3085e2623b1924118b6f40bdafe35618c6bb06ce",
+      "file": "HH03-16.png",
+      "garment_file": "assets_library/garments/taipei_20_3/16_曜石黑重磅高立领防风双面羊绒大衣套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "17": {
+      "resource_id": "b0e6f7206a2b4c408f9dfa1424430e77",
+      "cache_key": "c169ecc6b04a50df35c01155626087c20c45e319caf7d8adc4527dcc603e32d3",
+      "sha256": "5a6a70730a07626cfcd736399a42548b4c6d562d7eefd41f3e9c78463f347a86",
+      "file": "HH03-17.png",
+      "garment_file": "assets_library/garments/taipei_20_3/17_深浓缩咖啡色极简哑光高定长款羽绒大衣套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "19": {
+      "resource_id": "df873da263ea4dbebca4b57235cf0077",
+      "cache_key": "dbba1db3799f526786e2a0c5450a2e86426e4c4ce734cd9d3c2ea468506ebb61",
+      "sha256": "73f088674fa74e77ddef6bd774c44f8e16469f2e683253df48a71fa860f8d991",
+      "file": "HH03-19.png",
+      "garment_file": "assets_library/garments/taipei_20_3/19_霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "5": {
+      "resource_id": "10363b5e80294827a252a98fac55efdc",
+      "cache_key": "18838d958b5f3bc9121419d9589ea111e9f44e6d004d8aef7671a31db557e7a4",
+      "sha256": "923536c357ac70ec6d8e74a56423f9f1023c3574016c3d9945b010fe80ec1566",
+      "file": "HH03-05.png",
+      "garment_file": "assets_library/garments/taipei_20_3/05_深波尔多黑重磅醋酸不对称斜领修身长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "6": {
+      "resource_id": "87b25b64089146a6a41882976948c8e4",
+      "cache_key": "2a859e984d31b86f999a6c135ff6d5a20c85bb3798159d33e8fe85c2ced8d8a8",
+      "sha256": "cf2133a972bdca505798acc77c418a640faf8afc65c612084bb191b550fdf4a4",
+      "file": "HH03-06.png",
+      "garment_file": "assets_library/garments/taipei_20_3/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "8": {
+      "resource_id": "79c71be316ea4a7dabb844029dc6c761",
+      "cache_key": "733b99e3b122b0826a4d6b62317ad3d6c90e7033132ebb7188f2450cef50f583",
+      "sha256": "b628aafef49638a79f23981de814c4ec1d27c0a4c6994edd9c2dc78598a2c9f6",
+      "file": "HH03-08.png",
+      "garment_file": "assets_library/garments/taipei_20_3/08_曜石黑重磅真丝无袖极简V领微开衩晚宴长裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "10": {
+      "resource_id": "1b64cadf1db64b6b8049df02def693f7",
+      "cache_key": "01a40ce255fb0a4bf3178a7dd79851e7783753370f6143df072fdf7ad151d620",
+      "sha256": "88ea7128180e1e6d8df12f810288f14a0d27b798c49c51ca706d54840bb5f7ac",
+      "file": "HH03-10.png",
+      "garment_file": "assets_library/garments/taipei_20_3/10_深午夜蓝轻盈真丝重绉极简斗篷袖长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "18": {
+      "resource_id": "3f1cc6232477400c9f81d36b38ef142b",
+      "cache_key": "2c1a769e9e681f2c4b30b94f45536cf925eecd4e159745afa69733a174b83439",
+      "sha256": "7efe5dfc5bb49dc79f20efb58f3d42bddca597801df06b14db6949e9ad93d9f2",
+      "file": "HH03-18.png",
+      "garment_file": "assets_library/garments/taipei_20_3/18_冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "20": {
+      "resource_id": "d71be80a33e24fecb3e5b045638a7080",
+      "cache_key": "8c972ec3d97f7c34f7763da5affe07744fe7a2b142bc834f5bd7ecd9bc3ca12f",
+      "sha256": "119ea2946645cdc84e002afd050d471666ce5724c24dd6a4a1e0c5d159797a4f",
+      "file": "HH03-20.png",
+      "garment_file": "assets_library/garments/taipei_20_3/20_墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    }
+  },
+  "runs": [
+    {
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "219db51fed944584a00cd69e4d776242",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4c617429e241432f9196341be837ecec",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "665bcdd599414d2f903c1c1be971e978",
+        "773a7214cc364f85af054cb7e16dd788",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "c8d7cda9414a4fe3b70338889c62a3ea",
+      "previews": [],
+      "stream_chat_id": "37a6cf032dfd41d2a348a322fa823b65",
+      "note": "5 款换装图已全部生成成功，规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K**，每款独立一张，未切换模型、未降分辨率。每张均以本轮上传的 `wardrobe_base.png` 为编辑底图（参考图一），并以该编号对应的原纯服装图为参考图二，仅替换四视图上的服装像素。\n\n**HH03-01｜曜石黑重磅绉纱一字船领雕塑长礼服**\n一字船领、结构窄肩、七分袖与及地直筒雕塑裙身，共替换四视图。\n\n**HH03-02｜暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套**\n方领及地长裙 + 同色无领短裁披肩外套，两件分层清楚，取用的是该款最近一次修正后的全暖象牙白版本。\n\n**HH03-03｜墨翠黑重磅哑光丝绉削肩立领长礼服**\n墨翠近黑高立领、连续收窄的完整无袖上身、拖地垂坠直筒裙。\n\n**HH03-04｜极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）**\n无袖极窄哑光丝缎尖领西装 + 同色高腰垂坠阔腿长裤，裤长按参考保留至近地。\n\n**HH03-05｜深波尔多黑重磅醋酸不对称斜领修身长礼服**\n不对称折线锁骨领、窄肩合体、袖止于前臂中段、及地微摆直筒下摆。\n\n各项处理保持一致：左侧半身近景 + 右侧正面/朝右侧面/背面三张全身的四视图排版、头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线均沿用基准；头发（含侧分发束垂在画面右肩前、背部长直发落至原有背部高度）、脸型眉眼唇与豆沙红唇、酒红甲色、深色圆耳钉及银围镶、绿翡翠蛋面项链与戒指、圆形白表盘腕表均按原样保留，戒指与腕表位置未变；旧黑礼服腰间的银色花饰已随换装移除；正、侧、背三张全身从头到脚完整入画，白底脚下留边并有自然落地阴影；画面内无文字、无水印、无编号。\n\n请逐款查看实图，若某款需要调整衣领结构、裙摆/裤脚长度、饰品遮挡处理或四视图一致性，告诉我具体编号即可。",
+      "new_images": {
+        "8fa75513a1924fc488ff169b612f11f3": "Standalone_HH03_02_ivory_gown_jacket_4view_img",
+        "25be2c4572594d778b5e571adc7d8ead": "Standalone_HH03_01_obsidian_gown_4view_img",
+        "8c274615c8e94922b37b20a6255ff296": "Standalone_HH03_03_ink_emerald_gown_4view_img",
+        "d7bc6fd849e4446f9347e9272a0595be": "Standalone_HH03_05_bordeaux_gown_4view_img",
+        "d88bdd5fc5294916b109d17bfff36c19": "Standalone_HH03_04_tuxedo_suit_4view_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "219db51fed944584a00cd69e4d776242",
+        "25be2c4572594d778b5e571adc7d8ead",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4c617429e241432f9196341be837ecec",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "665bcdd599414d2f903c1c1be971e978",
+        "714748b35ed84da4a645a01498a0ba21",
+        "773a7214cc364f85af054cb7e16dd788",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "8c274615c8e94922b37b20a6255ff296",
+        "8fa75513a1924fc488ff169b612f11f3",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "d7bc6fd849e4446f9347e9272a0595be",
+        "d88bdd5fc5294916b109d17bfff36c19",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "37a6cf032dfd41d2a348a322fa823b65",
+      "previews": [],
+      "stream_chat_id": "fb5487a41f784f13b909e56758f81370",
+      "note": "5 款换装图已全部生成成功，规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K（2816×1584）**，每款独立一张，未切换模型、未降分辨率。每张均以本轮上传的 `wardrobe_base.png` 为编辑底图（参考图一），并以该编号对应的原纯服装图为参考图二，只替换四视图上的服装像素。\n\n**HH03-06｜暖象牙白重磅真丝单肩建筑感垂坠长礼服**\n极简单肩结构、平直肩带、前胸无装饰，及地垂坠直筒裙身。\n\n**HH03-07｜浅青瓷灰极简挂脖无袖真丝垂坠长礼服**\n高领挂脖无袖、正面自然垂褶、腰线内收、斜裁加长垂坠裙身。\n\n**HH03-08｜曜石黑重磅真丝无袖极简V领微开衩晚宴长裙**\n无袖窄肩、V 领开度适中、上身平整腰线略收、侧下摆轻微开衩。\n\n**HH03-09｜暖沙金米色真丝亚麻建筑感无袖两件套晚宴装**\n船领公主线收腰无袖上衣 + 同色高腰及地垂坠长裙，两件组合层次清楚。\n\n**HH03-10｜深午夜蓝轻盈真丝重绉极简斗篷袖长礼服**\n圆领延展至船领、肘长斗篷袖悬垂且前臂完全露出，修长直筒裙身。\n\n各项处理保持一致：左侧半身近景 + 右侧正面/朝右侧面/背面三张全身的四视图排版、头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线沿用基准；头发（含侧分发束垂在画面右肩前、背部长直发落到原有背部高度）、脸型眉眼唇与豆沙红唇、酒红甲色、深色圆耳钉及银围镶、绿翡翠蛋面项链与戒指、圆形白表盘腕表均按原样保留，戒指与腕表位置未变；旧黑礼服腰间的银色花饰已随换装移除；正、侧、背三张全身从头到脚完整入画，白底脚下留边并有自然落地阴影；画面内无文字、无水印、无编号。各张均为独立资产，未绑定分镜或时间线。\n\n请逐款查看实图，若某款需要调整领口结构、裙摆长度、饰品遮挡处理或四视图一致性，告诉我具体编号即可。",
+      "new_images": {
+        "637866d864bc4c91bfb74b23787e2707": "Standalone_HH03_07_celadon_halter_outfit_img",
+        "0c785557f8654b769a3260200127b279": "Standalone_HH03_06_ivory_oneshoulder_outfit_img",
+        "5e4e71c756a84b61979eb5b1c1e51c20": "Standalone_HH03_08_obsidian_vneck_outfit_img",
+        "28ac2f8e19f14a86a23dffa044e45b30": "Standalone_HH03_10_navy_cape_sleeve_outfit_img",
+        "8568509a345d4504b7aa895068e87672": "Standalone_HH03_09_sand_twopiece_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0c785557f8654b769a3260200127b279",
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "219db51fed944584a00cd69e4d776242",
+        "25be2c4572594d778b5e571adc7d8ead",
+        "28ac2f8e19f14a86a23dffa044e45b30",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4bb35cbd9e0c43cbb82410e8b845bbec",
+        "4c617429e241432f9196341be837ecec",
+        "5e4e71c756a84b61979eb5b1c1e51c20",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "637866d864bc4c91bfb74b23787e2707",
+        "665bcdd599414d2f903c1c1be971e978",
+        "714748b35ed84da4a645a01498a0ba21",
+        "773a7214cc364f85af054cb7e16dd788",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "8568509a345d4504b7aa895068e87672",
+        "8c274615c8e94922b37b20a6255ff296",
+        "8fa75513a1924fc488ff169b612f11f3",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "d7bc6fd849e4446f9347e9272a0595be",
+        "d88bdd5fc5294916b109d17bfff36c19",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "fb5487a41f784f13b909e56758f81370",
+      "previews": [],
+      "stream_chat_id": "47439dd3eb4341959c44051146405be6",
+      "note": "继续第 3 组换装：沿用本轮新上传的基准图，逐款生成 16:9 横向 2K 的四视图换装图。\n5 款换装图已全部生成成功，规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K（2816×1584）**，每款独立一张，未切换模型、未降低分辨率。每张都以本轮上传的 `wardrobe_base.png` 为编辑底图（参考图一），并以该编号对应的原纯服装图为参考图二，只替换四视图上的服装像素。\n\n**HH03-11｜暖燕麦色双面羊绒极简浴袍系带长款大衣套装**\n暖燕麦米色双面羊绒长款系带大衣（窄肩无垫肩、简约驳领、同色腰带、袖口在腕上收口）＋ 暖象牙白细针距针织半高领内搭 ＋ 深炭灰高腰精纺羊毛长裤，三层层次按款还原。\n\n**HH03-12｜深炭黑无领建筑感双面羊毛直筒长外套套装**\n深炭黑双面羊毛无领中长大衣（V 型前开襟、隐形内嵌门襟、直身 H 型、九分袖）＋ 雾灰细针距羊毛针织半高领 ＋ 极黑高腰直筒羊毛长裤。\n\n**HH03-13｜浅灰驼色双面羊毛短款立领斗篷式外套套装**\n浅灰驼双面羊毛短款结构外套（低立领、隐形前门襟、窄肩微 A 轮廓、七分至八分袖）＋ 深咖美利奴针织上衣 ＋ 暖象牙白高腰阔腿羊毛长裤。\n\n**HH03-14｜深午夜蓝窄驳领精纺羊毛H型大衣三件套**\n深午夜蓝麦尔登羊毛 H 型大衣敞开穿着（窄驳领、腰线微收、嵌线袋）＋ 同色羊绒真丝圆领针织 ＋ 同色高腰阔直筒长裤与细哑光黑小牛皮腰带，三件组合齐全。\n\n**HH03-15｜柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙**\n柔雾米灰双面羊绒中长款翻领大衣（窄驳领、隐形单扣、竖向垂坠、袖口微卷）＋ 纯黑哑光美利奴半高领修身针织中长连衣裙。\n\n各项处理一致：左侧半身近景 + 右侧正面/朝右侧面/背面三张全身的四视图排版、头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线沿用基准；头发（含侧分发束垂在画面右肩前、背部长直发落至原有背部高度并落在衣领外）、脸型眉眼唇与豆沙红唇、酒红甲色、深色圆耳钉及银围镶、绿翡翠蛋面项链与戒指、圆形白表盘腕表均按原款保留，戒指与腕表位置未变；旧黑礼服腰间的银色花饰已随换装移除；正、侧、背三张全身从头到脚完整入画，白底脚下留边并有自然落地阴影；画面内无文字、无水印、无编号。各张均为独立资产，未绑定分镜或时间线。\n\n请逐款查看实图。若某款需要调整叠穿露出的比例、领型结构、下摆/裤脚长度或饰品遮挡处理，告诉我具体编号即可。",
+      "new_images": {
+        "64dbcff3792b4abaadc066c1daf63ecc": "Standalone_HH03_15_misty_greige_outfit_img",
+        "f6184cd437f1446f93aea5c0d94b6c43": "Standalone_HH03_11_oatmeal_coat_outfit_img",
+        "8dcdc45c79ea42b7b8c3e464291fbef5": "Standalone_HH03_13_taupe_camel_cape_outfit_img",
+        "e6e7dbccf21c4b74ae74670b0d699018": "Standalone_HH03_12_charcoal_coat_outfit_img",
+        "2512964459554dc59b56443ab02d6e3b": "Standalone_HH03_14_midnight_navy_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0c785557f8654b769a3260200127b279",
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "219db51fed944584a00cd69e4d776242",
+        "2512964459554dc59b56443ab02d6e3b",
+        "25be2c4572594d778b5e571adc7d8ead",
+        "28ac2f8e19f14a86a23dffa044e45b30",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4a6a55c686414678949be8111dc8df4c",
+        "4bb35cbd9e0c43cbb82410e8b845bbec",
+        "4c617429e241432f9196341be837ecec",
+        "5e4e71c756a84b61979eb5b1c1e51c20",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "637866d864bc4c91bfb74b23787e2707",
+        "64dbcff3792b4abaadc066c1daf63ecc",
+        "665bcdd599414d2f903c1c1be971e978",
+        "714748b35ed84da4a645a01498a0ba21",
+        "773a7214cc364f85af054cb7e16dd788",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "8568509a345d4504b7aa895068e87672",
+        "8c274615c8e94922b37b20a6255ff296",
+        "8dcdc45c79ea42b7b8c3e464291fbef5",
+        "8fa75513a1924fc488ff169b612f11f3",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "d7bc6fd849e4446f9347e9272a0595be",
+        "d88bdd5fc5294916b109d17bfff36c19",
+        "e6e7dbccf21c4b74ae74670b0d699018",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "f6184cd437f1446f93aea5c0d94b6c43",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "47439dd3eb4341959c44051146405be6",
+      "previews": [],
+      "stream_chat_id": "f824255da02c42fea2019994b51b6862",
+      "note": "最后一组 5 款（HH03-16 至 HH03-20）我将沿用同一套局部换装方式：以本轮上传的基准图作为编辑底图，逐款配对应原服装图，只替换四视图服装像素。\n5 款换装图已全部生成成功，规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K（2816×1584）**，每款独立一张，没有切换模型，也没有降低分辨率。每张都以本轮上传的 `wardrobe_base.png` 为编辑底图（参考图一），并以该编号对应的原纯服装图作为参考图二，只替换四视图上的服装像素。\n\n**HH03-16｜曜石黑重磅高立领防风双面羊绒大衣套装**\n极黑重磅拉绒羊毛‑羊绒长款风雪大衣（高漏斗立领、隐形门襟、窄肩、同色腰带）＋ 深炭灰结构感羊绒高领内搭 ＋ 极黑高腰重磅阔腿羊毛长裤。\n\n**HH03-17｜深浓缩咖啡色极简哑光高定长款羽绒大衣套装**\n深咖超哑光技术面料长款羽绒大衣（绗缝收敛不显蓬、高立防风领、同色隐形门襟与哑光腰带）＋ 象牙白结构感羊绒高领 ＋ 同色系高腰直筒羊毛长裤，裤脚完整入画。\n\n**HH03-18｜冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装**\n冷岩灰高克重麦尔登长外套（窄肩、可翻可立的风雪领、双排暗扣做成平整前襟）＋ 霜白细针距羊绒高领 ＋ 极黑高腰烟管羊毛长裤，裤脚完整入画。\n\n**HH03-19｜霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装**\n霜白重磅双面羊毛‑羊绒裹身长外套（高挡风驳领、窄肩无垫肩、平整前襟、同色宽腰带）＋ 暖灰驼羊绒高领 ＋ 同色高腰重磅羊毛长裤。\n\n**HH03-20｜墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装**\n墨黑超哑光防风科技面料长款修身派克（一体式高立领连帽、无毛领、隐形磁吸门襟、内部微收腰、哑光压胶袖口）＋ 深炭黑羊绒高领 ＋ 极黑高腰直筒羊毛长裤；风帽保持放下，原始侧分长发、五官、耳饰与妆容露出于帽外。\n\n各项处理一致：左侧半身近景 + 右侧正面/朝右侧面/背面三张全身的四视图排版、头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线沿用基准；头发（含侧分发束垂在画面右肩前、背部长直发落到原有背部高度并落在衣领与放下的帽子外）、脸型眉眼唇与豆沙红唇、酒红甲色、深色圆耳钉及银围镶、绿翡翠蛋面项链与戒指、圆形白表盘腕表均按原款保留，戒指与腕表位置未变；旧黑礼服腰间的银色花饰已随换装移除；正、侧、背三张全身从头到脚完整入画，白底脚下留边并有自然落地阴影；画面内无文字、无水印、无编号。各张均为独立资产，未绑定分镜或时间线。\n\n请逐款查看实图。若某款需要调整叠穿露出的比例、领型结构、下摆/裤脚长度或饰品遮挡处理，告诉我具体编号即可。",
+      "new_images": {
+        "ebb542375ef84612ae169e4754087685": "Standalone_HH03_20_parka_outfit_img",
+        "aa7af2705bac49a7915315eea9cc59b9": "Standalone_HH03_16_obsidian_hivcoat_outfit_img",
+        "b0e6f7206a2b4c408f9dfa1424430e77": "Standalone_HH03_17_espresso_down_coat_outfit_img",
+        "ca9e74f26fa84e84aef66e114e8085f1": "Standalone_HH03_18_slate_melton_coat_outfit_img",
+        "df873da263ea4dbebca4b57235cf0077": "Standalone_HH03_19_frost_wrap_coat_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        5,
+        6,
+        8,
+        10,
+        18
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "0c785557f8654b769a3260200127b279",
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "219db51fed944584a00cd69e4d776242",
+        "2512964459554dc59b56443ab02d6e3b",
+        "25be2c4572594d778b5e571adc7d8ead",
+        "28ac2f8e19f14a86a23dffa044e45b30",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "38282a0a490745a1a0245448cd640d74",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4a6a55c686414678949be8111dc8df4c",
+        "4bb35cbd9e0c43cbb82410e8b845bbec",
+        "4c617429e241432f9196341be837ecec",
+        "5e4e71c756a84b61979eb5b1c1e51c20",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "637866d864bc4c91bfb74b23787e2707",
+        "64dbcff3792b4abaadc066c1daf63ecc",
+        "665bcdd599414d2f903c1c1be971e978",
+        "714748b35ed84da4a645a01498a0ba21",
+        "773a7214cc364f85af054cb7e16dd788",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "8568509a345d4504b7aa895068e87672",
+        "8c274615c8e94922b37b20a6255ff296",
+        "8dcdc45c79ea42b7b8c3e464291fbef5",
+        "8fa75513a1924fc488ff169b612f11f3",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "aa7af2705bac49a7915315eea9cc59b9",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b0e6f7206a2b4c408f9dfa1424430e77",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "ca9e74f26fa84e84aef66e114e8085f1",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "d7bc6fd849e4446f9347e9272a0595be",
+        "d88bdd5fc5294916b109d17bfff36c19",
+        "df873da263ea4dbebca4b57235cf0077",
+        "e6e7dbccf21c4b74ae74670b0d699018",
+        "ebb542375ef84612ae169e4754087685",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "f6184cd437f1446f93aea5c0d94b6c43",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "f824255da02c42fea2019994b51b6862",
+      "previews": [],
+      "stream_chat_id": "31bb43b73de14e1fbe26d73fef0eea53",
+      "note": "正在按本轮基准图执行这 5 款局部换装，规格为 Seedream 5.5 · ImageToImage · 16:9 横向 2K。\n5 款换装图已全部生成成功，各款的视觉修正均已执行。规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K（2816×1584）**，每款独立一张；未切换模型，未降低分辨率，也未生成视频、分镜、音频或时间线。\n\n**HH03-05｜深波尔多黑重磅醋酸不对称斜领修身长礼服**\n翡翠吊坠与银链已置于酒红折纸斜领之外，左侧大特写与正面全身都能看到完整银链自然 V 形与明亮翠绿圆蛋面、银白钻围；衣领结构与酒红黑颜色保持原设计。\n\n**HH03-06｜暖象牙白重磅真丝单肩建筑感垂坠长礼服**\n四个画面均为无袖：左侧大特写右侧手臂从肩至腕完整露出自然肤色，没有新增白色袖子或手套；唯一宽肩带沿建筑感斜领贴在一侧肩上，腕表、双手姿势与翠绿戒指与基准一致。\n\n**HH03-08｜曜石黑重磅真丝无袖极简V领微开衩晚宴长裙**\n四视图统一为无袖版型，左右肩臂与腕部均为自然皮肤，不再照搬基准黑色长袖；保留克制小 V 领与低侧开衩，翡翠吊坠、戒指与腕表在位。\n\n**HH03-10｜深午夜蓝轻盈真丝重绉极简斗篷袖长礼服**\n第三格已改为正侧面朝画面右方、鼻尖指向右侧、一手自然下垂，其余三格与基准对应；午夜蓝斗篷袖、直筒拖地裙、耳钉、翡翠吊坠与戒指、腕表，以及背后长发长度均保持。\n\n**HH03-18｜冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装**\n正、侧、背三幅全身已补全正常脚部与低跟简洁黑色尖头皮鞋，接地带柔和接触阴影，不再是空裤管悬空；冷岩灰防寒长大衣、霜白高领内搭与修身黑西裤层次完整，长发落在衣服外。\n\n共同处理：以本轮上传的基准图为编辑底图，仅替换四视图服装像素；头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线沿用基准，发型发长、脸型眉眼唇与豆沙红唇、酒红甲色、耳钉、翡翠项链与戒指、白表盘腕表均按原样保留，旧黑礼服腰间银色花饰已移除；正、侧、背全身从头到脚完整入画，脚下留白并有落地阴影，画面无文字、无水印、无编号。各张均为独立资产，未绑定分镜或时间线。\n\n请逐款查看实图，若还需微调（例如吊坠垂落位置、单肩带宽度、侧视角角度或鞋型细节），告诉我具体编号即可。",
+      "new_images": {
+        "3f1cc6232477400c9f81d36b38ef142b": "Standalone_HH03_18_slate_melton_coat_outfit_img",
+        "79c71be316ea4a7dabb844029dc6c761": "Standalone_HH03_08_obsidian_vneck_outfit_img",
+        "1b64cadf1db64b6b8049df02def693f7": "Standalone_HH03_10_navy_cape_sleeve_outfit_img",
+        "10363b5e80294827a252a98fac55efdc": "Standalone_HH03_05_bordeaux_outfit_img",
+        "87b25b64089146a6a41882976948c8e4": "Standalone_HH03_06_ivory_oneshoulder_outfit_img"
+      },
+      "completion_ok": true
+    },
+    {
+      "ids": [
+        20
+      ],
+      "status": "checked",
+      "prior_ids": [
+        "001fa095cbb047f6aa03f090153faeea",
+        "0c785557f8654b769a3260200127b279",
+        "10363b5e80294827a252a98fac55efdc",
+        "107541869f334d3fa1c0f4f867460b1c",
+        "15064babeaa34a6ca10ae100d7d0ac45",
+        "18e46e29c488432b87f6c705458cc3c7",
+        "1b64cadf1db64b6b8049df02def693f7",
+        "219db51fed944584a00cd69e4d776242",
+        "2512964459554dc59b56443ab02d6e3b",
+        "25be2c4572594d778b5e571adc7d8ead",
+        "28ac2f8e19f14a86a23dffa044e45b30",
+        "318bed264e2044a8ad3f4316450a3354",
+        "380fc045b44d420399d45f1fb545ec8e",
+        "38282a0a490745a1a0245448cd640d74",
+        "3b2b73f808f34907a6dac17b245187f2",
+        "3b34857a4628474b82c228791494484b",
+        "3f1cc6232477400c9f81d36b38ef142b",
+        "46d57a0cfc9b4ed49b15887bec3fa3e2",
+        "4a6a55c686414678949be8111dc8df4c",
+        "4bb35cbd9e0c43cbb82410e8b845bbec",
+        "4c617429e241432f9196341be837ecec",
+        "5e4e71c756a84b61979eb5b1c1e51c20",
+        "5fe3ab1c1f6c4d3faec020a3347dab86",
+        "637866d864bc4c91bfb74b23787e2707",
+        "64dbcff3792b4abaadc066c1daf63ecc",
+        "665bcdd599414d2f903c1c1be971e978",
+        "714748b35ed84da4a645a01498a0ba21",
+        "773a7214cc364f85af054cb7e16dd788",
+        "79c71be316ea4a7dabb844029dc6c761",
+        "7f5106239c50484796132493021b9ba8",
+        "802d1e8086de4a22a96ebce7360a3cb4",
+        "8568509a345d4504b7aa895068e87672",
+        "87b25b64089146a6a41882976948c8e4",
+        "8c274615c8e94922b37b20a6255ff296",
+        "8dcdc45c79ea42b7b8c3e464291fbef5",
+        "8fa75513a1924fc488ff169b612f11f3",
+        "94c470f769184c8a8a51965395c87bbc",
+        "9f95019eb3b842189efd0395db25ce9a",
+        "a79aec6f474d46c5b866b5339ebf881b",
+        "aa7af2705bac49a7915315eea9cc59b9",
+        "ab18a471dcff48de99207ae16f26c582",
+        "ac40819829d544fab968aa4e5d49fa33",
+        "b0e6f7206a2b4c408f9dfa1424430e77",
+        "b416c36bad3744b3a553cfca0a3aef77",
+        "baf68597baf74c73a0f009cf14a155f6",
+        "ca9e74f26fa84e84aef66e114e8085f1",
+        "d18fadcbf87e4e2db18904ed908754cc",
+        "d7bc6fd849e4446f9347e9272a0595be",
+        "d88bdd5fc5294916b109d17bfff36c19",
+        "df873da263ea4dbebca4b57235cf0077",
+        "e6e7dbccf21c4b74ae74670b0d699018",
+        "ebb542375ef84612ae169e4754087685",
+        "f41e12037ffc4d2cbf6f4ea80b133980",
+        "f6184cd437f1446f93aea5c0d94b6c43",
+        "fb1024fa481c49f3a1e3a462ca810f85"
+      ],
+      "prior_stream_id": "31bb43b73de14e1fbe26d73fef0eea53",
+      "previews": [],
+      "stream_chat_id": "3e7939a8cf9e4c2fa0d8348d433361d8",
+      "note": "明白，这次只重做 HH03-20 这一款，并严格按您指出的兜帽与长发关系修正。\nHH03-20 已按本轮修正重做完成，规格严格为 **Seedream 5.5 · ImageToImage · 16:9 横向 · 2K（2816×1584）**，仅一张，未切换模型、未降分辨率。\n\n**HH03-20｜墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装**\n\n本轮重点修正的内容：\n- 风帽改为自然放倒在肩后，不再包住头发；\n- 背视格中，深棕红侧分长直发露在放下的兜帽上方，自头顶顺着兜帽表面垂至背部中段，长度与发梢和基准一致，不再变成短发或藏在帽内；\n- 正面全身保持双手轻叠在身前，侧面朝画面右方、手自然下垂；\n- 三层服装层次还原：墨黑超哑光防风科技面料长款修身派克（高立领连帽、无毛领、隐形门襟、内部微收腰）＋ 深炭黑羊绒高领内搭 ＋ 极黑高腰直筒羊毛长裤。\n\n其余部分沿用基准：四视图排版与头部坐标、人物大小、角度、表情、站姿、手势、白底与细分隔线原样保留；发型与发色、脸型眉眼唇与豆沙红唇、酒红甲色、深色圆耳钉及银围镶、绿翡翠蛋面项链与戒指、圆形白表盘腕表均按原款保留，项链坠子垂在衣领之外；旧黑礼服的腰间银色花饰保持移除；正、侧、背全身从头到脚完整入画，脚下留白并有自然落地阴影；画面内无文字、无水印、无编号。该图为独立资产，未绑定分镜或时间线。\n\n请查看实图。若风帽垂落的弧度或背视长发覆盖的比例还需微调，告诉我具体要改的点即可。",
+      "new_images": {
+        "d71be80a33e24fecb3e5b045638a7080": "Standalone_HH03_20_parka_outfit_v2_img"
+      },
+      "completion_ok": true
+    }
+  ],
+  "credits_start": "1169.000000",
+  "credits_latest": "1065.000000",
+  "retired": {
+    "5": {
+      "resource_id": "d7bc6fd849e4446f9347e9272a0595be",
+      "cache_key": "18838d958b5f3bc9121419d9589ea111e9f44e6d004d8aef7671a31db557e7a4",
+      "sha256": "d0b15a19f6a024dc6f047647b84254bb5b74e616969f4b38310c470c0904cb8d",
+      "file": "HH03-05.png",
+      "garment_file": "assets_library/garments/taipei_20_3/05_深波尔多黑重磅醋酸不对称斜领修身长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "6": {
+      "resource_id": "0c785557f8654b769a3260200127b279",
+      "cache_key": "2a859e984d31b86f999a6c135ff6d5a20c85bb3798159d33e8fe85c2ced8d8a8",
+      "sha256": "adc86900d0d64b1c89d595a7c34a8dcfc728d05521195e2d749ed9da187a7a2d",
+      "file": "HH03-06.png",
+      "garment_file": "assets_library/garments/taipei_20_3/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "8": {
+      "resource_id": "5e4e71c756a84b61979eb5b1c1e51c20",
+      "cache_key": "733b99e3b122b0826a4d6b62317ad3d6c90e7033132ebb7188f2450cef50f583",
+      "sha256": "86174f21ed522432ca9abbad2b167a4ad043889d52d88b531b9f00c86a581fbe",
+      "file": "HH03-08.png",
+      "garment_file": "assets_library/garments/taipei_20_3/08_曜石黑重磅真丝无袖极简V领微开衩晚宴长裙.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "10": {
+      "resource_id": "28ac2f8e19f14a86a23dffa044e45b30",
+      "cache_key": "01a40ce255fb0a4bf3178a7dd79851e7783753370f6143df072fdf7ad151d620",
+      "sha256": "25d7379590488c87bca050c4f355ede41d4409f4459840223c4d35362b7e4440",
+      "file": "HH03-10.png",
+      "garment_file": "assets_library/garments/taipei_20_3/10_深午夜蓝轻盈真丝重绉极简斗篷袖长礼服.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "18": {
+      "resource_id": "ca9e74f26fa84e84aef66e114e8085f1",
+      "cache_key": "2c1a769e9e681f2c4b30b94f45536cf925eecd4e159745afa69733a174b83439",
+      "sha256": "c9c778b0e6869009bf5bd39654df96db7977d9440cf343c0574654d2793ee38b",
+      "file": "HH03-18.png",
+      "garment_file": "assets_library/garments/taipei_20_3/18_冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    },
+    "20": {
+      "resource_id": "ebb542375ef84612ae169e4754087685",
+      "cache_key": "8c972ec3d97f7c34f7763da5affe07744fe7a2b142bc834f5bd7ecd9bc3ca12f",
+      "sha256": "5c77d7e8ecba3aa78cc35113df0e1042dabfef3f5abd83228a9175f618c2ff36",
+      "file": "HH03-20.png",
+      "garment_file": "assets_library/garments/taipei_20_3/20_墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装.png",
+      "size": [
+        2816,
+        1584
+      ]
+    }
+  }
+}

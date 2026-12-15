@@ -1,0 +1,112 @@
+{
+  "duration": 24.2,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 4.1,
+      "frame": 2.133,
+      "image": "01.jpg",
+      "speech": "一年比一年难,今年尤其难。像这样的高",
+      "frame_index": 64,
+      "change": 0.0
+    },
+    {
+      "start": 4.1,
+      "end": 5.333,
+      "frame": 4.667,
+      "image": "02.jpg",
+      "speech": "品质翡翠,新加",
+      "frame_index": 140,
+      "change": 60.61
+    },
+    {
+      "start": 5.333,
+      "end": 7.333,
+      "frame": 6.333,
+      "image": "03.jpg",
+      "speech": "坡商场翻倍卖。来",
+      "frame_index": 190,
+      "change": 37.95
+    },
+    {
+      "start": 7.333,
+      "end": 11.367,
+      "frame": 9.367,
+      "image": "04.jpg",
+      "speech": "我们锦蝉珠宝促销巡展,我们按成本价清给大家。",
+      "frame_index": 281,
+      "change": 61.95
+    },
+    {
+      "start": 11.367,
+      "end": 12.733,
+      "frame": 12.033,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 361,
+      "change": 55.14
+    },
+    {
+      "start": 12.733,
+      "end": 15.967,
+      "frame": 14.367,
+      "image": "06.jpg",
+      "speech": "这里买的放心,带的安心,",
+      "frame_index": 431,
+      "change": 54.76
+    },
+    {
+      "start": 15.967,
+      "end": 17.1,
+      "frame": 16.533,
+      "image": "07.jpg",
+      "speech": "全国都可以",
+      "frame_index": 496,
+      "change": 53.39
+    },
+    {
+      "start": 17.1,
+      "end": 18.133,
+      "frame": 17.6,
+      "image": "08.jpg",
+      "speech": "配送。",
+      "frame_index": 528,
+      "change": 37.14
+    },
+    {
+      "start": 18.133,
+      "end": 19.3,
+      "frame": 18.767,
+      "image": "09.jpg",
+      "speech": "如果你也喜欢,",
+      "frame_index": 563,
+      "change": 57.38
+    },
+    {
+      "start": 19.3,
+      "end": 24.2,
+      "frame": 21.7,
+      "image": "10.jpg",
+      "speech": "评论区留言翡翠,我发你新加坡最新图册和报价。",
+      "frame_index": 651,
+      "change": 58.19
+    }
+  ],
+  "media_version": 1,
+  "sha256": "876dfeaa30510fc7b57a87bc75741c79dda9db54981fbe1d84d541f2ff69fb81",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 23.84,
+      "text": "一年比一年难,今年尤其难。像这样的高品质翡翠,新加坡商场翻倍卖。来我们锦蝉珠宝促销巡展,我们按成本价清给大家。这里买的放心,带的安心,全国都可以配送。如果你也喜欢,评论区留言翡翠,我发你新加坡最新图册和报价。"
+    }
+  ],
+  "transcript": "一年比一年难,今年尤其难。像这样的高品质翡翠,新加坡商场翻倍卖。来我们锦蝉珠宝促销巡展,我们按成本价清给大家。这里买的放心,带的安心,全国都可以配送。如果你也喜欢,评论区留言翡翠,我发你新加坡最新图册和报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

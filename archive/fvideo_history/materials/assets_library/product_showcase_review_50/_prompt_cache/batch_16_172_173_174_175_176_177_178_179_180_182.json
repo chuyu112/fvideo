@@ -1,0 +1,367 @@
+[
+  {
+    "source_num": "172",
+    "category": "macro_single",
+    "sub_type": "立槽戒阵中的单戒微距",
+    "title_zh": "阳绿大蛋面围镶戒指",
+    "jadeite_categories": [
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "阳绿",
+      "深翠绿"
+    ],
+    "surface_and_lighting": "深炭灰细绒立槽承托暖金色戒臂，暖色展柜灯在弧面和银白色围镶上形成细小高光。",
+    "camera_movement": "贴近托盘低机位缓推，焦点锁定中央主戒，后排戒指逐渐融入虚焦。",
+    "recommended_duration_sec": 2.2,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，贴近深炭灰细绒立槽低机位微距缓推。前景中央一枚翡翠蛋面戒指占据焦点，饱满阳绿弧面色泽匀净，透出细润内光。银白色透明配石围镶衔接暖金色戒臂，展柜暖光点亮抛光细节。后排深浅绿戒指错落直立，随浅景深柔和化开。",
+    "t2v_prompt_en": "Vertical 9:16, a low macro push along a charcoal velvet ring tray. Focus on one domed, evenly vivid green jadeite cabochon ring in the center foreground. Clear halo stones in silvery settings meet a warm gold band. Cabinet light brings out the inner glow and polished details as staggered green rings soften behind it.",
+    "tags": [
+      "阳绿蛋面",
+      "围镶戒指",
+      "立槽微距"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/172_A_单品微距_v295.jpg",
+    "source_category_raw": "A_单品微距",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Fine_jadeite,_a_timeless_treasure_for_you._#日本#翡翠精品_#翡翠展览_#翡-ef6d1a53ddb9.mp4",
+    "source_ts_sec": 12.74
+  },
+  {
+    "source_num": "173",
+    "category": "unboxing_verify_crowd",
+    "sub_type": "玻璃长柜多人挑货",
+    "title_zh": "并排俯看长柜冰透手镯",
+    "jadeite_categories": [
+      "翡翠手镯",
+      "翡翠吊坠",
+      "翡翠蛋面戒指"
+    ],
+    "jadeite_colors": [
+      "淡蓝绿",
+      "冰白",
+      "翠绿"
+    ],
+    "surface_and_lighting": "金属包边玻璃长柜内铺白色托盘，暖色顶灯映出柔和玻璃反光。",
+    "camera_movement": "沿玻璃柜边做平稳短滑移，保留近处手势与远处顾客的对角纵深。",
+    "recommended_duration_sec": 3.0,
+    "applicable_slots": [
+      "middle_trust",
+      "middle_volume"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35毫米镜头沿玻璃长柜斜向缓滑。数位女客并排俯身，近处手指隔着玻璃轻指一只淡蓝绿翡翠手镯，邻座目光随之落向白托盘。成排冰透手镯间排有翠绿翡翠吊坠和戒指，暖色顶灯映亮柜沿。柜后招牌自然浅景深柔和虚化、画面无任何可辨认文字。",
+    "t2v_prompt_en": "Vertical 9:16, a gentle 35mm glide along a diagonal glass counter. Women lean in side by side as one points through the glass to a pale blue green jadeite bangle. White trays hold rows of translucent bangles, green pendants, and rings. Ceiling lights reflect softly, and shallow focus turns rear signage into indistinct shapes.",
+    "tags": [
+      "多人挑货",
+      "玻璃长柜",
+      "高冰手镯"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/173_D_开盒验真挑货_v296.jpg",
+    "source_category_raw": "D_开盒验真挑货",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Fine_jadeite,_a_timeless_treasure_for_you._#日本_#翡翠精品_#翡翠展览_#-0a4033caac0b.mp4",
+    "source_ts_sec": 2.5
+  },
+  {
+    "source_num": "174",
+    "category": "full_tray_array",
+    "sub_type": "暖木边黑绒镶嵌套装",
+    "title_zh": "满绿与黄翡的围镶陈列",
+    "jadeite_categories": [
+      "翡翠蛋面戒指",
+      "翡翠吊坠",
+      "翡翠镶嵌手链",
+      "翡翠镶嵌手环"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "蜜黄",
+      "淡紫",
+      "冰白"
+    ],
+    "surface_and_lighting": "暖木边托盘内铺黑色横槽绒布，暖柜灯掠过透明配石与金银色镶边，后沿绿叶柔化。",
+    "camera_movement": "斜俯近景从前排横链缓推至中央翠绿与蜜黄蛋面。",
+    "recommended_duration_sec": 2.6,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50毫米斜俯近景掠过暖木边黑绒托盘，从前排横列的满绿围镶手链缓推至中央。翠绿与蜜黄翡翠蛋面戒指错落立于横槽，冰白和淡紫翡翠吊坠穿插其间，后排弧形镶嵌手环旁露出一枝绿叶。暖柜灯让抛光弧面、透明配石和金银色镶边依次泛光。",
+    "t2v_prompt_en": "Vertical 9:16, a 50mm oblique push across a wood framed black velvet tray. Move from rows of green jadeite halo bracelets toward vivid green and honey yellow cabochon rings. Icy white and pale lavender pendants sit between them. Warm display light glints across polished domes and metal settings, with a leafy sprig behind an upright set bracelet.",
+    "tags": [
+      "黄翡蛋面",
+      "满绿手链",
+      "黑绒镶嵌阵列"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/174_B_满盘阵列_v297.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Fine_jadeite,_a_timeless_treasure_for_you._#日本_#翡翠精品_#翡翠展览_#-0a4033caac0b.mp4",
+    "source_ts_sec": 4.38
+  },
+  {
+    "source_num": "175",
+    "category": "hand_body_wearing",
+    "sub_type": "指尖托链展示",
+    "title_zh": "阳绿顶珠与粉紫蛋面吊坠",
+    "jadeite_categories": [
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "阳绿",
+      "粉紫",
+      "淡蓝紫"
+    ],
+    "surface_and_lighting": "柔粉肤色与透粉甲面衬托银白色细链及透明配石，柔亮侧光映出粉紫弧面的润泽。",
+    "camera_movement": "微距轻推，手指微倾带动吊坠轻摆后回稳，焦点跟随粉紫主石。",
+    "recommended_duration_sec": 2.4,
+    "applicable_slots": [
+      "middle_wear",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏微距，纤长手指横向舒展，透粉甲面映着柔亮侧光。银白色细链搭过指面，中央翡翠吊坠以上方阳绿小蛋面连接下方饱满粉紫椭圆蛋面，两颗弧面各有透明配石围镶。指尖微倾，吊坠轻摆回稳，镜头轻推后停在冰透主石，深色背景柔和虚化。",
+    "t2v_prompt_en": "Vertical 9:16 macro of slender fingers with sheer pink nails supporting a fine silvery chain. The jadeite pendant pairs a small vivid green cabochon above a plump lavender pink oval, both framed by clear stones. A slight tilt lets it sway and settle as the camera eases closer, softly blurring the dark background.",
+    "tags": [
+      "手部局部",
+      "双色蛋面",
+      "指尖托链"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/175_C_真人实戴_v298.jpg",
+    "source_category_raw": "C_真人实戴",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Fine_jadeite,_a_timeless_treasure_for_you._#日本_#翡翠精品_#翡翠展览_#-0a4033caac0b.mp4",
+    "source_ts_sec": 6.25
+  },
+  {
+    "source_num": "176",
+    "category": "full_tray_array",
+    "sub_type": "混品挂件满盘与后排立镯",
+    "title_zh": "黑绒挂件矩阵与多色立镯",
+    "jadeite_categories": [
+      "平安扣",
+      "翡翠吊坠",
+      "翡翠佛公吊坠",
+      "翡翠手镯",
+      "翡翠镶嵌手链"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "紫罗兰",
+      "冰白",
+      "晴水绿",
+      "橙黄"
+    ],
+    "surface_and_lighting": "主盘为平铺黑绒，后方设黑色立镯卡槽与浅色展盘，明亮柔和的柜灯强调透色。",
+    "camera_movement": "较高机位斜俯，沿主盘长轴缓滑，从前排雕件带向后排立镯。",
+    "recommended_duration_sec": 2.8,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35毫米斜俯缓滑。前景黑绒大盘排满大小错落的翡翠吊坠，紫罗兰平安扣垂着深色细绳，满绿佛公、方牌和冰白挂件分布两侧，细长围镶手链横过中线。后排黑色卡槽立起绿、冰白与淡紫翡翠手镯，明亮柜灯透过弧面，照出层次与细小反光。",
+    "t2v_prompt_en": "Vertical 9:16, a gentle oblique 35mm glide over a dense black velvet tray. Lavender jadeite discs on dark cords sit among vivid green Buddha pendants, plaques, and icy white carvings. A slim set bracelet crosses the middle. Upright green, icy white, and lavender bangles fill the rear slots, catching soft cabinet light.",
+    "tags": [
+      "紫罗兰平安扣",
+      "翡翠佛公",
+      "挂件立镯组合"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/176_B_满盘阵列_v299.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "张圆圆日本1",
+    "source_video": "Fine_jadeite,_a_timeless_treasure_for_you._#日本_#翡翠精品_#翡翠展览_#-0a4033caac0b.mp4",
+    "source_ts_sec": 8.12
+  },
+  {
+    "source_num": "177",
+    "category": "full_tray_array",
+    "sub_type": "黑绒槽雕件阵列近景",
+    "title_zh": "满绿无事牌与冰透叶形雕件",
+    "jadeite_categories": [
+      "翡翠无事牌",
+      "翡翠叶形吊坠",
+      "翡翠豆荚吊坠",
+      "翡翠如意吊坠",
+      "翡翠蛋面戒指",
+      "翡翠珠链"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "冰白",
+      "烟灰",
+      "晴水绿",
+      "蜜黄"
+    ],
+    "surface_and_lighting": "哑黑绒槽吸光，窄幅柔侧光沿冰透雕件的叶脉、案头陈列的银白色扣头与金色戒托游移。",
+    "camera_movement": "50毫米斜俯沿对角线横移，由绿牌滑向叶形雕件和盘角珠链。",
+    "recommended_duration_sec": 2.5,
+    "applicable_slots": [
+      "middle_volume",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50毫米斜俯近景沿哑黑绒槽缓慢横移。满绿长方翡翠无事牌与弧缘绿牌分列上半部，冰透叶形、豆荚和如意翡翠吊坠错落向下，蜜黄翡翠蛋面戒指点亮右上角。柔侧光沿叶脉和银白色扣头游移，盘角一截多色翡翠珠链泛起细亮反光。",
+    "t2v_prompt_en": "Vertical 9:16, an oblique 50mm slide along matte black velvet rows. Vivid green jadeite plaques sit above translucent leaf, pea pod, and ruyi pendants. A honey yellow cabochon ring catches the light at upper right. Soft sidelight traces carved leaf veins and silvery bails, then catches a multicolored jadeite bead chain near the tray edge.",
+    "tags": [
+      "满绿无事牌",
+      "冰透雕件",
+      "黑绒槽"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/177_B_满盘阵列_x08.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾2",
+    "source_video": "台湾的姐姐们，日常佩戴翡翠，不用选太贵！小巧挂件低调耐看，通勤百搭，想看留言。_#台灣_#台灣生活_#翡翠_#翡翠手鐲_-62b5ec771ced.mp4",
+    "source_ts_sec": 5.81
+  },
+  {
+    "source_num": "178",
+    "category": "full_tray_array",
+    "sub_type": "大型展台多盘拼接全景",
+    "title_zh": "多盘手镯与珠链大展台",
+    "jadeite_categories": [
+      "翡翠手镯",
+      "翡翠珠链",
+      "翡翠圆珠手串",
+      "平安扣",
+      "翡翠吊坠"
+    ],
+    "jadeite_colors": [
+      "满绿",
+      "冰白",
+      "晴水绿",
+      "淡紫",
+      "淡黄"
+    ],
+    "surface_and_lighting": "黑绒与白衬展盘拼接在暖木和金色边框之间，背景暖金玻璃柜均匀发光。",
+    "camera_movement": "35毫米较高机位沿展台长轴缓推，保留成片托盘与远端柜列。",
+    "recommended_duration_sec": 3.0,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35毫米高位斜俯沿长展台缓推。黑绒与白衬托盘连续拼接，近处金边盘平码淡绿与冰白圆珠手串，左侧满绿翡翠珠链成列，中央翡翠手镯按圈径排成网格。远处平安扣、绿牌和雕件交替铺开，暖金玻璃柜沿背景延伸，均匀柔光映出货品的润泽。",
+    "t2v_prompt_en": "Vertical 9:16, a high oblique 35mm push down a long showroom table. Gold rimmed trays of pale bead bracelets fill the foreground, vivid green jadeite strands line the left, and bangles form grids through the center. Circular discs, green plaques, and carvings extend toward warmly lit glass cabinets, with soft light bringing out their translucency.",
+    "tags": [
+      "多盘拼接",
+      "手镯网格",
+      "满绿珠链"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/178_B_满盘阵列_x09.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾2",
+    "source_video": "台湾的姐姐们，日常佩戴翡翠，不用选太贵！小巧挂件低调耐看，通勤百搭，想看留言。_#台灣_#台灣生活_#翡翠_#翡翠手鐲_-62b5ec771ced.mp4",
+    "source_ts_sec": 9.46
+  },
+  {
+    "source_num": "179",
+    "category": "full_tray_array",
+    "sub_type": "高冰翡翠手镯立卧组合",
+    "title_zh": "黑底晴水与白冰飘花手镯",
+    "jadeite_categories": [
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "晴水蓝绿",
+      "冰白",
+      "阳绿",
+      "淡黄"
+    ],
+    "surface_and_lighting": "深色哑光台面配阶梯黑座，柔和侧光沿抛光镯圈勾出细亮反射，背景绿植虚化。",
+    "camera_movement": "低位贴台缓滑并微推，让前景卧镯与后排立镯形成自然视差。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，50毫米低位贴着深色哑光台面缓滑。近处数只翡翠手镯按自然圈径卧放，晴水蓝绿与冰白间点缀淡黄，部分镯身透出团簇状绿飘花。后排阳绿渐入冰白的翡翠手镯立在阶梯黑座上，柔和侧光描出冰透环口，虚化绿植衬出前后层次。",
+    "t2v_prompt_en": "Vertical 9:16, a low 50mm glide across a dark matte display. Translucent blue green and icy white jadeite bangles lie flat in varied sizes, with soft green mottling and a pale yellow accent. Upright bangles shade from vivid green to icy white on stepped black stands. Soft sidelight defines their contours against blurred foliage.",
+    "tags": [
+      "立卧组合",
+      "白冰飘花",
+      "晴水手镯"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/179_B_满盘阵列_x11.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾2",
+    "source_video": "台湾的朋友们，云南源头翡翠来啦！天然A货翡翠，手镯挂件款式丰富，每一件都值得细细欣赏！#台湾_#翡翠_#珠宝#珠宝供货_-edfa9cf4e949.mp4",
+    "source_ts_sec": 9.5
+  },
+  {
+    "source_num": "180",
+    "category": "full_tray_array",
+    "sub_type": "玻璃长柜白盘金链阵列",
+    "title_zh": "白托盘成排金链无事牌",
+    "jadeite_categories": [
+      "翡翠无事牌",
+      "翡翠蛋面吊坠",
+      "翡翠项链",
+      "翡翠手镯"
+    ],
+    "jadeite_colors": [
+      "淡晴水绿",
+      "冰白",
+      "浅紫",
+      "翠绿"
+    ],
+    "surface_and_lighting": "金属包边玻璃长柜内铺亮白软衬，均匀柜灯在玻璃与金色细链上留下轻柔映光。",
+    "camera_movement": "沿柜边斜俯缓推，从近处链条和长方牌滑向后排蛋面。",
+    "recommended_duration_sec": 2.7,
+    "applicable_slots": [
+      "middle_volume",
+      "ending_catalog"
+    ],
+    "t2v_prompt_zh": "9:16竖屏，35毫米镜头隔着玻璃斜俯，沿金色柜框平稳前推。近处白衬托盘上，金色细链舒展成排，垂接浅晴水、冰白和浅紫翡翠无事牌，间隔点缀椭圆翡翠蛋面吊坠。后排小件向远端延伸，底端掠过手镯格，明亮柜灯映出柔和玻璃反射与翡翠通透边缘。",
+    "t2v_prompt_en": "Vertical 9:16, an oblique 35mm push along the gold toned frame of a glass cabinet. Fine gold chains loop across white padded trays, holding pale celadon, icy white, and lavender jadeite plaques interspersed with oval cabochon pendants. A bangle compartment grazes the lower frame as bright display lighting creates soft reflections on glass.",
+    "tags": [
+      "金链无事牌",
+      "白衬托盘",
+      "玻璃柜陈列"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/180_B_满盘阵列_x14.jpg",
+    "source_category_raw": "B_满盘阵列",
+    "source_folder": "老彭台湾2",
+    "source_video": "幸运的你才能刷到！还在考虑专柜的天价翡翠？#台湾#台湾生活#台湾翡翠#手镯#珠宝-d032c2dc8ea8.mp4",
+    "source_ts_sec": 7.48
+  },
+  {
+    "source_num": "182",
+    "category": "macro_single",
+    "sub_type": "暗调蓝水四件套手镯主焦",
+    "title_zh": "暖暗绒盘里的蓝水翡翠四件套",
+    "jadeite_categories": [
+      "翡翠手镯",
+      "平安扣",
+      "翡翠蛋面戒指",
+      "翡翠福瓜吊坠"
+    ],
+    "jadeite_colors": [
+      "蓝水",
+      "青蓝灰",
+      "阳绿"
+    ],
+    "surface_and_lighting": "深灰细绒浅盘置于暗背景中，右上暖点光成散景，定向柔光在翡翠上拉出细亮反射。",
+    "camera_movement": "微距斜俯缓推，焦点落在左后方蓝水手镯近缘，四件主货同框。",
+    "recommended_duration_sec": 2.5,
+    "applicable_slots": [
+      "opening_visual",
+      "middle_macro"
+    ],
+    "t2v_prompt_zh": "9:16竖屏微距斜俯，镜头向深灰细绒浅盘缓推。左后方蓝水翡翠手镯占主位，青蓝弧面透出柔亮光带。近处蓝水平安扣穿短黑绳，左前阳绿翡翠蛋面戒指围着透明配石，右侧卧放银白色镶嵌的蓝水翡翠福瓜吊坠。右上暖光化成圆形散景，焦点停在镯缘。",
+    "t2v_prompt_en": "Vertical 9:16, an oblique macro push into a charcoal velvet tray. A blue jadeite bangle dominates the left rear, its polished rim catching a broad reflection. In front sit a jadeite disc on a short black cord and a vivid green halo ring. A blue melon pendant rests at right beneath warm circular bokeh.",
+    "tags": [
+      "蓝水手镯",
+      "翡翠四件套",
+      "暖暗微距"
+    ],
+    "source_image": "assets_library/product_showcase_review_50/182_A_单品微距_x28.jpg",
+    "source_category_raw": "A_单品微距",
+    "source_folder": "老彭台湾1",
+    "source_video": "住在台湾爱翡翠的朋友，云南源头好货天然_A_货翡翠，各式各样手镯、特色挂件、百搭吊坠，款式丰富任你挑选。#台灣_#翡翠精-9cce61009f8d.mp4",
+    "source_ts_sec": 6.7
+  }
+]

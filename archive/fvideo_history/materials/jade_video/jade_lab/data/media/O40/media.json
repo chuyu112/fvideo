@@ -1,0 +1,109 @@
+{
+  "duration": 21.6,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.2,
+      "frame": 0.6,
+      "image": "01.jpg",
+      "speech": "昨天已经有近50位",
+      "frame_index": 18,
+      "change": 0.0
+    },
+    {
+      "start": 1.2,
+      "end": 3.967,
+      "frame": 2.6,
+      "image": "02.jpg",
+      "speech": "台湾老板收到我们的货,都说后悔",
+      "frame_index": 78,
+      "change": 42.54
+    },
+    {
+      "start": 3.967,
+      "end": 4.633,
+      "frame": 4.3,
+      "image": "03.jpg",
+      "speech": "了,后",
+      "frame_index": 129,
+      "change": 36.13
+    },
+    {
+      "start": 4.633,
+      "end": 6.467,
+      "frame": 5.533,
+      "image": "04.jpg",
+      "speech": "悔没有早点刷到我们。",
+      "frame_index": 166,
+      "change": 39.75
+    },
+    {
+      "start": 6.467,
+      "end": 11.333,
+      "frame": 8.933,
+      "image": "05.jpg",
+      "speech": "因为我们是云南少有的翡翠源头工厂,但我们这儿全部退下了,还不到台",
+      "frame_index": 268,
+      "change": 62.97
+    },
+    {
+      "start": 11.333,
+      "end": 13.533,
+      "frame": 12.433,
+      "image": "06.jpg",
+      "speech": "湾当地的商品之一。在",
+      "frame_index": 373,
+      "change": 66.42
+    },
+    {
+      "start": 13.533,
+      "end": 14.867,
+      "frame": 14.2,
+      "image": "07.jpg",
+      "speech": "中国台湾,不需要飞",
+      "frame_index": 426,
+      "change": 48.63
+    },
+    {
+      "start": 14.867,
+      "end": 21.6,
+      "frame": 18.233,
+      "image": "08.jpg",
+      "speech": "到云南也能买到我们的翡翠。如果你近期正好在找翡翠,前论区回复翡翠给您发最新图册。",
+      "frame_index": 547,
+      "change": 47.96
+    }
+  ],
+  "media_version": 1,
+  "sha256": "4e774464af3e048611e8a45f1ff18b8c12e5a88acfa8dbbb1f3b77f7886f5e4c",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.02,
+      "text": "昨天已经有近50位台湾老板收到我们的货,都说后悔了,后悔没有早点刷到我们。"
+    },
+    {
+      "start": 6.34,
+      "end": 12.86,
+      "text": "因为我们是云南少有的翡翠源头工厂,但我们这儿全部退下了,还不到台湾当地的商品之一。"
+    },
+    {
+      "start": 13.22,
+      "end": 16.64,
+      "text": "在中国台湾,不需要飞到云南也能买到我们的翡翠。"
+    },
+    {
+      "start": 16.98,
+      "end": 21.28,
+      "text": "如果你近期正好在找翡翠,前论区回复翡翠给您发最新图册。"
+    }
+  ],
+  "transcript": "昨天已经有近50位台湾老板收到我们的货,都说后悔了,后悔没有早点刷到我们。因为我们是云南少有的翡翠源头工厂,但我们这儿全部退下了,还不到台湾当地的商品之一。在中国台湾,不需要飞到云南也能买到我们的翡翠。如果你近期正好在找翡翠,前论区回复翡翠给您发最新图册。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

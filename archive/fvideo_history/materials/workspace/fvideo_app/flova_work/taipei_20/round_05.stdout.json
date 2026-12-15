@@ -1,0 +1,74 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "777b0b094c019860ee4fed699158d095",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [],
+        "contents": [
+          {
+            "text": "我会按你指定的参数，继续生成第 17–20 套的独立服装单图，前 16 套保持不变。",
+            "type": "text"
+          }
+        ],
+        "message_id": "eed52ae11ddf4d96a537a922c9d207ee"
+      },
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "f9192e2903db4578bc9f58e6a3646e64",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/a11a2620796fbaffa44f9a6024fcc50d350bf9d8c6df58f1328dc2eb00646582_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "390df339eedf405d989f8fdbd5443601",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/4f162520317e5154a25526cfd88728c59747c66508d0c42999c4e1268fc530e2_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "0333d6efdd4d4d4097a715c0873b1abb",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/39ed045bca2162d4e1203f19f0afc60d742ccc22911910e494f054078ac1c775_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "6dbe539122ef4b9d9450c13f65d69e0a",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/1ebe88d27cca18f53bfb21cf6ac4fced8d002b523f22e39431df376d7d59a6ff_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "第 17–20 套服装的独立单图已全部生成完成，前十六套图片保持不变。\n\n**生成结果清单**\n\n| 编号 | 资产名 | resource_id |\n|---|---|---|\n| 17 | Standalone_outfit17_img | f9192e2903db4578bc9f58e6a3646e64 |\n| 18 | Standalone_outfit18_img | 390df339eedf405d989f8fdbd5443601 |\n| 19 | Standalone_outfit19_img | 0333d6efdd4d4d4097a715c0873b1abb |\n| 20 | Standalone_outfit20_img | 6dbe539122ef4b9d9450c13f65d69e0a |\n\n四张均使用 Seedream 5.5（TextToImage）、3:4 竖版全身单图、2K 分辨率，各自按上表名称命名；提示词按你提供的英文原文逐字使用，未合并、未删减任何服装细节。本轮仅生成这 4 张静态服装图片，没有创建分镜、没有生成视频或音频、没有装配时间线，也没有导出。\n\n请核对每套的领型、收腰位置与下装垂感，尤其是第 17 套伞裙的克制量感与第 20 套双面羊毛的挺括度。若某套需要单独微调，告诉我对应编号与具体方向，我再重做那一张。",
+            "type": "text"
+          }
+        ],
+        "message_id": "8893aeac5f9641c4b248fc133c80d05f"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id 915e8b993b89430798f2625d109de6e8",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id 915e8b993b89430798f2625d109de6e8",
+    "status": "completed",
+    "stream_chat_id": "915e8b993b89430798f2625d109de6e8",
+    "terminal": true
+  },
+  "_notice": {
+    "update": {
+      "current": "v0.0.10",
+      "latest": "v0.0.17",
+      "message": "A new Flova CLI and Skill version is available.",
+      "command": "flova update"
+    }
+  }
+}

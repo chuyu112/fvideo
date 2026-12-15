@@ -1,0 +1,126 @@
+{
+  "duration": 18.1,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.267,
+      "frame": 0.133,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 4,
+      "change": 0.0
+    },
+    {
+      "start": 0.267,
+      "end": 0.567,
+      "frame": 0.4,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 12,
+      "change": 66.62
+    },
+    {
+      "start": 0.567,
+      "end": 3.533,
+      "frame": 2.033,
+      "image": "03.jpg",
+      "speech": "新加坡的哥哥姐姐,锦传珠宝天",
+      "frame_index": 61,
+      "change": 36.19
+    },
+    {
+      "start": 3.533,
+      "end": 4.8,
+      "frame": 4.167,
+      "image": "04.jpg",
+      "speech": "然翡翠惠购购展",
+      "frame_index": 125,
+      "change": 49.7
+    },
+    {
+      "start": 4.8,
+      "end": 9.067,
+      "frame": 6.967,
+      "image": "05.jpg",
+      "speech": "来了。百万的翡翠瑰宝一件也是批发价。",
+      "frame_index": 209,
+      "change": 30.43
+    },
+    {
+      "start": 9.067,
+      "end": 10.3,
+      "frame": 9.667,
+      "image": "06.jpg",
+      "speech": "从几千到几",
+      "frame_index": 290,
+      "change": 36.83
+    },
+    {
+      "start": 10.3,
+      "end": 13.0,
+      "frame": 11.667,
+      "image": "07.jpg",
+      "speech": "万的翡翠都有。",
+      "frame_index": 350,
+      "change": 25.76
+    },
+    {
+      "start": 13.0,
+      "end": 14.867,
+      "frame": 13.933,
+      "image": "08.jpg",
+      "speech": "叫上朋友一起来吧。",
+      "frame_index": 418,
+      "change": 42.21
+    },
+    {
+      "start": 14.867,
+      "end": 15.1,
+      "frame": 15.0,
+      "image": "09.jpg",
+      "speech": "",
+      "frame_index": 450,
+      "change": 44.89
+    },
+    {
+      "start": 15.1,
+      "end": 15.467,
+      "frame": 15.3,
+      "image": "10.jpg",
+      "speech": "大条",
+      "frame_index": 459,
+      "change": 24.65
+    },
+    {
+      "start": 15.467,
+      "end": 18.1,
+      "frame": 16.8,
+      "image": "11.jpg",
+      "speech": "花眼评论区扣8,我来帮你搞定。",
+      "frame_index": 504,
+      "change": 46.14
+    }
+  ],
+  "media_version": 1,
+  "sha256": "ce724759c73300376492d90bd2793e51a0362132067c145b097766d6efdcb6c5",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.66,
+      "end": 14.1,
+      "text": "新加坡的哥哥姐姐,锦传珠宝天然翡翠惠购购展来了。百万的翡翠瑰宝一件也是批发价。从几千到几万的翡翠都有。叫上朋友一起来吧。"
+    },
+    {
+      "start": 15.2,
+      "end": 17.58,
+      "text": "大条花眼评论区扣8,我来帮你搞定。"
+    }
+  ],
+  "transcript": "新加坡的哥哥姐姐,锦传珠宝天然翡翠惠购购展来了。百万的翡翠瑰宝一件也是批发价。从几千到几万的翡翠都有。叫上朋友一起来吧。大条花眼评论区扣8,我来帮你搞定。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

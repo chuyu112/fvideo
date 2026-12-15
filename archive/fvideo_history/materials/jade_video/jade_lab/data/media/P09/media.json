@@ -1,0 +1,76 @@
+{
+  "duration": 18.867,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.7,
+      "frame": 1.8,
+      "image": "01.jpg",
+      "speech": "为什么十个台湾人九个都会来这里挑翡翠?因为",
+      "frame_index": 54,
+      "change": 0.0
+    },
+    {
+      "start": 3.7,
+      "end": 7.233,
+      "frame": 5.467,
+      "image": "02.jpg",
+      "speech": "是台湾多了一家翡翠源头选货地。云",
+      "frame_index": 164,
+      "change": 51.17
+    },
+    {
+      "start": 7.233,
+      "end": 11.267,
+      "frame": 9.267,
+      "image": "03.jpg",
+      "speech": "南直贡的高端A货翡翠没有多余溢价,一件也是",
+      "frame_index": 278,
+      "change": 76.63
+    },
+    {
+      "start": 11.267,
+      "end": 13.9,
+      "frame": 12.567,
+      "image": "04.jpg",
+      "speech": "源头价,包邮到家。还不知道这个",
+      "frame_index": 377,
+      "change": 37.26
+    },
+    {
+      "start": 13.9,
+      "end": 15.167,
+      "frame": 14.533,
+      "image": "05.jpg",
+      "speech": "靠谱渠道的朋友,",
+      "frame_index": 436,
+      "change": 75.27
+    },
+    {
+      "start": 15.167,
+      "end": 18.867,
+      "frame": 17.033,
+      "image": "06.jpg",
+      "speech": "评论区抠111,我发给你。",
+      "frame_index": 511,
+      "change": 42.65
+    }
+  ],
+  "media_version": 1,
+  "sha256": "549a1182d806438cdd46e2b1591c3ff179423b1642c801adc5afc0824a316878",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 17.48,
+      "text": "为什么十个台湾人九个都会来这里挑翡翠?因为是台湾多了一家翡翠源头选货地。云南直贡的高端A货翡翠没有多余溢价,一件也是源头价,包邮到家。还不知道这个靠谱渠道的朋友,评论区抠111,我发给你。"
+    }
+  ],
+  "transcript": "为什么十个台湾人九个都会来这里挑翡翠?因为是台湾多了一家翡翠源头选货地。云南直贡的高端A货翡翠没有多余溢价,一件也是源头价,包邮到家。还不知道这个靠谱渠道的朋友,评论区抠111,我发给你。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

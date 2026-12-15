@@ -1,0 +1,217 @@
+{
+  "duration": 25.0,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.167,
+      "frame": 0.067,
+      "image": "01.jpg",
+      "speech": "难怪",
+      "frame_index": 2,
+      "change": 0.0
+    },
+    {
+      "start": 0.167,
+      "end": 0.6,
+      "frame": 0.367,
+      "image": "02.jpg",
+      "speech": "中国",
+      "frame_index": 11,
+      "change": 71.07
+    },
+    {
+      "start": 0.6,
+      "end": 1.267,
+      "frame": 0.867,
+      "image": "03.jpg",
+      "speech": "台湾的朋友",
+      "frame_index": 26,
+      "change": 75.45
+    },
+    {
+      "start": 1.267,
+      "end": 3.267,
+      "frame": 2.267,
+      "image": "04.jpg",
+      "speech": "假期都往云南跑,原",
+      "frame_index": 68,
+      "change": 54.77
+    },
+    {
+      "start": 3.267,
+      "end": 5.733,
+      "frame": 4.467,
+      "image": "05.jpg",
+      "speech": "来是出现了一个新的购物地标,",
+      "frame_index": 134,
+      "change": 51.71
+    },
+    {
+      "start": 5.733,
+      "end": 6.6,
+      "frame": 6.167,
+      "image": "06.jpg",
+      "speech": "号称翡",
+      "frame_index": 185,
+      "change": 56.19
+    },
+    {
+      "start": 6.6,
+      "end": 7.767,
+      "frame": 7.2,
+      "image": "07.jpg",
+      "speech": "翠界的山姆。",
+      "frame_index": 216,
+      "change": 47.62
+    },
+    {
+      "start": 7.767,
+      "end": 8.833,
+      "frame": 8.3,
+      "image": "08.jpg",
+      "speech": "99%的人还",
+      "frame_index": 249,
+      "change": 50.18
+    },
+    {
+      "start": 8.833,
+      "end": 10.067,
+      "frame": 9.467,
+      "image": "09.jpg",
+      "speech": "不知道这家云",
+      "frame_index": 284,
+      "change": 53.66
+    },
+    {
+      "start": 10.067,
+      "end": 11.567,
+      "frame": 10.8,
+      "image": "10.jpg",
+      "speech": "南翡翠源头工厂",
+      "frame_index": 324,
+      "change": 79.84
+    },
+    {
+      "start": 11.567,
+      "end": 12.6,
+      "frame": 12.067,
+      "image": "11.jpg",
+      "speech": "店,商场",
+      "frame_index": 362,
+      "change": 80.91
+    },
+    {
+      "start": 12.6,
+      "end": 15.033,
+      "frame": 13.8,
+      "image": "12.jpg",
+      "speech": "买一件,这里能买五六件,",
+      "frame_index": 414,
+      "change": 42.83
+    },
+    {
+      "start": 15.033,
+      "end": 16.333,
+      "frame": 15.667,
+      "image": "13.jpg",
+      "speech": "种水色工都",
+      "frame_index": 470,
+      "change": 41.25
+    },
+    {
+      "start": 16.333,
+      "end": 17.767,
+      "frame": 17.067,
+      "image": "14.jpg",
+      "speech": "摆出来看。同",
+      "frame_index": 512,
+      "change": 48.17
+    },
+    {
+      "start": 17.767,
+      "end": 18.767,
+      "frame": 18.267,
+      "image": "15.jpg",
+      "speech": "行也来",
+      "frame_index": 548,
+      "change": 58.17
+    },
+    {
+      "start": 18.767,
+      "end": 20.067,
+      "frame": 19.467,
+      "image": "16.jpg",
+      "speech": "这拿货,",
+      "frame_index": 584,
+      "change": 54.39
+    },
+    {
+      "start": 20.067,
+      "end": 20.933,
+      "frame": 20.467,
+      "image": "17.jpg",
+      "speech": "还全部包",
+      "frame_index": 614,
+      "change": 62.54
+    },
+    {
+      "start": 20.933,
+      "end": 21.6,
+      "frame": 21.3,
+      "image": "18.jpg",
+      "speech": "邮到家。",
+      "frame_index": 639,
+      "change": 28.85
+    },
+    {
+      "start": 21.6,
+      "end": 22.1,
+      "frame": 21.867,
+      "image": "19.jpg",
+      "speech": "",
+      "frame_index": 656,
+      "change": 23.35
+    },
+    {
+      "start": 22.1,
+      "end": 25.0,
+      "frame": 23.567,
+      "image": "20.jpg",
+      "speech": "想要的评论区打想要。",
+      "frame_index": 707,
+      "change": 65.94
+    }
+  ],
+  "media_version": 1,
+  "sha256": "079afd7ba8bf1d64865fa40efcb9677e440d053b6a9918e05efa6bd392f2422c",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 7.42,
+      "text": "难怪中国台湾的朋友假期都往云南跑,原来是出现了一个新的购物地标,号称翡翠界的山姆。"
+    },
+    {
+      "start": 7.78,
+      "end": 17.22,
+      "text": "99%的人还不知道这家云南翡翠源头工厂店,商场买一件,这里能买五六件,种水色工都摆出来看。"
+    },
+    {
+      "start": 17.66,
+      "end": 21.5,
+      "text": "同行也来这拿货,还全部包邮到家。"
+    },
+    {
+      "start": 22.08,
+      "end": 24.16,
+      "text": "想要的评论区打想要。"
+    }
+  ],
+  "transcript": "难怪中国台湾的朋友假期都往云南跑,原来是出现了一个新的购物地标,号称翡翠界的山姆。99%的人还不知道这家云南翡翠源头工厂店,商场买一件,这里能买五六件,种水色工都摆出来看。同行也来这拿货,还全部包邮到家。想要的评论区打想要。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

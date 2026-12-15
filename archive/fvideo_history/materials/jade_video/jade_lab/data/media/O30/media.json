@@ -1,0 +1,151 @@
+{
+  "duration": 24.3,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 6.233,
+      "frame": 3.133,
+      "image": "01.jpg",
+      "speech": "這位香港朋友好識貨呀!一眼就看到我們",
+      "frame_index": 94,
+      "change": 0.0
+    },
+    {
+      "start": 6.233,
+      "end": 7.033,
+      "frame": 6.633,
+      "image": "02.jpg",
+      "speech": "源頭翡",
+      "frame_index": 199,
+      "change": 52.72
+    },
+    {
+      "start": 7.033,
+      "end": 8.167,
+      "frame": 7.633,
+      "image": "03.jpg",
+      "speech": "翠自削展全部",
+      "frame_index": 229,
+      "change": 19.8
+    },
+    {
+      "start": 8.167,
+      "end": 10.733,
+      "frame": 9.367,
+      "image": "04.jpg",
+      "speech": "都是來自越南的天然A賀翡翠銅",
+      "frame_index": 281,
+      "change": 57.9
+    },
+    {
+      "start": 10.733,
+      "end": 13.6,
+      "frame": 12.2,
+      "image": "05.jpg",
+      "speech": "款和品質比商場門店評價差不多一半冰",
+      "frame_index": 366,
+      "change": 42.62
+    },
+    {
+      "start": 13.6,
+      "end": 14.9,
+      "frame": 14.233,
+      "image": "06.jpg",
+      "speech": "中了$38,00元,滿",
+      "frame_index": 427,
+      "change": 47.87
+    },
+    {
+      "start": 14.9,
+      "end": 16.133,
+      "frame": 15.533,
+      "image": "07.jpg",
+      "speech": "路兌載$1200元,平",
+      "frame_index": 466,
+      "change": 45.69
+    },
+    {
+      "start": 16.133,
+      "end": 17.233,
+      "frame": 16.7,
+      "image": "08.jpg",
+      "speech": "安口$600元而且",
+      "frame_index": 501,
+      "change": 58.36
+    },
+    {
+      "start": 17.233,
+      "end": 18.833,
+      "frame": 18.033,
+      "image": "09.jpg",
+      "speech": "上萬平衍天,各",
+      "frame_index": 541,
+      "change": 69.61
+    },
+    {
+      "start": 18.833,
+      "end": 20.333,
+      "frame": 19.6,
+      "image": "10.jpg",
+      "speech": "種虎色任命選有",
+      "frame_index": 588,
+      "change": 49.04
+    },
+    {
+      "start": 20.333,
+      "end": 24.3,
+      "frame": 22.267,
+      "image": "11.jpg",
+      "speech": "需要的評論區house手助,我發最新圖冊給你",
+      "frame_index": 668,
+      "change": 59.75
+    }
+  ],
+  "media_version": 1,
+  "sha256": "dc39391d9fd06f534a63c77a3e618df6a9aa762e6b3b7fb741ed51060f311b3e",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 2.98,
+      "end": 4.76,
+      "text": "這位香港朋友好識貨呀!"
+    },
+    {
+      "start": 5.14,
+      "end": 7.72,
+      "text": "一眼就看到我們源頭翡翠自削展"
+    },
+    {
+      "start": 7.72,
+      "end": 10.38,
+      "text": "全部都是來自越南的天然A賀翡翠"
+    },
+    {
+      "start": 10.38,
+      "end": 13.2,
+      "text": "銅款和品質比商場門店評價差不多一半"
+    },
+    {
+      "start": 13.2,
+      "end": 17.08,
+      "text": "冰中了$38,00元,滿路兌載$1200元,平安口$600元"
+    },
+    {
+      "start": 17.08,
+      "end": 19.94,
+      "text": "而且上萬平衍天,各種虎色任命選"
+    },
+    {
+      "start": 19.94,
+      "end": 23.84,
+      "text": "有需要的評論區house手助,我發最新圖冊給你"
+    }
+  ],
+  "transcript": "這位香港朋友好識貨呀!一眼就看到我們源頭翡翠自削展全部都是來自越南的天然A賀翡翠銅款和品質比商場門店評價差不多一半冰中了$38,00元,滿路兌載$1200元,平安口$600元而且上萬平衍天,各種虎色任命選有需要的評論區house手助,我發最新圖冊給你",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "yue"
+}

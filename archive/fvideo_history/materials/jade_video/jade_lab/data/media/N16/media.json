@@ -1,0 +1,214 @@
+{
+  "duration": 27.917,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.583,
+      "frame": 0.792,
+      "image": "01.jpg",
+      "speech": "刚刚通知,台湾宣",
+      "frame_index": 19,
+      "change": 0.0
+    },
+    {
+      "start": 1.583,
+      "end": 2.833,
+      "frame": 2.208,
+      "image": "02.jpg",
+      "speech": "布特大好消息,只要",
+      "frame_index": 53,
+      "change": 46.7
+    },
+    {
+      "start": 2.833,
+      "end": 4.792,
+      "frame": 3.792,
+      "image": "03.jpg",
+      "speech": "是今天点了爱心的朋友们,来",
+      "frame_index": 91,
+      "change": 46.53
+    },
+    {
+      "start": 4.792,
+      "end": 7.583,
+      "frame": 6.25,
+      "image": "04.jpg",
+      "speech": "到锦蝉珠宝源头翡翠直共展会,就能",
+      "frame_index": 150,
+      "change": 47.04
+    },
+    {
+      "start": 7.583,
+      "end": 8.5,
+      "frame": 8.042,
+      "image": "05.jpg",
+      "speech": "享一折。像",
+      "frame_index": 193,
+      "change": 20.91
+    },
+    {
+      "start": 8.5,
+      "end": 11.333,
+      "frame": 9.875,
+      "image": "06.jpg",
+      "speech": "这种高冰冰种翡翠锁拙,才小千元。翡",
+      "frame_index": 237,
+      "change": 86.36
+    },
+    {
+      "start": 11.333,
+      "end": 12.25,
+      "frame": 11.792,
+      "image": "07.jpg",
+      "speech": "翠吊坠,价",
+      "frame_index": 283,
+      "change": 43.66
+    },
+    {
+      "start": 12.25,
+      "end": 13.417,
+      "frame": 12.833,
+      "image": "08.jpg",
+      "speech": "格更惊喜,还有",
+      "frame_index": 308,
+      "change": 49.54
+    },
+    {
+      "start": 13.417,
+      "end": 15.125,
+      "frame": 14.208,
+      "image": "09.jpg",
+      "speech": "平安扣款式非常全。佛",
+      "frame_index": 341,
+      "change": 48.79
+    },
+    {
+      "start": 15.125,
+      "end": 17.417,
+      "frame": 16.292,
+      "image": "10.jpg",
+      "speech": "宫吊坠也都是专柜品质,戒",
+      "frame_index": 391,
+      "change": 52.98
+    },
+    {
+      "start": 17.417,
+      "end": 18.792,
+      "frame": 18.083,
+      "image": "11.jpg",
+      "speech": "指款式全部都有。上",
+      "frame_index": 434,
+      "change": 42.67
+    },
+    {
+      "start": 18.792,
+      "end": 20.708,
+      "frame": 19.75,
+      "image": "12.jpg",
+      "speech": "百款翡翠,整柜整盘任你挑。现",
+      "frame_index": 474,
+      "change": 59.31
+    },
+    {
+      "start": 20.708,
+      "end": 22.625,
+      "frame": 21.625,
+      "image": "13.jpg",
+      "speech": "场还能免费试带,上手看效果。",
+      "frame_index": 519,
+      "change": 53.39
+    },
+    {
+      "start": 22.625,
+      "end": 23.333,
+      "frame": 23.0,
+      "image": "14.jpg",
+      "speech": "喜欢高品质",
+      "frame_index": 552,
+      "change": 81.88
+    },
+    {
+      "start": 23.333,
+      "end": 23.917,
+      "frame": 23.625,
+      "image": "15.jpg",
+      "speech": "翡翠的家人,",
+      "frame_index": 567,
+      "change": 47.32
+    },
+    {
+      "start": 23.917,
+      "end": 24.417,
+      "frame": 24.167,
+      "image": "16.jpg",
+      "speech": "这次别",
+      "frame_index": 580,
+      "change": 52.7
+    },
+    {
+      "start": 24.417,
+      "end": 25.042,
+      "frame": 24.708,
+      "image": "17.jpg",
+      "speech": "错过。想",
+      "frame_index": 593,
+      "change": 47.08
+    },
+    {
+      "start": 25.042,
+      "end": 27.917,
+      "frame": 26.5,
+      "image": "18.jpg",
+      "speech": "知道位置的家人评论区扣1老鹏发给你",
+      "frame_index": 636,
+      "change": 59.9
+    }
+  ],
+  "media_version": 1,
+  "sha256": "15c644aac7b8b0ac39dc8209c674e1d316a755b08451d4bbcccfebbbdb5aa1a2",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 8.12,
+      "text": "刚刚通知,台湾宣布特大好消息,只要是今天点了爱心的朋友们,来到锦蝉珠宝源头翡翠直共展会,就能享一折。"
+    },
+    {
+      "start": 8.32,
+      "end": 14.78,
+      "text": "像这种高冰冰种翡翠锁拙,才小千元。翡翠吊坠,价格更惊喜,还有平安扣款式非常全。"
+    },
+    {
+      "start": 15.0,
+      "end": 20.38,
+      "text": "佛宫吊坠也都是专柜品质,戒指款式全部都有。上百款翡翠,整柜整盘任你挑。"
+    },
+    {
+      "start": 20.64,
+      "end": 24.68,
+      "text": "现场还能免费试带,上手看效果。喜欢高品质翡翠的家人,这次别错过。"
+    },
+    {
+      "start": 24.68,
+      "end": 25.92,
+      "text": "想知道位置的家人"
+    },
+    {
+      "start": 25.92,
+      "end": 26.72,
+      "text": "评论区扣1"
+    },
+    {
+      "start": 26.72,
+      "end": 27.68,
+      "text": "老鹏发给你"
+    }
+  ],
+  "transcript": "刚刚通知,台湾宣布特大好消息,只要是今天点了爱心的朋友们,来到锦蝉珠宝源头翡翠直共展会,就能享一折。像这种高冰冰种翡翠锁拙,才小千元。翡翠吊坠,价格更惊喜,还有平安扣款式非常全。佛宫吊坠也都是专柜品质,戒指款式全部都有。上百款翡翠,整柜整盘任你挑。现场还能免费试带,上手看效果。喜欢高品质翡翠的家人,这次别错过。想知道位置的家人评论区扣1老鹏发给你",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

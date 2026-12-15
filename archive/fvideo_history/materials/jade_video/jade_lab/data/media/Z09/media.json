@@ -1,0 +1,114 @@
+{
+  "duration": 19.233,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.367,
+      "frame": 0.667,
+      "image": "01.jpg",
+      "speech": "为什么在台湾到处",
+      "frame_index": 20,
+      "change": 0.0
+    },
+    {
+      "start": 1.367,
+      "end": 3.033,
+      "frame": 2.2,
+      "image": "02.jpg",
+      "speech": "都见到有人带翡翠?",
+      "frame_index": 66,
+      "change": 53.0
+    },
+    {
+      "start": 3.033,
+      "end": 6.2,
+      "frame": 4.633,
+      "image": "03.jpg",
+      "speech": "不是因为台湾人有钱,而是台湾多了一家翡",
+      "frame_index": 139,
+      "change": 44.54
+    },
+    {
+      "start": 6.2,
+      "end": 8.6,
+      "frame": 7.433,
+      "image": "04.jpg",
+      "speech": "翠源头选货地。全是来自缅",
+      "frame_index": 223,
+      "change": 53.75
+    },
+    {
+      "start": 8.6,
+      "end": 9.5,
+      "frame": 9.067,
+      "image": "05.jpg",
+      "speech": "甸源头的天",
+      "frame_index": 272,
+      "change": 40.34
+    },
+    {
+      "start": 9.5,
+      "end": 10.9,
+      "frame": 10.2,
+      "image": "06.jpg",
+      "speech": "然A货翡翠,价",
+      "frame_index": 306,
+      "change": 49.17
+    },
+    {
+      "start": 10.9,
+      "end": 15.167,
+      "frame": 12.967,
+      "image": "07.jpg",
+      "speech": "格是商场的三分之一。这里买翡翠比买菜还便宜。如果你",
+      "frame_index": 389,
+      "change": 49.57
+    },
+    {
+      "start": 15.167,
+      "end": 19.233,
+      "frame": 17.2,
+      "image": "08.jpg",
+      "speech": "刚好刷到这条视频,评论区抠七七远远给你发详细报价。",
+      "frame_index": 516,
+      "change": 49.89
+    }
+  ],
+  "media_version": 1,
+  "sha256": "beb4232395a22d9101a380495c8e2ac86d81a08e3b63d345d7950c45e7837712",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.64,
+      "text": "为什么在台湾到处都见到有人带翡翠?"
+    },
+    {
+      "start": 2.9,
+      "end": 7.36,
+      "text": "不是因为台湾人有钱,而是台湾多了一家翡翠源头选货地。"
+    },
+    {
+      "start": 7.72,
+      "end": 12.54,
+      "text": "全是来自缅甸源头的天然A货翡翠,价格是商场的三分之一。"
+    },
+    {
+      "start": 12.76,
+      "end": 14.92,
+      "text": "这里买翡翠比买菜还便宜。"
+    },
+    {
+      "start": 15.02,
+      "end": 18.94,
+      "text": "如果你刚好刷到这条视频,评论区抠七七远远给你发详细报价。"
+    }
+  ],
+  "transcript": "为什么在台湾到处都见到有人带翡翠?不是因为台湾人有钱,而是台湾多了一家翡翠源头选货地。全是来自缅甸源头的天然A货翡翠,价格是商场的三分之一。这里买翡翠比买菜还便宜。如果你刚好刷到这条视频,评论区抠七七远远给你发详细报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

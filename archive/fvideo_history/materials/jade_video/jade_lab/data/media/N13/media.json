@@ -1,0 +1,196 @@
+{
+  "duration": 23.958,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 1.292,
+      "frame": 0.625,
+      "image": "01.jpg",
+      "speech": "中国台湾再过两天,",
+      "frame_index": 15,
+      "change": 0.0
+    },
+    {
+      "start": 1.292,
+      "end": 3.333,
+      "frame": 2.333,
+      "image": "02.jpg",
+      "speech": "家家户户都流行这些翡翠。手",
+      "frame_index": 56,
+      "change": 58.82
+    },
+    {
+      "start": 3.333,
+      "end": 3.792,
+      "frame": 3.542,
+      "image": "03.jpg",
+      "speech": "镰、平",
+      "frame_index": 85,
+      "change": 59.28
+    },
+    {
+      "start": 3.792,
+      "end": 4.292,
+      "frame": 4.042,
+      "image": "04.jpg",
+      "speech": "安扣、",
+      "frame_index": 97,
+      "change": 53.49
+    },
+    {
+      "start": 4.292,
+      "end": 4.792,
+      "frame": 4.542,
+      "image": "05.jpg",
+      "speech": "手镯玉牌",
+      "frame_index": 109,
+      "change": 71.63
+    },
+    {
+      "start": 4.792,
+      "end": 5.25,
+      "frame": 5.042,
+      "image": "06.jpg",
+      "speech": "珠串键店",
+      "frame_index": 121,
+      "change": 70.68
+    },
+    {
+      "start": 5.25,
+      "end": 5.792,
+      "frame": 5.542,
+      "image": "07.jpg",
+      "speech": "实在太香",
+      "frame_index": 133,
+      "change": 66.15
+    },
+    {
+      "start": 5.792,
+      "end": 6.292,
+      "frame": 6.042,
+      "image": "08.jpg",
+      "speech": "了,没有",
+      "frame_index": 145,
+      "change": 60.1
+    },
+    {
+      "start": 6.292,
+      "end": 9.417,
+      "frame": 7.833,
+      "image": "09.jpg",
+      "speech": "一个踩坑的。一手源头货源,砍掉层层中间商。天",
+      "frame_index": 188,
+      "change": 55.39
+    },
+    {
+      "start": 9.417,
+      "end": 11.792,
+      "frame": 10.625,
+      "image": "10.jpg",
+      "speech": "然翡翠直供专场,源头直达,",
+      "frame_index": 255,
+      "change": 79.66
+    },
+    {
+      "start": 11.792,
+      "end": 13.583,
+      "frame": 12.667,
+      "image": "11.jpg",
+      "speech": "品质看得见,有高性价比的实",
+      "frame_index": 304,
+      "change": 64.69
+    },
+    {
+      "start": 13.583,
+      "end": 14.583,
+      "frame": 14.083,
+      "image": "12.jpg",
+      "speech": "惠好货。从",
+      "frame_index": 338,
+      "change": 49.65
+    },
+    {
+      "start": 14.583,
+      "end": 17.542,
+      "frame": 16.125,
+      "image": "13.jpg",
+      "speech": "精品鉴赏到日常佩戴,好物款式齐全。",
+      "frame_index": 387,
+      "change": 57.03
+    },
+    {
+      "start": 17.542,
+      "end": 17.75,
+      "frame": 17.625,
+      "image": "14.jpg",
+      "speech": "如果",
+      "frame_index": 423,
+      "change": 26.94
+    },
+    {
+      "start": 17.75,
+      "end": 20.917,
+      "frame": 19.333,
+      "image": "15.jpg",
+      "speech": "近期你刚好需要翡翠,点亮一颗免费的小爱心。评",
+      "frame_index": 464,
+      "change": 50.49
+    },
+    {
+      "start": 20.917,
+      "end": 23.958,
+      "frame": 22.458,
+      "image": "16.jpg",
+      "speech": "论留翡翠,我给你发全套翡翠搭配方案。",
+      "frame_index": 539,
+      "change": 60.32
+    }
+  ],
+  "media_version": 1,
+  "sha256": "5d90889d2a2b28920b3d9bd8a1a58f91e7c808f043005e2e0d1d6cb46f591493",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 2.94,
+      "text": "中国台湾再过两天,家家户户都流行这些翡翠。"
+    },
+    {
+      "start": 3.06,
+      "end": 6.86,
+      "text": "手镰、平安扣、手镯玉牌珠串键店实在太香了,没有一个踩坑的。"
+    },
+    {
+      "start": 7.02,
+      "end": 8.98,
+      "text": "一手源头货源,砍掉层层中间商。"
+    },
+    {
+      "start": 9.2,
+      "end": 14.14,
+      "text": "天然翡翠直供专场,源头直达,品质看得见,有高性价比的实惠好货。"
+    },
+    {
+      "start": 14.38,
+      "end": 17.38,
+      "text": "从精品鉴赏到日常佩戴,好物款式齐全。"
+    },
+    {
+      "start": 17.56,
+      "end": 20.62,
+      "text": "如果近期你刚好需要翡翠,点亮一颗免费的小爱心。"
+    },
+    {
+      "start": 20.8,
+      "end": 23.66,
+      "text": "评论留翡翠,我给你发全套翡翠搭配方案。"
+    }
+  ],
+  "transcript": "中国台湾再过两天,家家户户都流行这些翡翠。手镰、平安扣、手镯玉牌珠串键店实在太香了,没有一个踩坑的。一手源头货源,砍掉层层中间商。天然翡翠直供专场,源头直达,品质看得见,有高性价比的实惠好货。从精品鉴赏到日常佩戴,好物款式齐全。如果近期你刚好需要翡翠,点亮一颗免费的小爱心。评论留翡翠,我给你发全套翡翠搭配方案。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

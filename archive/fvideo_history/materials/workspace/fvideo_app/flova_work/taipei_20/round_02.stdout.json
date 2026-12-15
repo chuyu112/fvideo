@@ -1,0 +1,71 @@
+{
+  "code": 0,
+  "message": "success",
+  "request_id": "d62b27df6cd12a35d254a7a6d13aa784",
+  "data": {
+    "assistant_messages": [
+      {
+        "artifacts": [
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "4aa13dc65827495dae9ac916f0eda6ab",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/d1f4eaebf1bb50e3ffc4e543cee8c8c5fd2d3cc17d5142d407c2b1722336b215_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "01080a432066496e987265451d011550",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/1db8e6d14ed75f1cb725987fd247a07d7ab28e9c839b10a176ef975eca0acf2c_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "441538eb210e49caa7093cb6b0a962a3",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/392aad3e94a7366eff0444362e9a85eeb1b9ff394755f0aabd0b0ac5fdb619c1_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "64d7d53ef3c64d42a3d7d41d4dcc677c",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/36bda6840087b1b76497b798869f5dc6cdb8ff23e5cf1fb5dad581683e81a688_primary.png",
+            "status": "success"
+          },
+          {
+            "artifact_role": "image_asset",
+            "media_type": "image",
+            "resource_id": "6a0420484d3e4d7a9e68b7181f8e641d",
+            "resource_url": "https://cdn-ap.flova.tv/images/seedream55_brand-v1/c1af5457571e45c0a3460170b07c546d6a9207386979a12844cc620a3fa2c20a_primary.png",
+            "status": "success"
+          }
+        ],
+        "contents": [
+          {
+            "text": "第 02–06 套服装的独立单图已全部生成完成，第 01 套图片保持不变。\n\n**生成结果清单**\n\n| 编号 | 资产名 | resource_id |\n|---|---|---|\n| 02 | Standalone_outfit02_img | 4aa13dc65827495dae9ac916f0eda6ab |\n| 03 | Standalone_outfit03_img | 01080a432066496e987265451d011550 |\n| 04 | Standalone_outfit04_img | 441538eb210e49caa7093cb6b0a962a3 |\n| 05 | Standalone_outfit05_img | 64d7d53ef3c64d42a3d7d41d4dcc677c |\n| 06 | Standalone_outfit06_img | 6a0420484d3e4d7a9e68b7181f8e641d |\n\n每张均使用 Seedream 5.5（TextToImage）、3:4 竖版全身单图、2K 分辨率，各自命名如上；提示词按你提供的英文原文逐字使用，未合并、未删减服装细节。本次仅生成这 5 张静态服装图片，没有创建分镜、没有生成视频或音频、未装配时间线也未导出。\n\n请对照检查各套的版型比例、面料哑光质感与裤型利落度。若某一套需要调整（例如领型深浅、袖长、腰线高度或背景灰度），告诉我具体编号与方向即可。",
+            "type": "text"
+          }
+        ],
+        "message_id": "a1a3f35d8faa40929c6cbe8cd6cf83bd"
+      }
+    ],
+    "pending_actions": [],
+    "project_id": "450288b2d84a44f887af3c179031f021",
+    "project_url": "https://www.flova.tv/project/",
+    "retry_result": "flova run result 450288b2d84a44f887af3c179031f021 --stream-chat-id df3da8998e3f415d80003da761cd8a6d",
+    "retry_status": "flova run status 450288b2d84a44f887af3c179031f021 --stream-chat-id df3da8998e3f415d80003da761cd8a6d",
+    "status": "completed",
+    "stream_chat_id": "df3da8998e3f415d80003da761cd8a6d",
+    "terminal": true
+  },
+  "_notice": {
+    "update": {
+      "current": "v0.0.10",
+      "latest": "v0.0.17",
+      "message": "A new Flova CLI and Skill version is available.",
+      "command": "flova update"
+    }
+  }
+}

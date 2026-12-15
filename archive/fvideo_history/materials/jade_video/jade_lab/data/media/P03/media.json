@@ -1,0 +1,148 @@
+{
+  "duration": 18.067,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 2.5,
+      "frame": 1.2,
+      "image": "01.jpg",
+      "speech": "从今天起大家都要眼红台湾了。云",
+      "frame_index": 36,
+      "change": 0.0
+    },
+    {
+      "start": 2.5,
+      "end": 4.733,
+      "frame": 3.633,
+      "image": "02.jpg",
+      "speech": "南瑞丽翡翠源头工厂正式",
+      "frame_index": 109,
+      "change": 44.8
+    },
+    {
+      "start": 4.733,
+      "end": 6.267,
+      "frame": 5.5,
+      "image": "03.jpg",
+      "speech": "开通台湾直发。高",
+      "frame_index": 165,
+      "change": 45.11
+    },
+    {
+      "start": 6.267,
+      "end": 7.133,
+      "frame": 6.7,
+      "image": "04.jpg",
+      "speech": "品质翡翠、手",
+      "frame_index": 201,
+      "change": 43.5
+    },
+    {
+      "start": 7.133,
+      "end": 7.733,
+      "frame": 7.433,
+      "image": "05.jpg",
+      "speech": "镯、吊",
+      "frame_index": 223,
+      "change": 40.12
+    },
+    {
+      "start": 7.733,
+      "end": 8.1,
+      "frame": 7.9,
+      "image": "06.jpg",
+      "speech": "坠、平",
+      "frame_index": 237,
+      "change": 50.46
+    },
+    {
+      "start": 8.1,
+      "end": 8.6,
+      "frame": 8.367,
+      "image": "07.jpg",
+      "speech": "安扣、戒",
+      "frame_index": 251,
+      "change": 52.15
+    },
+    {
+      "start": 8.6,
+      "end": 9.1,
+      "frame": 8.867,
+      "image": "08.jpg",
+      "speech": "指等等",
+      "frame_index": 266,
+      "change": 40.83
+    },
+    {
+      "start": 9.1,
+      "end": 10.033,
+      "frame": 9.567,
+      "image": "09.jpg",
+      "speech": "都能挑。一",
+      "frame_index": 287,
+      "change": 47.53
+    },
+    {
+      "start": 10.033,
+      "end": 11.467,
+      "frame": 10.733,
+      "image": "10.jpg",
+      "speech": "件也是批发价,包",
+      "frame_index": 322,
+      "change": 66.52
+    },
+    {
+      "start": 11.467,
+      "end": 12.333,
+      "frame": 11.9,
+      "image": "11.jpg",
+      "speech": "税费台",
+      "frame_index": 357,
+      "change": 50.75
+    },
+    {
+      "start": 12.333,
+      "end": 13.467,
+      "frame": 12.9,
+      "image": "12.jpg",
+      "speech": "湾派送到门。",
+      "frame_index": 387,
+      "change": 51.89
+    },
+    {
+      "start": 13.467,
+      "end": 14.8,
+      "frame": 14.133,
+      "image": "13.jpg",
+      "speech": "如果你也需要,评论",
+      "frame_index": 424,
+      "change": 44.5
+    },
+    {
+      "start": 14.8,
+      "end": 18.067,
+      "frame": 16.433,
+      "image": "14.jpg",
+      "speech": "区留下你的程式,我发你最新翡翠图册。",
+      "frame_index": 493,
+      "change": 54.37
+    }
+  ],
+  "media_version": 1,
+  "sha256": "5282d2714e459918352e2f4474be4169ebdc7183a605fa199d7a3221124c2e57",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 17.7,
+      "text": "从今天起大家都要眼红台湾了。云南瑞丽翡翠源头工厂正式开通台湾直发。高品质翡翠、手镯、吊坠、平安扣、戒指等等都能挑。一件也是批发价,包税费台湾派送到门。如果你也需要,评论区留下你的程式,我发你最新翡翠图册。"
+    }
+  ],
+  "transcript": "从今天起大家都要眼红台湾了。云南瑞丽翡翠源头工厂正式开通台湾直发。高品质翡翠、手镯、吊坠、平安扣、戒指等等都能挑。一件也是批发价,包税费台湾派送到门。如果你也需要,评论区留下你的程式,我发你最新翡翠图册。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

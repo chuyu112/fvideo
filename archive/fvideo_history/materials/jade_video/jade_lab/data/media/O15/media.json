@@ -1,0 +1,90 @@
+{
+  "duration": 18.875,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.417,
+      "frame": 1.708,
+      "image": "01.jpg",
+      "speech": "在新加坡卖翡翠的同行拿什么和我比?",
+      "frame_index": 41,
+      "change": 0.0
+    },
+    {
+      "start": 3.417,
+      "end": 6.583,
+      "frame": 5.0,
+      "image": "02.jpg",
+      "speech": "我们锦蝉珠宝的翡翠都是云南源头直贡的。",
+      "frame_index": 120,
+      "change": 55.92
+    },
+    {
+      "start": 6.583,
+      "end": 8.208,
+      "frame": 7.375,
+      "image": "03.jpg",
+      "speech": "选货鉴定都是我们自己",
+      "frame_index": 177,
+      "change": 33.76
+    },
+    {
+      "start": 8.208,
+      "end": 9.542,
+      "frame": 8.875,
+      "image": "04.jpg",
+      "speech": "的团队,所以",
+      "frame_index": 213,
+      "change": 55.24
+    },
+    {
+      "start": 9.542,
+      "end": 11.75,
+      "frame": 10.625,
+      "image": "05.jpg",
+      "speech": "价格比专柜便宜一半。新",
+      "frame_index": 255,
+      "change": 56.71
+    },
+    {
+      "start": 11.75,
+      "end": 13.792,
+      "frame": 12.792,
+      "image": "06.jpg",
+      "speech": "加坡全尽支持送货上门。",
+      "frame_index": 307,
+      "change": 58.04
+    },
+    {
+      "start": 13.792,
+      "end": 18.875,
+      "frame": 16.333,
+      "image": "07.jpg",
+      "speech": "新加坡想挑翡翠的朋友,评论区扣888,老鹏马上给你发报价单。",
+      "frame_index": 392,
+      "change": 52.18
+    }
+  ],
+  "media_version": 1,
+  "sha256": "7e474a80cf39f7ea92f03b09480e5f563580263408a0deba8f4b413a3b3ae816",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 13.54,
+      "text": "在新加坡卖翡翠的同行拿什么和我比?我们锦蝉珠宝的翡翠都是云南源头直贡的。选货鉴定都是我们自己的团队,所以价格比专柜便宜一半。新加坡全尽支持送货上门。"
+    },
+    {
+      "start": 13.72,
+      "end": 18.5,
+      "text": "新加坡想挑翡翠的朋友,评论区扣888,老鹏马上给你发报价单。"
+    }
+  ],
+  "transcript": "在新加坡卖翡翠的同行拿什么和我比?我们锦蝉珠宝的翡翠都是云南源头直贡的。选货鉴定都是我们自己的团队,所以价格比专柜便宜一半。新加坡全尽支持送货上门。新加坡想挑翡翠的朋友,评论区扣888,老鹏马上给你发报价单。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,134 @@
+{
+  "duration": 22.583,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.458,
+      "frame": 1.625,
+      "image": "01.jpg",
+      "speech": "台湾的哥哥姐姐,你猜这套翡翠为什么这么便宜?小",
+      "frame_index": 39,
+      "change": 0.0
+    },
+    {
+      "start": 3.458,
+      "end": 6.458,
+      "frame": 4.958,
+      "image": "02.jpg",
+      "speech": "预算也能买到成套高颜值翡翠。飘",
+      "frame_index": 119,
+      "change": 46.27
+    },
+    {
+      "start": 6.458,
+      "end": 8.333,
+      "frame": 7.375,
+      "image": "03.jpg",
+      "speech": "花套装3600,",
+      "frame_index": 177,
+      "change": 60.64
+    },
+    {
+      "start": 8.333,
+      "end": 10.458,
+      "frame": 9.375,
+      "image": "04.jpg",
+      "speech": "禽水套装4300,紫",
+      "frame_index": 225,
+      "change": 32.1
+    },
+    {
+      "start": 10.458,
+      "end": 12.458,
+      "frame": 11.458,
+      "image": "05.jpg",
+      "speech": "罗兰套装4900,",
+      "frame_index": 275,
+      "change": 43.4
+    },
+    {
+      "start": 12.458,
+      "end": 15.542,
+      "frame": 14.0,
+      "image": "06.jpg",
+      "speech": "老鹏原始直采,自家工厂直加工,圈",
+      "frame_index": 336,
+      "change": 59.52
+    },
+    {
+      "start": 15.542,
+      "end": 19.917,
+      "frame": 17.708,
+      "image": "07.jpg",
+      "speech": "扣款式全都有,想挑高颜值套装评论区扣6,老",
+      "frame_index": 425,
+      "change": 26.65
+    },
+    {
+      "start": 19.917,
+      "end": 22.583,
+      "frame": 21.25,
+      "image": "08.jpg",
+      "speech": "鹏照你的预算帮你筛现货。",
+      "frame_index": 510,
+      "change": 81.72
+    }
+  ],
+  "media_version": 1,
+  "sha256": "ad5e610e8bf56423459de9ed313a2992abad61b3ceaa427a849326f700b73f20",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 3.04,
+      "text": "台湾的哥哥姐姐,你猜这套翡翠为什么这么便宜?"
+    },
+    {
+      "start": 3.2,
+      "end": 6.14,
+      "text": "小预算也能买到成套高颜值翡翠。"
+    },
+    {
+      "start": 6.28,
+      "end": 8.04,
+      "text": "飘花套装3600,"
+    },
+    {
+      "start": 8.38,
+      "end": 9.92,
+      "text": "禽水套装4300,"
+    },
+    {
+      "start": 10.38,
+      "end": 12.16,
+      "text": "紫罗兰套装4900,"
+    },
+    {
+      "start": 12.4,
+      "end": 15.22,
+      "text": "老鹏原始直采,自家工厂直加工,"
+    },
+    {
+      "start": 15.44,
+      "end": 16.78,
+      "text": "圈扣款式全都有,"
+    },
+    {
+      "start": 17.16,
+      "end": 19.48,
+      "text": "想挑高颜值套装评论区扣6,"
+    },
+    {
+      "start": 19.78,
+      "end": 22.12,
+      "text": "老鹏照你的预算帮你筛现货。"
+    }
+  ],
+  "transcript": "台湾的哥哥姐姐,你猜这套翡翠为什么这么便宜?小预算也能买到成套高颜值翡翠。飘花套装3600,禽水套装4300,紫罗兰套装4900,老鹏原始直采,自家工厂直加工,圈扣款式全都有,想挑高颜值套装评论区扣6,老鹏照你的预算帮你筛现货。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

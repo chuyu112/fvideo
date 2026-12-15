@@ -1,0 +1,105 @@
+{
+  "duration": 25.917,
+  "width": 576,
+  "height": 1024,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 6.042,
+      "frame": 3.042,
+      "image": "01.jpg",
+      "speech": "",
+      "frame_index": 73,
+      "change": 0.0
+    },
+    {
+      "start": 6.042,
+      "end": 9.708,
+      "frame": 7.792,
+      "image": "02.jpg",
+      "speech": "",
+      "frame_index": 187,
+      "change": 52.86
+    },
+    {
+      "start": 9.708,
+      "end": 11.25,
+      "frame": 10.458,
+      "image": "03.jpg",
+      "speech": "",
+      "frame_index": 251,
+      "change": 65.38
+    },
+    {
+      "start": 11.25,
+      "end": 13.25,
+      "frame": 12.25,
+      "image": "04.jpg",
+      "speech": "",
+      "frame_index": 294,
+      "change": 77.44
+    },
+    {
+      "start": 13.25,
+      "end": 14.292,
+      "frame": 13.792,
+      "image": "05.jpg",
+      "speech": "",
+      "frame_index": 331,
+      "change": 45.6
+    },
+    {
+      "start": 14.292,
+      "end": 16.25,
+      "frame": 15.292,
+      "image": "06.jpg",
+      "speech": "",
+      "frame_index": 367,
+      "change": 68.87
+    },
+    {
+      "start": 16.25,
+      "end": 17.583,
+      "frame": 16.833,
+      "image": "07.jpg",
+      "speech": "",
+      "frame_index": 404,
+      "change": 58.92
+    },
+    {
+      "start": 17.583,
+      "end": 18.5,
+      "frame": 18.042,
+      "image": "08.jpg",
+      "speech": "",
+      "frame_index": 433,
+      "change": 60.48
+    },
+    {
+      "start": 18.5,
+      "end": 20.583,
+      "frame": 19.542,
+      "image": "09.jpg",
+      "speech": "",
+      "frame_index": 469,
+      "change": 55.1
+    },
+    {
+      "start": 20.583,
+      "end": 25.917,
+      "frame": 23.25,
+      "image": "10.jpg",
+      "speech": "",
+      "frame_index": 558,
+      "change": 72.33
+    }
+  ],
+  "media_version": 1,
+  "sha256": "eccd37865e35f2a928b5a321625088f40894e1cd3fd5afb34ab88e8e31506fce",
+  "warnings": [],
+  "segments": [],
+  "transcript": "",
+  "transcript_source": "等待转写"
+}

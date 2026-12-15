@@ -1,0 +1,108 @@
+{
+  "duration": 14.917,
+  "width": 720,
+  "height": 1280,
+  "fps": 24.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.25,
+      "frame": 0.125,
+      "image": "01.jpg",
+      "speech": "寻",
+      "frame_index": 3,
+      "change": 0.0
+    },
+    {
+      "start": 0.25,
+      "end": 1.083,
+      "frame": 0.667,
+      "image": "02.jpg",
+      "speech": "找台湾地区",
+      "frame_index": 16,
+      "change": 52.86
+    },
+    {
+      "start": 1.083,
+      "end": 3.583,
+      "frame": 2.333,
+      "image": "03.jpg",
+      "speech": "60后到80后的姐姐,这",
+      "frame_index": 56,
+      "change": 41.07
+    },
+    {
+      "start": 3.583,
+      "end": 4.75,
+      "frame": 4.208,
+      "image": "04.jpg",
+      "speech": "对翡翠尔是耳",
+      "frame_index": 101,
+      "change": 65.53
+    },
+    {
+      "start": 4.75,
+      "end": 5.917,
+      "frame": 5.333,
+      "image": "05.jpg",
+      "speech": "针戏。一",
+      "frame_index": 128,
+      "change": 71.75
+    },
+    {
+      "start": 5.917,
+      "end": 7.75,
+      "frame": 6.833,
+      "image": "06.jpg",
+      "speech": "整天耳冬不痛,",
+      "frame_index": 164,
+      "change": 55.7
+    },
+    {
+      "start": 7.75,
+      "end": 9.583,
+      "frame": 8.667,
+      "image": "07.jpg",
+      "speech": "宿舍衣服配她刚好,",
+      "frame_index": 208,
+      "change": 51.2
+    },
+    {
+      "start": 9.583,
+      "end": 11.25,
+      "frame": 10.417,
+      "image": "08.jpg",
+      "speech": "价钱好商量,",
+      "frame_index": 250,
+      "change": 47.7
+    },
+    {
+      "start": 11.25,
+      "end": 14.917,
+      "frame": 13.125,
+      "image": "09.jpg",
+      "speech": "和演员的评论区留耳饰,老鹏来跟你核对。",
+      "frame_index": 315,
+      "change": 70.53
+    }
+  ],
+  "media_version": 1,
+  "sha256": "994b2902070e4ec6656faaa833be8196070ff94e0f2bfa4c7c17e836cc1df29c",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 5.22,
+      "text": "寻找台湾地区60后到80后的姐姐,这对翡翠尔是耳针戏。"
+    },
+    {
+      "start": 5.54,
+      "end": 14.64,
+      "text": "一整天耳冬不痛,宿舍衣服配她刚好,价钱好商量,和演员的评论区留耳饰,老鹏来跟你核对。"
+    }
+  ],
+  "transcript": "寻找台湾地区60后到80后的姐姐,这对翡翠尔是耳针戏。一整天耳冬不痛,宿舍衣服配她刚好,价钱好商量,和演员的评论区留耳饰,老鹏来跟你核对。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

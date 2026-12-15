@@ -1,0 +1,103 @@
+{
+  "duration": 18.833,
+  "width": 720,
+  "height": 1280,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.533,
+      "frame": 1.767,
+      "image": "01.jpg",
+      "speech": "新加坡买翡翠,要到哪里买比较好?可以来新加坡分公司看",
+      "frame_index": 53,
+      "change": 0.0
+    },
+    {
+      "start": 3.533,
+      "end": 4.367,
+      "frame": 3.967,
+      "image": "02.jpg",
+      "speech": "翡翠台。",
+      "frame_index": 119,
+      "change": 50.1
+    },
+    {
+      "start": 4.367,
+      "end": 5.867,
+      "frame": 5.133,
+      "image": "03.jpg",
+      "speech": "会不会很贵?价",
+      "frame_index": 154,
+      "change": 52.36
+    },
+    {
+      "start": 5.867,
+      "end": 6.867,
+      "frame": 6.367,
+      "image": "04.jpg",
+      "speech": "格是源头价,",
+      "frame_index": 191,
+      "change": 47.46
+    },
+    {
+      "start": 6.867,
+      "end": 8.367,
+      "frame": 7.633,
+      "image": "05.jpg",
+      "speech": "鉴定是一对一搭配。运",
+      "frame_index": 229,
+      "change": 57.35
+    },
+    {
+      "start": 8.367,
+      "end": 9.033,
+      "frame": 8.7,
+      "image": "06.jpg",
+      "speech": "输麻烦,我们",
+      "frame_index": 261,
+      "change": 51.66
+    },
+    {
+      "start": 9.033,
+      "end": 10.533,
+      "frame": 9.8,
+      "image": "07.jpg",
+      "speech": "有专业翡翠物流。",
+      "frame_index": 294,
+      "change": 62.63
+    },
+    {
+      "start": 10.533,
+      "end": 12.433,
+      "frame": 11.467,
+      "image": "08.jpg",
+      "speech": "像寄快递一样,直接送到家。",
+      "frame_index": 344,
+      "change": 61.08
+    },
+    {
+      "start": 12.433,
+      "end": 18.833,
+      "frame": 15.633,
+      "image": "09.jpg",
+      "speech": "那具体怎么选款报价?评论区抠翡翠,远远给你最新翡翠款式报价。",
+      "frame_index": 469,
+      "change": 42.85
+    }
+  ],
+  "media_version": 1,
+  "sha256": "ec30da7f1d66283239a5a6562e110a7c3412d6caf9b3521486a53d0f4939fd7a",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 18.46,
+      "text": "新加坡买翡翠,要到哪里买比较好?可以来新加坡分公司看翡翠台。会不会很贵?价格是源头价,鉴定是一对一搭配。运输麻烦,我们有专业翡翠物流。像寄快递一样,直接送到家。那具体怎么选款报价?评论区抠翡翠,远远给你最新翡翠款式报价。"
+    }
+  ],
+  "transcript": "新加坡买翡翠,要到哪里买比较好?可以来新加坡分公司看翡翠台。会不会很贵?价格是源头价,鉴定是一对一搭配。运输麻烦,我们有专业翡翠物流。像寄快递一样,直接送到家。那具体怎么选款报价?评论区抠翡翠,远远给你最新翡翠款式报价。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,106 @@
+{
+  "credit_unit_price_cny": {
+    "libtv": 0.034783,
+    "dreamina": 0.01,
+    "flova": 0.05
+  },
+  "model_credit_rates": {
+    "seedance_2_5_flash": {
+      "480p": 12.0,
+      "720p": 24.0
+    },
+    "magi_2": {
+      "1080p": 35.0
+    },
+    "happywan": {
+      "480p": 10.0,
+      "720p": 20.0,
+      "1080p": 35.0
+    },
+    "happywan_prime": {
+      "480p": 8.0,
+      "720p": 16.0,
+      "1080p": 28.0
+    },
+    "seedance_2_5": {
+      "480p": 20.0,
+      "720p": 40.0,
+      "1080p": 70.0,
+      "4k": 120.0
+    },
+    "seedance_2_5_draft": {
+      "480p": 6.0
+    },
+    "wan_3_0": {
+      "480p": 10.0,
+      "720p": 20.0,
+      "1080p": 35.0
+    },
+    "dreamina_happywan": {
+      "480p": 12.0,
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "dreamina_seedance_2_5": {
+      "480p": 12.0,
+      "720p": 12.0,
+      "1080p": 12.0,
+      "4k": 12.0
+    },
+    "dreamina_seedance_2_5_flash": {
+      "480p": 12.0,
+      "720p": 12.0
+    },
+    "dreamina_seedance_2_5_draft": {
+      "480p": 12.0
+    },
+    "dreamina_wan_3_0": {
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "dreamina_wan_3_0_prime": {
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "flova_happywan": {
+      "480p": 12.0,
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "flova_wan_3_0": {
+      "480p": 12.0,
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "flova_seedance_2_5": {
+      "480p": 12.0,
+      "720p": 12.0,
+      "1080p": 12.0
+    },
+    "flova_seedance_2_5_flash": {
+      "480p": 12.0,
+      "720p": 12.0
+    }
+  },
+  "model_discounts": {
+    "seedance_2_5_flash": 1.0,
+    "magi_2": 1.0,
+    "happywan": 1.0,
+    "happywan_prime": 1.0,
+    "seedance_2_5": 1.0,
+    "seedance_2_5_draft": 1.0,
+    "wan_3_0": 1.0,
+    "dreamina_happywan": 1.0,
+    "dreamina_seedance_2_5": 1.0,
+    "dreamina_seedance_2_5_flash": 1.0,
+    "dreamina_seedance_2_5_draft": 1.0,
+    "dreamina_wan_3_0": 1.0,
+    "dreamina_wan_3_0_prime": 1.0,
+    "flova_happywan": 1.0,
+    "flova_wan_3_0": 1.0,
+    "flova_seedance_2_5": 1.0,
+    "flova_seedance_2_5_flash": 1.0
+  },
+  "default_host_share_tenths": 5,
+  "auto_export_subtitles": true
+}

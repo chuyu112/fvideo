@@ -1,0 +1,94 @@
+{
+  "duration": 20.1,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 3.367,
+      "frame": 1.633,
+      "image": "01.jpg",
+      "speech": "今年的锦蝉珠宝源头翡翠直销展,我劝你",
+      "frame_index": 49,
+      "change": 0.0
+    },
+    {
+      "start": 3.367,
+      "end": 7.3,
+      "frame": 5.333,
+      "image": "02.jpg",
+      "speech": "一定要来,来了根本走不动路。展期整",
+      "frame_index": 160,
+      "change": 43.76
+    },
+    {
+      "start": 7.3,
+      "end": 9.6,
+      "frame": 8.433,
+      "image": "03.jpg",
+      "speech": "整四天,天天都是源头架。",
+      "frame_index": 253,
+      "change": 51.16
+    },
+    {
+      "start": 9.6,
+      "end": 13.167,
+      "frame": 11.3,
+      "image": "04.jpg",
+      "speech": "冰种手镯,满绿吊坠,多到拿不动,怕",
+      "frame_index": 339,
+      "change": 72.86
+    },
+    {
+      "start": 13.167,
+      "end": 15.867,
+      "frame": 14.533,
+      "image": "05.jpg",
+      "speech": "买贵。权威专家免费鉴定,买的",
+      "frame_index": 436,
+      "change": 76.12
+    },
+    {
+      "start": 15.867,
+      "end": 16.533,
+      "frame": 16.133,
+      "image": "06.jpg",
+      "speech": "安心,",
+      "frame_index": 484,
+      "change": 70.87
+    },
+    {
+      "start": 16.533,
+      "end": 17.367,
+      "frame": 16.967,
+      "image": "07.jpg",
+      "speech": "逃的放心。",
+      "frame_index": 509,
+      "change": 71.58
+    },
+    {
+      "start": 17.367,
+      "end": 20.1,
+      "frame": 18.733,
+      "image": "08.jpg",
+      "speech": "想要的华人朋友评论区扣1,我发您。",
+      "frame_index": 562,
+      "change": 71.98
+    }
+  ],
+  "media_version": 1,
+  "sha256": "c334c12329033b00d37d6ee7255794b8bc32530d9e46f62c384eef6a60f70fda",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 19.86,
+      "text": "今年的锦蝉珠宝源头翡翠直销展,我劝你一定要来,来了根本走不动路。展期整整四天,天天都是源头架。冰种手镯,满绿吊坠,多到拿不动,怕买贵。权威专家免费鉴定,买的安心,逃的放心。想要的华人朋友评论区扣1,我发您。"
+    }
+  ],
+  "transcript": "今年的锦蝉珠宝源头翡翠直销展,我劝你一定要来,来了根本走不动路。展期整整四天,天天都是源头架。冰种手镯,满绿吊坠,多到拿不动,怕买贵。权威专家免费鉴定,买的安心,逃的放心。想要的华人朋友评论区扣1,我发您。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}

@@ -1,0 +1,130 @@
+{
+  "duration": 25.3,
+  "width": 576,
+  "height": 1024,
+  "fps": 30.0,
+  "has_audio": true,
+  "shots": [
+    {
+      "start": 0.0,
+      "end": 0.167,
+      "frame": 0.067,
+      "image": "01.jpg",
+      "speech": "台湾",
+      "frame_index": 2,
+      "change": 0.0
+    },
+    {
+      "start": 0.167,
+      "end": 1.8,
+      "frame": 1.0,
+      "image": "02.jpg",
+      "speech": "的宝子们真的有福了。锦",
+      "frame_index": 30,
+      "change": 44.51
+    },
+    {
+      "start": 1.8,
+      "end": 4.233,
+      "frame": 3.0,
+      "image": "03.jpg",
+      "speech": "蝉珠宝台湾天然翡翠会选专场,我劝",
+      "frame_index": 90,
+      "change": 31.38
+    },
+    {
+      "start": 4.233,
+      "end": 5.533,
+      "frame": 4.867,
+      "image": "04.jpg",
+      "speech": "你一定要来。来了根",
+      "frame_index": 146,
+      "change": 40.89
+    },
+    {
+      "start": 5.533,
+      "end": 8.233,
+      "frame": 6.933,
+      "image": "05.jpg",
+      "speech": "本走不动路,品类多多到挑不完。收",
+      "frame_index": 208,
+      "change": 50.75
+    },
+    {
+      "start": 8.233,
+      "end": 10.233,
+      "frame": 9.267,
+      "image": "06.jpg",
+      "speech": "藏及翡翠,温润内敛。紫罗",
+      "frame_index": 278,
+      "change": 45.36
+    },
+    {
+      "start": 10.233,
+      "end": 13.3,
+      "frame": 11.833,
+      "image": "07.jpg",
+      "speech": "兰黄翡,闪到挪不开眼,怕买贵。云",
+      "frame_index": 355,
+      "change": 47.41
+    },
+    {
+      "start": 13.3,
+      "end": 14.8,
+      "frame": 14.033,
+      "image": "08.jpg",
+      "speech": "南源头直贡,权威",
+      "frame_index": 421,
+      "change": 47.0
+    },
+    {
+      "start": 14.8,
+      "end": 16.233,
+      "frame": 15.5,
+      "image": "09.jpg",
+      "speech": "专家免费鉴定,买",
+      "frame_index": 465,
+      "change": 54.02
+    },
+    {
+      "start": 16.233,
+      "end": 18.133,
+      "frame": 17.167,
+      "image": "10.jpg",
+      "speech": "得安心,逃得放心。怕挑",
+      "frame_index": 515,
+      "change": 23.29
+    },
+    {
+      "start": 18.133,
+      "end": 21.4,
+      "frame": 19.833,
+      "image": "11.jpg",
+      "speech": "花眼,那就对了,一件你都舍不得错过。实",
+      "frame_index": 595,
+      "change": 51.18
+    },
+    {
+      "start": 21.4,
+      "end": 25.3,
+      "frame": 23.333,
+      "image": "12.jpg",
+      "speech": "在管不住腿,评论区扣1,远远发你详细地址。",
+      "frame_index": 700,
+      "change": 42.58
+    }
+  ],
+  "media_version": 1,
+  "sha256": "fd1057ae5d07951652c63650891d18a4e12d0d967f747436fe9a7ee619973caa",
+  "warnings": [],
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 24.92,
+      "text": "台湾的宝子们真的有福了。锦蝉珠宝台湾天然翡翠会选专场,我劝你一定要来。来了根本走不动路,品类多多到挑不完。收藏及翡翠,温润内敛。紫罗兰黄翡,闪到挪不开眼,怕买贵。云南源头直贡,权威专家免费鉴定,买得安心,逃得放心。怕挑花眼,那就对了,一件你都舍不得错过。实在管不住腿,评论区扣1,远远发你详细地址。"
+    }
+  ],
+  "transcript": "台湾的宝子们真的有福了。锦蝉珠宝台湾天然翡翠会选专场,我劝你一定要来。来了根本走不动路,品类多多到挑不完。收藏及翡翠,温润内敛。紫罗兰黄翡,闪到挪不开眼,怕买贵。云南源头直贡,权威专家免费鉴定,买得安心,逃得放心。怕挑花眼,那就对了,一件你都舍不得错过。实在管不住腿,评论区扣1,远远发你详细地址。",
+  "transcript_source": "MLX Whisper large-v3-turbo · 本机自动转写",
+  "language": "zh"
+}
