@@ -5,9 +5,14 @@ import re
 SHOWROOM_WORDING = (
     "拾花集珠宝可以在全球各地开展厅，主理人和访客都可以介绍当地展厅。具体开业时间和地址以本批资料为准。"
     "标题、口播和分镜都围绕展厅内选货、试戴或展示。不要提互联网或远程购买渠道。"
-    "如需说光线，用“自然光下看底子和通透”，不指定靠窗的位置。"
+    "如需说光线，用“自然光下看底子和通透”，不指定站位。"
 )
-_FORBIDDEN = re.compile(r"[线線綫]上|[网網][络絡路上]|窗[边邊邉]")
+_FORBIDDEN = re.compile(
+    r"(?<!锁骨)(?<!鎖骨)[线線綫]上|[网網][络絡路上购購]"
+    r"|窗[边邊邉旁畔前光棂櫺]|[靠临臨近挨][着著]?窗|窗[户戶][边邊]|落地窗"
+    r"|(?:微信|私[信訊]|[远遠]程|[线線]上|[网網]店)(?:[里裡上]|直接|就能|即可|也能|可以){0,3}"
+    r"(?:下[单單]|[购購][买買]|[订訂][货貨]|付款|[买買]到)"
+)
 _SPACING = re.compile(r"[\s\u200b-\u200d\ufeff]+")
 
 
@@ -24,9 +29,29 @@ def check_wording(text):
     return text
 
 
+def role_issue(text, role):
+    """Only flag explicit speaker claims. A visitor can still report what the shop does."""
+    flat = _SPACING.sub("", text)
+    if role == "visitor" and re.search(
+        r"我[們们](?:店|拾花集|的?展[厅廳]|家的?[翡店]|的?鑲嵌師傅|的?镶嵌师傅)|[來来]我店|我哋(?:[間间]舖|拾花集)"
+        r"|我(?:就)?[是係](?:[这這][家间間][^，。！？、]{0,10})?(?:拾花集(?:珠[宝寶])?|店|展[厅廳])?"
+        r"(?:的|嘅)?(?:主理人|店主|店[长長]|老[板闆])", flat
+    ):
+        return "访客误用店方身份，请以到店挑选者的口吻转述。"
+    if role == "host" and re.search(r"我第一次[来來]逛|我也是第一次[来來]|我[剛刚]逛到", flat):
+        return "主理人误用访客身份，请从店方接待与帮挑的角度讲。"
+    return None
+
+
+def check_capacity(text, seconds):
+    # The last second is reserved for the silent closing frame.
+    if sum(ch.isalnum() for ch in text) > (seconds - 1) * 6:
+        raise ValueError(f"口播超出 {seconds} 秒容量，请精简内容或延长时长。")
+
+
 def draft_wording_issue(item):
     # Inspect deliverables, not old skeleton snapshots, attachment paths or usage history.
-    for key in ("title", "hook", "cta_keyword", "copywriting", "english_copywriting", "creative_brief", "video_prompt"):
+    for key in ("title", "hook", "cta_keyword", "copywriting", "english_copywriting", "video_prompt"):
         issue = wording_issue(str(item.get(key) or ""))
         if issue:
             return issue
@@ -36,17 +61,21 @@ def draft_wording_issue(item):
 
 MIN_OPENING_CHARS = 20
 OPENING_LINE_RULE = (
-    "首句把国家或地区自然放进一整句有内容的长句里，建议 24 到 36 个发声字，"
-    f"至少 {MIN_OPENING_CHARS} 字。开头直接说一件出人意料的事、选择上的反差或能给顾客的实惠，"
-    "同一句交代具体发生了什么、为什么值得听。可用逗号连接完整意思，一口气说完。"
-    "不单独喊地名或称呼，不寒暄，不用短句、空话或只报有大事的悬念开头。"
+    "首句先抓住注意力。前三秒就让人听到一个意外动作、看得见的反差、选错的代价或具体好处，"
+    "后半句点出顾客为什么值得继续看，后面用实物兑现。国家或地区自然融进这一个长句，"
+    f"建议 24 到 36 个发声字，至少 {MIN_OPENING_CHARS} 字。一口气说完，不在前三秒断句。"
+    "人物称呼可作主语，连着动作和出人意料的具体要求往下讲。用一个有因果或反差的完整长句，"
+    "不把称呼、笼统痛点、找人帮忙拼成几截，不靠逗号堆字数。"
+    "写完只听前半句，若还不知道发生了什么或为何想看，就把最有意思的动作提到前面。"
+    "可以直接讲结果，不必每条都问问题。"
     "提到几件事就要在全文逐件兑现。展厅开业可接顾客能挑到什么，不虚构日期、活动、价格。"
 )
 
 _STOP = re.compile(r"[。！？!?…；;\n\r]|(?<![0-9])\.(?![0-9])")
 _GREETING = re.compile(
     r"^(?:[\u3400-\u9fff]{0,8}的?)?(?:姐[姐妹]|姊妹|姐妹|朋友|翠友|家人|各位|大家|老[板闆])"
-    r"(?:[們们]|仔|呀|啊|好|早|[你妳您]好|大家好|早[安晨])*[，,、：:！!。\s]*$"
+    r"(?:[們们]|仔|呀|啊|好|早|[你妳您]好|大家好|早[安晨])*"
+    r"(?:快?看[过過][来來]|先?[别別][滑划]走|注意[了啦]?)?[，,、：:！!。\s]*$"
 )
 _GENERIC = re.compile(
     r"^(?:各位|大家|嗨|哈[囉啰喽]|[你妳您]好|姐[姐妹](?:[你妳您]好|早安)|[\w]{1,7}的?姐[姐妹][們们]?大家好)"
@@ -66,12 +95,34 @@ def first_sentence(text):
     return text[:stop.end()].strip() if stop else text
 
 
+TAIWAN_VOICE_RULE = (
+    "台湾版称呼人物用「台灣」，可以让台灣的姐姐或哥哥直接做故事主角，不用具体城市名限定人群。"
+    "讲事情发生在哪里时，可自然带出商圈、街区、夜市、建筑等真实地点，保留完整专名里的城市名。"
+    "按本条故事选地方，避开近期用过的地点和句式。"
+)
+# Only flag a city modifying an audience label. Locations and venue names are unrestricted.
+_TW_CITY_AUDIENCE = re.compile(
+    r"(?:台[北中南東东]|新北|高雄|桃[园園]|新竹|基隆|苗栗|彰化|南投|[雲云]林|"
+    r"嘉[义義]|屏[东東]|宜[兰蘭]|花[莲蓮]|澎湖|金[门門]|[连連]江)(?:市|[县縣])?"
+    r"的?(?:一位|那位|這位|这位)?(?:姐姐|姊姊|哥哥|大哥|大姐|姐妹|姊妹|兄弟|朋友|翠友|客人|[顾顧]客)"
+)
+
+
+def taiwan_voice_issue(text):
+    """Apply only to spoken copy. Storyboards can name the places they depict."""
+    if _TW_CITY_AUDIENCE.search(_SPACING.sub("", text).replace("臺", "台")):
+        return TAIWAN_VOICE_RULE
+    return None
+
+
 def opening_issue(text):
     opening = first_sentence(text)
     clauses = [part.strip(" 「」“”『』") for part in re.split(r"[，,：:]", opening)]
     lead = clauses[0]
-    if _GREETING.fullmatch(lead) or _GENERIC.search(opening):
-        return "第一句不要用称呼或问候开场，直接讲发生了什么、顾客能得到什么。"
+    if _GREETING.fullmatch(lead) or _GENERIC.search(opening) or re.search(
+        r"^(?:先?[别別][滑划]走|(?:今天|今日)我?[来來]?(?:跟|[给給]|向)大家(?:分享|介[绍紹]|聊聊))", lead
+    ):
+        return "首句请把人物、动作和具体看点连成一句，不单独喊人、问候或预告。"
     if sum(ch.isalnum() for ch in opening) < MIN_OPENING_CHARS:
         return f"第一句太短，请把看点和结果连起来说成至少 {MIN_OPENING_CHARS} 个发声字的完整长句。"
     if any(sum(ch.isalnum() for ch in part) < 4 for part in clauses):

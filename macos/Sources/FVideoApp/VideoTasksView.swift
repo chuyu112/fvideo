@@ -4,6 +4,16 @@ import AppKit
 import CoreText
 import SwiftUI
 
+private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+    let speakEnd = max(2, duration - 1)
+    let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
+    var body = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    if body.hasPrefix("【本条视频总时长："), let end = body.firstIndex(of: "】") {
+        body = String(body[body.index(after: end)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    return body.isEmpty ? "" : "\(header)\n\(body)"
+}
+
 struct VideoTasksView: View {
     @ObservedObject var vm: AppViewModel
     @AppStorage("FVideo.taskTableLayout") private var showTable = false
@@ -56,6 +66,24 @@ struct VideoTasksView: View {
                 && original.videoPrompt == job.videoPrompt
                 && original.duration == job.duration
         }
+
+        // Reapply only the fields edited while the request was in flight.
+        func rebased(on saved: BatchJob, since submitted: BatchJob) -> TaskEdit? {
+            var draft = saved
+            if updated.title != submitted.title { draft.title = updated.title }
+            if updated.copywriting != submitted.copywriting { draft.copywriting = updated.copywriting }
+            if Self.stripDurationHeader(updated.videoPrompt) != Self.stripDurationHeader(submitted.videoPrompt) {
+                draft.videoPrompt = updated.videoPrompt
+            }
+            if updated.duration != submitted.duration {
+                draft.duration = updated.duration
+                if let duration = updated.duration {
+                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration)
+                }
+            }
+            let pending = TaskEdit(original: saved, updated: draft)
+            return pending.hasChanges ? pending : nil
+        }
     }
 
     private var tasks: [TaskRow] {
@@ -71,6 +99,13 @@ struct VideoTasksView: View {
         VStack(spacing: 10) {
             HStack {
                 Text("视频任务").font(.headline)
+                if vm.hasOlderBatches {
+                    Button(vm.isLoadingOlderBatches ? "加载中…" : "加载更早任务") {
+                        Task { await vm.loadBatches(older: true) }
+                    }
+                    .controlSize(.small)
+                    .disabled(vm.isLoadingOlderBatches)
+                }
                 Spacer()
                 Picker("显示方式", selection: $showTable) {
                     Label("表格", systemImage: "tablecells").tag(true)
@@ -187,7 +222,8 @@ struct VideoTasksView: View {
     }
 
     private func canDelete(_ row: TaskRow) -> Bool {
-        !vm.isPostEditing && (row.run.independentTask == true || row.run.jobs.count <= 1 || (!row.run.isActive && !row.job.isDrafting))
+        !vm.isPostEditing && !vm.regeneratingCopyJobIds.contains(row.id) && !vm.savingJobIds.contains(row.id)
+            && (row.run.independentTask == true || row.run.jobs.count <= 1 || (!row.run.isActive && !row.job.isDrafting))
     }
 
     private func canReview(_ row: TaskRow) -> Bool {
@@ -309,13 +345,19 @@ struct VideoTasksView: View {
         return edit.promptChanged
     }
 
+    private func finishEdit(_ row: TaskRow, submitted: BatchJob, succeeded: Bool) {
+        guard let edit = edits[row.id],
+              let saved = vm.batches.first(where: { $0.id == row.run.id })?.jobs.first(where: { $0.id == row.id })
+        else { return }
+        if !succeeded && edit.applies(to: saved) { return }
+        edits[row.id] = edit.rebased(on: saved, since: succeeded ? submitted : edit.original)
+    }
+
     private func commitSave(_ row: TaskRow, syncPrompt: Bool, syncMode: String = "inplace") {
         let draft = editableJob(row)
         Task {
             let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: syncPrompt, syncMode: syncMode)
-            if ok {
-                edits.removeValue(forKey: row.id)
-            }
+            finishEdit(row, submitted: draft, succeeded: ok)
         }
     }
 
@@ -330,11 +372,10 @@ struct VideoTasksView: View {
                     syncPrompt: shouldSyncPrompt,
                     syncMode: "inplace"
                 )
-                guard ok else { return }
-                edits.removeValue(forKey: row.id)
-                if let latestRun = vm.batches.first(where: { $0.id == row.run.id }) {
-                    vm.currentBatch = latestRun
-                }
+                finishEdit(row, submitted: draft, succeeded: ok)
+                guard ok, edits[row.id] == nil,
+                      let latestRun = vm.batches.first(where: { $0.id == row.run.id }) else { return }
+                vm.currentBatch = latestRun
                 vm.runCurrentBatchVideos(onlyJobId: row.id)
             }
             return
@@ -412,9 +453,14 @@ struct VideoTasksView: View {
             onDeleteSingle: { deleting = row },
             onOpenPostEdit: { activate(row); vm.openPostEditSheet(for: row.id) },
             onRegenerateCopy: { id, onlyStage2 in
-                activate(row)
-                edits.removeValue(forKey: row.id)
-                vm.regenerateJobWithSkeleton(jobId: row.id, skeletonId: id, onlyStage2: onlyStage2)
+                let draft = editableJob(row)
+                vm.currentBatch = row.run
+                Task {
+                    let ok = await vm.regenerateJobWithSkeleton(
+                        runId: row.run.id, job: draft, skeletonId: id, onlyStage2: onlyStage2
+                    )
+                    finishEdit(row, submitted: draft, succeeded: ok)
+                }
             }
         )
     }
@@ -581,14 +627,23 @@ private struct JobCardView: View {
     let onRegenerateCopy: (String?, Bool) -> Void
 
     @ViewBuilder private var skeletonMenu: some View {
-        let title = job.skeletonId.map {
+        let shortTag = job.skeletonShortTag ?? ""
+        let remix = shortTag.hasPrefix("仿创 · ")
+        let templateTitle = job.skeletonId.map {
             "\(job.skeletonFamily ?? "")·\($0) \(job.skeletonShortTag ?? job.skeletonName ?? "")"
         } ?? "选用叙事骨架"
+        let title = remix ? shortTag : templateTitle
         if job.status == "done" || job.isDrafting || isBusy {
-            if let family = job.skeletonFamily { SkeletonChip(text: title, family: family) }
-        } else if job.skeletonId != nil || !skeletons.isEmpty {
+            if remix || job.skeletonFamily != nil {
+                SkeletonChip(text: title, family: job.skeletonFamily ?? "")
+                    .fixedSize(horizontal: remix, vertical: false)
+            }
+        } else if remix || job.skeletonId != nil || !skeletons.isEmpty {
             Menu {
-                if !skeletons.isEmpty {
+                if remix {
+                    Button("按这条参考片重写") { onRegenerateCopy(job.skeletonId, false) }
+                        .disabled(job.skeletonId?.isEmpty != false)
+                } else if !skeletons.isEmpty {
                     Button("随机换骨架重写") { onRegenerateCopy(nil, false) }
                     Menu("指定骨架重写") {
                         ForEach(skeletons) { skeleton in
@@ -596,7 +651,7 @@ private struct JobCardView: View {
                         }
                     }
                 }
-                if job.guestCopy != nil {
+                if job.guestCopy != nil || (remix && !job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
                     Button("按当前口播仅重出分镜") { onRegenerateCopy(nil, true) }
                 }
             } label: {
@@ -604,7 +659,7 @@ private struct JobCardView: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .disabled(isRegenerating)
+            .disabled(isRegenerating || isSaving)
         }
     }
 
@@ -617,17 +672,6 @@ private struct JobCardView: View {
 
     private var effectiveDuration: Int {
         job.duration ?? fallbackDuration
-    }
-
-    private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
-        let speakEnd = max(2, duration - 2)
-        let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.5至2秒闭唇微笑定格】"
-        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("【本条视频总时长："), let nlIdx = trimmed.firstIndex(of: "\n") {
-            let rest = trimmed[trimmed.index(after: nlIdx)...]
-            return "\(header)\n\(rest)"
-        }
-        return trimmed.isEmpty ? header : "\(header)\n\(trimmed)"
     }
 
     private var statusColor: Color {
@@ -858,6 +902,13 @@ private struct JobCardView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             }
 
+            if job.copyReviewPending == true, let reason = job.qualityNotes {
+                Label(reason, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .lineLimit(isExpanded ? nil : 2)
+                    .help(reason)
+            }
             let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let hasGateWarning = job.gateCheck?.passed == false
             if !errText.isEmpty || hasGateWarning {
@@ -1106,7 +1157,7 @@ private struct JobCardView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                        .disabled(!hasUnsavedChanges || isSaving)
+                        .disabled(!hasUnsavedChanges || isSaving || isRegenerating)
 
                         if hasCopyChanges {
                             Button(action: onRewriteStoryboard) {
@@ -1115,7 +1166,7 @@ private struct JobCardView: View {
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                            .disabled(isSaving)
+                            .disabled(isSaving || isRegenerating)
                             .help("先保存当前文案，再调用大模型按新文案重新设计整套分镜与镜头")
                         }
 

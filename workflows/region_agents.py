@@ -399,7 +399,7 @@ JAPAN_AGENT = RegionExpertAgent(
     region_id="jp",
     name="日本",
     title="日本万事通 Agent",
-    language_label="自然国语（简体中文）",
+    language_label="中文普通话（国语，简体中文，面向在日华人）",
     script_type="简体中文",
     currency_label="日元",
     landmarks=("东京塔天际线", "现代繁华街景", "精致玻璃橱窗"),
@@ -434,30 +434,27 @@ CORE_REGION_AGENTS: dict[str, RegionExpertAgent] = {
 }
 
 _REGION_ALIASES: dict[str, str] = {
-    "tw": "tw", "台湾": "tw", "台灣": "tw", "taiwan": "tw",
+    "tw": "tw", "台湾": "tw", "台灣": "tw", "臺灣": "tw", "taiwan": "tw",
     "hk": "hk", "香港": "hk", "hongkong": "hk", "hong kong": "hk",
     "sg": "sg", "新加坡": "sg", "singapore": "sg",
-    "my": "my", "马来西亚": "my", "馬來西亞": "my", "大马": "my", "malaysia": "my",
+    "my": "my", "马来西亚": "my", "馬來西亞": "my", "大马": "my", "大馬": "my", "malaysia": "my",
     "th": "th", "泰国": "th", "泰國": "th", "thailand": "th",
+    "泰国曼谷": "th", "泰國曼谷": "th", "曼谷": "th", "bangkok": "th",
     "vn": "vn", "越南": "vn", "vietnam": "vn",
     "us": "us", "美国": "us", "美國": "us", "usa": "us", "united states": "us",
     "ca": "ca", "加拿大": "ca", "canada": "ca",
-    "au": "au", "澳大利亚": "au", "澳洲": "au", "australia": "au",
-    "nz": "nz", "新西兰": "nz", "紐西蘭": "nz", "new zealand": "nz",
+    "au": "au", "澳大利亚": "au", "澳大利亞": "au", "澳洲": "au", "australia": "au",
+    "nz": "nz", "新西兰": "nz", "新西蘭": "nz", "纽西兰": "nz", "紐西蘭": "nz", "new zealand": "nz",
     "uk": "uk", "英国": "uk", "英國": "uk", "britain": "uk", "united kingdom": "uk",
     "jp": "jp", "日本": "jp", "japan": "jp",
-    "global": "global", "全球": "global", "全球华人": "global", "海外": "global",
+    "global": "global", "全球": "global", "全球华人": "global", "全球華人": "global", "海外": "global",
 }
 
 
 def resolve_region_id(region_or_id: str) -> str:
+    """Only match complete aliases. In particular, every custom_* ID contains 'us'."""
     raw = str(region_or_id or "").strip().lower()
-    if raw in _REGION_ALIASES:
-        return _REGION_ALIASES[raw]
-    for alias, rid in _REGION_ALIASES.items():
-        if alias in raw:
-            return rid
-    return raw or "default"
+    return _REGION_ALIASES.get(raw, raw or "default")
 
 
 def get_region_agent(region_or_id: str) -> RegionExpertAgent:

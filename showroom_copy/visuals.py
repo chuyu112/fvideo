@@ -5,8 +5,9 @@ import re
 from collections import Counter
 
 from .catalog import VISUAL, choose
+from .language import MANDARIN_VOICE, speech_language_issue
 from .styles import SIMPLIFY
-from .wording import check_wording, first_sentence
+from .wording import check_capacity, check_wording, first_sentence
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -72,6 +73,10 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
     ):
         raise ValueError("分镜需要定稿、身份、款式和有效时长")
     check_wording(copy)
+    is_hk = region in {"香港", "hk"}
+    if issue := speech_language_issue(copy, cantonese=is_hk):
+        raise ValueError(issue)
+    check_capacity(copy, seconds)
     chosen = visual_choice(
         copy,
         products,
@@ -85,7 +90,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         if role == "host"
         else "花花是到店访客，在柜台外侧挑选，不扮演店员。"
     )
-    audio = {"香港": "香港粤语", "台湾": "台湾自然国语"}.get(region, "自然华语")
+    audio = "全片只说香港粤语。" if is_hk else MANDARIN_VOICE
     positions = {
         "手镯": "手腕",
         "戒指": "手指",
@@ -110,7 +115,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         "本条展示"
         + "、".join(products)
         + "。依定稿提及顺序展示，优先匹配本次货品图，保持实物比例、颜色和前后连续。",
-        f"全片仅花花用{audio}发声。迎镜说话时口型同步，切货品、背影或手部时用同一人画外音接续。配角保持静默。",
+        f"全片仅花花发声。{audio}迎镜说话时口型同步，切货品、背影或手部时用同一人画外音接续。配角保持静默。",
         chosen["guard"] + (f"出现试戴时，{notes}。" if notes else ""),
     ]
     # Use fewer dialogue groups for very short copy without discarding any shot directions.

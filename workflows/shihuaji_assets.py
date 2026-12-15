@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import itertools
 import json
 import os
@@ -20,7 +21,16 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING, draft_wording_issue, first_sentence, opening_issue
+from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_language_issue
+from showroom_copy.wording import (
+    OPENING_LINE_RULE,
+    SHOWROOM_WORDING,
+    draft_wording_issue,
+    first_sentence,
+    opening_issue,
+    role_issue,
+    taiwan_voice_issue,
+)
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
@@ -413,7 +423,7 @@ PRESET_REGIONS: list[RegionProfile] = [
             "名古屋", "福冈", "福岡", "神户", "神戶", "银座", "銀座", "日元",
         ),
         is_overseas_direct_ship=True,
-        dialogue_language="在日华人精致克制、细腻礼貌自然华语，配中英或中日双语字幕",
+        dialogue_language="面向在日华人，全程中文普通话（国语），台词用简体中文，语气细腻自然。",
         hairstyle_guide="日系轻盈空气感低盘发、温柔层次锁骨发或整洁自然齐肩直发",
         wardrobe_guide="日系极简通勤轻奢穿搭：低饱和莫兰迪色羊绒针织、垂感风衣、精致真丝衬衫或雅致轻新中式",
         street_and_scenes="东京铁塔/晴空塔晴空、银座与表参道极净斑马线与林荫街景、日文竖排店招（自然虚化）、精致咖啡馆与源头展厅",
@@ -473,17 +483,15 @@ PRESET_REGIONS: list[RegionProfile] = [
 
 
 def get_region_profile(region_id_or_name: str) -> RegionProfile:
+    from workflows.region_agents import resolve_region_id
+
     key = region_id_or_name.strip()
-    lowered = key.lower()
-    if lowered in {"泰國", "泰国曼谷", "泰國曼谷", "曼谷", "bangkok", "thailand"}:
-        lowered = "th"
-    elif lowered in {"台灣", "臺灣", "taiwan"}:
-        lowered = "tw"
+    region_id = resolve_region_id(key)
     for profile in PRESET_REGIONS:
-        if profile.id == lowered or profile.name == key:
+        if profile.id == region_id or profile.name == key:
             return profile
     return RegionProfile(
-        id=f"custom_{abs(hash(key)) % 100000}",
+        id=f"custom_{hashlib.sha256(key.casefold().encode()).hexdigest()[:12]}",
         name=key,
         flag="🌏",
         script_type="简体中文",
@@ -500,7 +508,7 @@ def get_region_profile(region_id_or_name: str) -> RegionProfile:
         cta_style="底下留言「六六六 / 加一」，免费发最新款式画册与报价目录",
         region_markers=(key,),
         is_overseas_direct_ship=True,
-        dialogue_language=f"面向{key}当地华人的自然亲切母语/华语口播，配适合当地的双语字幕",
+        dialogue_language=f"面向{key}当地华人，使用自然亲切的中文普通话口播。",
         hairstyle_guide=f"贴合{key}气候与当地高端客群审美的精致利落发型",
         wardrobe_guide=f"贴合{key}气候季节与高端珠宝客群审美的轻奢、低调贵气、务实稳重穿搭（轻薄高档面料、剪裁利落，严禁宽松棉麻睡衣感、平底拖鞋及违背当地气候的衣着）",
         street_and_scenes=f"{key}标志性地标街景、当地日常商业街区与拾花集源头展厅",
@@ -1187,7 +1195,7 @@ SINGLE_REGION_SCHEMA: dict[str, Any] = {
                     "variant": {"type": "integer"},
                     "duration": {
                         "type": "integer",
-                        "description": "本条视频按口播文案自然语速+尾帧2秒定格规划的实际整数秒数（如 20、22、25，不得超过上限）。",
+                        "description": "本条视频按口播文案自然语速+尾帧1秒定格规划的实际整数秒数（如 20、22、25，不得超过上限）。",
                     },
                     "title": {"type": "string"},
                     "hook": {"type": "string"},
@@ -1214,15 +1222,12 @@ def estimate_copywriting_duration_sec(
     min_duration: int = 4,
     max_duration: int = 30,
 ) -> int:
-    """
-    Deterministic per-video duration calculator calibrated on all 24 verified master templates
-    (~5.4 spoken chars/sec + 2.0s silent smile tail freeze). Never forces a crisp 21s/25s
-    script to pad out to 30s.
-    """
+    """Estimate speech at 5.6 spoken characters/s, plus the storyboard's one-second hold."""
+    min_duration = min(min_duration, max_duration)
     chars = _count_spoken_chars(copywriting)
     if chars <= 0:
         return max(min_duration, min(max_duration, 21))
-    est = (chars / 5.6) + 2.0
+    est = (chars / 5.6) + 1.0
     return max(min_duration, min(max_duration, round(est)))
 
 
@@ -1242,9 +1247,9 @@ def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
 
 
 def _target_char_range(duration: int) -> tuple[int, int]:
-    speak_sec = max(2.0, float(duration) - 2.0)
+    speak_sec = max(1.0, float(duration) - 1.0)
     lo = max(12, round(speak_sec * 3.8))
-    hi = max(lo + 18, round(speak_sec * 6.0))
+    hi = max(lo, round(speak_sec * 6.0))
     return lo, hi
 
 
@@ -1399,17 +1404,17 @@ _GUEST_SELF_HUAHUA_RE = re.compile(
     r"(?:我是花花|我係花花|花花[带帶][你妳]|花花把|花花公[开開]|(?:PM|pm|私[信訊])\s*花花|"
     r"我[们們](?:的|做翡翠|在[广廣][东東]|四[会會])|我哋(?:嘅|做翡翠|喺[广廣][东東]|四[会會]))"
 )
-_OTHER_REGION_SHOWROOM = {
-    region_id: re.compile(
-        rf"(?:{place})[^，,。！？!?；;\n{{}}]{{0,24}}(?:展[厅廳]|逛展)"
-        rf"|展[厅廳]\s*(?:在|位[于於]|坐落[于於])\s*(?:{place})"
-    )
-    for region_id, place in {
-        "tw": "曼谷|泰[国國]|香港",
-        "th": "[台臺][湾灣]|香港",
-        "hk": "曼谷|泰[国國]|[台臺][湾灣]",
-    }.items()
-}
+# A country explicitly identifying a showroom differs from e.g. the origin of a visitor.
+_SHOWROOM_MARKETS = (
+    r"[台臺][湾灣]|香港|新加坡|[马馬][来來]西[亚亞]|越南|泰[国國]|曼谷|加拿大|澳大利[亚亞]|澳洲|"
+    r"美[国國]|英[国國]|日本|新西[兰蘭]|[纽紐]西[兰蘭]"
+)
+_EXPLICIT_SHOWROOM_LOCATION = re.compile(
+    rf"(?P<before>{_SHOWROOM_MARKETS})(?:的|嘅)?(?:拾花集(?:珠[宝寶])?)?"
+    r"(?:(?:新?[开開]|[设設]立|有)了?(?:一?[家座間间个個])?)?"
+    r"(?:翡翠|旗[舰艦]|[专專][营營]|拱[顶頂]|大){0,3}展[厅廳]"
+    rf"|展[厅廳](?:就在|在|喺|位[于於]|坐落[于於])(?P<after>{_SHOWROOM_MARKETS})"
+)
 
 
 def _area_speech_example(profile: RegionProfile) -> str:
@@ -1423,17 +1428,29 @@ def _area_speech_example(profile: RegionProfile) -> str:
     return f"例：「表姐带我去拾花集珠宝，展厅{SHIHUAJI_SHOWROOM_AREA}」"
 
 
+def spoken_issue(item: dict[str, Any], profile: RegionProfile) -> str | None:
+    return speech_language_issue(
+        str(item.get("copywriting") or combine_skeleton_copy(item)),
+        str(item.get("video_prompt") or ""),
+        cantonese=profile.id == "hk",
+    )
+
+
 def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | None:
     """Flag forbidden wording and wrong showroom claims in generated copy and prompts."""
     if issue := draft_wording_issue(item):
         return issue
+    if issue := spoken_issue(item, profile):
+        return issue
     text = "\n".join(str(item.get(field) or "") for field in ("copywriting", "hook", "title", "video_prompt"))
     location_text = re.sub(r"(?<=\d)[,，](?=\d{3}(?!\d))", "", text)
-    if profile.id in _OTHER_REGION_SHOWROOM and _GUANGDONG_SHOWROOM.search(location_text):
+    if profile.id in {"tw", "th", "hk"} and _GUANGDONG_SHOWROOM.search(location_text):
         return f"展厅地点有误。{SHIHUAJI_BRAND_ORIGIN}请按所选地区写展厅地址。"
-    other_region = _OTHER_REGION_SHOWROOM.get(profile.id)
-    if other_region is not None and other_region.search(location_text):
-        return f"展厅地点与所选地区不符。{profile.name}版的展厅在{profile.showroom_location}。"
+    if profile.id != "global":
+        for match in _EXPLICIT_SHOWROOM_LOCATION.finditer(location_text):
+            place = (match["before"] or match["after"]).replace("臺", "台")
+            if place not in profile.name and place not in profile.region_markers:
+                return f"展厅地点与所选地区不符。请按{profile.name}版写展厅，核对「{match.group()}」。"
     if _WRONG_SHOWROOM_AREA_RE.search(text):
         return (
             f"展厅面积违背常识：唯一事实是展厅{SHIHUAJI_SHOWROOM_AREA}。"
@@ -1441,6 +1458,44 @@ def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | N
             "台湾口播不要写死坪数，把近千平米换算成坪；香港和新加坡用近千平米，或把近千平米换算成当地单位。"
         )
     return None
+
+
+def copy_issues(
+    item: dict[str, Any], profile: RegionProfile, *, role_mode: str = "", max_duration: int | None = None,
+) -> list[str]:
+    """Check the current spoken text, including edits and legacy jobs without segment metadata."""
+    copy = str(item.get("copywriting") or "").strip()
+    chars = _count_spoken_chars(copy)
+    if not chars:
+        return ["口播文案须有发声字"]
+    issues = []
+    if all(field in item for field in SKELETON_COPY_FIELDS):
+        for field in SKELETON_COPY_FIELDS:
+            if not _count_spoken_chars(str(item.get(field) or "")):
+                issues.append(f"{field} 须有发声字，不能只含标点或空格")
+    if issue := showroom_fact_issue(item, profile):
+        issues.append(issue)
+    if issue := huahua_speaker_issue(copy, str(item.get("video_prompt") or "")):
+        issues.append(issue)
+    if issue := opening_issue(copy):
+        issues.append(issue)
+    opening = first_sentence(copy).casefold().replace("臺", "台")
+    markers = (*profile.region_markers, profile.name)
+    if profile.id == "tw" and (issue := taiwan_voice_issue(copy)):
+        issues.append(issue)
+    elif profile.id != "global" and not any(m and m.casefold().replace("臺", "台") in opening for m in markers):
+        issues.append(f"首句未提到所选地区「{profile.name}」，请自然带出地区名")
+    role = role_mode or str(item.get("role_mode") or "")
+    if role in {"host", "visitor"} and (issue := role_issue(copy, role)):
+        issues.append(issue)
+    if max_duration is None and isinstance(item.get("duration"), int):
+        max_duration = item["duration"]
+    if max_duration is not None:
+        # The one-second end hold is silent. Allow two additional syllables for rounding.
+        capacity = (max_duration - 1) * 6 + 2
+        if chars > capacity:
+            issues.append(f"{max_duration} 秒口播最多 {capacity} 个发声字，当前 {chars} 字，请精简后重写")
+    return issues
 
 
 def validate_sop_item(
@@ -1511,7 +1566,7 @@ def validate_sop_item(
             )
     elif chars < lo_chars or chars > hi_chars + 10:
         issues.append(
-            f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧2秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
+            f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧1秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
         )
 
     if eff_duration >= 14:
@@ -1612,11 +1667,11 @@ def validate_sop_item(
 
 
 def build_shot_timeline_guide(duration: int) -> str:
-    speak_end = max(2.0, round(duration - 2.0, 1))
+    speak_end = max(2.0, round(duration - 1.0, 1))
     if duration <= 7:
         t1 = round(min(2.5, duration * 0.45), 1)
         return (
-            f"总时长 {duration} 秒（超短抓停版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
+            f"总时长 {duration} 秒（超短抓停版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态开场 + 前3秒带地区标识强钩子；\n"
             f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅满盘飘花手镯快扫 + 花花拎无字莲花袋指向下方留言区闭唇定格。"
         )
@@ -1625,7 +1680,7 @@ def build_shot_timeline_guide(duration: int) -> str:
         t2 = round(duration * 0.48, 1)
         t3 = round(duration * 0.74, 1)
         return (
-            f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1.5–2 秒闭唇微笑定格）：\n"
+            f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
             f"- 镜头2（{t1}–{t2}秒）：切入拱顶大展厅快推与人群融合赏翡翠；\n"
             f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（有真实圈口大小区分的冰透飘花手镯长阵[最小50mm圈口，涵盖50–53mm小圈口/54–58mm常规款/59–62mm大圈口] + 有大有小按20–38mm真实梯次排布的光滑无凹槽高冰平安扣/各具适配真实尺寸的无隔断纯黑丝绒扁平观音笑佛与多色天然蛋面，全部物理静止绝不自转）；\n"
@@ -1641,13 +1696,13 @@ def build_shot_timeline_guide(duration: int) -> str:
     if t4 <= t3 + 1.5:
         t3 = round(t2 + (t4 - t2) * 0.58, 1)
     return (
-        f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1.5–2 秒无台词闭唇微笑定格）：\n"
+        f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1 秒无台词闭唇微笑定格）：\n"
         f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：{OPENING_LINE_RULE}\n"
         f"- 镜头2（{t1}–{t2}秒｜源头大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
         f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，每件货各具真实适配尺寸、所有翡翠完全静止绝不自转）：① 冰透白底飘花手镯长阵（**主打灵动飘蓝花与飘绿花/阳绿花**，搭配白冰、晴水、淡春彩、紫罗兰、粉紫、黄翡，绝无黑沉手镯，**必须有真实圈口大小区分，最小 50mm 圈口**：涵盖 50–53mm 秀气小圈口、54–58mm 常规女款圈口、59–62mm 大圈口，条形粗细与每只飘蓝花/飘绿花走向各不相同）；② 浅米绒展盘光滑无凹槽高冰平安扣（**可含灵动飘蓝花与飘绿花**，搭配白冰、晴水、满绿、黄翡、紫罗兰、粉紫，**必须按 20–38mm 真实规格有大有小梯次陈列**：20–24mm 秀气款、25–30mm 经典女款、32–38mm 大气厚庄款，尺寸对比自然清晰，绝不全盘一般大）；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公等雕刻件（白冰/晴水/满绿/黄翡/紫罗兰，**亦可少量点缀黑亮起胶的高档墨翠雕刻件**，精致挂件 25–35mm 与经典大气件 38–52mm 错落排布）与五六十枚高鼓纯色天然翡翠蛋面钻戒（**蛋面必须高度纯净无瑕、匀净纯色绝不飘花**，按 7–10mm 精致款与 11–16mm 饱满大蛋面错落陈列，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色，绝不出现黑沉或过艳失真杂色）；\n"
         f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角绝不露正脸防抢口型）：① 单腕净手展示或试戴唯一一只（仅限1只）飘花手镯（**护玉与零穿模铁律**：戴手镯的手腕必须光腕完全无手表、无金属手链，**严禁手表与翡翠手镯同腕，也严禁两只或多只手镯叠戴在一起防磕碰伤玉**，另一只手腕自然不戴镯；若拍戴手镯过程，必须先将五指并拢收窄、大拇指内扣，让手从翡翠手镯中空圆环正中央沿轴线平稳穿过滑至手腕，严禁实心手镯侧向穿模穿过手背或手腕；更推荐直接切镜拍唯一1只手镯已妥帖戴在干净无表的单腕上轻抬翻转欣赏水头）或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
         f"- 镜头5（{t4}–{t5}秒｜尾镜A · 俯拍花花双手捧起翻开实体大开本《拾花集珠寶》高清翡翠画册利落翻页，页内仅干净高清珠宝美图无细碎乱码小字）；\n"
-        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，最后 1.5–2 秒闭唇微笑点头定格）。"
+        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，最后 1 秒闭唇微笑点头定格）。"
     )
 
 
@@ -1728,12 +1783,12 @@ def build_shihuaji_director_prompt(
             duration,
             max(min_duration, 19 if (min_duration <= 4 and duration >= 22) else min_duration),
         )
-        nat_lo_chars = max(12, round(max(2.0, float(natural_lo) - 2.0) * 5.0))
-        nat_hi_chars = max(nat_lo_chars + 12, round(max(2.0, float(duration) - 2.0) * 5.7))
+        nat_lo_chars = max(12, round(max(2.0, float(natural_lo) - 1.0) * 5.0))
+        nat_hi_chars = max(nat_lo_chars, round(max(2.0, float(duration) - 1.0) * 5.7))
         duration_rule_text = (
             f"画幅 {ratio}；**采用「随文案自动定秒」动态区间模式（{natural_lo}～{duration} 秒，严禁超过上限 {duration} 秒，也不必每条硬拉满 {duration} 秒！）**："
             f"请按每条钩子与内容节奏在 **{natural_lo}～{duration} 秒** 之间自然定秒，"
-            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（按约 5.6 字/秒 + 尾帧 2 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
+            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（按约 5.6 字/秒 + 尾帧 1 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = (
             f"（⚠️ 动态时长区间 {natural_lo}–{duration}s：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数并写清具体秒数！）\n"
@@ -1742,7 +1797,7 @@ def build_shihuaji_director_prompt(
     else:
         duration_rule_text = (
             f"成片固定 {duration} 秒（`duration` 字段填 {duration}），画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**"
-            f"（留最后 1.5–2 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
+            f"（留最后 1 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = timeline_guide
 
@@ -1770,6 +1825,7 @@ def build_shihuaji_director_prompt(
 ================ 二、目标地区【{profile.name}】全域本土化契约（⚠️地区决定文案、决定提示词、决定生成视频内容！） ================
 - 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
 {profile.localization_block()}
+{copy_language_rule(profile.id)}
 - 货币与预算锚点：{profile.currency}
 - 展厅规模与常识原则：本地区用「{profile.area_unit}」。{profile.showroom_scale_note or f"展厅面积只有一个事实：展厅{SHIHUAJI_SHOWROOM_AREA}。"} 仅当「来客/顾客到店逛展」视角确需体现空间感时才偶尔提及（同批最多一条，绝不条条硬报）；**绝对禁止「面积超过XXXX的展厅/拾花集」「去超过XXXX的展厅」这类前置定语腔（太假！）**，提面积必须拆成自然短句（{_area_speech_example(profile)}）；主理人直接推荐时聚焦翡翠和品牌。
 - 城市/区域点名池：{profile.cities}
@@ -1794,11 +1850,31 @@ def build_shihuaji_director_prompt(
 5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。面积用完整单位，唯一事实是展厅近千平米。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」）。品牌收尾必须带「{slogan_target}」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1.5至2秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角过肩不露正脸、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
 {voiceover_line_guide}
 {feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
+
+
+def _compact_preview(market: str, locale: str, host: bool, variant: int) -> tuple[str, str, str, str]:
+    """Short offline openings use one product and one observable selection detail."""
+    if locale == "hk":
+        place = "喺香港拾花集"
+        action = "我幫你揀件" if host else "我自己揀件"
+        details = ("先睇通透度", "要試戴先知", "先比下顏色", "要睇清尺寸")
+    elif locale == "tw":
+        place = "在台灣拾花集"
+        action = "我幫妳挑選" if host else "我親自挑選"
+        details = ("先看通透度", "要試戴看看", "先比比顏色", "再核對尺寸")
+    else:
+        place = f"在{market}拾花集"
+        size = min(2, max(0, _count_spoken_chars(market) - 2))
+        action = (("我帮你挑选", "我帮你挑", "帮你挑") if host else ("我亲自挑选", "我亲自挑", "我来挑"))[size]
+        details = ("先看通透度", "要试戴看看", "先比比颜色", "再核对尺寸")
+    products = ("手镯", "戒指", "吊坠", "手串", "耳饰") if locale == "zh" else ("手鐲", "戒指", "吊墜", "手串", "耳飾")
+    group, product = divmod(variant - 1, len(products))
+    return place + "，", action, "翡翠" + products[product] + "，", details[group % len(details)] + "。"
 
 
 def build_fallback_sop_items(
@@ -1809,6 +1885,8 @@ def build_fallback_sop_items(
     *,
     auto_duration: bool = True,
     min_duration: int = 4,
+    variant_start: int = 1,
+    role_mode: str = "visitor",
 ) -> list[dict[str, Any]]:
     """Deterministic offline-safe showroom preview."""
     from showroom_copy.catalog import COPY
@@ -1823,72 +1901,76 @@ def build_fallback_sop_items(
     cta_pool = ["六六六", "八八八", "加一"]
     out: list[dict[str, Any]] = []
 
-    for v in range(1, variants + 1):
-        slot = _resolve_matrix_slot(profile, v)
+    if variant_start < 1 or role_mode not in {"host", "visitor"}:
+        raise ValueError("预览序号须从 1 开始，身份须为 host 或 visitor")
+    host = role_mode == "host"
+    speaker_scene = "主理人身份在展厅帮助顾客挑货" if host else "访客身份在柜台外侧逛展分享"
+    locale = "hk" if is_cantonese else "tw" if is_trad else "zh"
+    market = "台灣" if profile.id == "tw" else "海外" if profile.id == "global" else profile.name
+    capacity = (duration - 1) * 6 + 2
+
+    for v in range(variant_start, variant_start + variants):
         cta = cta_pool[(v - 1) % len(cta_pool)]
-        angle_name = slot["name"]
-        locale = "hk" if is_cantonese else "tw" if is_trad else "zh"
-        market = "台灣" if profile.id == "tw" else "海外" if profile.id == "global" else profile.name
         shape = examples[(v - 1) % len(examples)]
-        s1 = shape["examples"][locale]["visitor"].replace("{地}", market)
+        angle_name = shape["name"]
+        example = shape["examples"][locale]
+        s1 = example[role_mode].replace("{地}", market)
+        s3 = example["body"].replace("{款}", "手鐲" if is_trad else "手镯")
         if is_cantonese:
-            s2 = "拾花集珠寶緬甸源頭直營，香港展廳精緻好逛、自然光睇貨，滿盤天然翡翠真係靚到爆！"
-            s3 = "喺金行專櫃買一件嘅預算，喺呢度竟然可以揀到好幾件，包郵包清關直送香港屋企！"
-            s_ext = "自然光實拍所見即所得，件件跟權威證書，完全唔使驚踩坑！" if min_duration >= 24 else ""
-            s4 = f"想睇新款高清畫冊，下面留言{cta}我免費發畀你！{slogan}"
+            s2 = "拾花集珠寶嘅香港展廳精緻好逛，揀啱圈口，仲可以逐隻試戴。"
+            s4 = f"想睇新款畫冊，下面留言{cta}我發畀你！{slogan}"
         elif is_trad:
-            s2 = f"拾花集珠寶的台灣展廳{SHIHUAJI_SHOWROOM_AREA}，滿盤天然真翡翠都好清亮！"
-            s3 = "專櫃買一件的預算，這裡居然能挑好幾件，我試戴完都忍不住心動了！"
-            s_ext = "現場還能免費專業鑑定，自然光實拍所見即所得，完全不怕踩坑！" if min_duration >= 24 else ""
-            s4 = f"想看新款高清畫冊，底下留言{cta}我免費發妳！{slogan}"
+            s2 = f"拾花集珠寶的台灣展廳{SHIHUAJI_SHOWROOM_AREA}，適合慢慢試戴比較。"
+            s4 = f"想看新款畫冊，底下留言{cta}我發妳！{slogan}"
         else:
-            s2 = "我看了拾花集珠宝的自然光实拍，满盘天然真翡翠水头超赞！"
-            s3 = "专柜买一件的预算，这里居然能挑好几件，包邮包清关直接送到家！"
-            s_ext = "自然光实拍所见即所得，件件带权威证书，完全不用担心踩坑！" if min_duration >= 24 else ""
-            s4 = f"想看新款高清画册，底下留言{cta}我免费发你！{slogan}"
+            s2 = "在拾花集珠宝展厅里，挑到喜欢的款式，再核对尺寸，上手试一试。"
+            s4 = f"想看新款画册，底下留言{cta}我发你！{slogan}"
         if profile.id == "th":
             s2 = f"来自缅甸源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！"
-            s3 = "我进门就挑花眼了，光是冰透的飘花手镯，就想挨个试戴！"
-        copy = f"{s1}{s2}{s3}{s_ext}{s4}"
+        if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
+            s2 = "自然光下看底子。" if not is_cantonese else "自然光下睇底子。"
+            s3 = "上手試戴。" if is_trad else "上手试戴。"
+            s4 = f"留言{cta}。{slogan}"
+        if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
+            s1, s2, s3, s4 = _compact_preview(market, locale, host, v)
+            if duration >= 7:
+                s4 += slogan
+        copy = s1 + s2 + s3 + s4
+        if _count_spoken_chars(copy) > capacity:
+            raise ValueError(f"{market}的完整预览口播无法放进 {duration} 秒，请延长时长。")
         item_dur = (
             estimate_copywriting_duration_sec(copy, min_duration=min_duration, max_duration=duration)
             if auto_duration
             else duration
         )
-        speak_end = max(2.0, round(item_dur - 2.0, 1))
+        speak_end = max(2.0, round(item_dur - 1.0, 1))
+        total = _count_spoken_chars(copy)
+        t1, t2, t3 = (
+            round(speak_end * _count_spoken_chars(part) / total, 1)
+            for part in (s1, s1 + s2, s1 + s2 + s3)
+        )
+        voice = _CANTONESE_VOICE_LOCK if is_cantonese else MANDARIN_VOICE
         voice_ctrl = (
-            f"@音频3 严格锁定全片唯一说话人花花的真实声纹与清亮音色质感，**全片必须跨语种 100% 复刻 @音频3 主播花花本人音色、声线、音高与亲切尾音来演绎地道香港粤语（广东话）自然口播，严禁漂移或替换成陌生港配女声/播音腔**。"
-            f"全程无背景音乐（no music），品牌收尾「拾花集珠寶，拾花集裡，拾美好。」中「拾花集裡，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、紧凑连贯念完绝不停顿过久，全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
-            if is_cantonese
-            else (
-                f"@音频3 严格锁定全片唯一说话人花花的真实音色。全片始终由 @音频3 原声连贯分享，全程无背景音乐（no music），品牌收尾「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、紧凑自然念完绝不停顿过久，全部台词在{speak_end}秒前说完，最后1.5至2秒闭唇微笑定格。\n\n"
-            )
-        )
-        vo_tag = (
-            "【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 @音频3 主播花花本人音色與清亮聲線，絕不換陌生港配女聲｜畫面內所有人物均無對白】"
-            if is_cantonese
-            else "【纯画外音旁白｜说话人：主播花花（@音频3原声），画面内所有人物均无对白】"
-        )
-        vo_tail_tag = (
-            "【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 @音频3 主播花花本人音色｜『拾花集裡，拾美好』逗號僅約0.1至0.2秒極短小停頓連貫帶過，勿停頓太久｜畫面內人物僅做手勢與微笑無對白】"
-            if is_cantonese
-            else "【纯画外音旁白｜说话人：主播花花（@音频3原声）｜『拾花集里，拾美好』逗号仅约0.1至0.2秒极短小停顿连贯带过，勿停顿太久｜画面内人物仅做手势与微笑无对白】"
+            f"@音频3 严格锁定全片唯一说话人花花的真实音色。{voice}"
+            "全片使用花花画外音，台词只念每镜引号内的原话，逗号停顿约 0.1–0.2 秒。全程无背景音乐（no music）。\n\n"
         )
         prompt = (
-            f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.5至2秒闭唇微笑定格】\n"
+            f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1秒闭唇微笑定格】\n"
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
             f"@图片2 严格锁定{showroom_scene}的空间格局与浅米白香槟金展柜；"
             f"{voice_ctrl}"
-            f"【主题角度：{angle_name}｜真实顾客探店纪实与 2.1 快切零穿帮规范】\n"
-            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以真实喜欢翡翠的顾客身份在柜台外侧逛展分享，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞；试戴或展示翡翠手镯时必须遵守护玉与零穿模物理常识——戴手镯的那只手腕完全光腕干干净净、绝不同腕佩戴手表或任何金属手链，且**全程仅单腕单独佩戴唯一1只手镯，严禁两只或多只手镯叠戴在一起防磕碰伤玉**（另一只手腕不戴镯；若 @图片1 左手腕有腕表，改戴在干净无表的右手腕或摘去手表）；若出现戴手镯动作，手掌必须先五指并拢收窄、拇指内扣，顺着翡翠手镯中空圆环正中央沿轴线平稳穿过手镯空心滑至手腕，绝不出现手镯侧向穿模穿过手背或手腕，或直接自然呈现唯一1只飘花手镯已妥帖戴在干净无表单腕上轻转欣赏；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，每类货品皆按真实佩戴尺寸有大有小绝不千篇一律一般大：手镯长阵有清晰圈口梯次（最小50mm圈口，涵盖50–53mm小圈口、54–58mm常规女款、59–62mm大圈口）；平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，且按20–38mm真实规格有大有小分排陈列（20–24mm秀气款、25–30mm经典女款、32–38mm大气厚庄款）；观音佛公25–52mm大小错落、均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
-            f"镜头1（0-3.0秒｜{profile.landmarks}强动态抓停开场）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
-            f"{vo_tag}：{{{s1}}}\n\n"
-            f"镜头2（3.0-8.0秒｜@图片2 拱顶大展厅快推与人群融合）：广角快推 @图片2 拱顶大展厅，花花在长柜外与便装顾客同画质融合欣赏天然翡翠。\n"
-            f"{vo_tag}：{{{s2}}}\n\n"
-            f"镜头3（8.0-14.5秒｜1.5秒/镜 3连起量满盘微距快切与净腕单镯）：有真实圈口大小区分的冰透白底飘花手镯长阵（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；花花在干净无手表、无金属饰品的单只手腕上自然展示已妥帖戴好的唯一一只（仅限1只）冰透飘蓝花或飘绿花手镯，轻抬手腕缓缓翻转欣赏水头光泽（或五指并拢收窄从手镯空心圆环正中央沿轴线平稳穿套至干净无表的手腕，严禁手表与翡翠手镯同腕、严禁两只或多只手镯叠戴在一起、严禁手镯穿模）。\n"
-            f"{vo_tag}：{{{s3}}}\n\n"
-            f"镜头4（14.5-{item_dur}秒｜翻开高清画册 + 纯净背景指向下方定格）：俯拍花花双手翻开实体大开本《拾花集珠寶》高清翡翠画册，切回 @图片2 纯净虚化展厅背景，花花一手轻提无字金色莲花手提袋、一手清晰指向屏幕下方留言区，最后2秒闭唇浅笑定格。\n"
-            f"{vo_tail_tag}：{{{s_ext}{s4}}}"
+            f"【主题角度：{angle_name}｜展厅纪实与 2.1 快切零穿帮规范】\n"
+            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以{speaker_scene}，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞；试戴或展示翡翠手镯时必须遵守护玉与零穿模物理常识——戴手镯的那只手腕完全光腕干干净净、绝不同腕佩戴手表或任何金属手链，且**全程仅单腕单独佩戴唯一1只手镯，严禁两只或多只手镯叠戴在一起防磕碰伤玉**（另一只手腕不戴镯；若 @图片1 左手腕有腕表，改戴在干净无表的右手腕或摘去手表）；若出现戴手镯动作，手掌必须先五指并拢收窄、拇指内扣，顺着翡翠手镯中空圆环正中央沿轴线平稳穿过手镯空心滑至手腕，绝不出现手镯侧向穿模穿过手背或手腕，或直接自然呈现唯一1只飘花手镯已妥帖戴在干净无表单腕上轻转欣赏；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，每类货品皆按真实佩戴尺寸有大有小绝不千篇一律一般大：手镯长阵有清晰圈口梯次（最小50mm圈口，涵盖50–53mm小圈口、54–58mm常规女款、59–62mm大圈口）；平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，且按20–38mm真实规格有大有小分排陈列（20–24mm秀气款、25–30mm经典女款、32–38mm大气厚庄款）；观音佛公25–52mm大小错落、均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
+            f"{SHOT_STORYBOARD_HEADING}\n"
+            f"镜头1（0-{t1}秒）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
+            f"花花画外音：「{s1}」\n\n"
+            f"镜头2（{t1}-{t2}秒）：广角快推 @图片2 拱顶大展厅，花花在长柜外与便装顾客同画质融合欣赏天然翡翠，配角嘴部在画外。\n"
+            f"花花画外音：「{s2}」\n\n"
+            f"镜头3（{t2}-{t3}秒）：满盘微距快切与净腕单镯。有真实圈口大小区分的冰透白底飘花手镯长阵（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；花花在干净无手表、无金属饰品的单只手腕上自然展示已妥帖戴好的唯一一只（仅限1只）冰透飘蓝花或飘绿花手镯，轻抬手腕缓缓翻转欣赏水头光泽（或五指并拢收窄从手镯空心圆环正中央沿轴线平稳穿套至干净无表的手腕，严禁手表与翡翠手镯同腕、严禁两只或多只手镯叠戴在一起、严禁手镯穿模）。\n"
+            f"花花画外音：「{s3}」\n\n"
+            f"镜头4（{t3}-{speak_end}秒）：俯拍花花双手翻开高清翡翠画册，切回 @图片2 纯净虚化展厅背景。\n"
+            f"花花画外音：「{s4}」\n\n"
+            f"镜头5（{speak_end}-{item_dur}秒）：花花闭唇浅笑定格。\n无台词"
         )
         out.append(
             {
@@ -1896,7 +1978,8 @@ def build_fallback_sop_items(
                 "variant": v,
                 "duration": item_dur,
                 "title": f"{profile.name}·{angle_name} #{v}",
-                "hook": s1,
+                "hook": first_sentence(copy),
+                "role_mode": role_mode,
                 "copywriting": copy,
                 "video_prompt": prompt,
             }
@@ -2752,6 +2835,10 @@ def build_narrative_topic_prompt(
         if skeleton.get("role_mode") == "host"
         else "本条为【访客花花视角】，分享逛拾花集珠宝展厅、挑翡翠、赏翠品茶的体验，也可以介绍展厅；收口发最新翡翠图册/画册。"
     )
+    if skeleton.get("jadeReference"):
+        from workflows import jade_remix
+        ref = jade_remix.checked(skeleton)
+        mode_hint = ("主理人花花" if skeleton.get("role_mode") == "host" else "访客花花") + "。" + jade_remix.instruction(ref)
     return f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
 市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
 本地线索：{profile.local_cues}｜语气：{profile.tone_guide}
@@ -2786,14 +2873,12 @@ def resolve_effective_min_duration(
     """Single source of truth for effective duration floor across generation, copy-edit save, and validation.
 
     - Fixed-duration mode (`auto_duration=False`): floor equals `max_duration`.
-    - 15s ultra-fast slot (or explicit `max_duration <= 16`): allows down to 14s (`MIN_AD_DURATION_SEC`).
+    - Fast slots respect the requested minimum, allowing explicit short clips below 14s.
     - Normal auto-duration slot (`max_duration >= 20`): keeps the 20s floor so edits never silently shrink to 14s.
     """
     if not auto_duration:
         return max_duration
-    if is_fast_15s or max_duration <= 16:
-        return min(max_duration, max(4, min(min_duration, MIN_AD_DURATION_SEC)))
-    normal_floor = 20 if max_duration >= 20 else MIN_AD_DURATION_SEC
+    normal_floor = 20 if not is_fast_15s and max_duration >= 20 else MIN_AD_DURATION_SEC
     return min(max_duration, max(min_duration, normal_floor))
 
 AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
@@ -2828,7 +2913,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "beats": ("单品抓停段", "挑货价差段", "免费画册收口段"),
         "stage2_mode": "单品实看与展厅试戴（高颜值单品 + 花花欣赏）",
         "stage2_visual": (
-            "柔和自然光下聚焦主打翡翠单品近景特写，切花花在展厅柔和窗光下温和迎镜与姐妹聊天。",
+            "柔和自然光下聚焦主打翡翠单品近景特写，切花花在展厅温和迎镜与姐妹聊天。",
             "交错单品自然光微距轻转、花花在展柜前挑翡翠与迎光欣赏水头，搭配销售轻声讲解或茶台赏翠镜头。",
             "花花稳定中近景轻松收口，递出实体画册或无字精美礼盒，指向下方留言区。",
         ),
@@ -3049,6 +3134,7 @@ def build_stage1_copywriter_prompt(
     brand_brief: str = "",
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
+    opening_shot: dict[str, str] | None = None,
     showroom_beat: dict[str, str] | None = None,
     showroom_elements: list[dict[str, str]] | None = None,
     copy_angle: dict[str, Any] | None = None,
@@ -3060,14 +3146,26 @@ def build_stage1_copywriter_prompt(
     region_agent = get_region_agent(profile.id)
     role_mode = "host" if (skeleton.get("role_mode") or skeleton.get("roleMode")) == "host" else "visitor"
     theme_id = str(skeleton.get("themeId") or "showroom").strip()
-    is_fast_15s = bool(skeleton.get("fast_15s")) or duration <= 16
+    is_fast_15s = duration <= 16 or (auto_duration and min_duration <= 16 and bool(skeleton.get("fast_15s")))
     if is_fast_15s:
-        fast_hi = min(max(14, duration), 16)
-        fast_lo = min(fast_hi, max(13, min_duration if min_duration <= 15 else 14))
-        duration_rule = (
-            f"⚡【15 秒极速快节奏版】（总时长目标 {fast_lo}–{fast_hi} 秒，含末尾 1 秒微笑定格，发声字数控制在约 60–75 字）："
-            f"把当前模板浓缩成 3 句极短大白话，0–3s 直接抛最强钩子，中段 1 句核心卖点/对比，结尾 1 句干脆留口令，零废话零铺垫！"
+        fast_hi = min(duration, 16)
+        fast_lo = resolve_effective_min_duration(
+            min_duration=min_duration, max_duration=fast_hi, auto_duration=auto_duration, is_fast_15s=True,
         )
+        target_hi = min(fast_hi, max(fast_lo, 15))
+        length = f"固定 {target_hi} 秒" if not auto_duration else f"总时长目标 {fast_lo}–{fast_hi} 秒"
+        # Allow 20 spoken characters for the complete opening even at four seconds.
+        hi_chars = max(20, min(75, int((target_hi - 1) * 5.4)))
+        lo_chars = min(hi_chars, max(20, round((target_hi - 1) * 4.3)))
+        if 7 <= target_hi <= 8:
+            lo_chars, hi_chars = 34, (target_hi - 1) * 6
+        structure = (
+            "全篇只写一句完整短句，其中自然提一次拾花集，按短语拆成三段。"
+            if target_hi < 7 else
+            "从模板提取一个看点，首句交代地区和选择，中段讲一个细节，收尾简短。"
+        )
+        word_target = f"{lo_chars}–{hi_chars}" if lo_chars < hi_chars else str(hi_chars)
+        duration_rule = f"【{target_hi} 秒极速快节奏版】{length}，含品牌共约 {word_target} 字。{structure}"
     elif auto_duration:
         hard_floor = resolve_effective_min_duration(
             min_duration=min_duration, max_duration=duration, auto_duration=True, is_fast_15s=False,
@@ -3082,7 +3180,7 @@ def build_stage1_copywriter_prompt(
         elif theme_id == "drama":
             duration_rule = (
                 f"故事短剧自然对白节奏，总时长落在 {target_lo}–{target_hi} 秒"
-                f"（按四幕戏剧节拍与情绪停顿自然演绎，约 80–130 字）"
+                f"（按四幕戏剧节拍与情绪停顿自然演绎，约 80–{min(130, (target_hi - 1) * 6)} 字）"
             )
         else:
             duration_rule = (
@@ -3090,6 +3188,7 @@ def build_stage1_copywriter_prompt(
                 f"（最高 {duration} 秒，约 {round((target_lo - 1) * 5.0)}–{round((target_hi - 1) * 5.4)} 字）"
             )
     else:
+        target_hi = duration
         if theme_id == "tvc":
             duration_rule = f"固定 {duration} 秒 TVC 留白节奏（精简旁白约 45–85 字，留足光影呼吸）"
         else:
@@ -3141,9 +3240,10 @@ def build_stage1_copywriter_prompt(
         hit_corpus_block=hit_corpus_block,
         playbook_notes=playbook_notes,
         region_agent_rules=region_agent_rules,
-        agent_title=region_agent.title,
+        agent_title=f"{profile.name}万事通 Agent" if profile.id.startswith("custom_") else region_agent.title,
         opening_markers=opening_markers,
         duration_rule=duration_rule,
+        target_seconds=target_hi,
         suggested_cta=suggested_cta,
         slogan=slogan,
         recent_history=recent_history,
@@ -3151,6 +3251,7 @@ def build_stage1_copywriter_prompt(
         brand_brief=brand_brief,
         revision_feedback=revision_feedback,
         topic=topic,
+        opening_shot=opening_shot,
         showroom_beat=showroom_beat,
         showroom_elements=showroom_elements,
         skeleton=resolved_skeleton,
@@ -3257,7 +3358,9 @@ def _smooth_region_comma_prefix(text: str, profile: RegionProfile) -> str:
     return f"{region}{rest}"
 
 
-def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[str, Any]:
+def sanitize_stage1_copy(
+    item: dict[str, Any], profile: RegionProfile, *, add_slogan: bool = True,
+) -> dict[str, Any]:
     """Deterministically repair mechanical typos (digits, ?, banned word slips) so great try=1 copy never retries."""
     cleaned = dict(item)
     is_trad = profile.script_type == "繁體中文"
@@ -3269,7 +3372,7 @@ def sanitize_stage1_copy(item: dict[str, Any], profile: RegionProfile) -> dict[s
             cleaned[field] = _smooth_region_comma_prefix(cleaned[field], profile)
     # Silently ensure closing brand slogan if LLM omitted it while writing naturally
     spokes = str(cleaned.get("spokesperson_copy") or "").strip()
-    if spokes and "拾美好" not in spokes:
+    if add_slogan and _count_spoken_chars(spokes) and "拾美好" not in spokes:
         slogan = "拾花集珠寶，拾花集裡，拾美好。" if is_trad else "拾花集珠宝，拾花集里，拾美好。"
         sep = "" if spokes[-1] in "。！!，" else "，"
         cleaned["spokesperson_copy"] = f"{spokes}{sep}{slogan}"
@@ -3488,11 +3591,26 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
     return bool(re.search(r"粵語|粤语|廣東話|广东话", video_prompt) and re.search(r"跨[语語]([种種]|言)", video_prompt))
 
 
+def ensure_mandarin_voice(video_prompt: str, profile: RegionProfile) -> str:
+    """Also bind manually edited and legacy prompts before computing the video fingerprint."""
+    if profile.id == "hk" or not video_prompt.strip():
+        return video_prompt
+    if profile.id == "jp":
+        video_prompt = video_prompt.replace("可适当带日本习惯用语", "可用在日华人常用的中文生活用语")
+    if MANDARIN_VOICE in video_prompt:
+        return video_prompt
+    prompt = video_prompt.lstrip()
+    header = _DURATION_HEADER_RE.match(prompt)
+    start = header.end() if header else 0
+    return f"{prompt[:start]}【口播语言】{MANDARIN_VOICE}\n{prompt[start:]}"
+
+
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
+    video_prompt = ensure_mandarin_voice(video_prompt, profile)
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
         voice_notes.append(_HUAHUA_SPEAKER_LOCK)
@@ -3654,7 +3772,7 @@ def _spoken_turns(copy: str) -> list[tuple[str, str]]:
     ]
 
 
-def validate_shot_dialogue(prompt: str, copy: str) -> list[str]:
+def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False) -> list[str]:
     """Check only the written shot dialogue, not a rendered video's audio."""
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
@@ -3676,6 +3794,10 @@ def validate_shot_dialogue(prompt: str, copy: str) -> list[str]:
             return [f"镜头 {index + 1} 须有一行对应的对白、画外音或无台词，结尾定格写无台词"]
         if voices:
             spoken.append((voices[0]["speaker"], voices[0]["text"]))
+
+    if keep_opening and spoken:
+        if _shot_dialogue_text(first_sentence(spoken[0][1])) != _shot_dialogue_text(first_sentence(copy)):
+            return ["首句须在第一段口播里完整说完。画面可切换，不要把首句拆成短句或分到多条台词。"]
 
     actual = [
         (role, _shot_dialogue_text("".join(text for _, text in group)))
@@ -3777,6 +3899,24 @@ def _timeline_covers_checkpoints(actual: list[tuple[float, float]], expected: li
     return bool(actual) and index == len(actual)
 
 
+def storyboard_time_issue(prompt: str, duration: int) -> str | None:
+    """Check timed shots, without imposing segment boundaries on freely edited storyboards."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    shots = list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))
+    if not shots:
+        return "请在【逐镜分镜】下按顺序列出镜头"
+    timed = [(float(s["start"]), float(s["end"])) for s in shots if s["start"] is not None]
+    if not timed:  # Some platforms use ordered, untimed shots.
+        return None
+    if len(timed) != len(shots):
+        return "部分镜头缺少时间，请逐镜补齐起止秒数"
+    if not _timeline_covers_checkpoints(timed, [0.0, float(duration)], tol=0.001):
+        return f"镜头时间须从 0 秒连续覆盖至 {duration} 秒，不留间隔、不重叠"
+    return None
+
+
 def _find_line_or_clauses_in_order(script: str, line: str, start_pos: int) -> int:
     """Match a spoken segment verbatim OR as ordered fast-cut voiceover clauses."""
     found = script.find(line, start_pos)
@@ -3803,6 +3943,8 @@ def validate_stage2_storyboard(
     model_id: str = "",
 ) -> list[str]:
     issues = []
+    if issue := spoken_issue({**item, "video_prompt": video_prompt}, profile):
+        issues.append(issue)
     normalized = video_prompt.translate(str.maketrans({"圖": "图", "頻": "频"}))
     actual_refs = set(re.findall(r"@(?:图片|音频)\d+", normalized))
     if actual_refs != set(_storyboard_ref_tags(is_three_ref, model_id)):

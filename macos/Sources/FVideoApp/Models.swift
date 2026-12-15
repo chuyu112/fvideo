@@ -1107,6 +1107,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var gateCheck: GateCheckResult?
     var adkStage: String?
     var qualityNotes: String?
+    var copyReviewPending: Bool?
     var outfitId: String?
     var outfitName: String?
     var outfitPath: String?
@@ -1131,11 +1132,14 @@ struct BatchJob: Identifiable, Codable, Equatable {
         if let op = outputPath, op.contains("_scored_") { return true }
         return false
     }
-    var canProduceVideo: Bool { hasVideoPrompt && ["planned", "failed", "pending"].contains(status) }
+    var canProduceVideo: Bool {
+        copyReviewPending != true && hasVideoPrompt && ["planned", "failed", "pending"].contains(status)
+    }
     var canProduceEarlyVideo: Bool { isDrafting && adkStage == "prompt_ready" && hasVideoPrompt }
     private var hasVideoPrompt: Bool { !videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var displayStatus: String {
+        if copyReviewPending == true && status != "done" { return "文案待复核" }
         switch status {
         case "done": return cached ? "已命中缓存" : "已完成"
         case "running": return progress > 0 ? "生视频 \(progress)%" : "生视频中"
@@ -1171,6 +1175,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case gateCheck = "gate_check"
         case adkStage = "adk_stage"
         case qualityNotes = "quality_notes"
+        case copyReviewPending = "copy_review_pending"
         case outfitId = "outfit_id"
         case outfitName = "outfit_name"
         case outfitPath = "outfit_path"

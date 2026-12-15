@@ -313,8 +313,9 @@ def test_showroom_interaction_beats_randomly_rotate_and_cap_tea() -> None:
     assert "最多 1 个展厅茶席落座赏翠的轻松镜头" in p_aligned
 
 
-def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Path) -> None:
+def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Path) -> None:
     import json
+
     from workflows.shihuaji_assets import (
         load_copy_brain_playbook_notes,
         load_hit_originals_101,
@@ -467,9 +468,9 @@ def test_unified_20_archetype_skeleton_library_and_zero_raw_competitor_injection
     # Only eligible showroom slots are picked.
     picked_flags = assign_fast_15s_flags(5, eligible_mask=[True, False, True, False, True], rng=random.Random(7))
     assert sum(picked_flags) == 1 and not picked_flags[1] and not picked_flags[3]
-    # Shared duration floor keeps normal video at 20s and fast_15s at 14s
+    # Fast mode must still honor the user-specified lower bound.
     assert resolve_effective_min_duration(min_duration=15, max_duration=28, auto_duration=True, is_fast_15s=False) == 20
-    assert resolve_effective_min_duration(min_duration=15, max_duration=18, auto_duration=True, is_fast_15s=True) == 14
+    assert resolve_effective_min_duration(min_duration=15, max_duration=18, auto_duration=True, is_fast_15s=True) == 15
 
     # Localized super-codename resolution (real per-region Trad/Simp + local brands, NOT hardcoded fallback!)
     s01 = next(s for s in sks if s["id"] == "S01")
@@ -696,11 +697,11 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
     old_job = {
         "duration": 24,
         "guest_copy": "泰国有位老客来挑第二只，说刷到我太晚啦！",
-        "pivot_line": "我们在窗边用自然光拍，实物看着更冰润。",
+        "pivot_line": "我们用自然光看底子，实物看着更冰润。",
         "spokesperson_copy": "来拾花集珠宝展厅，顾问一对一陪你比水头。留言「八八八」，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。",
         "copywriting": (
             "泰国有位老客来挑第二只，说刷到我太晚啦！"
-            "我们在窗边用自然光拍，实物看着更冰润。"
+            "我们用自然光看底子，实物看着更冰润。"
             "来拾花集珠宝展厅，顾问一对一陪你比水头。留言「八八八」，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。"
         ),
     }
@@ -709,7 +710,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
     gpt_prompt = (
         "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
         "0.0–7.0 秒，逐字口播「泰国有位老客来挑第二只，说刷到我太晚啦！」花花在大厅迎镜开口。\n"
-        "7.0–11.0 秒，逐字口播「我们在窗边用自然光拍，实物看着更冰润。」窗边自然光特写。\n"
+        "7.0–11.0 秒，逐字口播「我们用自然光看底子，实物看着更冰润。」自然光特写。\n"
         "11.0–23.0 秒，逐字口播「来拾花集珠宝展厅，顾问一对一陪你比水头。留言『八八八』，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。」手捧图册收口。"
     )
     edited_copy = old_job["copywriting"].replace("八八八", "六六六").replace("冰润", "清透显白")
@@ -731,7 +732,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
         "5.0–13.0秒，此段全程为花花画外音：「旧中段台词，含『嵌套词』内容。」\n"
         "13.0–23.0秒，在23.0秒前从容说完：「旧收口台词。」"
     )
-    rewritten_copy = "新加坡姐妹逛拾花集翡翠展厅！顾问拿满盘现货到窗边自然光实看，水头特别亮。底下留言「新款」发你高清图册，拾花集珠宝，拾花集里，拾美好。"
+    rewritten_copy = "新加坡姐妹逛拾花集翡翠展厅，顾问拿满盘现货一起比才看出水头差别。自然光下更看得清底子和通透。底下留言「新款」发你高清图册，拾花集珠宝，拾花集里，拾美好。"
     rewritten_job = apply_skeleton_copy_edits(dict(old_job), {"copywriting": rewritten_copy})
     rewritten_job["duration"] = 22
     synced_colon, replaced_colon = sync_prompt_voiceover_inplace(colon_prompt, old_job, rewritten_job)
@@ -758,7 +759,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
     assert "发你高清图册" in synced_neon
 
 
-def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path) -> None:
+def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path, offline_studio: None) -> None:
     import asyncio
 
     from fastapi.testclient import TestClient
@@ -779,13 +780,13 @@ def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path) -> None:
         rt = app.state.runtime
         orig_prompt = (
             "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
-            "0.0–6.0 秒，逐字口播「新加坡的姐妹，一排排黑绒盘看着真气派！」花花迎镜开场。\n"
-            "6.0–13.0 秒，逐字口播「拾花集珠宝展厅窗边自然光实看，种水清亮。」窗边试戴。\n"
+            "0.0–6.0 秒，逐字口播「我在新加坡挑翡翠手镯，看到一排排黑绒盘才发现同圈口也有这么多选择。」花花迎镜开场。\n"
+            "6.0–13.0 秒，逐字口播「在拾花集珠宝展厅用自然光看底子和通透。」柜前试戴。\n"
             "13.0–23.0 秒，逐字口播「留言『八八八』领图册。拾花集珠宝，拾花集里，拾美好。」展厅收口。"
         )
         orig_copy = (
-            "新加坡的姐妹，一排排黑绒盘看着真气派！"
-            "拾花集珠宝展厅窗边自然光实看，种水清亮。"
+            "我在新加坡挑翡翠手镯，看到一排排黑绒盘才发现同圈口也有这么多选择。"
+            "在拾花集珠宝展厅用自然光看底子和通透。"
             "留言「八八八」领图册。拾花集珠宝，拾花集里，拾美好。"
         )
         job = {
@@ -795,9 +796,9 @@ def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path) -> None:
             "variant": 1,
             "duration": 24,
             "title": "新加坡翡翠展厅实看",
-            "hook": "新加坡的姐妹，一排排黑绒盘看着真气派！",
-            "guest_copy": "新加坡的姐妹，一排排黑绒盘看着真气派！",
-            "pivot_line": "拾花集珠宝展厅窗边自然光实看，种水清亮。",
+            "hook": "我在新加坡挑翡翠手镯，看到一排排黑绒盘才发现同圈口也有这么多选择。",
+            "guest_copy": "我在新加坡挑翡翠手镯，看到一排排黑绒盘才发现同圈口也有这么多选择。",
+            "pivot_line": "在拾花集珠宝展厅用自然光看底子和通透。",
             "spokesperson_copy": "留言「八八八」领图册。拾花集珠宝，拾花集里，拾美好。",
             "copywriting": orig_copy,
             "video_prompt": orig_prompt,
@@ -907,7 +908,7 @@ def test_sanitize_stage1_copy_smooths_bare_region_comma_opening() -> None:
             "title": "泰国，这镯子真显白",
             "hook": "泰国，这镯子真显白！",
             "guest_copy": "泰国，这镯子真显白！",
-            "pivot_line": "拾花集珠宝展厅窗边试戴。",
+            "pivot_line": "拾花集珠宝展厅试戴。",
             "spokesperson_copy": "留言新款，拾花集珠宝，拾花集里，拾美好。",
         },
         th,

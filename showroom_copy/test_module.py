@@ -248,7 +248,7 @@ class ShowroomTests(unittest.TestCase):
             _check("我第一次来逛拾花集手镯吊坠戒指", replace(t, role="host"))
 
     def test_wording_applies_to_spoken_text_and_shot_directions(self):
-        base = "拾花集珠宝的手镯、吊坠、戒指，在自然光下看底子和通透。"
+        base = "新加坡拾花集珠宝的手镯、吊坠、戒指，在自然光下看底子和通透。"
         task = plan(SIMPLE)[0]
         self.assertEqual(_check(base, task), base)
         for phrase in ("线上", "网络", "网上", "窗边", "線上", "網絡", "網路", "網上", "窗邊", "窗 邊", "网\u200b上"):
@@ -259,6 +259,26 @@ class ShowroomTests(unittest.TestCase):
                     video_prompt(base + phrase, region="新加坡", role="host", products=["手镯"], seconds=16)
         with self.assertRaisesRegex(ValueError, "禁用词"):
             video_prompt(base, region="新加坡", role="host", products=["窗边展示手镯"], seconds=16)
+
+    def test_market_role_and_spoken_capacity(self):
+        from dataclasses import replace
+
+        task = replace(plan(SIMPLE)[0], role="visitor")
+        base = "新加坡拾花集珠宝的手镯、吊坠、戒指，在自然光下看底子和通透。"
+        self.assertTrue(_check(base + "项链刚好落在锁骨线上。", task))
+        with self.assertRaisesRegex(ValueError, "地区"):
+            _check(base.replace("新加坡", "美国"), task)
+        with self.assertRaisesRegex(ValueError, "访客"):
+            _check(base + "我是拾花集珠宝的店长花花。", task)
+        for phrase in ("靠窗看货", "微信下單", "远程购买", "網購"):
+            with self.assertRaisesRegex(ValueError, "禁用词"):
+                _check(base + phrase, task)
+        with self.assertRaisesRegex(ValueError, "时长"):
+            plan(dict(SIMPLE, duration=4))
+        with self.assertRaisesRegex(ValueError, "超出"):
+            video_prompt(base, region="新加坡", role="visitor", products=["手镯"], seconds=4)
+        lead = "我在新加坡挑翡翠戒指才发现颜色深浅影响肤色；"
+        self.assertEqual(_intro(lead + "这只是浅绿。"), _intro(lead + "那只是深绿。"))
 
     def test_forbidden_wording_retry_then_stop(self):
         good = "在新加坡拾花集珠宝把手镯、吊坠和戒指放在一起试戴，才发现浅色最衬我。"

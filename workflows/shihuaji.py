@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -13,8 +14,9 @@ from weakref import WeakValueDictionary
 
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
+from kernel.store import StateStore
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
-from showroom_copy.wording import draft_wording_issue, opening_issue
+from showroom_copy.wording import draft_wording_issue, first_sentence, opening_issue, wording_issue
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -25,14 +27,15 @@ from workflows.clean_script_engine import (
     pick_opening_shot,
     pick_showroom_beat,
     select_showcase_ref_images_200,
+    template_opening,
 )
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
-    MIN_AD_DURATION_SEC,
     NARRATIVE_COPY_SCHEMA,
     NARRATIVE_TOPIC_SCHEMA,
+    SHOT_STORYBOARD_HEADING_RE,
     STAGE1_COPY_SCHEMA,
     STAGE2_STORYBOARD_SCHEMA,
     RegionProfile,
@@ -43,11 +46,13 @@ from workflows.shihuaji_assets import (
     calculate_stage2_timeline,
     combine_skeleton_copy,
     complete_stage2_storyboard_voice,
+    copy_issues,
+    ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_ad_format_spec,
     get_region_profile,
-    huahua_speaker_issue,
     get_skeleton_ad_format,
+    huahua_speaker_issue,
     load_recent_skeleton_history,
     load_skeleton_library,
     normalize_skeleton_mode,
@@ -55,10 +60,12 @@ from workflows.shihuaji_assets import (
     resolve_effective_min_duration,
     resolve_llm_route,
     sanitize_stage1_copy,
+    showroom_fact_issue,
     skeleton_brief_summary,
     skeleton_workspace,
+    spoken_issue,
+    storyboard_time_issue,
     sync_prompt_duration_spec,
-    validate_narrative_topic,
     validate_shot_dialogue,
 )
 
@@ -69,7 +76,7 @@ SKELETON_JOB_FIELDS = (
     "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
     "creative_brief", "guest_copy", "pivot_line",
     "spokesperson_copy", "cta_keyword", "english_copywriting",
-    "storyboard_timeline", "skeleton_snapshot", "market_fit_note",
+    "storyboard_timeline", "skeleton_snapshot", "market_fit_note", "showroom_elements", "showroom_beat",
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10
 _history_locks: WeakValueDictionary[tuple[Path, str], asyncio.Lock] = WeakValueDictionary()
@@ -144,7 +151,7 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
     for draft in state.get("skeleton_drafts") or []:
         copy = draft.get("copy") or {}
         topic = draft.get("topic") or copy
-        if not topic:
+        if not topic and not (stopped or draft.get("draft_error")):
             continue
         storyboard = draft.get("storyboard") or {}
         draft_error = draft.get("draft_error")
@@ -156,7 +163,10 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         timings = draft.get("timings") or {}
         breakdown = format_stage_timings(timings)
         total_txt = format_elapsed_sec(timings.get("total_sec"))
-        if storyboard:
+        if not topic:
+            stage = "failed"
+            detail = "文案未完成，可指定骨架重写"
+        elif storyboard:
             stage = "prompt_ready"
             detail = (
                 f"提示词已就绪（耗时 {total_txt}：{breakdown}）"
@@ -181,12 +191,13 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         jobs.append({
             **{key: metadata[key] for key in SKELETON_JOB_FIELDS if key in metadata},
             "id": job_id, "index": index,
-            "region": draft["region"], "variant": state.get("task_variant") or draft["variant"], "title": topic["title"],
-            "creative_brief": brief, "duration": copy.get("duration"),
+            "region": draft["region"], "variant": state.get("task_variant") or draft["variant"], "title": topic.get("title", ""),
+            "creative_brief": brief, "duration": copy.get("duration") or state.get("duration"),
+            "skeleton_snapshot": skeleton, "role_mode": draft.get("role_mode"),
             "topic_summary": " · ".join(str(brief[key]) for key in ("scene", "trigger") if brief.get(key)),
             "hook": copy.get("hook", ""), "copywriting": copy.get("copywriting", ""),
             "video_prompt": storyboard.get("video_prompt", ""),
-            "status": ("planned" if storyboard else "failed") if stopped else "drafting",
+            "status": ("planned" if storyboard else "failed") if stopped or draft_error else "drafting",
             "adk_stage": "failed" if draft_error else stage,
             "detail": str(draft_error or ("生成已中断，已保存阶段结果" if stopped and not storyboard else detail)),
             "error": draft_error, "progress": 0, "cached": False,
@@ -196,6 +207,23 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
             "act2_proof_id": (skeleton.get("assigned_act2_proof") or {}).get("id"),
             "act2_proof_name": (skeleton.get("assigned_act2_proof") or {}).get("name"),
             "act2_proof_family": (skeleton.get("assigned_act2_proof") or {}).get("family"),
+        })
+    if not jobs and state.get("task_index") and state.get("regions"):
+        error = state.get("last_error")
+        if isinstance(error, dict):
+            error = error.get("error")
+        skeleton = state.get("task_skeleton") or {}
+        jobs.append({
+            "id": narrative_job_id(run_id, {"key": "r1_v1"}),
+            "index": state["task_index"], "variant": state.get("task_variant", 1),
+            "region": get_region_profile(state["regions"][0]).name,
+            "skeleton_snapshot": skeleton, "skeleton_id": skeleton.get("id"),
+            "role_mode": state.get("task_role_mode"), "duration": state.get("duration"),
+            "title": "", "hook": "", "copywriting": "", "video_prompt": "",
+            "status": "failed" if stopped else "drafting",
+            "adk_stage": "failed" if stopped else "selecting_topic", "progress": 0, "cached": False,
+            "detail": str(error or ("任务已停止" if stopped else "等待选题")),
+            "error": str(error) if error else None,
         })
     return jobs
 
@@ -247,6 +275,35 @@ class ParallelVideoProduction:
 active_video_batches: dict[str, ParallelVideoProduction] = {}
 
 
+_opening_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+
+@asynccontextmanager
+async def track_opening(
+    store: StateStore, state: dict[str, Any], job: dict[str, Any], *, record: bool = True,
+) -> AsyncIterator[str | None]:
+    """Serialize only the check and save, never the model call. Failed rewrites keep the original key."""
+    group = state.get("copy_group_id")
+    if not group:
+        yield None
+        return
+    group_key = f"{group}:{job['region']}"
+    slot = job["id"]
+    opening = first_sentence(job.get("copywriting") or "")
+    normalized = "".join(ch for ch in opening if ch.isalnum()).casefold()
+    lock = _opening_locks.setdefault(group_key, asyncio.Lock())
+    async with lock:
+        records = await store.get_fact("studio.copy_openings", group_key) or {}
+        duplicate = normalized and any(v.get("opening") == normalized for k, v in records.items() if k != slot)
+        yield f"同批首句重复，请更换开头和选款角度。不要重复「{opening[:60]}」" if duplicate else None
+        if record:
+            if normalized and not wording_issue(opening):
+                records[slot] = {"opening": normalized, "cta_keyword": job.get("cta_keyword", "")}
+            else:
+                records.pop(slot, None)
+            await store.put_fact("studio.copy_openings", group_key, records)
+
+
 class NarrativeEngine:
     def __init__(self, ctx: ExecutionContext, library: dict[str, Any], workspace: Path) -> None:
         self.ctx = ctx
@@ -264,7 +321,7 @@ class NarrativeEngine:
         floor, ceiling = int(model["min_duration"]), int(model["max_duration"])
         self.duration = max(floor, min(ceiling, int(state.get("duration", 28))))
         if self.duration < 4:
-            raise ValueError("两阶段分镜至少需要四秒，包含末尾两秒静止定格")
+            raise ValueError("两阶段分镜至少需要四秒，包含末尾一秒静止定格")
         self.min_duration = max(4, floor, min(self.duration, int(state.get("min_duration") or floor)))
         self.auto_duration = bool(state.get("auto_duration", True))
         self.model_name = str(model["name"])
@@ -281,6 +338,7 @@ class NarrativeEngine:
         validate: Callable[[dict[str, Any]], list[str]],
         attempt_state: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
+        accept: Callable[[dict[str, Any]], Awaitable[str | None]] | None = None,
     ) -> dict[str, Any]:
         while int(attempt_state.get("failures", 0)) < 2:
             attempt = int(attempt_state.get("failures", 0)) + 1
@@ -320,9 +378,11 @@ class NarrativeEngine:
                     issues.append(issue)
                 if item.get("copywriting") and (issue := opening_issue(item["copywriting"])):
                     issues.append(issue)
+                if not issues and accept and (issue := await accept(item)):
+                    issues.append(issue)
                 if not issues:
                     return item
-                feedback = "；".join(issues)
+                feedback = "；".join(dict.fromkeys(issues))
             except RuntimeError as exc:
                 # 选定模型本身报错（超时/配额/进程退出等）：直接如实报错，不静默切模型也不暗中重试
                 attempt_state.update(failures=attempt, feedback=str(exc))
@@ -383,33 +443,57 @@ class NarrativeEngine:
             )
             t0 = time.monotonic()
             draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
-            if topic is None:
-                # Two-step path. Check narration, speaker and shared wording before saving.
-                def _clean_and_accept_stage1(candidate: dict[str, Any]) -> list[str]:
-                    candidate.update(sanitize_stage1_copy(candidate, profile))
-                    if not all(str(candidate.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
-                        return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
-                    if issue := huahua_speaker_issue(combine_skeleton_copy(candidate)):
-                        return [issue]
-                    return []
+            fast = self.duration <= 16 or (bool(skeleton.get("fast_15s")) and self.min_duration <= 16)
+            cap = min(self.duration, 16) if fast and self.auto_duration else self.duration
+            if cap > 8 and draft.get("opening_shot") and topic is None:
+                draft["opening_shot"] = template_opening(skeleton, draft["opening_shot"])
+            role = draft.get("role_mode") or skeleton.get("role_mode") or skeleton.get("roleMode") or "visitor"
+            group = self.ctx.state.get("copy_group_id")
+            slot = draft.get("job_id") or narrative_job_id(self.ctx.run_id, draft)
+            group_key = f"{group}:{profile.name}"
+            if group:
+                previous = await self.ctx.store.get_fact("studio.copy_openings", group_key) or {}
+                batch_used_briefs = [v for k, v in previous.items() if k != slot] + batch_used_briefs
 
-                item = await self._stage(
-                    f"copy_{draft['key']}",
-                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                    STAGE1_COPY_SCHEMA,
-                    lambda feedback: build_stage1_copywriter_prompt(
-                        profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
-                        batch_used_briefs=batch_used_briefs, duration=self.duration,
-                        auto_duration=self.auto_duration, min_duration=self.min_duration,
-                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=None,
-                        showroom_beat=draft.get("showroom_beat"),
-                        showroom_elements=draft.get("showroom_elements"),
-                        corpus_seed=draft_seed,
-                    ),
-                    _clean_and_accept_stage1,
-                    draft.setdefault("stage1", {}),
-                    checkpoint,
-                )
+            async def reserve_opening(candidate: dict[str, Any]) -> str | None:
+                job = {**candidate, "id": slot, "region": profile.name}
+                # A rewrite is committed by Studio only after its new storyboard succeeds.
+                async with track_opening(self.ctx.store, self.ctx.state, job, record="job_id" not in draft) as issue:
+                    if issue:
+                        raise ValueError(issue)
+                return None
+
+            def clean_and_check(candidate: dict[str, Any]) -> list[str]:
+                merged = sanitize_stage1_copy({**candidate, **(topic or {})}, profile, add_slogan=self.duration >= 7)
+                candidate.update(merged)
+                if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
+                    return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
+                issues = copy_issues(merged, profile, role_mode=role, max_duration=cap)
+                if skeleton.get("jadeReference"):
+                    from workflows import jade_remix
+                    issues.extend(jade_remix.copy_feedback(skeleton["jadeReference"], merged, cap))
+                return issues
+
+            item = await self._stage(
+                f"copy_{draft['key']}",
+                f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
+                STAGE1_COPY_SCHEMA if topic is None else NARRATIVE_COPY_SCHEMA,
+                lambda feedback: build_stage1_copywriter_prompt(
+                    profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
+                    batch_used_briefs=batch_used_briefs, duration=self.duration,
+                    auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
+                    opening_shot=draft.get("opening_shot"),
+                    showroom_beat=draft.get("showroom_beat"),
+                    showroom_elements=draft.get("showroom_elements"),
+                    corpus_seed=draft_seed,
+                ),
+                clean_and_check,
+                draft.setdefault("stage1", {}),
+                checkpoint,
+                accept=reserve_opening,
+            )
+            if topic is None:
                 if not isinstance(item.get("creative_brief"), dict) or not item.get("creative_brief"):
                     act2_info = skeleton.get("assigned_act2_proof") or {}
                     item["creative_brief"] = {
@@ -425,54 +509,27 @@ class NarrativeEngine:
                         "cta_intent": "brochure",
                         "local_cues": [profile.name],
                     }
+                if skeleton.get("jadeReference"):
+                    from workflows import jade_remix
+                    item["creative_brief"].update(jade_remix.brief(skeleton["jadeReference"]))
                 draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
-            else:
-                def _clean_and_accept_stage1_legacy(candidate: dict[str, Any]) -> list[str]:
-                    merged = sanitize_stage1_copy({**candidate, **topic}, profile)
-                    candidate.update({k: v for k, v in merged.items() if k in candidate or k in ("copywriting", "hook")})
-                    if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
-                        return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
-                    if issue := huahua_speaker_issue(combine_skeleton_copy(merged)):
-                        return [issue]
-                    return []
-
-                item = await self._stage(
-                    f"copy_{draft['key']}",
-                    f"口播文案（{profile.name} · {skeleton['id']}·{skeleton['shortTag']}）",
-                    NARRATIVE_COPY_SCHEMA,
-                    lambda feedback: build_stage1_copywriter_prompt(
-                        profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
-                        batch_used_briefs=batch_used_briefs, duration=self.duration,
-                        auto_duration=self.auto_duration, min_duration=self.min_duration,
-                        brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
-                        showroom_beat=draft.get("showroom_beat"),
-                        showroom_elements=draft.get("showroom_elements"),
-                        corpus_seed=draft_seed,
-                    ),
-                    _clean_and_accept_stage1_legacy,
-                    draft.setdefault("stage1", {}),
-                    checkpoint,
-                )
-                item.update(topic)
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item["copywriting"] = combine_skeleton_copy(item)
-            is_fast_15s = bool(skeleton.get("fast_15s")) or self.duration <= 16
-            eff_max_duration = min(self.duration, 18) if (is_fast_15s and self.auto_duration) else self.duration
             effective_min_duration = resolve_effective_min_duration(
                 min_duration=self.min_duration,
-                max_duration=eff_max_duration,
+                max_duration=cap,
                 auto_duration=self.auto_duration,
-                is_fast_15s=is_fast_15s,
+                is_fast_15s=fast,
             )
             item["duration"] = (
                 estimate_copywriting_duration_sec(
-                    item["copywriting"], min_duration=effective_min_duration, max_duration=eff_max_duration,
+                    item["copywriting"], min_duration=effective_min_duration, max_duration=cap,
                 )
                 if self.auto_duration else self.duration
             )
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
-            role_mode = str(draft.get("role_mode") or skeleton.get("role_mode") or "visitor")
+            role_mode = str(role)
             item.update(
                 skeleton_id=skeleton["id"], skeleton_name=skeleton["name"],
                 skeleton_short_tag=skeleton["shortTag"], skeleton_family=skeleton["family"],
@@ -481,7 +538,7 @@ class NarrativeEngine:
                 act2_proof_family=act2_proof.get("family"),
                 pivot_device=skeleton["assigned_pivot_device"], focus_category=skeleton.get("focus_category"),
                 role_mode=role_mode,
-                showroom_elements=draft.get("showroom_elements"),
+                showroom_elements=draft.get("showroom_elements"), showroom_beat=draft.get("showroom_beat"),
                 skeleton_snapshot=skeleton, market_fit_note=skeleton.get("market_fit_note"),
                 region=profile.name, variant=draft["variant"],
             )
@@ -513,13 +570,18 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         item = draft["copy"]
-        if issue := draft_wording_issue(item):
+        # The old shot directions are being replaced and must not veto a corrected script.
+        if issue := draft_wording_issue({**item, "video_prompt": ""}):
+            raise NarrativeDraftError(issue)
+        profile = get_region_profile(draft["region"])
+        saved = draft.get("storyboard") or {}
+        if issue := spoken_issue({**item, "video_prompt": saved.get("video_prompt", "")}, profile):
             raise NarrativeDraftError(issue)
         if "storyboard" in draft:
             if issue := draft_wording_issue(draft["storyboard"]):
                 raise NarrativeDraftError(issue)
+            saved["video_prompt"] = ensure_mandarin_voice(str(saved.get("video_prompt") or ""), profile)
             return draft["storyboard"]
-        profile = get_region_profile(draft["region"])
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
             skeleton["role_mode"] = draft["role_mode"]
@@ -577,8 +639,12 @@ class NarrativeEngine:
             copy = str(item.get("copywriting") or combine_skeleton_copy(item))
             if issue := huahua_speaker_issue(copy, raw):
                 return [issue]
-            if issues := validate_shot_dialogue(raw, copy):
+            if issues := validate_shot_dialogue(raw, copy, keep_opening=True):
                 return issues
+            if issue := storyboard_time_issue(raw, int(item["duration"])):
+                return [issue]
+            if issue := showroom_fact_issue({"video_prompt": raw}, profile):
+                return [issue]
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 raw,
                 profile,
@@ -616,6 +682,56 @@ class NarrativeEngine:
         return storyboard
 
 
+def template_role(skeleton: dict[str, Any], preferred: str) -> str:
+    role = skeleton.get("roleMode")
+    return role if role in ("host", "visitor") else preferred
+
+
+def plan_copy_slots(
+    library: dict[str, Any], pool: list[dict[str, Any]], region_ids: list[str],
+    mode: str, start_index: int | None, workspace: Path, host_share: int,
+) -> tuple[list[dict[str, Any]], list[str], int]:
+    """Allocate roles and compatible templates before splitting a desktop batch."""
+    roles = assign_role_modes(len(region_ids), host_share)
+    active = [s for s in pool if s.get("enabled", True)]
+    pools = {r: [s for s in active if template_role(s, r) == r] for r in ("host", "visitor")}
+    if mode == "sequential" or not all(pools.values()) or pools["host"] == pools["visitor"]:
+        # Rotation and an explicitly restricted pool take precedence over the slider.
+        picked, cursor = reserve_skeletons_for_batch(library, pool, region_ids, mode, start_index, workspace)
+        return picked, [template_role(s, roles[i]) for i, s in enumerate(picked)], cursor
+
+    picked = [{} for _ in region_ids]
+    for role, compatible in pools.items():
+        indices = [i for i, r in enumerate(roles) if r == role]
+        if indices:
+            try:
+                choices, _ = reserve_skeletons_for_batch(
+                    library, compatible, [region_ids[i] for i in indices], mode, None, workspace,
+                )
+            except ValueError:
+                # Small pools may satisfy adjacency only by alternating the two roles.
+                choices, cursor = reserve_skeletons_for_batch(library, pool, region_ids, mode, start_index, workspace)
+                return choices, [template_role(sk, roles[i]) for i, sk in enumerate(choices)], cursor
+            for i, choice in zip(indices, choices, strict=True):
+                picked[i] = choice
+    return picked, roles, library["nextSequentialIndex"]
+
+
+def ready_copy_issues(job: dict[str, Any]) -> list[str]:
+    """Recheck the final text and shots, including manual edits, before rendering."""
+    prompt = str(job.get("video_prompt") or "")
+    copy = str(job.get("copywriting") or "")
+    duration = int(job.get("duration") or 0)
+    if not copy.strip() or not prompt.strip() or not duration:
+        return ["请先补全文案、时长与分镜"]
+    issues = copy_issues(job, get_region_profile(job["region"]), role_mode=job.get("role_mode"), max_duration=duration)
+    if issue := storyboard_time_issue(prompt, duration):
+        issues.append(issue)
+    if SHOT_STORYBOARD_HEADING_RE.search(prompt):
+        issues.extend(validate_shot_dialogue(prompt, copy))
+    return list(dict.fromkeys(issues))
+
+
 async def plan_narrative_batch(
     ctx: ExecutionContext,
     regions: list[str],
@@ -631,6 +747,8 @@ async def plan_narrative_batch(
     slots = [(region_idx, profile, variant) for region_idx, profile in enumerate(profiles)
              for variant in range(1, variants + 1)]
     checkpoint_lock = asyncio.Lock()
+    if variants > 1:
+        state["copy_group_id"] = state.get("copy_group_id") or ctx.run_id
 
     async def checkpoint() -> None:
         async with checkpoint_lock:
@@ -645,52 +763,15 @@ async def plan_narrative_batch(
         pool = state.get("skeleton_pool")
         start_index = state.get("skeleton_start_index")
         task_skeleton = state.get("task_skeleton")
-        host_share = clamp_host_share_tenths(state.get("host_share_tenths"))
-        pinned_role = str(state.get("task_role_mode") or "").strip()
-        if pinned_role in {"host", "visitor"} and len(slots) == 1:
-            role_modes = [pinned_role]
-        else:
-            role_modes = assign_role_modes(len(slots), host_share)
+        region_ids = [profile.id for _, profile, _ in slots]
         if task_skeleton:
             picked, next_index = [task_skeleton], library["nextSequentialIndex"]
+            role_modes = [state.get("task_role_mode") or template_role(task_skeleton, "visitor")]
         else:
-            active_pool = [s for s in (library["skeletons"] if pool is None else pool) if s.get("enabled", True)]
-            host_pool = [s for s in active_pool if str(s.get("roleMode") or "any") in ("host", "any")]
-            visitor_pool = [s for s in active_pool if str(s.get("roleMode") or "any") in ("visitor", "any")]
-            has_split_roles = (
-                mode == "random"
-                and any(s.get("roleMode") == "host" for s in active_pool)
-                and any(s.get("roleMode") == "visitor" for s in active_pool)
-                and bool(host_pool)
-                and bool(visitor_pool)
+            picked, role_modes, next_index = await asyncio.to_thread(
+                plan_copy_slots, library, library["skeletons"] if pool is None else pool,
+                region_ids, mode, start_index, workspace, clamp_host_share_tenths(state.get("host_share_tenths")),
             )
-            if has_split_roles:
-                # Honor host/visitor slider ratio strictly by drawing host slots from host/any templates
-                # and visitor slots from visitor/any templates (zero role contradiction!).
-                host_indices = [i for i, rm in enumerate(role_modes) if rm == "host"]
-                visitor_indices = [i for i, rm in enumerate(role_modes) if rm != "host"]
-                picked = [None] * len(slots)  # type: ignore[list-item]
-                next_index = library["nextSequentialIndex"]
-                if host_indices:
-                    h_picked, _ = await asyncio.to_thread(
-                        reserve_skeletons_for_batch, library, host_pool,
-                        [slots[i][1].id for i in host_indices], "random", None, workspace,
-                    )
-                    for idx, sk in zip(host_indices, h_picked, strict=True):
-                        picked[idx] = sk
-                if visitor_indices:
-                    v_picked, _ = await asyncio.to_thread(
-                        reserve_skeletons_for_batch, library, visitor_pool,
-                        [slots[i][1].id for i in visitor_indices], "random", None, workspace,
-                    )
-                    for idx, sk in zip(visitor_indices, v_picked, strict=True):
-                        picked[idx] = sk
-                picked = [p for p in picked if p is not None]
-            else:
-                picked, next_index = await asyncio.to_thread(
-                    reserve_skeletons_for_batch, library, library["skeletons"] if pool is None else pool,
-                    [profile.id for _, profile, _ in slots], mode, start_index, workspace,
-                )
         if len(picked) != len(slots):
             raise NarrativeDraftError("内容模板库没有启用项，请先启用至少一套模板")
         state["skeleton_mode"] = mode
@@ -727,7 +808,7 @@ async def plan_narrative_batch(
         ):
             sk_copy = dict(skeleton)
             sk_copy["role_mode"] = role_mode
-            if want_fast_15s:
+            if want_fast_15s or (task_skeleton and state.get("task_fast_15s")):
                 sk_copy["fast_15s"] = True
             draft_records.append(
                 {

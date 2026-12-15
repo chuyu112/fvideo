@@ -107,7 +107,7 @@ struct LLMModelPanel: View {
                     .foregroundColor(.secondary)
             }
 
-            Text("已启用：活人口播防电报体门禁 · 前3秒地区+人群双标识 · 3/4 要素自动兼容")
+            Text("自动检查首句地区、口播身份、字数和逐镜台词")
                 .font(.caption2)
                 .foregroundColor(.secondary)
         }
@@ -413,9 +413,21 @@ struct ControlPanel: View {
                 .padding(.vertical, 5)
                 .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
 
-                let draftDisabled = totalCount == 0 || vm.isCreatingVideoTasks
+                let draftDisabled = totalCount == 0 || vm.isCreatingVideoTasks || !vm.canCreateJadeTasks
+                let taskType = vm.creationMode == .remix ? "仿创任务" : "任务"
+                if vm.creationMode == .remix {
+                    if let reference = vm.jadeReference {
+                        Text("沿用当前地区与花花素材 · " + reference.title + " · " + vm.jadeGoal)
+                            .font(.caption)
+                            .lineLimit(2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(vm.jadeReferenceLoading ? "正在读取参考片…" : "请在上方选择一条爆款参考片")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Button(action: { vm.createVideoTasks() }) {
-                    Label(totalCount > 0 ? "创建 \(totalCount) 个任务" : "创建任务", systemImage: "doc.text.fill")
+                    Label(totalCount > 0 ? "创建 \(totalCount) 个\(taskType)" : "创建\(taskType)", systemImage: "doc.text.fill")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)

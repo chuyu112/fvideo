@@ -5,7 +5,6 @@ import itertools
 import json
 import random
 import re
-import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -39,7 +38,6 @@ from workflows.shihuaji_assets import (
     build_fallback_sop_items,
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
-    estimate_copywriting_duration_sec,
     get_region_codenames,
     get_region_profile,
     is_agy_model,
@@ -50,9 +48,34 @@ from workflows.shihuaji_assets import (
     resolve_agy_model,
     resolve_llm_route,
     select_wardrobe_outfits,
+    storyboard_time_issue,
     sync_prompt_duration_spec,
+    validate_shot_dialogue,
     validate_sop_item,
 )
+
+pytestmark = pytest.mark.usefixtures("offline_studio")
+
+
+def _offline_registry(tmp_path: Path) -> Path:
+    """Register only FFmpeg. Each test installs its explicit simulated providers."""
+    path = tmp_path / "registry.yaml"
+    path.write_text(
+        """providers:
+  local.ffmpeg_pool:
+    type: media_pool
+    max_workers: 4
+routes:
+  llm.structured: [codex.local, agy.claude_opus]
+  llm.chat: [agy.claude_opus]
+  media.process: [local.ffmpeg_pool]
+  video.generate: [libtv.cli]
+  image.generate: [libtv.cli]
+  audio.generate: [jimeng.seed_audio_15]
+""",
+        encoding="utf-8",
+    )
+    return path
 
 
 def _make_dummy_png(path: Path) -> Path:
@@ -127,7 +150,8 @@ def _make_mp4(path: Path, seconds: float = 3.0) -> Path:
 
 
 class _MockLibTvCliProvider(BaseProvider):
-    def __init__(self) -> None:
+    def __init__(self, output_root: Path) -> None:
+        self.output_root = output_root.resolve()
         self.name = "libtv.cli"
         self.upload_calls = 0
         self.video_calls = 0
@@ -160,6 +184,8 @@ class _MockLibTvCliProvider(BaseProvider):
                 provider=self.name,
                 data={"project_id": "proj_mock_1", "uploaded_refs": uploaded},
             )
+        if output := req.payload.get("output_path"):
+            assert Path(output).resolve().is_relative_to(self.output_root), f"Mock output outside tmp_path: {output}"
         if action == "image_generate" or req.capability == CapabilityType.IMAGE_GENERATE:
             self.image_calls += 1
             out_img = Path(str(req.payload["output_path"]))
@@ -265,45 +291,34 @@ class _MockDirectorLLMProvider(BaseProvider):
         prompt_text = str(req.payload.get("prompt") or "")
         match = re.search(r"variant 编号：\[([0-9,\s]+)\]", prompt_text)
         target_vars = [int(x.strip()) for x in match.group(1).split(",") if x.strip()] if match else [1]
-        cn_nums = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
-        region_word = "台湾" if ("台湾" in prompt_text or "台灣" in prompt_text) else "新加坡"
-        return CapabilityResult(
-            status="completed",
-            provider=self.name,
-            data={
-                "items": [
-                    {
-                        "variant": v,
-                        "duration": 25 if v % 2 == 0 else 21,
-                        "title": f"{region_word}天然翡翠源头直发 独立版#{v}",
-                        "hook": f"这下{region_word}懂翡翠的第{cn_nums[v % 10]}批姐妹都要羡慕啦！",
-                        "copywriting": (
-                            (
-                                f"这下{region_word}懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个必看角度来了！"
-                                "我看了拾花集珠宝的自然光实拍，上万件天然真翡翠水头都超赞！"
-                                "专柜买一件的预算，在这里居然能挑好几件，现场自然光实拍还有权威证书，包邮包清关直接送到家！"
-                                "想看最新带价画册，底下留言加一我免费发你！拾花集珠宝，拾花集里，拾美好。"
-                            )
-                            if v % 2 == 0
-                            else (
-                                f"这下{region_word}懂翡翠的姐妹都要羡慕啦！第{cn_nums[v % 10]}个角度来了！"
-                                "我看了拾花集珠宝的自然光实拍，天然真翡翠水头超赞！"
-                                "专柜买一件预算这里挑好几件，包邮包清关送到家！"
-                                "想看新款画册底下留言加一！拾花集珠宝，拾花集里，拾美好。"
-                            )
-                        ),
-                        "video_prompt": (
-                            f"【本条视频总时长：{25 if v % 2 == 0 else 21}秒｜"
-                            f"全部口播台词在{23 if v % 2 == 0 else 19}.0秒前自然说完，最后1.5至2秒闭唇微笑定格】\n"
-                            "@图片1 锁定花花原貌；@图片2 锁定拾花集珠宝拱顶大展厅；"
-                            f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。镜头1（0-3.0秒）："
-                            + ("精细电影级纪实分镜与光学融合描写。" * 55)
-                        ),
-                    }
-                    for v in target_vars
-                ]
-            },
-        )
+        if req.node_name.startswith("auto_sub_en_"):
+            count = req.output_schema["properties"]["lines"]["minItems"]
+            return CapabilityResult(status="completed", provider=self.name, data={"lines": ["Jadeite."] * count})
+
+        region = "台湾" if "针对【台湾】" in prompt_text else "新加坡"
+        subjects = ["飘花手镯", "冰种吊坠", "翡翠戒指", "平安扣", "翡翠耳饰"]
+        items = []
+        for v in target_vars:
+            subject = subjects[v - 1]
+            hook = f"在{region}试戴{subject}时，换到自然光下才看清底子和通透的差别。"
+            detail = "把两件放在一起看看厚薄，再看看颜色深浅是不是适合平时的衣服。" if v % 2 == 0 else ""
+            copy = (
+                hook + "拾花集珠宝的顾问把相近的款式排开，我一眼就能比出哪件更衬肤色。"
+                + detail + "缅甸天然翡翠，件件附证书。想看同系列款式，底下留言画册。拾花集珠宝，拾花集里，拾美好。"
+            )
+            duration = 25 if v % 2 == 0 else 21
+            items.append({
+                "variant": v, "duration": duration, "title": f"{region}挑选{subject}",
+                "hook": hook, "copywriting": copy,
+                "video_prompt": (
+                    "@图片1 锁定花花原貌；@图片2 锁定拾花集珠宝展厅；"
+                    f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。"
+                    f"镜头1（0-{duration - 1}秒）：台词「{copy}」"
+                    + ("精细电影级纪实分镜与光学融合描写。" * 55)
+                    + f"镜头2（{duration - 1}-{duration}秒）：闭唇微笑定格。"
+                ),
+            })
+        return CapabilityResult(status="completed", provider=self.name, data={"items": items})
 
 
 def test_thailand_sop_keeps_guangdong_sourcing_separate_from_bangkok_showroom() -> None:
@@ -647,7 +662,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert "地道香港粵語（廣東話）" in hk_director_prompt
     assert "近千平米" in hk_director_prompt
     assert "三萬二千呎" in hk_director_prompt
-    assert "香港粵語徹底改寫與花花音色鎖定鐵律" in hk_director_prompt
+    assert "跨語種 100% 復刻" in hk_director_prompt and "主播花花本人音色" in hk_director_prompt
     assert "香港嘅翡翠圈最近真係傳開晒" not in hk_director_prompt
     assert "正面爆款" not in hk_director_prompt
     assert "標杆1" not in hk_director_prompt and "标杆1" not in hk_director_prompt
@@ -656,7 +671,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert "50mm" in hk_director_prompt and "20–38mm" in hk_director_prompt
     assert "有大有小" in hk_director_prompt
     assert "彩虹蛋面" not in hk_director_prompt.replace("严禁写「彩虹蛋面」", "")
-    assert "0.1–0.2 秒极短轻气口小停顿" in hk_director_prompt
+    assert "0.1–0.2 秒" in hk_director_prompt and "停顿" in hk_director_prompt
     assert normalize_prompt_audio_mentions("声音：@音频1/@音频3 锁定花花，@音频3 原声", "wan_3_0") == (
         "声音：@音频1 锁定花花，@音频1 原声"
     )
@@ -716,6 +731,9 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
             == []
         )
         assert "0.1–0.2 秒" in it["video_prompt"]
+        assert validate_shot_dialogue(it["video_prompt"], it["copywriting"]) == []
+        assert storyboard_time_issue(it["video_prompt"], it["duration"]) is None
+        assert it["video_prompt"].endswith("无台词")
         assert "@音频1/@音频3" not in it["video_prompt"]
         assert (
             validate_sop_item(
@@ -767,19 +785,19 @@ class _MockJimengAudioProvider(BaseProvider):
 
 
 def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
-    reg_copy = tmp_path / "registry.yaml"
-    shutil.copy2("plugins/registry.yaml", reg_copy)
+    reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=tmp_path / "studio.db",
         registry_path=reg_copy,
         memory_dir=tmp_path / "memory",
-        custom_plugins_dir="plugins/custom",
+        custom_plugins_dir=None,
         enable_heartbeat=False,
     )
 
-    mock_libtv = _MockLibTvCliProvider()
+    mock_libtv = _MockLibTvCliProvider(tmp_path)
     mock_jimeng = _MockJimengAudioProvider()
     mock_llm = _MockDirectorLLMProvider("agy.claude_opus")
+    mock_codex = _MockDirectorLLMProvider("codex.local")
 
     huahua = _make_dummy_png(tmp_path / "huahua.png")
     storefront = _make_dummy_png(tmp_path / "storefront.png")
@@ -791,6 +809,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         rt.router.register_provider("libtv.cli", mock_libtv)
         rt.router.register_provider("jimeng.seed_audio_15", mock_jimeng)
         rt.router.register_provider("agy.claude_opus", mock_llm)
+        rt.router.register_provider("codex.local", mock_codex)
         rt.router.reload_from_yaml()
 
         # 1. Bootstrap reports all 4 microkernel workflows, 24 master templates, 13 regions & AG models
@@ -838,14 +857,14 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert plan_resp.status_code == 200
         run_id = plan_resp.json()["run_id"]
         batch = _wait_run(run_id)
-        assert mock_llm.calls >= 1
+        assert mock_codex.calls == 1 and mock_llm.calls == 0
         assert mock_libtv.video_calls == 0
         assert batch["status"] == "planned"
         assert len(batch["jobs"]) == 1
         assert "[Z05]" not in batch["jobs"][0]["title"]
         assert "台湾" in batch["jobs"][0]["copywriting"] or "台灣" in batch["jobs"][0]["copywriting"]
 
-        # 4. Trigger production -> Z05 is 3-ref so LibTV receives 3 refs even though 4 are uploaded!
+        # 4. The three-reference script uses three assets even though four were supplied.
         prod_resp = client.post(
             f"/api/v1/studio/batches/{run_id}/produce",
             json={"edits": {}, "references": {}},
@@ -1040,14 +1059,18 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert [j["index"] for j in after_del["jobs"]] == [1, 2, 3]
         assert del_resp.json()["run_deleted"] is False
 
-        # Individual job PATCH edit: title + free-form copywriting + video_prompt + duration persist to DB
+        # Individual edits sync only when the existing prompt contains the previous spoken text.
+        edited_copy = (
+            "我喺香港揀翡翠手鐲，本來想要深色嘅，試過先發現淺色更襯我。"
+            "喺拾花集珠寶換幾隻試，睇清底子同種水。留言畫冊，我發畀你。拾花集珠寶，拾花集裡，拾美好。"
+        )
         edit_target_id = after_del["jobs"][1]["id"]
         edit_resp = client.patch(
             f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
             json={
                 "title": "手动精修标题测试",
-                "copywriting": "台湾的姐姐们，买翡翠别去百货多花冤枉钱，来拾花集三百坪源头展厅自然光随便挑，比专柜省一半，留言画册免费发你。拾花集珠宝，拾花集里，拾美好。",
-                "video_prompt": "【本条视频总时长：26秒｜手动精修提示词】自然光实拍飘花手镯特写",
+                "copywriting": edited_copy,
+                "video_prompt": f"手动精修提示词，0.0–25.0 秒｜自然光实拍飘花手镯。台詞「{edited_copy}」",
                 "duration": 26,
             },
         )
@@ -1063,7 +1086,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         sync_resp = client.patch(
             f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
             json={
-                "copywriting": "台湾姐姐别去专柜买贵了，拾花集缅甸源头展厅满盘飘花手镯随便试，同款直接省一半，留言画册免费发你。拾花集珠宝，拾花集里，拾美好。",
+                "copywriting": edited_copy.replace("換幾隻試", "滿盤飄花手鐲任揀"),
                 "sync_prompt": True,
                 "sync_mode": "inplace",
             },
@@ -1072,13 +1095,13 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert sync_resp.json()["prompt_synced"] is True
         assert sync_resp.json()["sync_mode_used"] == "inplace"
         synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "满盘飘花手镯随便试" in synced_job["video_prompt"]
+        assert "滿盤飄花手鐲任揀" in synced_job["video_prompt"]
 
         # Subsequent copywriting edit replaces the prior spoken text cleanly without leaving stale copy behind
         sync_resp_2 = client.patch(
             f"/api/v1/studio/batches/{sel_run_id}/jobs/{edit_target_id}",
             json={
-                "copywriting": "台湾姐姐逛拾花集珠宝展厅，窗边自然光实看冰透晴水手镯，留言「六六六」发最新图册。拾花集珠宝，拾花集里，拾美好。",
+                "copywriting": edited_copy.replace("換幾隻試", "試戴冰透晴水手鐲"),
                 "sync_prompt": True,
                 "sync_mode": "inplace",
             },
@@ -1086,8 +1109,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path) -> None:
         assert sync_resp_2.status_code == 200
         assert sync_resp_2.json()["prompt_synced"] is True
         synced_job_2 = next(j for j in sync_resp_2.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "冰透晴水手镯" in synced_job_2["video_prompt"]
-        assert "满盘飘花手镯随便试" not in synced_job_2["video_prompt"]
+        assert "冰透晴水手鐲" in synced_job_2["video_prompt"]
+        assert "滿盤飄花手鐲任揀" not in synced_job_2["video_prompt"]
 
         # Deleting the sole job of a standalone batch deletes the run itself cleanly (run_deleted=True)
         solo_resp = client.post(
@@ -1222,10 +1245,10 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
 
     db_path = tmp_path / "edit.db"
     old_parts = ("香港姊妹，揀翡翠睇水頭。", "窗口有自然光。", "留言「畫冊」，我發畀你。")
-    new_parts = ("香港姊妹，試戴前先睇種水。", "窗邊自然光先見真色。", "留言「新款」，我發畀你。")
+    new_parts = ("喺香港試戴兩隻翡翠手鐲，睇清楚種水先發現底子有咁大分別。", "自然光下先見真色。", "留言「新款」，我發畀你。")
     if edit_case == "speakers":
         old_parts = ("富婆：香港姊妹，揀翡翠睇水頭。", "花花：窗口有自然光。", "富婆：留言「畫冊」，我發畀你。")
-        new_parts = ("富婆：香港姊妹，試戴前先睇種水。", "花花：窗邊自然光先見真色。", "富婆：留言「新款」，我發畀你。")
+        new_parts = ("富婆：喺香港試戴兩隻翡翠手鐲，睇清楚種水先發現底子有咁大分別。", "花花：自然光下先見真色。", "富婆：留言「新款」，我發畀你。")
         prompt = f"0.0–6.0 秒｜展廳廣角。\n{old_parts[0]}\n6.0–9.0 秒｜手腕特寫。\n{old_parts[1]}\n9.0–19.0 秒｜迎鏡。\n{old_parts[2]}"
     else:
         pivot = old_parts[1]
@@ -1246,7 +1269,7 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
     job = {
         "id": "job-copy",
         "region": "香港",
-        "title": "窗邊試翡翠",
+        "title": "自然光下試翡翠",
         "status": "planned",
         "skeleton_id": "S01",
         "copywriting": old_copy,
@@ -1269,11 +1292,14 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         return run_id
 
     run_id = asyncio.run(seed())
-    app = create_control_plane_app(db_path=db_path, memory_dir=tmp_path / "memory", enable_heartbeat=False)
+    app = create_control_plane_app(
+        db_path=db_path, memory_dir=tmp_path / "memory", enable_heartbeat=False,
+        registry_path=_offline_registry(tmp_path), custom_plugins_dir=None,
+    )
     batch_url = f"/api/v1/studio/batches/{run_id}"
     payload: dict[str, Any] = {"copywriting": new_copy}
     if edit_case == "both":
-        payload.update(sync_prompt=True, video_prompt=prompt.replace("展廳廣角", "落地窗跟拍"), duration=24)
+        payload.update(sync_prompt=True, video_prompt=prompt.replace("展廳廣角", "櫃前跟拍"), duration=24)
     with TestClient(app) as client:
         response = client.patch(f"{batch_url}/jobs/{job['id']}", json=payload)
         stored = client.get(batch_url).json()["batch"]["jobs"][0]
@@ -1288,8 +1314,9 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         assert all(part in stored["video_prompt"] for part in new_parts)
         assert all(part not in stored["video_prompt"] for part in old_parts)
         assert "手腕特寫" in stored["video_prompt"]
+        assert "窗邊" not in stored["video_prompt"]
         if edit_case == "both":
-            assert "落地窗跟拍" in stored["video_prompt"]
+            assert "櫃前跟拍" in stored["video_prompt"]
             assert "23.0–24.0 秒｜闭唇定格" in stored["video_prompt"]
 
 
@@ -1655,8 +1682,7 @@ def test_restart_auto_recovers_libtv_cloud_video_without_rebilling(
     monkeypatch.setattr("transports.media_pool.MediaPoolProvider.invoke", fake_media_invoke)
     monkeypatch.setattr("workflows.shihuaji_graph.allowed_protagonist", lambda _p, _r: True)
 
-    reg_copy = tmp_path / "registry.yaml"
-    shutil.copy2("plugins/registry.yaml", reg_copy)
+    reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=db,
         registry_path=reg_copy,
@@ -1723,7 +1749,7 @@ def test_restart_marks_video_run_without_checkpoint_as_video_interrupted(tmp_pat
     )
     app = create_control_plane_app(
         db_path=db,
-        registry_path="plugins/registry.yaml",
+        registry_path=_offline_registry(tmp_path),
         memory_dir=tmp_path / "memory",
         custom_plugins_dir=None,
         enable_heartbeat=False,
@@ -1764,16 +1790,15 @@ def test_protagonist_wardrobe_sequential_random_and_override(tmp_path: Path) -> 
         assert prev["id"] != cur["id"], "Adjacent videos should not repeat the same outfit"
 
     # 2. End-to-end Studio API: sequential assignment, manual override on job 4, and random batch
-    reg_copy = tmp_path / "registry.yaml"
-    shutil.copy2("plugins/registry.yaml", reg_copy)
+    reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=tmp_path / "wardrobe.db",
         registry_path=reg_copy,
         memory_dir=tmp_path / "memory",
-        custom_plugins_dir="plugins/custom",
+        custom_plugins_dir=None,
         enable_heartbeat=False,
     )
-    mock_libtv = _MockLibTvCliProvider()
+    mock_libtv = _MockLibTvCliProvider(tmp_path)
     lobby = _make_dummy_png(tmp_path / "lobby.png")
     audio = _make_mp3(tmp_path / "voice.mp3", seconds=8)
 
@@ -1968,16 +1993,15 @@ def test_wardrobe_ai_tryon_all_modes_and_auto_grid_detection(tmp_path: Path) -> 
     assert "result_type=single" in kling_args
 
     # 2. End-to-end Studio API: garment image + cache + text + auto-detect 2/3/4/5/6/8/9 grids & batch generate
-    reg_copy = tmp_path / "registry.yaml"
-    shutil.copy2("plugins/registry.yaml", reg_copy)
+    reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=tmp_path / "tryon.db",
         registry_path=reg_copy,
         memory_dir=tmp_path / "memory",
-        custom_plugins_dir="plugins/custom",
+        custom_plugins_dir=None,
         enable_heartbeat=False,
     )
-    mock_libtv = _MockLibTvCliProvider()
+    mock_libtv = _MockLibTvCliProvider(tmp_path)
     base_face = _make_textured_collage_png(tmp_path / "huahua_base.png", "1x1", width=240, height=320, gutter_px=0)
     single_garment = _make_textured_collage_png(tmp_path / "green_dress.png", "1x1", width=240, height=300, gutter_px=0)
 
@@ -2007,7 +2031,9 @@ def test_wardrobe_ai_tryon_all_modes_and_auto_grid_detection(tmp_path: Path) -> 
         assert len(g_data["generated"]) == 1
         assert g_data["generated"][0]["model_name"] == "Seedream 5.5"
         assert g_data["generated"][0]["cached"] is False
-        assert Path(g_data["generated"][0]["path"]).is_file()
+        output = Path(g_data["generated"][0]["path"])
+        assert output.resolve().parent == (tmp_path / "assets_library" / "wardrobe").resolve()
+        assert output.is_file()
         assert mock_libtv.image_calls == 1
         assert len(mock_libtv.recorded_image_calls[0]["ref_node_keys"]) == 2
 

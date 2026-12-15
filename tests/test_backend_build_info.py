@@ -6,7 +6,7 @@ import os
 import re
 from pathlib import Path
 
-from server.build_info import compute_backend_build
+from server.build_info import BACKEND_WATCH_DIRS, compute_backend_build
 
 
 def test_compute_backend_build_format_and_determinism(tmp_path: Path):
@@ -45,3 +45,18 @@ def test_compute_backend_build_uses_repo_and_respects_override(monkeypatch):
     assert compute_backend_build() == "custom.999"
     monkeypatch.delenv("FVIDEO_API_BUILD_OVERRIDE", raising=False)
     assert os.environ.get("FVIDEO_API_BUILD_OVERRIDE") is None
+
+
+def test_shared_copy_rules_trigger_desktop_and_backend_reload(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("FVIDEO_API_BUILD_OVERRIDE", raising=False)
+    rules = tmp_path / "showroom_copy" / "wording.py"
+    rules.parent.mkdir()
+    rules.write_text("MIN_OPENING_CHARS = 20\n", encoding="utf-8")
+    before = compute_backend_build(tmp_path)
+    rules.write_text("MIN_OPENING_CHARS = 25\n", encoding="utf-8")
+    assert compute_backend_build(tmp_path) != before
+
+    bridge = Path(__file__).resolve().parents[1] / "macos/Sources/FVideoApp/EngineBridge.swift"
+    dirs = re.search(r"static let backendWatchDirs\s*=\s*\[([^\]]+)\]", bridge.read_text(encoding="utf-8"))
+    assert dirs is not None
+    assert set(re.findall(r'"([^"]+)"', dirs[1])) == set(BACKEND_WATCH_DIRS)

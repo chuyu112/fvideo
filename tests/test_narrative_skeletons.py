@@ -14,13 +14,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
-from jsonschema import validate
 
 from kernel.models import CapabilityRequest, CapabilityResult, CapabilityType
 from server.app import create_control_plane_app
 from server.director_tasks import merge_dispatch
 from tests.mock_providers import MockSuccessProvider
 from workflows import shihuaji_assets as assets
+
+pytestmark = pytest.mark.usefixtures("offline_studio")
 
 STUDIO = "/api/v1/studio"
 
@@ -44,20 +45,21 @@ def isolated_library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, library: d
 def test_v2_authoritative_data(library: dict) -> None:
     assert library["version"] == "2.0"
     assert library["structure"]["id"] == "guest_then_spokesperson"
-    assert len(library["thinkingProtocol"]["steps"]) == 7
+    assert len(library["thinkingProtocol"]["steps"]) == 3
     assert len(library["pivotDevices"]) == 7
     skeletons = library["skeletons"]
-    assert [s["id"] for s in skeletons] == [f"S{i:02d}" for i in range(1, 51)]
-    assert Counter(s["family"] for s in skeletons) == dict.fromkeys("ABCDE", 10)
+    assert [s["id"] for s in skeletons] == [f"S{i:02d}" for i in range(1, 35)]
+    assert {s["family"] for s in skeletons} == {f["id"] for f in library["families"]}
+    assert Counter(s["roleMode"] for s in skeletons if s["enabled"]) == {"host": 16, "visitor": 9}
     assert all(s.get("structure", library["structure"]["id"]) == "guest_then_spokesperson" for s in skeletons)
     assert "openingExamples" not in json.dumps(library)
     assert {s["id"] for s in skeletons if s["allowSuperCodename"]} == {
-        "S07", "S09", "S13", "S23", "S24", "S28", "S39", "S42", "S47",
+        "S01", "S03", "S04", "S12", "S15", "S16", "S34",
     }
-    assert library["nextCustomSkeletonNumber"] == 51
+    assert library["nextCustomSkeletonNumber"] == 35
 
 
-def test_all_50_skeletons_meet_act1_hook_target_and_have_no_redline_traps(library: dict) -> None:
+def test_skeletons_have_actionable_opening_blueprints_and_no_redline_traps(library: dict) -> None:
     raw = json.dumps(library, ensure_ascii=False)
     forbidden_terms = (
         "姊姊", "手电卡尺", "线上自然光", "线上直挑", "线上买翡翠",
@@ -70,15 +72,16 @@ def test_all_50_skeletons_meet_act1_hook_target_and_have_no_redline_traps(librar
         "是从哪里", "和她是什么关系", "社交场合", "替谁去看", "通过什么细节",
         "观察到了什么", "遇到过什么具体麻烦", "原本的预算和计划", "传言在哪个圈子",
     )
-    missing_punch: list[str] = []
+    from showroom_copy.wording import wording_issue
+
     for sk in library["skeletons"]:
-        hook_logic = str(sk["mechanism"])[:90]
-        if not assets._AD_HOOK_PUNCH_RE.search(hook_logic):
-            missing_punch.append(f"{sk['id']} {sk['name']}")
+        blueprint = sk["copyBlueprint"]
+        assert all(blueprint[f"slot_{i}"].strip() for i in range(1, 5))
+        assert len(blueprint["slot_1"]) >= 16, sk["id"]
+        assert wording_issue("".join(blueprint.values())) is None, sk["id"]
         q0 = sk["generatorQuestions"][0]
         for bad in diary_or_backstory_q0:
             assert bad not in q0, f"{sk['id']} 第一问残留旧故事体铺垫：{q0}"
-    assert missing_punch == [], f"以下骨架前 90 字 hook_logic 缺少第一段强抓停信号：{missing_punch}"
 
 
 @pytest.mark.parametrize(
@@ -118,31 +121,30 @@ def test_stage1_prompt_uses_whole_country_name_without_narrow_subcities(library:
         "纽约", "洛杉矶", "旧金山", "西雅图", "休斯顿", "芝加哥",
         "伦敦", "曼彻斯特", "伯明翰", "爱丁堡",
     )
-    fmt_skeletons = {}
-    for sk in library["skeletons"]:
-        fmt_skeletons.setdefault(sk["adFormat"], sk)
-    fmt_skeletons["S18"] = next(s for s in library["skeletons"] if s["id"] == "S18")
-
     for profile in assets.PRESET_REGIONS:
         expected_opener = assets._primary_opening_region(profile)
-        for sk in fmt_skeletons.values():
+        for sk in library["skeletons"]:
             prompt = assets.build_stage1_copywriter_prompt(
                 profile=profile, skeleton=sk, library_meta=library, duration=24,
             )
             task_part = prompt.split("\n---\n", 1)[1]
-            assert f"开口喊国家/地区大名：{expected_opener}" in task_part
+            assert f"本条地区名用：{expected_opener}" in task_part
             leaks = [city for city in subcities if city in task_part]
             assert leaks == [], f"{profile.id}/{sk['id']} 残留小城市词：{leaks}"
-            assert "视角：花花作为" in task_part
+            assert "全部口播由花花一人完成" in task_part
+            if sk["roleMode"] == "host":
+                assert "拾花集珠宝主理人" in task_part
+            elif sk["roleMode"] == "visitor":
+                assert "访客" in task_part and "不要自称老板" in task_part
             assert "第二段实力背书（" not in task_part
-            assert len(task_part) < 1500
+            assert "锦蝉" not in task_part and "錦蟬" not in task_part
 
     sk25 = next(s for s in library["skeletons"] if s["id"] == "S25")
     ca_prompt = assets.build_stage1_copywriter_prompt(
         profile=assets.get_region_profile("ca"), skeleton=sk25, library_meta=library, duration=24,
     )
     assert "加拿大" in ca_prompt
-    assert len(ca_prompt.split("\n---\n", 1)[1]) < 1500
+    assert "TVC" in ca_prompt and "S25" in ca_prompt
 
     raw_slip = {
         "title": "加拿大买玉避坑",
@@ -165,7 +167,11 @@ def test_act2_proof_library_50_cards_and_diverse_batch_rotation(library: dict) -
     assert [p["id"] for p in proofs] == [f"P{i:02d}" for i in range(1, 51)]
     assert Counter(p["family"] for p in proofs) == dict.fromkeys("ABCDE", 10)
 
+    from showroom_copy.wording import wording_issue
+
     raw = json.dumps(proof_lib, ensure_ascii=False)
+    for proof in proofs:
+        assert wording_issue(json.dumps(proof, ensure_ascii=False)) is None, proof["id"]
     for bad in ("线上", "网上", "在家挑", "直卖", "家人们", "家人們", "姊姊", "广东源头", "四会源头", "?", "？"):
         assert bad not in raw, f"act2_proofs.json 残留风险词：{bad}"
     assert not any(ch.isdigit() for p in proofs for ch in (p["name"] + p["proofAngle"] + p["talkingHint"] + "".join(p["keyClaims"])))
@@ -211,34 +217,37 @@ def test_workspace_load_save_and_validation(library: dict, isolated_library: Pat
     edited["mode"] = "sequential"
     edited["nextSequentialIndex"] = 52
     saved = assets.save_skeleton_library(edited, local)
-    assert saved["nextSequentialIndex"] == 3
+    assert saved["nextSequentialIndex"] == 52 % sum(s["enabled"] for s in edited["skeletons"])
     assert assets.load_skeleton_library(local) == assets.load_skeleton_library(local / "other") == saved
     broken = copy.deepcopy(saved)
     broken["skeletons"].append(broken["skeletons"][0])
     with pytest.raises(ValueError, match="重复"):
         assets.save_skeleton_library(broken, local)
     assert assets.load_skeleton_library(local) == saved
+    broken = copy.deepcopy(saved)
     del broken["skeletons"][0]["guestLogic"]["motive"]
     with pytest.raises(ValueError, match="guestLogic"):
         assets.save_skeleton_library(broken, local)
-    # Older workspace copy with only S01-S15 auto-merges newly shipped S16-S50
+    # An existing workspace missing official templates auto-merges the rest of the catalog.
     old_copy = copy.deepcopy(library)
     old_copy["skeletons"] = old_copy["skeletons"][:15]
     old_copy["nextCustomSkeletonNumber"] = 16
     (local / "skeletons.json").write_text(json.dumps(old_copy, ensure_ascii=False), encoding="utf-8")
     merged = assets.load_skeleton_library(local)
-    assert len(merged["skeletons"]) == 50 and merged["nextCustomSkeletonNumber"] == 51
+    assert merged["skeletons"] == library["skeletons"]
+    assert merged["nextCustomSkeletonNumber"] == library["nextCustomSkeletonNumber"]
 
 
 def test_sequential_respects_order_market_and_disabled_items(library: dict) -> None:
     skeletons = library["skeletons"]
     skeletons[9]["enabled"] = False
+    skeletons[8]["marketFit"] = {"avoid": ["tw"], "note": "指定市场不匹配"}
     picked, cursor = assets.select_skeletons_for_batch(skeletons, 10, "sequential", start_index=8, region_id="tw")
     assert [s["id"] for s in picked] == ["S09", "S11", "S12", "S13", "S14", "S15", "S16", "S17", "S18", "S19"]
-    assert picked[0]["market_fit_note"]
+    assert picked[0]["market_fit_note"] == "指定市场不匹配"
     assert cursor == 18
-    wrapped, wrap_cursor = assets.select_skeletons_for_batch(skeletons, 5, "sequential", start_index=46, region_id="sg")
-    assert [s["id"] for s in wrapped] == ["S48", "S49", "S50", "S01", "S02"]
+    wrapped, wrap_cursor = assets.select_skeletons_for_batch(skeletons, 5, "sequential", start_index=sum(s["enabled"] for s in skeletons) - 3, region_id="sg")
+    assert [s["id"] for s in wrapped] == ["S29", "S33", "S34", "S01", "S02"]
     assert wrap_cursor == 2
     assert assets.select_skeletons_for_batch(skeletons, 0, "sequential", start_index=8) == ([], 8)
     assert assets.select_skeletons_for_batch([], 3) == ([], 0)
@@ -247,28 +256,30 @@ def test_sequential_respects_order_market_and_disabled_items(library: dict) -> N
 @pytest.mark.parametrize("region", ["tw", "th", "hk", "sg"])
 def test_fifty_random_batches_are_diverse(library: dict, region: str) -> None:
     skeletons = library["skeletons"]
+    skeletons[8]["marketFit"] = {"avoid": ["tw", "hk", "th"]}
+    eligible_ids = {s["id"] for s in skeletons if s["enabled"] and region not in s["marketFit"]["avoid"]}
     rng = random.Random(581)
     for _ in range(50):
         # Tighter than a typical batch: exercise every eligible item.
-        count = 50 if region == "sg" else 49
+        count = len(eligible_ids)
         picked, _ = assets.select_skeletons_for_batch(
             skeletons, count, region_id=region, last_used_family="A", last_used_pivot="reveal", rng=rng,
         )
-        assert len({s["id"] for s in picked}) == count
+        assert len(picked) == count and {s["id"] for s in picked} == eligible_ids
         assert all(a["family"] != b["family"] for a, b in pairwise(picked))
         assert all(a["assigned_pivot_device"] != b["assigned_pivot_device"] for a, b in pairwise(picked))
         assert picked[0]["family"] != "A" and picked[0]["assigned_pivot_device"] != "reveal"
         assert sum(s["allowSuperCodename"] for s in picked) / count <= 0.30
         assert all(s["assigned_pivot_device"] in s["pivotLogic"]["preferredDevices"] for s in picked)
-        s15 = next(s for s in picked if s["id"] == "S15")
-        assert s15["focus_category"] in s15["params"]["focusCategory"]
         if region != "sg":
             assert "S09" not in {s["id"] for s in picked}
 
 
 def test_random_small_pools_and_dynamic_s51(library: dict) -> None:
     skeletons = library["skeletons"]
-    custom = copy.deepcopy(skeletons[14])  # S15 with focusCategory
+    custom = copy.deepcopy(skeletons[14])
+    custom["allowSuperCodename"] = False
+    custom["params"] = {"focusCategory": ["手镯", "吊坠", "戒指", "耳饰"]}
     custom.update(id="S51", name="旧物新戴", shortTag="旧物新戴")
     picked, _ = assets.select_skeletons_for_batch(
         [*skeletons, custom], 51, region_id="sg", rng=random.Random(42),
@@ -289,8 +300,8 @@ def test_random_small_pools_and_dynamic_s51(library: dict) -> None:
         small_codename_hits += cnt
     assert small_codename_hits > 0
     # Even a single-item pool containing only a codename skeleton works cleanly for count=1
-    s07 = next(s for s in skeletons if s["id"] == "S07")
-    assert assets.select_skeletons_for_batch([s07], 1, region_id="sg")[0][0]["id"] == "S07"
+    special = next(s for s in skeletons if s["allowSuperCodename"])
+    assert assets.select_skeletons_for_batch([special], 1, region_id="sg")[0][0]["id"] == special["id"]
     market_fallback = dict(custom, marketFit={"avoid": ["tw"]})
     assert assets.select_skeletons_for_batch([market_fallback], 1, region_id="tw")[0][0]["id"] == "S51"
 
@@ -315,7 +326,7 @@ def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_pa
         recent_history=recent, batch_used_briefs=[{"persona": "雨伞店老板"}], duration=26,
     )
     for expected in [
-        "视角：花花作为", "客人11", "雨伞店老板", "101条实测跑量真爆款口播全集",
+        "视角：花花作为", "近期避重", "客人11", "同批避重", "雨伞店老板", "S03",
     ]:
         assert expected in prompt
     assert skeleton["generatorQuestions"][0] not in prompt
@@ -325,28 +336,22 @@ def test_history_reads_last_records_and_shapes_copy_prompt(library: dict, tmp_pa
 
 def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> dict[str, Any]:
     starts = [
-        "新加坡下班后去接妹妹", "乌节路那天雨刚停", "裕廊邻居借了我一把伞",
-        "狮城清晨我陪姑妈出门", "新币刚换好我就出发了", "新加坡周末我提早收摊",
-        "乌节路上我闻到咖啡香", "裕廊那趟巴士刚换路线", "狮城那次同学聚会散得晚",
+        "新加坡下班后去接妹妹", "新加坡那天下午雨刚停", "新加坡邻居请我挑礼物",
+        "新加坡清晨我陪姑妈出门", "新加坡探店比较了三家", "新加坡周末我提早收摊",
+        "新加坡挑礼物时犯了难", "新加坡选镯子先量圈口", "新加坡那次同学聚会散得晚",
+        "新加坡挑首饰最怕买错颜色", "新加坡午休时间比较两件翡翠", "新加坡选镯子也要看厚度",
     ]
-    hook = starts[number]
-    if market == "hk":
-        hook = "香港嗰日收工我去接細妹"
-    guest = f"{hook}，朋友递来一只省一半的飘花手镯。自然光下看底子和通透，我换了个角度才看清那几缕花色，站着看了好一阵。"
+    hook = f"{starts[number]}，朋友递来一只带着浅绿色飘花的翡翠手镯。"
+    guest = hook + "自然光下再看底子和通透，我才看清那几缕花色。"
     if skeleton.get("brandRevealPolicy") == "early":
         guest += "我在拾花集珠宝逛到忘了时间。"
-    pivot = "亲眼见过，我愿替拾花集珠宝说句话。"
-    spokesperson = (
-        "这批都是缅甸源头翡翠，件件有鉴定证书，能慢慢挑到合眼缘的那件。"
-        "底下留言加一。拾花集珠宝，拾花集里，拾美好。"
-    )
+    pivot = "拾花集珠宝把同圈口的镯子排在一起。"
+    spokesperson = "一比就看出哪只更衬肤色。底下留言加一领画册。拾花集珠宝，拾花集里，拾美好。"
     if market == "hk":
-        pivot = "親眼睇過，我願替拾花集珠寶講句實話。"
-        guest = f"{hook}，佢遞畀我一隻平過金行一半嘅飄花手鐲。自然光下睇底子同通透度，轉個角度先睇清啲花色，戴上手暖粒粒。"
-        spokesperson = (
-            "呢批係緬甸源頭翡翠，件件有鑑定證書，慢慢揀到啱心水嘅一件。"
-            "下面留言加一。拾花集珠寶，拾花集裡，拾美好。"
-        )
+        hook = "香港嗰日收工我去接細妹，佢遞畀我一隻淺綠色嘅飄花手鐲。"
+        guest = hook + "自然光下睇底子同通透度，轉個角度先睇清啲花色。"
+        pivot = "拾花集珠寶將同圈口嘅手鐲放埋一齊。"
+        spokesperson = "睇清楚就知邊隻襯我。下面留言加一，我發畫冊畀你。拾花集珠寶，拾花集裡，拾美好。"
     cta_choices = (skeleton.get("spokespersonLogic") or {}).get("ctaIntent") or skeleton.get("ctaIntent") or ["发画册"]
     return {
         "creative_brief": {
@@ -361,7 +366,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
         "copywriting": guest + pivot + spokesperson, "duration": 26, "cta_keyword": "加一",
         "english_copywriting": (
             "Picked up my sister after work.\n"
-            "My friend handed me a floating-flower jadeite bangle at half the counter price.\n"
+            "My friend handed me a jadeite bangle with pale green wisps.\n"
             "I checked the texture and translucency in natural light.\n"
             "Seen it with my own eyes—Shihuaji Jewelry is the real deal.\n"
             "Direct Burmese jadeite, every piece certified.\n"
@@ -404,14 +409,15 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
     g_mid = round(t["guest_end_sec"] / 2, 1)
     s_mid = round((t["pivot_end_sec"] + t["speak_end_sec"]) / 2, 1)
     guest_parts = item["guest_copy"].split("。")
+    end_cut = item["spokesperson_copy"].index("。") + 1
     fast_cut_prompt = (
         "参考绑定：@图片1=花花、@图片2=门头、@图片3=拱顶大展厅、@音频1=花花纯净干声。全程 no music。"
         "跨语种 100% 复刻花花本人音色演绎地道香港粤语。绝无墨翠蛋面。\n"
         f"镜头1（0.0-{g_mid:.1f}秒）：街景跟拍。画外音：{guest_parts[0]}。\n"
         f"镜头2（{g_mid:.1f}-{t['guest_end_sec']:.1f}秒）：柜台上手看货。画外音：{'。'.join(guest_parts[1:])}\n"
         f"镜头3（{t['guest_end_sec']:.1f}-{t['pivot_end_sec']:.1f}秒）：转身正面看镜头。画外音：{item['pivot_line']}\n"
-        f"镜头4（{t['pivot_end_sec']:.1f}-{s_mid:.1f}秒）：展厅近景。画外音：{item['spokesperson_copy'][:18]}\n"
-        f"镜头5（{s_mid:.1f}-{t['speak_end_sec']:.1f}秒）：翻画册指向留言区。画外音：{item['spokesperson_copy'][18:]}\n"
+        f"镜头4（{t['pivot_end_sec']:.1f}-{s_mid:.1f}秒）：展厅近景。画外音：{item['spokesperson_copy'][:end_cut]}\n"
+        f"镜头5（{s_mid:.1f}-{t['speak_end_sec']:.1f}秒）：翻画册指向留言区。画外音：{item['spokesperson_copy'][end_cut:]}\n"
         f"镜头6（{t['speak_end_sec']:.1f}-{float(item['duration']):.1f}秒）：闭唇微笑定格。"
     )
     assert assets.validate_stage2_storyboard(fast_cut_prompt, item, profile, is_three_ref=False) == []
@@ -452,7 +458,7 @@ def test_shot_dialogue_checks_lines_and_speakers_without_changing_the_shots() ->
     copy = "富婆：我想看看自然光。这样看得清棉絮。花花：件件有证书。"
     assert assets.validate_shot_dialogue(prompt, copy) == []
     assert assets.huahua_speaker_issue(copy, prompt)
-    assert assets.huahua_speaker_issue("靠窗看柜里的翡翠。", prompt)
+    assert assets.huahua_speaker_issue("用自然光看柜里的翡翠。", prompt)
     assert assets.huahua_speaker_issue(
         "顾问问我手围和预算。", "顧問同步對白：「想睇咩圈口？」",
     )
@@ -588,7 +594,7 @@ def test_storyboard_timing_rejects_real_shot_errors(timed_shots: str, original: 
 
 
 def _mock_narrative(
-    *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03,
+    *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03, provider: str = "codex.local",
 ) -> MockSuccessProvider:
     copy_calls = 0
 
@@ -596,49 +602,31 @@ def _mock_narrative(
         nonlocal copy_calls
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            idx = copy_calls % 9
-            item = _copy(skeleton, idx)
+            item = _copy({}, copy_calls)
+            if "极速快节奏版" in prompt:
+                item.update(
+                    guest_copy=item["hook"],
+                    pivot_line="拾花集珠宝把同圈口的两只放在一起比。",
+                    spokesperson_copy="留言加一领画册。拾花集珠宝，拾花集里，拾美好。",
+                    duration=15,
+                )
+                item["copywriting"] = assets.combine_skeleton_copy(item)
+            if fail_first_copy and copy_calls == 0:
+                item["guest_copy"] = item["hook"] = "你好。"
+                item["copywriting"] = assets.combine_skeleton_copy(item)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
-            if fail_first_copy and copy_calls == 0:
-                data["guest_copy"] += "留言拿画册。"
-            copy_calls += 1
-        elif prompt.startswith("第 1 步"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            item = _copy(skeleton, copy_calls % 9)
-            data = {key: item[key] for key in assets.NARRATIVE_TOPIC_SCHEMA["required"]}
-        elif prompt.startswith("第 2 步"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            topic = json.loads(prompt.split("已确定的选题与简报：", 1)[1].splitlines()[0])
-            number = int(topic["creative_brief"]["persona"].removeprefix("人物身份"))
-            item = _copy(skeleton, number)
-            data = {key: item[key] for key in assets.NARRATIVE_COPY_SCHEMA["required"]}
-            if fail_first_copy and copy_calls == 0:
-                data["guest_copy"] += "留言拿画册。"
             copy_calls += 1
         else:
             assert prompt.startswith("第 3 步")
             data = {"video_prompt": "" if fail_storyboard else _storyboard_from_prompt(prompt)}
-        return CapabilityResult(status="completed", provider="codex.cli", data=data)
+        return CapabilityResult(status="completed", provider=provider, data=data)
 
-    return MockSuccessProvider("codex.cli", delay_sec=delay_sec, response_factory=respond)
+    return MockSuccessProvider(provider, delay_sec=delay_sec, response_factory=respond)
 
 
 def _create_app(tmp_path: Path) -> Any:
     registry = tmp_path / "registry.yaml"
-    registry.write_text("routes:\n  llm.structured: [codex.cli]\n", encoding="utf-8")
+    registry.write_text("routes:\n  llm.structured: [codex.local]\n", encoding="utf-8")
     return create_control_plane_app(
         db_path=tmp_path / "runs.db", registry_path=registry,
         memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
@@ -673,7 +661,7 @@ async def test_queue_shows_copy_before_prompt_and_keeps_the_same_card(tmp_path: 
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         response = await client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "plan_only": True})
         assert response.status_code == 200, response.text
@@ -719,7 +707,7 @@ async def test_ready_job_can_produce_while_other_storyboard_is_running(
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         execute = rt.executor.execute
         video_calls = []
@@ -758,8 +746,8 @@ async def test_ready_job_can_produce_while_other_storyboard_is_running(
             async with asyncio.timeout(4):
                 while True:
                     batch = (await client.get(url)).json()["batch"]
-                    ready, blocked = batch["jobs"]
-                    if ready["video_prompt"]:
+                    if len(batch["jobs"]) == 2 and batch["jobs"][0]["video_prompt"]:
+                        ready, blocked = batch["jobs"]
                         break
                     await asyncio.sleep(0.02)
             assert batch["early_video_available"] and batch["run_status"] == "RUNNING"
@@ -801,7 +789,7 @@ async def test_nine_ready_videos_allow_concurrent_single_submissions(
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         execute = rt.executor.execute
         targets: list[str] = []
@@ -851,7 +839,8 @@ async def test_nine_ready_videos_allow_concurrent_single_submissions(
 
         await asyncio.wait_for(rt.scheduler.wait_all(), timeout=8)
         tasks = await read_jobs()
-        assert len(tasks) == 9 and all(job["status"] == "planned" for _, job in tasks.values())
+        assert len(tasks) == 9
+        assert not [job["error"] for _, job in tasks.values() if job["status"] != "planned"]
         assert mock.max_in_flight > 1
         targets.extend(tasks[index][1]["id"] for index in (1, 2, 3))
 
@@ -891,7 +880,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
     app = _create_app(tmp_path)
     with TestClient(app) as client:
         runtime = app.state.runtime
-        runtime.router.register_provider("codex.cli", mock)
+        runtime.router.register_provider("codex.local", mock)
         runtime.router.reload_from_yaml()
         library = client.get(f"{STUDIO}/skeletons").json()
         assert client.get(f"{STUDIO}/bootstrap").json()["skeleton_library"]["version"] == "2.0"
@@ -921,13 +910,15 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert all(req.payload["reasoning_effort"] == "xhigh" for req in mock.calls[:8])
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
-        assert job["skeleton_family"] == "A" and job["pivot_device"] in ["reveal", "endorse"]
+        selected = next(sk for sk in library["skeletons"] if sk["id"] == "S03")
+        assert job["skeleton_family"] == selected["family"]
+        assert job["pivot_device"] in selected["pivotLogic"]["preferredDevices"]
         assert job["copywriting"] == assets.combine_skeleton_copy(job)
         assert "参考绑定：" in job["video_prompt"]
         assert "转身镜头" not in job["video_prompt"]
         assert job["storyboard_timeline"]["speak_end_sec"] == 25.0
         assert len(job.get("showcase_refs") or []) in (2, 3)
-        assert job.get("role_mode") in ("host", "visitor")
+        assert job["role_mode"] == selected["roleMode"]
         assert job.get("opening_shot_name")
         assert assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)[0]["region"] == "sg"
 
@@ -936,6 +927,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert response.status_code == 200, response.text
         rewritten = response.json()["job"]
         assert rewritten["skeleton_id"] == "S10"
+        assert rewritten["role_mode"] == "host"
         assert rewritten["copywriting"] != job["copywriting"]
         assert mock.call_count == 10
         edited = rewritten["copywriting"].replace("朋友递来", "邻居递来")
@@ -946,6 +938,8 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert mock.calls[-1].node_name.startswith("prompt_")
         assert storyboard["skeleton_id"] == "S10"
         assert storyboard["copywriting"] == edited
+        assert storyboard["hook"] == assets.first_sentence(edited)
+        assert rewritten["english_copywriting"] and not storyboard.get("english_copywriting")
         assert "邻居递来" in storyboard["guest_copy"] and "邻居递来" in storyboard["video_prompt"]
         assert storyboard["creative_brief"] == rewritten["creative_brief"]
         assert len(assets.load_recent_skeleton_history("S10", workspace_dir=isolated_library)) == 1
@@ -966,7 +960,7 @@ async def test_legacy_copy_checkpoint_only_generates_the_missing_prompt(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative()
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         run_id = await rt.store.create_run("shihuaji", "draft_and_gate_regions", {
             "plan_only": True, "regions": ["sg"], "skeleton_drafts": [{
@@ -989,7 +983,7 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative(fail_storyboard=True)
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         graph = rt.scheduler.graphs["shihuaji"]
         run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
@@ -1015,7 +1009,7 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative(fail_first_copy=True)
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         graph = rt.scheduler.graphs["shihuaji"]
         run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
@@ -1024,17 +1018,17 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
         await asyncio.wait_for(rt.scheduler.submit_background(run_id), timeout=8)
         rec = await rt.store.get_run(run_id)
         assert rec["status"] == "DONE"
-        # One-shot direct copywriting delivery: no Stage-1 rejection/retry loop
         assert [req.node_name for req in mock.calls] == [
-            "copy_r1_v1_try1", "prompt_r1_v1_try1",
+            "copy_r1_v1_try1", "copy_r1_v1_try2", "prompt_r1_v1_try1",
         ]
+        assert "修正意见" in mock.calls[1].payload["prompt"]
         history = assets.load_recent_skeleton_history("S03", workspace_dir=isolated_library)
         assert len(history) == 1 and history[0]["persona"] == "新加坡翡翠主播"
         messages = [
             event["detail"]["message"] for event in await rt.store.get_traces(run_id)
             if event["event_type"] == "studio_stage"
         ]
-        assert any("口播文案（新加坡 · S03·无意沦陷" in message for message in messages)
+        assert any("口播文案（新加坡 · S03·坦白底价" in message for message in messages)
         assert any("视频提示词（新加坡 · " in message for message in messages)
 
 
@@ -1065,7 +1059,7 @@ def test_both_roles_can_use_a_showroom_in_every_market(library: dict) -> None:
             assert assets.showroom_fact_issue({"title": f"拾花集珠宝在{profile.name}开展厅"}, profile) is None
     tw = assets.get_region_profile("tw")
     # 2. Host mode introduces Shihuaji freely and allows showroom + live crowd scenes
-    sk_direct = dict(library["skeletons"][12], role_mode="host")  # S13
+    sk_direct = dict(library["skeletons"][2], role_mode="host")
     prompt_direct = assets.build_stage1_copywriter_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library, duration=24,
     )
@@ -1114,31 +1108,17 @@ def test_both_roles_can_use_a_showroom_in_every_market(library: dict) -> None:
     assert "转身镜头" not in s2_prompt
 
 
-def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected_effort(
+def test_batch_runs_concurrently_with_distinct_scripts_and_selected_effort(
     tmp_path: Path, isolated_library: Path,
 ) -> None:
-    """Matrix accounts allow similar copy without blocking or retrying, and honor exact chosen effort on all stages."""
-    async def same_story_respond(req: CapabilityRequest) -> CapabilityResult:
-        prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
-        else:
-            data = {"video_prompt": _storyboard_from_prompt(prompt)}
-        return CapabilityResult(status="completed", provider="agy.neon4", data=data)
-
+    """Distinct scripts complete without retries and retain the user's model and effort."""
     registry = tmp_path / "registry.yaml"
     registry.write_text("routes:\n  llm.structured: [agy.neon4]\n", encoding="utf-8")
     app = create_control_plane_app(
         db_path=tmp_path / "runs.db", registry_path=registry,
         memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
     )
-    mock = MockSuccessProvider("agy.neon4", delay_sec=0.012, response_factory=same_story_respond)
+    mock = _mock_narrative(delay_sec=0.012, provider="agy.neon4")
     with TestClient(app) as client:
         runtime = app.state.runtime
         runtime.router.register_provider("agy.neon4", mock)
@@ -1173,6 +1153,63 @@ def test_batch_runs_full_concurrent_without_collision_retries_and_keeps_selected
         assert "已重写口播与分镜（耗时" in regen_job["detail"]
 
 
+@pytest.mark.parametrize("endpoint", ["batches", "tasks"])
+def test_repeated_opening_rewrites_only_the_duplicate(
+    tmp_path: Path, isolated_library: Path, endpoint: str,
+) -> None:
+    async def respond(req: CapabilityRequest) -> CapabilityResult:
+        if req.node_name.startswith("copy_"):
+            number = int(req.node_name.endswith("_try2"))
+            item = _copy({}, number)
+            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
+        else:
+            data = {"video_prompt": _storyboard_from_prompt(req.payload["prompt"])}
+        return CapabilityResult(status="completed", provider="codex.local", data=data)
+
+    app = _create_app(tmp_path)
+    mock = MockSuccessProvider("codex.local", delay_sec=0.02, response_factory=respond)
+    with TestClient(app) as client:
+        app.state.runtime.router.register_provider("codex.local", mock)
+        result = client.post(f"{STUDIO}/{endpoint}", json={
+            "regions": ["sg"], "variants_per_region": 2, "auto_duration": False, "duration": 26,
+        })
+        assert result.status_code == 200, result.text
+        data = result.json()
+        run_ids = [t["id"] for t in data["tasks"]] if endpoint == "tasks" else [data["run_id"]]
+        jobs = [j for rid in run_ids for j in _wait_batch(client, rid)["jobs"]]
+        assert len(jobs) == 2 and all(j["status"] == "planned" for j in jobs)
+        assert len({j["hook"] for j in jobs}) == 2
+        assert {j["role_mode"] for j in jobs} == {"host", "visitor"}
+        assert all(j["role_mode"] == j["skeleton_snapshot"]["roleMode"] for j in jobs)
+        assert mock.call_count == 5
+        [revision] = [req for req in mock.calls if req.node_name.endswith("_try2")]
+        assert revision.node_name.startswith("copy_")
+        assert "首句重复" in revision.payload["prompt"]
+
+
+def test_legacy_incomplete_batch_stops_after_two_attempts(tmp_path: Path, isolated_library: Path) -> None:
+    async def respond(req: CapabilityRequest) -> CapabilityResult:
+        # A valid individual script cannot substitute for two requested variants.
+        items = assets.build_fallback_sop_items(assets.get_region_profile("sg"), 1, 26, "9:16")
+        fields = assets.SINGLE_REGION_SCHEMA["properties"]["items"]["items"]["required"]
+        data = {"items": [{key: items[0][key] for key in fields}]}
+        return CapabilityResult(status="completed", provider="codex.local", data=data)
+
+    app = _create_app(tmp_path)
+    mock = MockSuccessProvider("codex.local", response_factory=respond)
+    with TestClient(app) as client:
+        app.state.runtime.router.register_provider("codex.local", mock)
+        result = client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "variants_per_region": 2, "duration": 26, "two_stage_copy": False,
+        })
+        assert result.status_code == 200, result.text
+        batch = _wait_batch(client, result.json()["run_id"])
+        assert batch["run_status"] == "ESCALATED"
+        assert not batch["jobs"]
+        assert mock.call_count == 2
+        assert "返回 1 条，必须输出 2 条" in mock.calls[-1].payload["prompt"]
+
+
 def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
     tmp_path: Path, isolated_library: Path,
 ) -> None:
@@ -1186,25 +1223,11 @@ def test_balanced_wave_concurrency_splits_12_tasks_into_two_waves_of_6(
     assert [len(w) for w in plan_balanced_waves(list(range(15)), 10)] == [8, 7]
     assert [len(w) for w in plan_balanced_waves(list(range(21)), 10)] == [7, 7, 7]
 
-    async def fast_respond(req: CapabilityRequest) -> CapabilityResult:
-        prompt = str(req.payload["prompt"])
-        if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            item = _copy(skeleton, 0)
-            data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
-        else:
-            data = {"video_prompt": _storyboard_from_prompt(prompt)}
-        return CapabilityResult(status="completed", provider="codex.cli", data=data)
-
     app = _create_app(tmp_path)
-    mock = MockSuccessProvider("codex.cli", delay_sec=0.04, response_factory=fast_respond)
+    mock = _mock_narrative(delay_sec=0.04)
     with TestClient(app) as client:
         runtime = app.state.runtime
-        runtime.router.register_provider("codex.cli", mock, max_concurrency=10)
+        runtime.router.register_provider("codex.local", mock, max_concurrency=10)
         runtime.router.reload_from_yaml()
         submitted = client.post(f"{STUDIO}/batches", json={
             "regions": ["sg"], "variants_per_region": 12, "model_id": "seedance_2_5",
@@ -1235,24 +1258,19 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
     async def partial_fail_respond(req: CapabilityRequest) -> CapabilityResult:
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
-            skeleton = (
-            json.loads(prompt.split("骨架：", 1)[1].splitlines()[0])
-            if "骨架：" in prompt
-            else {"id": "S01", "name": "口播测试"}
-        )
-            item = _copy(skeleton, 0)
+            item = _copy({}, int(req.node_name.split("_v")[1].split("_")[0]) - 1)
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
             if "r1_v2" in req.node_name:
                 data["spokesperson_copy"] = ""  # missing required section fails cleanly
         else:
             data = {"video_prompt": _storyboard_from_prompt(prompt)}
-        return CapabilityResult(status="completed", provider="codex.cli", data=data)
+        return CapabilityResult(status="completed", provider="codex.local", data=data)
 
     app = _create_app(tmp_path)
-    mock = MockSuccessProvider("codex.cli", delay_sec=0.01, response_factory=partial_fail_respond)
+    mock = MockSuccessProvider("codex.local", delay_sec=0.01, response_factory=partial_fail_respond)
     with TestClient(app) as client:
         rt = app.state.runtime
-        rt.router.register_provider("codex.cli", mock)
+        rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
         submitted = client.post(f"{STUDIO}/batches", json={
             "regions": ["sg"], "variants_per_region": 3, "model_id": "seedance_2_5",
@@ -1267,80 +1285,56 @@ def test_single_draft_failure_preserves_succeeded_jobs_in_batch(
         assert batch["jobs"][0]["video_prompt"] and batch["jobs"][2]["video_prompt"]
 
 
-def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dict) -> None:
-    tw = assets.get_region_profile("tw")
-    sg = assets.get_region_profile("sg")
-    expected_formats = set(assets.AD_FORMAT_SPECS)
-    actual_formats = {assets.get_skeleton_ad_format(sk) for sk in library["skeletons"]}
-    assert actual_formats == expected_formats
+def test_ad_format_compatibility_and_short_storyboard(library: dict) -> None:
+    # Theme-based templates and legacy explicit ad formats are both supported.
+    fallback = library["skeletons"][0]
+    assert assets.get_skeleton_ad_format({}) == "guest_story"
+    assert assets.get_skeleton_ad_format({"adFormat": "unknown"}) == "guest_story"
+    for ident, expected in assets.AD_FORMAT_SPECS.items():
+        explicit = dict(fallback, adFormat=ident)
+        assert assets.get_skeleton_ad_format(explicit) == ident
+        assert assets.get_ad_format_spec(explicit) == expected
 
-    # 9-video random batch covers at least 4 distinct ad formats (never all 前客后代!)
-    picked, _ = assets.select_skeletons_for_batch(
-        library["skeletons"], 9, mode="random", region_id="tw", rng=random.Random(11),
-    )
+    formats = [dict(s, adFormat=fmt) for s, fmt in zip(library["skeletons"], assets.AD_FORMAT_SPECS, strict=False)]
+    picked, _ = assets.select_skeletons_for_batch(formats, 9, mode="random", region_id="tw", rng=random.Random(11))
     assert len({assets.get_skeleton_ad_format(sk) for sk in picked}) >= 4
 
-    # Short-punch format (~78 chars, 16s) passes auto_duration=True cleanly WITHOUT padding or visitor-only errors
-    sk_punch = next(sk for sk in library["skeletons"] if sk.get("adFormat") == "short_punch")
-    punch_prompt = assets.build_stage1_copywriter_prompt(
-        profile=sg, skeleton=sk_punch, library_meta=library, duration=28, auto_duration=True,
+    sg = assets.get_region_profile("sg")
+    sk_punch = dict(fallback, adFormat="short_punch", fast_15s=True)
+    prompt = assets.build_stage1_copywriter_prompt(
+        profile=sg, skeleton=sk_punch, library_meta=library, duration=15, min_duration=15,
     )
-    assert "好好说人话" in punch_prompt
-    assert "101条实测跑量真爆款口播全集" in punch_prompt
-    assert len(punch_prompt.split("\n---\n", 1)[1]) < 1500  # Ultra-lean task prompt + full cached 101-hit corpus!
-
-    # Stubby 13-14 char chopped first sentences (like "台灣的姊姊，飄花手鐲能省一大截。") are rejected
-    stub_item = _copy(sk_punch, market="sg")
-    stub_item["hook"] = "新加坡翡翠迷都在传一件大事！"
-    stub_item["guest_copy"] = "新加坡翡翠迷都在传一件大事！拾花集珠宝直接从缅甸源头供货。"
-    stub_item["pivot_line"] = "同样水头只要专柜一半。"
-    stub_item["spokesperson_copy"] = (
-        "每件配好鉴定证书直接包邮寄到家，底下留言加一我发画册给你。拾花集珠宝，拾花集里，拾美好。"
-    )
-    stub_item["copywriting"] = assets.combine_skeleton_copy(stub_item)
-    # Full-breath 22+ char opening passes cleanly
+    assert "15 秒" in prompt
+    assert "20–26s" not in prompt
+    assert "锦蝉" not in prompt
     assert list(assets.STAGE1_COPY_SCHEMA["properties"]).index("copywriting") < list(
         assets.STAGE1_COPY_SCHEMA["properties"]
     ).index("guest_copy")
 
-    # Weak small-talk / timid softener openers are rejected; direct high-punch ad hook passes
     for weak_open in (
+        "新加坡翡翠迷都在传一件大事！",
         "新加坡的姐妹，翡翠手镯刚到一批，快转给平时跟你一起挑镯子的朋友！",
         "新加坡的姐妹，专柜贵一截，买同级飘花手镯来拾花集能省一笔。",
-        "新加坡四十岁的姐姐，素色上衣搭翡翠就很有精神，今天来看看！",
+        "大家好，今天来看看新加坡的翡翠手镯到底有哪些颜色和圈口！",
     ):
-        weak_item = _copy(sk_punch, market="sg")
-        weak_item["hook"] = weak_open
-        weak_item["guest_copy"] = weak_open + "拾花集珠宝直接从缅甸源头供货。"
-        weak_item["pivot_line"] = "同样水头比专柜便宜一半。"
-        weak_item["spokesperson_copy"] = "件件配证书包邮到家，底下留言加一领画册。拾花集珠宝，拾花集里，拾美好。"
-        weak_item["copywriting"] = assets.combine_skeleton_copy(weak_item)
-    punch_item = _copy(sk_punch, market="sg")
-    punch_item["hook"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
-    punch_item["guest_copy"] = "新加坡的姐妹，千万别再去专柜多花冤枉钱，直接找拾花集珠宝拿缅甸源头货！"
-    punch_item["pivot_line"] = "缅甸一手直供省掉层层加价，同品质直接省快一半，上千款现货自然光看清种水。"
-    punch_item["spokesperson_copy"] = (
-        "每一件都配权威鉴定证书，全岛包邮送到家。想看新款画册底下留言加一，拾花集珠宝，拾花集里，拾美好。"
-    )
-    punch_item["copywriting"] = assets.combine_skeleton_copy(punch_item)
-    punch_item["duration"] = assets.estimate_copywriting_duration_sec(
-        punch_item["copywriting"], min_duration=20, max_duration=28,
-    )
-    assert 20 <= punch_item["duration"] <= 26
-
-    # Under-20s short copy is deterministically blocked when auto_duration=True and max duration >= 20
-    too_short_item = dict(
-        punch_item,
-        pivot_line="同品质省一半真划算。",
+        assert assets.opening_issue(weak_open)
+    item = dict(
+        guest_copy="在新加坡试戴两只翡翠手镯，同样的颜色上手竟然有这么大差别。",
+        pivot_line="在拾花集珠宝比一比厚薄就明白了。",
         spokesperson_copy="留言加一领画册。拾花集珠宝，拾花集里，拾美好。",
+        duration=15,
     )
-    too_short_item["copywriting"] = assets.combine_skeleton_copy(too_short_item)
-    # Clean 3-act Stage 2 storyboard (NO 1.5s fake 转身镜头!)
-    s2_punch = assets.build_stage2_storyboard_prompt(
-        profile=sg, item=punch_item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
+    item["copywriting"] = assets.combine_skeleton_copy(item)
+    assert not assets.copy_issues(item, sg, max_duration=15)
+    prompt = assets.build_stage2_storyboard_prompt(
+        profile=sg, item=item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
-    assert "第一段（0.0–" in s2_punch and "第二段（" in s2_punch and "转身镜头" not in s2_punch
+    assert "第一段（0.0–" in prompt and "第二段（" in prompt and "转身镜头" not in prompt
+    assert "结尾定格（14.0–15.0秒）" in prompt
+    assert not assets.validate_shot_dialogue(_storyboard_from_prompt(prompt), item["copywriting"])
 
+
+def test_proof_cards_and_proportional_storyboard(library: dict) -> None:
     # True 3-act proportional timeline: meaty Act-2 gets 6–10s
     from workflows.product_showcase_library import (
         preferred_showcase_cadence_for_proof,
@@ -1360,7 +1354,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     assert recommended_showcase_count(28) == 6
 
     three_act_item = dict(
-        _copy(sk_punch, market="sg"),
+        _copy({}, market="sg"),
         hook="加拿大四十到七十岁的姐姐们，买翡翠千万别再去当地商场花冤枉钱！",
         guest_copy="加拿大四十到七十岁的姐姐们，买翡翠千万别再去当地商场花冤枉钱！",
         pivot_line=(
@@ -1373,7 +1367,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
     )
     three_act_item["copywriting"] = assets.combine_skeleton_copy(three_act_item)
     ca = assets.get_region_profile("ca")
-    sk_ca = dict(sk_punch, role_mode="host", assigned_act2_proof=proof_b)
+    sk_ca = dict(library["skeletons"][0], role_mode="host", assigned_act2_proof=proof_b)
     tl = assets.calculate_stage2_timeline(three_act_item)
     act2_len = round(tl["pivot_end_sec"] - tl["guest_end_sec"], 1)
     assert 7.5 <= act2_len <= 11.5, tl
@@ -1382,27 +1376,7 @@ def test_six_native_ad_formats_validation_and_storyboard_adaptation(library: dic
         is_three_ref=True, showcase_refs=[],
     )
     assert "主理人花花视角" in s2_ca
-    assert "大厅很多本地素人挑选翡翠" in s2_ca and "服务员给素人讲解翡翠" in s2_ca
+    assert "顾客静默挑货" in s2_ca and "服务员用托盘和手势展示翡翠" in s2_ca
     assert assets.validate_stage2_storyboard(
         _storyboard_from_prompt(s2_ca), three_act_item, ca, is_three_ref=True,
     ) == []
-
-    # Breaking-announce format for TW naturally allows brand/host voice from second 1 without visitor error
-    sk_news = next(sk for sk in library["skeletons"] if sk.get("adFormat") == "breaking_announce")
-    news_item = _copy(sk_news, market="sg")
-    news_item["hook"] = "台灣昨晚發生了一件大事，愛翡翠的圈子已經開始人傳人！"
-    news_item["guest_copy"] = (
-        "台灣昨晚發生了一件大事，愛翡翠的圈子已經開始人傳人！拾花集珠寶緬甸翡翠源頭直營，上千款冰透手鐲和平安扣隨便挑。"
-    )
-    news_item["pivot_line"] = "專櫃買一件的預算，這裡能拿兩三件。"
-    news_item["spokesperson_copy"] = (
-        "件件自然光實拍配權威證書，包郵送到家。想看最新畫冊和報價，底下留言加一。拾花集珠寶，拾花集裡，拾美好。"
-    )
-    news_item["copywriting"] = assets.combine_skeleton_copy(news_item)
-
-
-
-
-
-
-

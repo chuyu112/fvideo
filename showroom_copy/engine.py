@@ -7,12 +7,23 @@ import re
 import secrets
 from collections import Counter
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
 
 from .catalog import COPY, choose
+from .language import copy_language_rule, speech_language_issue
 from .styles import SIMPLIFY, TRAD, parse_style
 from .visuals import video_prompt
-from .wording import OPENING_LINE_RULE, SHOWROOM_WORDING, check_wording, opening_issue
+from .wording import (
+    MIN_OPENING_CHARS,
+    OPENING_LINE_RULE,
+    SHOWROOM_WORDING,
+    check_capacity,
+    check_wording,
+    first_sentence,
+    opening_issue,
+    role_issue,
+)
 
 ROOT = Path(__file__).resolve().parent
 MARKETS = json.loads((ROOT / "markets.json").read_text())
@@ -28,6 +39,13 @@ MARKET_IDS.update(
         "澳大利亞": "au",
         "全球": "global",
         "新加坡华人": "sg",
+        "狮城": "sg",
+        "獅城": "sg",
+        "臺灣": "tw",
+        "大馬": "my",
+        "泰國": "th",
+        "新西蘭": "nz",
+        "纽西兰": "nz",
     }
 )
 
@@ -97,7 +115,7 @@ def plan(req, seed=None):
         )
     if not isinstance(req.get("brand_brief", ""), str):
         raise TypeError("brand_brief 应为文本")
-    minimum = max(minimum, (sum(len(label) for _, label in styles) + 20) // 5)
+    minimum = max(minimum, 1 + ceil(max(MIN_OPENING_CHARS, sum(len(label) for _, label in styles) + 3) / 4.7))
     if seconds < minimum:
         raise ValueError("目标时长不足以讲完所有所选款式，请延长时长。")
     rng = random.Random(seed)
@@ -134,7 +152,7 @@ def _prompt(batch, brief):
             {
                 "身份": "主理人" if t.role == "host" else "访客",
                 "目标秒数": t.seconds,
-                "建议字数": round(4.7 * t.seconds),
+                "建议字数": round(4.7 * (t.seconds - 1)),
                 "必讲款式": t.products,
                 "讲述思路": shape["flow"],
                 "开头语气示例": shape["examples"][t.market if t.market in ("tw", "hk") else "zh"][
@@ -143,6 +161,7 @@ def _prompt(batch, brief):
             }
         )
     return f"""只写拾花集珠宝的翡翠展厅营销口播。花花是唯一说话人，每条只担任指定身份。市场为{market}。{tone}
+{copy_language_rule(task.market)}
 本地称呼可用{local}。{("有明确报价时才用" + currency + "。") if currency else ""}
 访客用自己的选购体验分享，不能冒充店方接单。
 主理人以店方第一人称接待、帮挑、讲清选款的理由，不假装第一次到店。
@@ -160,6 +179,8 @@ def _check(text, task):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("没有生成正文")
     check_wording(text)
+    if issue := speech_language_issue(text, cantonese=task.market == "hk"):
+        raise ValueError(issue)
     if issue := opening_issue(text):
         raise ValueError(issue)
     flat = re.sub(r"\s+", "", text.translate(SIMPLIFY))
@@ -173,18 +194,19 @@ def _check(text, task):
         raise ValueError("文案缺少品牌")
     if re.search(r"原石|赌石|賭石|@图片|@音频|参考编号|^#{1,3}|[PZON]\d\d", flat):
         raise ValueError("成稿含非口播内容或不适用的题材")
-    if task.role == "visitor" and re.search(
-        "我[們们]店|我[們们]家的?[翡店]|我[給给]你[發发]|[來来]我店|我是(?:拾花集(?:珠[宝寶])?的?)?主理人|我係店主|我哋[間间]舖",
-        flat,
-    ):
+    if issue := role_issue(text, task.role):
+        raise ValueError(issue)
+    if task.role == "visitor" and re.search("我[給给]你[發发]", flat):
         raise ValueError("访客误用店方身份")
-    if task.role == "host" and re.search("我第一次[来來]逛|我也是第一次[来來]|我[剛刚]逛到", flat):
-        raise ValueError("主理人误用访客身份")
+    aliases = [a for a, code in MARKET_IDS.items() if code == task.market and not a.isascii()]
+    if task.market != "global" and not any(a in first_sentence(text) for a in aliases):
+        raise ValueError(f"首句须自然带出目标地区{MARKETS[task.market][0]}")
+    check_capacity(text, task.seconds)
     return text.strip()
 
 
 def _intro(text):
-    return re.sub(r"\W", "", re.split(r"[。？！!?]", text.strip())[0])[:24]
+    return re.sub(r"\W", "", first_sentence(text))[:24]
 
 
 def _review(copies, batch, seen, openings):

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var vm = AppViewModel()
+    @StateObject private var videoLab = VideoLabController()
 
     private var selectedModelStatus: (ready: Bool, detail: String) {
         switch vm.activeLLMProvider {
@@ -32,6 +33,9 @@ struct ContentView: View {
                             .foregroundColor(.secondary)
                     }
                 }
+
+                VideoLabTabs(vm: vm, controller: videoLab)
+                Divider().frame(height: 20)
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -213,28 +217,56 @@ struct ContentView: View {
 
             Divider()
 
-            // Main 3-Column Studio Workbench
-            HStack(alignment: .top, spacing: 12) {
-                // Left: LLM Director Selector + 4 Locked References + Region & LibTV Controls
-                ScrollView {
-                    VStack(spacing: 12) {
-                        LLMModelPanel(vm: vm)
-                        ReferencePanel(vm: vm)
-                        SkeletonPanelCard(vm: vm)
-                        ControlPanel(vm: vm)
+            // Keep both hierarchies mounted so a tab switch cannot discard an edit or a queued import.
+            ZStack {
+                // Main 3-Column Studio Workbench
+                HStack(alignment: .top, spacing: 12) {
+                    // Left: LLM Director Selector + 4 Locked References + Region & LibTV Controls
+                    ScrollViewReader { scroll in
+                        ScrollView {
+                            VStack(spacing: 12) {
+                                CreationModePanel(vm: vm, openLibrary: {
+                                    videoLab.select(.library, model: vm, pickingReference: true)
+                                })
+                                .id("creation-mode")
+                                LLMModelPanel(vm: vm)
+                                ReferencePanel(vm: vm)
+                                if vm.creationMode == .template {
+                                    SkeletonPanelCard(vm: vm)
+                                }
+                                ControlPanel(vm: vm)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .onChange(of: videoLab.referenceRevision) { _ in
+                            scroll.scrollTo("creation-mode", anchor: .top)
+                        }
+                        .onChange(of: vm.creationMode == .template) { template in
+                            if !template { scroll.scrollTo("creation-mode", anchor: .top) }
+                        }
                     }
-                    .padding(.vertical, 2)
+                    .frame(width: 340)
+
+                    VideoTasksView(vm: vm)
+                        .frame(minWidth: 520, maxWidth: .infinity)
+
+                    // Right: Pi Agent Conversation & Context Panel
+                    PiChatPanel(vm: vm)
+                        .frame(width: 310)
                 }
-                .frame(width: 340)
+                .padding(12)
+                .opacity(videoLab.inStudio ? 1 : 0)
+                .allowsHitTesting(videoLab.inStudio)
+                .accessibilityHidden(!videoLab.inStudio)
+                .disabled(!videoLab.inStudio)
 
-                VideoTasksView(vm: vm)
-                    .frame(minWidth: 520, maxWidth: .infinity)
-
-                // Right: Pi Agent Conversation & Context Panel
-                PiChatPanel(vm: vm)
-                    .frame(width: 310)
+                if videoLab.hasOpened {
+                    VideoLabPage(controller: videoLab)
+                        .opacity(videoLab.inStudio ? 0 : 1)
+                        .allowsHitTesting(!videoLab.inStudio)
+                        .accessibilityHidden(videoLab.inStudio)
+                }
             }
-            .padding(12)
         }
         .frame(minWidth: 1220, minHeight: 740)
         .sheet(isPresented: $vm.showSeedVoicePlugin) {

@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, HTTPException, Request
+from workflows import jade_remix
 from pydantic import BaseModel, Field
 
 from kernel.graph import ExecutionContext
@@ -74,34 +75,38 @@ from server.director_tasks import (
     release_director_queue,
 )
 from server.studio_settings import load_studio_settings, save_studio_settings
+from showroom_copy.language import speech_language_issue
+from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING, first_sentence
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
 from workflows import region_agents, wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
+    assign_fast_15s_flags,
     assign_opening_shots,
     assign_role_modes,
     assign_showroom_beats,
+    assign_showroom_element_sets,
     clamp_host_share_tenths,
 )
-from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
     active_video_batches,
     format_elapsed_sec,
     format_stage_timings,
-    narrative_job_id,
     narrative_job_preview,
+    plan_copy_slots,
+    ready_copy_issues,
+    template_role,
+    track_opening,
 )
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
     DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
-    MIN_AD_DURATION_SEC,
-    resolve_effective_min_duration,
     MIN_VARIANTS_PER_REGION,
     SHIHUAJI_BRAND_ORIGIN,
     SHIHUAJI_SHOWROOM_RULES,
@@ -109,6 +114,8 @@ from workflows.shihuaji_assets import (
     apply_skeleton_copy_edits,
     build_wardrobe_tryon_prompt,
     calculate_stage2_timeline,
+    copy_issues,
+    ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
     list_llm_models,
@@ -118,14 +125,15 @@ from workflows.shihuaji_assets import (
     normalize_skeleton_mode,
     normalize_wardrobe_items,
     normalize_wardrobe_mode,
-    reserve_skeletons_for_batch,
+    replace_shot_dialogue,
+    resolve_effective_min_duration,
     resolve_llm_route,
     resolve_skeleton_pool,
-    replace_shot_dialogue,
     save_skeleton_library,
     select_skeletons_for_batch,
     skeleton_brief_summary,
     skeleton_workspace,
+    spoken_issue,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
@@ -272,21 +280,6 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
         if batch_status == "failed" and any(job["video_prompt"] for job in jobs):
             batch_status = "partial"
-    if not jobs and state.get("task_index") and run_status != RunStatus.DONE.value:
-        error = state.get("last_error")
-        if isinstance(error, dict):
-            error = error.get("error")
-        jobs = [{
-            "id": narrative_job_id(run_rec["run_id"], {"key": "r1_v1"}),
-            "index": state["task_index"], "variant": state["task_variant"],
-            "region": get_region_profile(regions[0]).name, "title": "",
-            "hook": "", "copywriting": "", "video_prompt": "",
-            "status": "failed" if batch_status == "failed" else "drafting",
-            "adk_stage": "selecting_topic", "progress": 0, "cached": False,
-            "detail": str(error or ("任务已停止" if batch_status == "failed" else "等待选题")),
-            "error": str(error) if error else None,
-        }]
-
     plan_elapsed_sec = state.get("plan_elapsed_sec")
     plan_elapsed_text = format_elapsed_sec(plan_elapsed_sec) if plan_elapsed_sec is not None else None
     pipeline_label = f"FMcore · {llm_display} · 拾花集2.1 SOP"
@@ -540,6 +533,37 @@ def _prompt_has_copy(prompt: str, copy: str, parts: list[str]) -> bool:
             return False
         end = start + len(key)
     return bool(end)
+
+
+def _invalidate_translation(job: dict[str, Any]) -> None:
+    job["hook"] = first_sentence(str(job.get("copywriting") or ""))
+    job["english_copywriting"] = ""
+    job["subtitle_zh_path"] = job["subtitle_en_path"] = None
+
+
+def _edited_duration(job: dict[str, Any], lower: int, upper: int) -> int:
+    fast = bool((job.get("skeleton_snapshot") or {}).get("fast_15s")) or upper <= 16
+    cap = min(upper, max(lower, 16)) if fast else upper
+    floor = resolve_effective_min_duration(min_duration=lower, max_duration=cap, is_fast_15s=fast)
+    return estimate_copywriting_duration_sec(str(job.get("copywriting") or ""), min_duration=floor, max_duration=cap)
+
+
+def _refresh_timeline(job: dict[str, Any]) -> None:
+    try:
+        job["storyboard_timeline"] = calculate_stage2_timeline(job)
+    except (KeyError, TypeError, ValueError):
+        # Unfinished drafts must never keep their previous timing.
+        job.pop("storyboard_timeline", None)
+
+
+def _review_script(job: dict[str, Any]) -> list[str]:
+    issues = ready_copy_issues(job)
+    prompt = str(job.get("video_prompt") or "")
+    if prompt and not SHOT_STORYBOARD_HEADING_RE.search(prompt):
+        parts = [str(job.get(k) or "") for k in ("guest_copy", "pivot_line", "spokesperson_copy")]
+        if not _prompt_has_copy(prompt, str(job.get("copywriting") or ""), parts):
+            issues.append("分镜中的台词与当前口播不一致，请同步台词或重出分镜")
+    return issues
 
 
 def _fit_prompt_duration(prompt: str, previous_duration: int | None, duration: int) -> str:
@@ -1097,6 +1121,9 @@ async def submit_studio_batch(
     task_opening_shot: dict[str, str] | None = None,
     task_showroom_beat: dict[str, str] | None = None,
     task_created_at: str | None = None,
+    task_showroom_elements: list[dict[str, str]] | None = None,
+    task_fast_15s: bool = False,
+    copy_group_id: str | None = None,
 ) -> dict[str, Any]:
     if "shihuaji" not in rt.scheduler.graphs:
         raise HTTPException(status_code=500, detail="shihuaji 工作流未注册")
@@ -1107,7 +1134,7 @@ async def submit_studio_batch(
     model_max_dur = int(spec["max_duration"])
     clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
     if req.two_stage_copy and not req.use_fallback_planner and clamped_max_dur < 4:
-        raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒，包含末尾两秒静止定格")
+        raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒，包含末尾一秒静止定格")
     clamped_min_dur = (
         max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
         if req.min_duration is not None
@@ -1187,7 +1214,8 @@ async def submit_studio_batch(
         initial_state.update(
             task_index=task_slot[0], task_variant=task_slot[1], task_skeleton=task_skeleton,
             task_role_mode=task_role_mode, task_opening_shot=task_opening_shot,
-            task_showroom_beat=task_showroom_beat,
+            task_showroom_beat=task_showroom_beat, task_showroom_elements=task_showroom_elements,
+            task_fast_15s=task_fast_15s, copy_group_id=copy_group_id,
             outputs_dir=str(_outputs_dir() / run_id),
         )
     graph = rt.scheduler.graphs["shihuaji"]
@@ -2260,19 +2288,13 @@ def build_studio_router() -> APIRouter:
         return {"ok": True, "active_job": active}
 
     @router.get("/batches")
-    async def studio_list_batches(request: Request, limit: int = 30) -> dict[str, Any]:
-        rt = _rt(request)
-        rows = await rt.store.list_runs(limit=min(200, max(1, limit * 3)))
-        batches: list[dict[str, Any]] = []
-        for row in rows:
-            if row.get("workflow") != "shihuaji":
-                continue
-            full = await rt.store.get_run(row["run_id"])
-            if full and not full["state"].get("hidden_from_tasks"):
-                batches.append(_format_batch_record(full))
-            if len(batches) >= limit:
-                break
-        return {"ok": True, "batches": batches}
+    async def studio_list_batches(request: Request, limit: int = 30, offset: int = 0) -> dict[str, Any]:
+        limit = min(500, max(1, limit))
+        rows = await _rt(request).store.workflow_page(
+            "shihuaji", limit=limit + 1, offset=max(0, offset), hidden_flag="hidden_from_tasks",
+        )
+        return {"ok": True, "batches": [_format_batch_record(row) for row in rows[:limit]],
+                "has_more": len(rows) > limit}
 
     @router.get("/batches/{run_id}")
     async def studio_get_batch(run_id: str, request: Request) -> dict[str, Any]:
@@ -2290,27 +2312,41 @@ def build_studio_router() -> APIRouter:
     async def studio_create_tasks(req: CreateBatchReq, request: Request) -> dict[str, Any]:
         rt = _rt(request)
         variants = max(MIN_VARIANTS_PER_REGION, min(MAX_VARIANTS_PER_REGION, req.variants_per_region))
-        regions = list(dict.fromkeys(region.strip() for region in req.regions if region.strip()))
+        regions = list(dict.fromkeys(get_region_profile(region).name for region in req.regions if region.strip()))
         if not regions:
             raise HTTPException(status_code=422, detail="请至少选择 1 个目标地区")
         slots = [(region, variant) for region in regions for variant in range(1, variants + 1)]
         skeletons = [None] * len(slots)
+        fast_flags = [False] * len(slots)
         if req.two_stage_copy and not req.use_fallback_planner:
             workspace = skeleton_workspace()
             library = await asyncio.to_thread(load_skeleton_library, workspace)
             try:
                 pool = (library["skeletons"] if req.skeleton_pool is None
                         else resolve_skeleton_pool(library, req.skeleton_pool))
-                skeletons, _ = await asyncio.to_thread(
-                    reserve_skeletons_for_batch, library, pool, [get_region_profile(region).id for region, _ in slots],
-                    normalize_skeleton_mode(req.skeleton_mode or library["mode"]), req.skeleton_start_index, workspace,
+                for entry in pool:
+                    jade_remix.checked(entry)
+                skeletons, role_modes, _ = await asyncio.to_thread(
+                    plan_copy_slots, library, pool, [get_region_profile(region).id for region, _ in slots],
+                    normalize_skeleton_mode(req.skeleton_mode or library["mode"]), req.skeleton_start_index,
+                    workspace, req.host_share_tenths,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             if len(skeletons) != len(slots):
                 raise HTTPException(status_code=422, detail="叙事骨架库没有启用项")
 
-        role_modes = assign_role_modes(len(slots), req.host_share_tenths)
+            spec = LIBTV_MODELS.get(req.model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
+            lo = max(int(spec["min_duration"]), req.min_duration or 0)
+            hi = min(int(spec["max_duration"]), req.duration)
+            if req.auto_duration and lo <= 16 and hi >= 18:
+                fast_flags = assign_fast_15s_flags(
+                    len(slots), eligible_mask=[s.get("themeId", "showroom") == "showroom" for s in skeletons],
+                )
+        else:
+            role_modes = assign_role_modes(len(slots), req.host_share_tenths)
+        elements = assign_showroom_element_sets(len(slots), pick_count=3)
+        group_id = uuid.uuid4().hex if variants > 1 else None
         opening_shots = assign_opening_shots(len(slots))
         showroom_beats = assign_showroom_beats(len(slots))
         tasks = []
@@ -2318,6 +2354,8 @@ def build_studio_router() -> APIRouter:
         for index, ((region, variant), skeleton, role_mode, opening_shot, showroom_beat) in enumerate(
             zip(slots, skeletons, role_modes, opening_shots, showroom_beats, strict=True), start=1
         ):
+            if skeleton and skeleton.get("jadeReference"):
+                skeleton, opening_shot = jade_remix.slot(skeleton, variant, opening_shot)
             task_req = req.model_copy(update={
                 "regions": [region], "variants_per_region": 1, "concurrency": 1,
                 "wardrobe_start_index": req.wardrobe_start_index + index - 1,
@@ -2326,6 +2364,8 @@ def build_studio_router() -> APIRouter:
                 rt, task_req, task_slot=(index, variant), task_skeleton=skeleton,
                 task_role_mode=role_mode, task_opening_shot=opening_shot,
                 task_showroom_beat=showroom_beat, task_created_at=created_at,
+                task_showroom_elements=elements[index - 1], task_fast_15s=fast_flags[index - 1],
+                copy_group_id=group_id,
             )
             tasks.append(created["batch"])
         return {"ok": True, "tasks": tasks}
@@ -2364,8 +2404,13 @@ def build_studio_router() -> APIRouter:
             current_id = job.get("skeleton_id")
             skeletons = normalize_skeleton_items(library["skeletons"])
             requested_id = req.skeleton_id.strip().upper()
+            pinned = job.get("skeleton_snapshot") or state.get("task_skeleton") or {}
+            reuse_reference = bool(pinned.get("jadeReference") and requested_id in ("", current_id))
+            if reuse_reference:
+                requested_id = pinned["id"]
+                skeletons = [pinned]
             draft: dict[str, Any] = {
-                "key": f"{job_id}_revision_{uuid.uuid4().hex[:8]}",
+                "key": f"{job_id}_revision_{uuid.uuid4().hex[:8]}", "job_id": job_id,
                 "region": job["region"], "variant": job["variant"],
             }
 
@@ -2390,42 +2435,54 @@ def build_studio_router() -> APIRouter:
                         raise ValueError(f"分镜时长须在当前批次范围内（{allowed}）")
                     item["duration"] = req.duration
                 elif engine.auto_duration and item["copywriting"] != job["copywriting"]:
-                    item["duration"] = estimate_copywriting_duration_sec(
-                        item["copywriting"], min_duration=engine.min_duration, max_duration=engine.duration,
-                    )
-                guest = item["guest_copy"]
-                if guest != job.get("guest_copy") and not guest.startswith(job.get("hook") or ""):
-                    item["hook"] = re.split(r"[，。！；\n]", guest, maxsplit=1)[0] or guest[:16]
+                    item["duration"] = _edited_duration(item, engine.min_duration, engine.duration)
+                if item["copywriting"] != job["copywriting"]:
+                    _invalidate_translation(item)
+                item["hook"] = first_sentence(item["copywriting"])
+                if issues := copy_issues(
+                    {**item, "video_prompt": ""}, profile,
+                    role_mode=job.get("role_mode"), max_duration=item["duration"],
+                ):
+                    raise ValueError("；".join(issues))
                 draft.update(
                     skeleton=dict(skeleton, focus_category=job.get("focus_category")),
                     copy=item,
                     role_mode=job.get("role_mode"),
                     opening_shot=job.get("opening_shot"),
                     showcase_refs=job.get("showcase_refs"),
+                    showroom_elements=job.get("showroom_elements"), showroom_beat=job.get("showroom_beat"),
                 )
             else:
                 candidates = [sk for sk in skeletons if sk["id"] == requested_id] if requested_id else [
                     sk for sk in skeletons if sk["id"] != current_id
                 ]
+                if not requested_id and not candidates:
+                    candidates = skeletons
                 if not candidates:
                     detail = "指定骨架不存在或未启用" if requested_id else "没有其他启用的骨架"
                     raise HTTPException(status_code=422, detail=detail)
                 # An explicit selection is equivalent to pinning an outfit. For auto redraw,
                 # apply the market and one-item quota if possible.
                 mode = "sequential" if requested_id else "random"
-                if not requested_id and all(sk.get("allowSuperCodename") for sk in candidates):
-                    raise ValueError("自动换骨架需要普通骨架，也可以手动指定一套启用骨架")
+                role = job.get("role_mode") or state.get("task_role_mode")
+                if role not in {"host", "visitor"}:
+                    role = assign_role_modes(1, state.get("host_share_tenths", DEFAULT_HOST_SHARE_TENTHS))[0]
+                if not requested_id:
+                    candidates = [sk for sk in candidates if template_role(sk, role) == role] or candidates
                 picked, _ = select_skeletons_for_batch(candidates, 1, mode, region_id=profile.id)
-                role_mode = assign_role_modes(1, state.get("host_share_tenths", DEFAULT_HOST_SHARE_TENTHS))[0]
-                opening_shot = assign_opening_shots(1)[0]
+                role_mode = template_role(picked[0], role)
+                opening_shot = ((job.get("opening_shot") or state.get("task_opening_shot"))
+                                if reuse_reference else None) or assign_opening_shots(1)[0]
                 sk_regen = dict(picked[0])
                 sk_regen["role_mode"] = role_mode
+                if (job.get("skeleton_snapshot") or {}).get("fast_15s") or state.get("task_fast_15s"):
+                    sk_regen["fast_15s"] = True
                 draft["skeleton"] = sk_regen
                 draft["role_mode"] = role_mode
                 draft["opening_shot"] = opening_shot
                 other_briefs = [
                     skeleton_brief_summary(other) for other in jobs
-                    if other["id"] != job_id and other.get("creative_brief")
+                    if other["id"] != job_id and other.get("region") == job["region"] and other.get("creative_brief")
                 ]
                 await engine.write_copy(draft, other_briefs, checkpoint)
             storyboard = await engine.write_storyboard(draft, checkpoint)
@@ -2440,8 +2497,10 @@ def build_studio_router() -> APIRouter:
                 progress=0, error=None, cached=False,
                 copy_elapsed_sec=regen_elapsed, stage_timings=regen_timings,
             )
+            job.pop("copy_review_pending", None)
             if not req.only_stage2:
                 job.pop("template_id", None)
+                job["subtitle_zh_path"] = job["subtitle_en_path"] = None
             regen_txt = format_elapsed_sec(regen_elapsed)
             regen_breakdown = format_stage_timings(regen_timings)
             if req.only_stage2:
@@ -2458,9 +2517,12 @@ def build_studio_router() -> APIRouter:
             if not any(other.get("status") == "failed" for other in jobs):
                 state["last_error"] = None
             state["jobs"] = jobs
-            await rt.store.update_run(
-                run_id, status=RunStatus.DONE, current_node=None, state=state, budget=rec["budget"],
-            )
+            async with track_opening(rt.store, state, job) as duplicate:
+                if duplicate and not req.only_stage2:
+                    raise HTTPException(status_code=409, detail=duplicate)
+                await rt.store.update_run(
+                    run_id, status=RunStatus.DONE, current_node=None, state=state, budget=rec["budget"],
+                )
             await rt.store.emit_trace(run_id, "job_update", node_name="regenerate_copy", detail={"job": job})
             return {"ok": True, "job": job, "batch": _format_batch_record(dict(rec, status=RunStatus.DONE.value))}
         except (NarrativeDraftError, ValueError) as exc:
@@ -2564,6 +2626,7 @@ def build_studio_router() -> APIRouter:
                 raise HTTPException(status_code=409, detail="所选条目尚无通过质检的提示词")
         for job in jobs:
             patch = req.edits.get(job["id"]) if queue is None or not queue.planning else None
+            before_duration = job.get("duration")
             if patch:
                 old_job_snapshot = dict(job)
                 orig_copy = str(job.get("copywriting") or "")
@@ -2577,6 +2640,7 @@ def build_studio_router() -> APIRouter:
                     job["copywriting"] = new_patch_copy
                     if new_patch_copy.strip() != orig_copy.strip():
                         copy_changed_in_patch = True
+                        _invalidate_translation(job)
                         mapped_ok = False
                         if job.get("skeleton_id"):
                             try:
@@ -2589,6 +2653,8 @@ def build_studio_router() -> APIRouter:
                             job["guest_copy"] = g_act
                             job["pivot_line"] = p_act
                             job["spokesperson_copy"] = s_act
+                        if not new_patch_copy.strip():
+                            job.update(guest_copy="", pivot_line="", spokesperson_copy="")
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
                     new_patch_prompt = str(patch["video_prompt"])
                     if strip_prompt_duration_header(new_patch_prompt) != strip_prompt_duration_header(orig_prompt):
@@ -2600,11 +2666,7 @@ def build_studio_router() -> APIRouter:
                     except (TypeError, ValueError):
                         pass
                 elif auto_dur and copy_changed_in_patch:
-                    job["duration"] = estimate_copywriting_duration_sec(
-                        str(job.get("copywriting") or ""),
-                        min_duration=range_min,
-                        max_duration=cap_dur,
-                    )
+                    job["duration"] = _edited_duration(job, range_min, cap_dur)
                 if copy_changed_in_patch and not prompt_manually_changed and str(job.get("video_prompt") or "").strip():
                     # 用户改了口播文案但未手动改提示词就点「生视频」：自动把最新台词与时长同步进提示词
                     synced_prompt, replaced_ok = sync_prompt_voiceover_inplace(
@@ -2615,15 +2677,15 @@ def build_studio_router() -> APIRouter:
                     if not replaced_ok:
                         raise HTTPException(status_code=422, detail="提示词里的台词还没有同步，请核对后再生成视频")
                     job["video_prompt"] = synced_prompt
-                    try:
-                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
-                    except (KeyError, TypeError, ValueError):
-                        pass
                 elif job.get("duration") and job.get("video_prompt"):
-                    job["video_prompt"] = sync_prompt_duration_spec(
-                        str(job["video_prompt"]),
-                        int(job["duration"]),
+                    job["video_prompt"] = _fit_prompt_duration(
+                        str(job["video_prompt"]), before_duration, int(job["duration"]),
                     )
+                if copy_changed_in_patch or before_duration != job.get("duration"):
+                    _refresh_timeline(job)
+                if (copy_changed_in_patch or prompt_manually_changed or before_duration != job.get("duration")
+                        or job.get("title") != old_job_snapshot.get("title")):
+                    job.update(copy_review_pending=True, quality_notes="已编辑，待复核")
                 if "outfit_path" in patch:
                     o_path = str(patch.get("outfit_path") or "").strip()
                     targeted = selected_ids is None or job["id"] in selected_ids
@@ -2641,12 +2703,21 @@ def build_studio_router() -> APIRouter:
                         job["outfit_name"] = None
             is_targeted = selected_ids is None or job["id"] in selected_ids
             if is_targeted and job.get("video_prompt") and job.get("status") in {"planned", "failed", "drafting"}:
+                profile = get_region_profile(job["region"])
+                if issue := spoken_issue(job, profile):
+                    raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
+                job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], profile)
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
                         job["duration"] = clamped_jd
                         if job.get("video_prompt"):
-                            job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_jd)
+                            job["video_prompt"] = _fit_prompt_duration(str(job["video_prompt"]), before_duration, clamped_jd)
+                        _refresh_timeline(job)
+                if job.get("skeleton_id") or job.get("copy_review_pending") or SHOT_STORYBOARD_HEADING_RE.search(job["video_prompt"]):
+                    if issues := _review_script(job):
+                        raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + "；".join(issues))
+                    job.update(quality_notes="口播与逐镜台词复核通过", copy_review_pending=False)
                 job["status"] = "pending"
                 job["error"] = None
                 job["detail"] = "正在提交 LibTV 生视频…"
@@ -2833,6 +2904,7 @@ def build_studio_router() -> APIRouter:
             if new_copy != orig_copy:
                 copy_changed = True
                 job["copywriting"] = new_copy
+                _invalidate_translation(job)
                 changed_fields.append("文案")
                 if new_copy:
                     mapped_ok = False
@@ -2852,11 +2924,13 @@ def build_studio_router() -> APIRouter:
                         job["guest_copy"] = g_act
                         job["pivot_line"] = p_act
                         job["spokesperson_copy"] = s_act
-                    guest_txt = str(job.get("guest_copy") or "")
-                    if guest_txt:
-                        job["hook"] = re.split(r"[，。！；\n]", guest_txt, maxsplit=1)[0] or guest_txt[:16]
+                else:
+                    job.update(guest_copy="", pivot_line="", spokesperson_copy="")
 
         sync_prompt = req.sync_prompt if req.sync_prompt is not None else copy_changed and not prompt_manually_changed
+        if not draft_prompt and req.sync_mode != "rewrite":
+            # A failed first round has no existing shots to synchronize. Save the draft locally.
+            sync_prompt = False
         if req.video_prompt is not None and not sync_prompt:
             new_prompt = req.video_prompt.strip()
             if new_prompt != str(job.get("video_prompt") or ""):
@@ -2869,8 +2943,9 @@ def build_studio_router() -> APIRouter:
                 duration_explicitly_changed = True
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
-                if not sync_prompt and req.video_prompt is None and str(job.get("video_prompt") or "").strip():
-                    job["video_prompt"] = sync_prompt_duration_spec(str(job["video_prompt"]), clamped_dur)
+                if not sync_prompt and str(job.get("video_prompt") or "").strip():
+                    job["video_prompt"] = _fit_prompt_duration(str(job["video_prompt"]), old_job.get("duration"), clamped_dur)
+                _refresh_timeline(job)
 
         prompt_synced = False
         sync_mode_used = ""
@@ -2879,20 +2954,7 @@ def build_studio_router() -> APIRouter:
             if not str(job.get("copywriting") or "").strip():
                 raise HTTPException(status_code=422, detail="口播文案不能为空，请填好文案后再同步提示词")
             if copy_changed and auto_dur and not duration_explicitly_changed:
-                sk_snap = job.get("skeleton_snapshot") if isinstance(job.get("skeleton_snapshot"), dict) else {}
-                is_fast_15s = bool(sk_snap.get("fast_15s")) or int(job.get("duration") or 24) <= 16
-                eff_cap = min(cap_dur, 18) if is_fast_15s else cap_dur
-                eff_min = resolve_effective_min_duration(
-                    min_duration=range_min,
-                    max_duration=eff_cap,
-                    auto_duration=True,
-                    is_fast_15s=is_fast_15s,
-                )
-                est_dur = estimate_copywriting_duration_sec(
-                    str(job["copywriting"]),
-                    min_duration=eff_min,
-                    max_duration=eff_cap,
-                )
+                est_dur = _edited_duration(job, range_min, cap_dur)
                 if est_dur != job.get("duration"):
                     job["duration"] = est_dur
                     if "时长" not in changed_fields:
@@ -2917,10 +2979,7 @@ def build_studio_router() -> APIRouter:
                 )
                 if replaced_ok:
                     job["video_prompt"] = synced_prompt
-                    try:
-                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
-                    except (KeyError, TypeError, ValueError):
-                        pass
+                    _refresh_timeline(job)
                     prompt_synced = True
                     sync_mode_used = "inplace"
 
@@ -2986,10 +3045,7 @@ def build_studio_router() -> APIRouter:
                             detail="未能把新口播对齐到现有分镜，文案和提示词尚未保存。请核对提示词中的台词后再保存。",
                         )
                     job["video_prompt"] = synced_prompt
-                    try:
-                        job["storyboard_timeline"] = calculate_stage2_timeline(job)
-                    except (KeyError, TypeError, ValueError):
-                        pass
+                    _refresh_timeline(job)
                     sync_mode_used = "inplace_fallback" if sync_warning else "inplace"
                 prompt_synced = True
 
@@ -3000,6 +3056,20 @@ def build_studio_router() -> APIRouter:
             job["status"] = "planned"
             job["adk_stage"] = "assembled"
 
+        if changed_fields:
+            if copy_changed:
+                _refresh_timeline(job)
+            if job.get("video_prompt") and job.get("status") != "done":
+                job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], get_region_profile(job["region"]))
+            issues = _review_script(job)
+            job["copy_review_pending"] = bool(issues)
+            job["quality_notes"] = ("待复核：" + "；".join(issues)) if issues else "当前文案与分镜复核通过"
+            if issues:
+                sync_warning = "；".join(filter(None, (sync_warning, *issues)))
+            elif job.get("status") == "failed" and not original_prompt and job.get("video_prompt"):
+                job.update(status="planned", adk_stage="assembled", error=None)
+                if not any(j.get("status") == "failed" for j in jobs):
+                    state.update(batch_status="planned", last_error=None)
         if changed_fields and job.get("status") != "done":
             if prompt_synced:
                 job["detail"] = (
@@ -3015,13 +3085,18 @@ def build_studio_router() -> APIRouter:
         current = await rt.store.get_run(run_id)
         if not current or current["updated_at"] != rec["updated_at"]:
             raise HTTPException(status_code=409, detail="任务已在后台更新，请重新打开该任务后再保存")
-        await rt.store.update_run(
-            run_id,
-            status=RunStatus(rec["status"]),
-            current_node=rec["current_node"],
-            state=state,
-            budget=rec["budget"],
+        restored = (
+            rec["status"] in {RunStatus.ESCALATED.value, RunStatus.CANCELLED.value}
+            and job.get("status") == "planned" and old_job.get("status") == "failed"
         )
+        async with track_opening(rt.store, state, job, record=copy_changed):
+            await rt.store.update_run(
+                run_id,
+                status=RunStatus.DONE if restored else RunStatus(rec["status"]),
+                current_node=None if restored else rec["current_node"],
+                state=state,
+                budget=rec["budget"],
+            )
         await rt.store.emit_trace(
             run_id,
             "job_update",
@@ -4349,6 +4424,9 @@ def build_studio_router() -> APIRouter:
         text = (req.text or "").strip()
         if not text:
             raise HTTPException(status_code=400, detail="请输入要由豆包语音 2.0 录制的台词或旁白文本")
+        if rec["workflow"] == "shihuaji" and get_region_profile(job["region"]).id == "jp":
+            if issue := speech_language_issue(text, req.context_text):
+                raise HTTPException(status_code=422, detail=issue)
 
         apply_mode = (req.apply_mode or "patch_range").strip().lower()
         if apply_mode not in {"preview_only", "patch_range", "replace_full", "mix_full"}:
@@ -4484,6 +4562,12 @@ def build_studio_router() -> APIRouter:
         allowed_modes = VALID_ROUTING_MODES | {"dialogue", "sfx", "music", "dialogue_and_sfx"}
         if mode not in allowed_modes:
             raise HTTPException(status_code=400, detail=f"不支持的 Seed Audio 1.5 模式：{mode}")
+        if (mode in {"dialogue", "dialogue_and_sfx", "full_dub"} and rec["workflow"] == "shihuaji"
+                and get_region_profile(job["region"]).id == "jp"):
+            if req.language.strip().lower() not in {"zh", "zh-cn", "cmn", "cmn-hans-cn"}:
+                raise HTTPException(status_code=422, detail="日本市场面向在日华人，配音请选择中文普通话。")
+            if issue := speech_language_issue(req.prompt or str(job.get("copywriting") or "")):
+                raise HTTPException(status_code=422, detail=issue)
 
         src_video = str(job.get("output_path") or "").strip()
         has_video = bool(src_video and Path(src_video).is_file())
@@ -4983,7 +5067,8 @@ def build_studio_router() -> APIRouter:
                 "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
                 "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
                 "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"
-                "- 地区口吻：香港用地道香港粤语（繁体）；台湾（繁体）/新加坡（简体）用华人听得懂的自然国语（可适当带地方习惯用语）。\n"
+                "- 面向全球华人，香港用地道香港粤语（繁体），其余市场全程中文普通话（台湾繁体，其他简体）。"
+                "日本只用在日华人常说的中文生活用语，所有对白、旁白和画外音均用普通话。\n"
                 "- 文案按所选地区直接新写，不加载母版。"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 happywan / seedance_2_5 / flash / draft / magi_2）。\n"

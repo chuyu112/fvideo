@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from pathlib import Path
 from typing import Any
 
-from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING
+from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
+from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING, TAIWAN_VOICE_RULE, wording_issue
 
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
@@ -161,7 +163,11 @@ def resolve_corpus_cluster(profile_id: str) -> tuple[str, dict[str, Any]]:
     for cid, spec in REGIONAL_CORPUS_CLUSTERS.items():
         if pid in spec["members"]:
             return cid, spec
-    return "europe_continental", REGIONAL_CORPUS_CLUSTERS["europe_continental"]
+    return "default", {
+        "name": "当地华人通用池",
+        "members": (),
+        "tone_hint": "用目标市场的自然华语讲选购经历，未提供的地标、货币和本地活动不编造。",
+    }
 
 
 def format_region_hit_corpus(
@@ -360,6 +366,33 @@ def _resolve_theme_slots(
     )
 
 
+_TEMPLATE_TIME_RANGE = re.compile(r"\d+(?:\.\d+)?\s*(?:s|秒)?\s*[-–—~～至]\s*\d+(?:\.\d+)?\s*(?:s|秒)\s*[｜|]?")
+
+
+def _retired_example(value: Any) -> bool:
+    """Ignore retired lighting instructions in saved examples, never rewrite the user's spoken text."""
+    text = str(value or "")
+    return "窗" in text or bool(wording_issue(text))
+
+
+def _template_guidance(text: str) -> str:
+    """Keep catalog examples intact on disk, but don't send old timings or unverified sales figures."""
+    text = _TEMPLATE_TIME_RANGE.sub("", str(text or "")).strip()
+    if _retired_example(text):
+        return "自然光下看底子和通透"
+    return (
+        text.replace("上万件手镯挂件", "手镯、挂件")
+        .replace("工厂的价格、商场的品质，专柜买一件的预算在这儿能挑好几件", "同一预算看不同款式的厚薄和通透")
+        .replace("几十只手镯/蛋面", "手镯或蛋面")
+        .replace("十人九选现象揭秘", "选货偏好揭秘")
+        .replace("身边十个懂翡翠的", "懂翡翠的")
+        .replace("姐妹，九个最后都找到", "姐妹会想逛")
+        .replace("最受欢迎的三份好彩头", "三种不同的好彩头")
+        .replace("今天展厅刚到的", "今天展厅展示的")
+        .replace("今天新到款式", "展示的款式")
+    )
+
+
 def _format_archetype_block(
     skeleton: dict[str, Any] | None,
     *,
@@ -368,6 +401,7 @@ def _format_archetype_block(
     library_meta: dict[str, Any] | None = None,
     corpus_count: int = 0,
     total_types: int = 20,
+    target_seconds: int | None = None,
 ) -> str:
     cluster_id, cluster_spec = resolve_corpus_cluster(profile_id)
     source_label = (
@@ -381,10 +415,10 @@ def _format_archetype_block(
             f"- 区域节奏：{cluster_spec['tone_hint']}（{source_label}）"
         )
     sid = str(skeleton.get("id") or "").strip()
-    name = str(skeleton.get("name") or skeleton.get("shortTag") or "").strip()
+    name = _template_guidance(str(skeleton.get("name") or skeleton.get("shortTag") or ""))
     theme_id, theme_name, _sub_id, sub_name = _resolve_theme_labels(skeleton, library_meta)
     legacy_dual = skeleton.get("dialogueMode") == "dual_rich_lady"
-    region_fill = opening_markers or "本地"
+    region_fill = (opening_markers or "本地").split("、", 1)[0]
 
     region_codenames: list[str] = []
     if skeleton.get("allowSuperCodename"):
@@ -395,7 +429,7 @@ def _format_archetype_block(
 
     def _fill(text: str) -> str:
         return (
-            str(text or "")
+            _template_guidance(str(text or ""))
             .replace("{地区大名}", region_fill)
             .replace("{超级类比}", primary_codename)
             .strip()
@@ -410,19 +444,30 @@ def _format_archetype_block(
         f"【今日抽中批量内容模板：{sid} · {name}｜{theme_name} → {sub_name}】",
         f"- 所属区域池：{cluster_spec['name']}（{source_label}；{cluster_spec['tone_hint']}）",
     ]
-    if region_codenames:
+    if region_codenames and (target_seconds is None or target_seconds > 8):
         _sample = " / ".join(f"「{c}」" for c in region_codenames)
         lines.append(
             f"- 超级类比爆款加分（强烈鼓励选 1 个，全篇最多 1 个）：如 {_sample}，用大众 0.5 秒秒懂的国民品牌类比直接打穿“好逛、海量、高性价比”心智。"
         )
-    if legacy_dual:
+    if target_seconds and target_seconds < 7:
+        lines.append("- 只取模板主题中的一个选款细节，整句一次说清。")
+    elif legacy_dual:
         lines.append("- 沿用模板名称对应的情境，由花花用自己的话讲，顾客以动作呈现反应。")
     elif bp:
         slot_defs = _resolve_theme_slots(theme_id, library_meta)
-        for key, label in slot_defs:
+        brief = bool(target_seconds and target_seconds <= 16)
+        for index, (key, label) in enumerate(slot_defs):
             legacy_key = _LEGACY_SLOT_KEYS.get(key, "")
             val = _fill(bp.get(key) or (bp.get(legacy_key) if legacy_key else "") or "")
             if val:
+                label = _template_guidance(label)
+                if brief and len(slot_defs) == 4 and index == 3:
+                    continue  # Use only the short closing instruction below.
+                if target_seconds and not brief and theme_id == "showroom" and len(slot_defs) == 4:
+                    # Assign each intention once and reserve the last second for the silent hold.
+                    end = target_seconds - 1
+                    cuts = (0, 3, round(end * 0.4), round(end * 0.76), end)
+                    label = f"{cuts[index]}–{cuts[index + 1]}s {label}"
                 lines.append(f"- {label}：{val}")
     else:
         hook_guide = _fill(skeleton.get("mechanism") or skeleton.get("hook_guide") or "")
@@ -437,11 +482,12 @@ def _format_archetype_block(
             lines.append(f"- 开头与心理抓手：{hook_guide}")
         if focus_guide:
             lines.append(f"- 中段展开与落点：{focus_guide}")
-    if theme_id == "tvc":
+    full_length = target_seconds is None or target_seconds > 16
+    if full_length and theme_id == "tvc":
         lines.append("- TVC 风格要求：电影级克制高级旁白，精炼留白给足画面呼吸感，严禁喊叫卖腔或促销口号。")
-    elif theme_id == "drama":
+    elif full_length and theme_id == "drama":
         lines.append("- 短剧节奏要求：按四幕戏剧节拍自然推进，冲突→反转→落点清晰利落，花花用自然口语讲述故事。")
-    if pool_note:
+    if pool_note and not _retired_example(pool_note):
         lines.append(f"- 本地适配：{pool_note}")
     return "\n".join(lines)
 
@@ -449,7 +495,7 @@ OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
         "id": "street_landmark",
         "name": "当地街景地标",
-        "guide": "开场 0–3 秒先拍目标市场当地真实街景与代表性地标实景，紧接着自然切入展厅或花花出镜说话。",
+        "guide": "前3–5秒拍当地人在地标附近的日常活动，花花用首句引出看货理由，再切展厅实物。",
     },
     {
         "id": "showroom_crowd",
@@ -488,6 +534,31 @@ def pick_opening_shot(seed: int | None = None) -> dict[str, str]:
     return dict(gen.choice(OPENING_SHOT_SKELETONS))
 
 
+def template_opening(skeleton: dict[str, Any], assigned: dict[str, str]) -> dict[str, str]:
+    """Keep a place-led template's opening when Studio also draws a random shot."""
+    if skeleton.get("jadeReference") or skeleton.get("themeId", "showroom") != "showroom":
+        return assigned
+    visual = skeleton.get("visualBlueprint") or {}
+    title = f"{skeleton.get('name', '')} {skeleton.get('shortTag', '')}"
+    if (isinstance(visual, dict) and visual.get("openingShot") == "street_landmark") or re.search(
+        r"地[标標]|[带帶]路|猜猜哪|[专專]程|本地展[厅廳]", title
+    ):
+        return next(dict(o) for o in OPENING_SHOT_SKELETONS if o["id"] == "street_landmark")
+    return assigned
+
+
+_REFERENCE_OPENING = (
+    "若所选开场或节奏的前三秒有街景、当地建筑、街上人流或寻店悬念，保留【当地街景地标】开场。"
+    "若原片直接看货就保留实物开场，跳过下述地域开场要求。"
+)
+_LOCAL_SCENE = (
+    "地域开场前3–5秒拍当地生活，像街头新闻的现场观察。选一处当地人熟悉的地标作背景，"
+    "近处拍当地人通勤、逛市集或相约购物等一个具体动作。首帧起花花画外音连贯说完整句，"
+    "镜内可切画面，用动作或物件接到展厅看货。口播提到的商圈、街区或地标必须与实景一致，不擅自加地名。"
+    "不要空拍风景拖满时长，不虚构新闻、客流或排队。"
+)
+
+
 SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
     {
         "id": "grand_lobby",
@@ -504,7 +575,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
     {
         "id": "bulk_trays",
         "name": "批量现货横比",
-        "copy_hint": "自然聊出几十只同圈口手镯、挂件一盘盘摆开随便对比的爽感。",
+        "copy_hint": "说清把同圈口手镯或同款挂件放在一起后，能看出哪些差别。",
         "visual_guide": "满盘批量货盘实拍：成排黑绒托盘整齐码放几十只同品类手镯/挂件，方便一眼横向对比种水。",
     },
     {
@@ -799,14 +870,14 @@ def select_showcase_ref_images_200(
     return picked[:target]
 
 
-def _language_instruction(profile_id: str, profile_name: str, script_type: str) -> str:
+def _language_instruction(profile_id: str, script_type: str) -> str:
     if profile_id == "hk":
         return "地道香港粵語（繁體中文），像香港本地人自然傾偈，用詞自然順口"
     if profile_id == "tw":
-        return "華人聽得懂的自然國語（繁體中文），可適當帶台灣日常習慣用語，親切順口不拗腔"
+        return "華人聽得懂的自然國語（中文普通話，繁體中文），可適當帶台灣日常習慣用語，親切順口不拗腔"
     if profile_id == "sg":
-        return "华人听得懂的自然国语/华语（简体中文），可适当带新加坡日常习惯用语，亲切顺口"
-    return f"华人听得懂的自然国语大白话（{script_type}），可适当带{profile_name}日常习惯用语"
+        return "新加坡华人日常说的中文普通话（自然华语，简体中文），亲切顺口"
+    return f"{copy_language_rule(profile_id)}使用{script_type}。"
 
 
 def build_clean_stage1_prompt(
@@ -819,6 +890,7 @@ def build_clean_stage1_prompt(
     duration_rule: str,
     suggested_cta: str,
     slogan: str,
+    target_seconds: int | None = None,
     region_agent_rules: str = "",
     agent_title: str = "",
     recent_history: list[dict[str, Any]] | None = None,
@@ -826,6 +898,7 @@ def build_clean_stage1_prompt(
     brand_brief: str = "",
     revision_feedback: str = "",
     topic: dict[str, Any] | None = None,
+    opening_shot: dict[str, str] | None = None,
     showroom_beat: dict[str, str] | None = None,
     showroom_elements: list[dict[str, str]] | None = None,
     skeleton: dict[str, Any] | None = None,
@@ -846,7 +919,15 @@ def build_clean_stage1_prompt(
         else copy_angle
     )
     is_host = role_mode == "host"
+    compact = target_seconds is not None and target_seconds <= 16
+    single_sentence = target_seconds is not None and target_seconds < 7
     if active_archetype and active_archetype.get("themeId", "showroom") == "showroom":
+        if active_archetype.get("roleMode") not in (None, "any", role_mode):
+            # A manually pinned or historical template may contain the opposite role's first-person lines.
+            active_archetype = {
+                "id": active_archetype.get("id"), "name": active_archetype.get("name"),
+                "mechanism": "按模板主题从店方帮挑的角度展开。" if is_host else "按模板主题讲自己到店挑货的体验。",
+            }
         active_archetype = {**active_archetype, "roleMode": role_mode, "subThemeId": f"showroom.{role_mode}"}
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
 
@@ -865,10 +946,10 @@ def build_clean_stage1_prompt(
         role_line = "视角：花花作为来看货的访客，分享亲身挑货与看种水的体验。口播不必每条都写展厅，不要自称老板。"
 
     showroom_pool_block = ""
-    if theme_id == "showroom" and drawn_elements:
+    if theme_id == "showroom" and drawn_elements and not single_sentence:
         has_tea = any(el.get("id") == "tea_table" for el in drawn_elements)
         el_lines = "\n".join(
-            f"- {idx}. {el['name']}：{el.get('copy_hint', '')}"
+            f"- {idx}. {_template_guidance(el['name'])}：{_template_guidance(el.get('copy_hint', ''))}"
             for idx, el in enumerate(drawn_elements, start=1)
         )
         tea_note = (
@@ -883,18 +964,21 @@ def build_clean_stage1_prompt(
             f"- 融入方式：需要写逛展时，自然带出上述要素{tea_note}。"
         )
 
-    lang_line = _language_instruction(profile.id, profile.name, profile.script_type)
+    lang_line = _language_instruction(profile.id, profile.script_type)
     region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
+    currency = profile.currency.partition("（")[0] if profile.id != "vn" else "越南盾"
+    # Preserve the unit and regional language, without passing sample starting prices as facts.
+    region_rules = re.sub(r"(货币(?:与单位)?：[^（\n]+)（[几幾][^）\n]+）", r"\1", region_rules)
     prefix_parts = [p for p in (hit_corpus_block, region_rules, playbook_notes) if p]
     prefix = "\n\n".join(prefix_parts)
 
     extra_parts: list[str] = []
     if topic is not None:
         extra_parts.append(f"锁定选题：{json.dumps(topic, ensure_ascii=False)}")
-    if recent_history:
-        extra_parts.append(f"近期避重：{json.dumps(recent_history[:4], ensure_ascii=False)}")
-    if batch_used_briefs:
-        extra_parts.append(f"同批避重：{json.dumps(batch_used_briefs[:4], ensure_ascii=False)}")
+    for label, history in (("近期避重", recent_history), ("同批避重", batch_used_briefs)):
+        relevant = [row for row in history or [] if not _retired_example(row)]
+        if relevant:
+            extra_parts.append(f"{label}：{json.dumps(relevant[:4], ensure_ascii=False)}")
     if brand_brief.strip():
         extra_parts.append(f"本批重点：{brand_brief.strip()}")
     if revision_feedback.strip():
@@ -914,23 +998,59 @@ def build_clean_stage1_prompt(
         library_meta=library_meta,
         corpus_count=corpus_count,
         total_types=total_types,
+        target_seconds=target_seconds,
     )
     prefix_section = f"\n\n{prefix}" if prefix else ""
     opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
-    if theme_id == "tvc":
+    if target_seconds is not None and target_seconds <= 10:
+        opening_rule = opening_rule.replace("建议 24 到 36 个发声字，", "建议 20 到 22 个发声字，")
+    if single_sentence:
+        rule1 = f"1. 首句即整篇，至少 20 个发声字，直接说出在{profile.name}挑翡翠的具体看点，不寒暄，不单喊地名。"
+    elif compact:
+        rule1 = f"1. 模板只取一个选款角度，按短版的总字数写。{opening_rule}"
+    elif theme_id == "tvc":
         rule1 = f"1. 按 TVC 商业大片节奏原创：严格按【今日抽中批量内容模板】的四镜视听结构写精炼高级旁白，留足画面呼吸感，不喊促销口播腔。{opening_rule}"
     elif theme_id == "drama":
         rule1 = f"1. 按故事短剧四幕结构原创：跟随【今日抽中批量内容模板】的节拍，由花花讲清冲突与反转，软带品牌获客。{opening_rule}"
     else:
         rule1 = f"1. 按展厅模板写原创活人话：严格按【今日抽中批量内容模板】的 4 段结构原创，聚焦短视频获客留资。口播不必每条都写展厅。{opening_rule} 提不提「专柜」顺其自然。"
 
+    split_at = "自然短语" if compact else "自然句界"
+    if single_sentence:
+        closing = "品牌自然提一次，不加品牌口号或留言引导。cta_keyword 字段填「无」。"
+    elif target_seconds is not None and target_seconds <= 8:
+        closing = f"只在结尾提一次品牌「{slogan}」，不另加留言引导。cta_keyword 字段填「无」。"
+    elif compact:
+        closing = f"结尾用「{slogan}」，收口留口令「{suggested_cta}」发画册。"
+    else:
+        closing = f"品牌「拾花集珠宝」提两处，结尾落「{slogan}」，收口留口令「{suggested_cta}」发最新翡翠图册/画册。"
+    follow_reference = False
+    if active_archetype and active_archetype.get("jadeReference"):
+        from workflows import jade_remix
+        ref = jade_remix.checked(active_archetype)
+        follow_reference = bool({"hook", "pace"}.intersection(ref["axes"]))
+        angle_block = jade_remix.instruction(ref)
+        showroom_pool_block = ""
+        if not single_sentence:
+            rule1 = f"1. 参考上方指定的爆款结构，用花花自己的口气讲一件能拍出来的事。{opening_rule}"
+        if target_seconds is None or target_seconds > 8:
+            closing = jade_remix.closing(ref, slogan)
+    if (theme_id == "showroom" and (target_seconds is None or target_seconds > 8)
+            and (follow_reference or (opening_shot or {}).get("id") == "street_landmark")):
+        rule1 += _REFERENCE_OPENING if follow_reference else f"本条从{profile.name}当地街景开场。"
+        rule1 += (
+            "地域开场前3–5秒是当地人的生活现场。首句把地区、日常动作和挑翡翠的反差连成一句，"
+            "前三秒先点出看点，进展厅用实物回答。"
+            "避免重复场景和比喻，不报行程、不写运镜，不编造新闻、排队、开店或地址。"
+        )
+    region_scope = TAIWAN_VOICE_RULE if profile.id == "tw" else "不要用具体城市名、商圈名或地标名。"
     return f"""{hdr}{prefix_section}
 
 ---
 {angle_block}{showroom_pool_block}
 
 【本次任务】
-目标市场：{profile.name}（{profile.script_type}｜{profile.currency}｜自然带出国家/地区名：{opening_markers}，不要用具体城市名）
+目标市场：{profile.name}（{profile.script_type}｜{currency}｜自然带出国家/地区名：{opening_markers}。{region_scope}）
 语言口吻：{lang_line}
 {role_line}
 全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。
@@ -939,8 +1059,11 @@ def build_clean_stage1_prompt(
 【写作抓手与极简底线（仅此一次）】
 {rule1}
 2. {SHOWROOM_WORDING}
-品牌「拾花集珠宝」（提两处，结尾落「{slogan}」），原料缅甸天然翡翠，不承诺固定展会日期；收口留口令「{suggested_cta}」发最新翡翠图册/画册。
-3. 输出 JSON：先写 title 和整篇 copywriting，再按自然句界原样拆为 guest_copy / pivot_line / spokesperson_copy（三段直拼等于 copywriting）；附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）及 english_copywriting（按自然短句 1 对 1 对应的精简电影感英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry）。"""
+原料为缅甸天然翡翠。模板和地区示例只提供讲法。{closing}
+价格、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据，否则写现场可见的选款细节。
+3. 输出 JSON。先写 title 和整篇 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
+三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）。
+english_copywriting 为逐句对应的精简英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry。"""
 
 
 def build_clean_stage2_prompt(
@@ -980,8 +1103,11 @@ def build_clean_stage2_prompt(
     start_idx = len(base_img_labels) + 1
     for offset, sref in enumerate(showcase_refs):
         tag = f"@图片{start_idx + offset}"
-        ref_parts.append(f"{tag}=货品参考图「{sref.get('title', sref.get('id', '翡翠'))}」")
-        showcase_tags.append(f"{tag}（{sref.get('title', '翡翠')}）")
+        label = sref.get("title") or sref.get("id") or "翡翠"
+        if _retired_example(label):
+            label = "翡翠"
+        ref_parts.append(f"{tag}=货品参考图「{label}」")
+        showcase_tags.append(f"{tag}（{label}）")
     refs_line = "、".join(ref_parts) + f"、{audio_tag}=花花纯净干声"
 
     sk_meta = skeleton if isinstance(skeleton, dict) else (item.get("skeleton_snapshot") if isinstance(item.get("skeleton_snapshot"), dict) else {})
@@ -997,19 +1123,21 @@ def build_clean_stage2_prompt(
     else:
         chosen_opening = pick_opening_shot(seed=sum(ord(c) for c in str(item.get("title") or "1")))
     opening_id = chosen_opening.get("id", "")
-    opening_name = chosen_opening.get("name", "当地街景地标")
+    opening_name = _template_guidance(chosen_opening.get("name", "当地街景地标"))
     if opening_id == "showroom_crowd":
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒直接进{lobby_tag}展厅热闹人气实景，大厅众多本地素人买家在展柜前安静挑翡翠，切 @图片1 花花单人近景开口。"
     elif opening_id == "storefront_direct":
         sf_ref = f"{storefront_tag}门头" if storefront_tag else f"{lobby_tag}展厅门头入口"
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒 @图片1 花花直接迎镜开口说话，背后是{sf_ref}实景。"
+    elif theme_id == "showroom" and duration > 8:
+        opening_line = f"开场画面骨架【{opening_name}】：{_LOCAL_SCENE}"
     else:
         opening_line = f"开场画面骨架【{opening_name}】：0–3 秒先拍{profile.name}当地真实街景与代表性地标实景，随即自然切入{lobby_tag}展厅与 @图片1 花花出镜。"
 
-    is_cantonese = profile.id == "hk"
-    lang_spoken = "地道香港粤语（廣東話）" if is_cantonese else f"华人听得懂的自然国语（可适当带{profile.name}习惯用语）"
-    voice_binding = "跨语种复刻" if is_cantonese else "复刻"
-    voice_line = f"@图片1 花花是全片唯一说话人，{voice_binding} {audio_tag} 的花花本人音色，用{lang_spoken}自然演绎全部口播。"
+    if profile.id == "hk":
+        voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（廣東話）自然演绎全部口播。"
+    else:
+        voice_line = f"@图片1 花花是全片唯一说话人，复刻 {audio_tag} 的花花本人音色。{MANDARIN_VOICE}"
 
     is_host = role_mode == "host"
     tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
@@ -1033,7 +1161,7 @@ def build_clean_stage2_prompt(
     else:
         scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠、大厅素人选货等活人画面。"
 
-    interaction_line = f"展厅互动重心【{beat_name}】：{beat_guide}"
+    interaction_line = f"展厅互动重心【{_template_guidance(beat_name)}】：{_template_guidance(beat_guide)}"
     active_elements = (
         [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         if isinstance(showroom_elements, list) and showroom_elements
@@ -1043,6 +1171,7 @@ def build_clean_stage2_prompt(
             else []
         )
     )
+    active_elements = [el for el in active_elements if not _retired_example(el)]
     if active_elements:
         el_summary = "；".join(
             f"【{el['name']}】{el.get('visual_guide') or el.get('copy_hint') or ''}"
@@ -1057,10 +1186,28 @@ def build_clean_stage2_prompt(
         interaction_line = f"展厅互动重心【{' + '.join(el['name'] for el in active_elements)}】：{el_summary}。{tea_guard}"
     template_visual_lines: list[str] = []
     if visual_bp.get("shotFormula") and sk_meta.get("dialogueMode") != "dual_rich_lady":
-        template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{sk_meta.get('name', '')}）：{visual_bp['shotFormula']}")
+        shots = str(visual_bp["shotFormula"]).split("→")
+        if theme_id == "showroom" and duration > 8 and opening_id == "street_landmark" and len(shots) > 1:
+            shots = shots[1:]  # The template's old first shot may say to start inside.
+        formula = " → ".join(_template_guidance(shot) for shot in shots)
+        name = _template_guidance(sk_meta.get("name") or "")
+        template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{name}）：{formula}")
     if visual_bp.get("productFocus"):
-        template_visual_lines.append(f"- 模板货品展示重点：{visual_bp['productFocus']}")
+        template_visual_lines.append(f"- 模板货品展示重点：{_template_guidance(visual_bp['productFocus'])}")
     template_visual_block = ("\n" + "\n".join(template_visual_lines)) if template_visual_lines else ""
+    if sk_meta.get("jadeReference"):
+        from workflows import jade_remix
+        ref = jade_remix.checked(sk_meta)
+        if {"hook", "pace"}.intersection(ref["axes"]):
+            guide = _REFERENCE_OPENING + _LOCAL_SCENE if duration > 8 else "前3秒用与首句相符的实物和动作引出问题。"
+            opening_line = f"参考 {ref['id']} 的开场，@图片1 花花为唯一主讲。{guide}"
+        interaction_line = "让顾客或花花用一次可拍的选货动作兑现开头的问题，保持物件、光线和手部连续。"
+        template_visual_block = "\n" + jade_remix.instruction(ref, visual=True)
+    if duration < 7:
+        opening_line = f"前 {duration - 1} 秒只用一个清楚的选款动作承接整句口播，留最后一秒无台词定格。"
+        if not sk_meta.get("jadeReference"):
+            template_visual_block = ""
+        interaction_line = "只安排与该句直接相关的动作，定格前不中断台词。"
 
     showcase_guide = (
         f"货品参考图同框：已抽选 {len(showcase_tags)} 张货品参考图（{'、'.join(showcase_tags)}），可直接与展厅（{lobby_tag}）同框展示；其余货品镜头用文生视频描写，全片保持统一的真实自然滤镜与纪实美术风格。"
@@ -1069,6 +1216,8 @@ def build_clean_stage2_prompt(
     )
 
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
+    # A market's styling guide is not evidence of a store address.
+    region_rules = re.sub(r"(锁定场地氛围\*\*：)坐落于[^，。\n]*?的", r"\1", region_rules)
     region_block = f"\n【{profile.name}万事通 · 当地画面与地标规则】\n{region_rules}\n" if region_rules else ""
     target_model = "".join(c for c in (model_id or model_name).lower() if c.isalnum())
     timed_shots = any(model in target_model for model in ("seedance25", "magi2", "happywan", "wan30"))
@@ -1107,7 +1256,7 @@ def build_clean_stage2_prompt(
 - {interaction_line}{template_visual_block}
 - {showcase_guide}
 - 人物与环境贴合{profile.name}当地高端珠宝客群的讲究审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}。进店挑翡翠的客人群像须体面讲究、低调贵气、务实稳重（香港客群更偏富婆名媛贵气奢华感；轻薄高档挺括面料、有剪裁腰线、配精致耳饰/皮质手袋与低跟鞋或乐福鞋，严禁宽松皱感棉麻/亚麻套装、家居睡衣感或平底凉拖）；展厅珠宝顾问着挺括合身的高端珠宝职业套装（@图片1 花花本人严格保持参考图原貌穿搭不变）。
-- 展厅/会所与门头选址定位：必须呈现坐落于{profile.name}核心豪华商业区、顶级奢侈品商圈或高端商业大厦内的开阔奢华旗舰展厅与私享会所，严禁呈现老旧居民小巷、狭窄街铺或破旧老街骑楼感。
+- 地标只交代受众熟悉的生活环境。展厅与门头按绑定素材呈现，保持开阔精致，未经确认不把地标当店址，不虚构从街景走进店门的路线。
 
 【画面底线】
 1. 满屏无黑边、无字幕、无水印；
@@ -1117,14 +1266,14 @@ def build_clean_stage2_prompt(
 
 {duration_header}
 【逐镜写法】
-- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。
+- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。前三秒可以在这一镜内切换画面，花花的口播一气说完。
 - 最终 video_prompt 用自然语言。开头一句概括内容，再简述参考用途和全片共用的画面与声音设定，随后单列「【逐镜分镜】」。每镜先写主要画面与运镜，再另起一行写本镜台词。只在各镜头写一遍台词，不另列口播总表，也不在画面描述中复述台词。
 - {model_notes}
 - 格式示例，正式输出使用本条实际画面、时长和定稿：
-  镜头 1{example_range}：街景中景，跟拍走到门头。
+  镜头 1{example_range}：按本条开场写主体、动作和景别。
   花花画外音：「本镜的原文」
 - 出镜的台词一律写「花花同步对白」，让镜头对准花花的脸。画外的台词一律写「花花画外音」。凡是花花口播时有配角入画，须在该镜画面描述中写清「配角嘴部在画外」。例如花花说到顾问如何帮忙时，只拍顾问的手和托盘，由花花在画外转述。无口播单写「无台词」，末镜闭唇定格一秒。
-- 按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序。给每句留足自然说完的时间，长句可拆到相邻镜头。
+- 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，给每句留足自然说完的时间。
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：

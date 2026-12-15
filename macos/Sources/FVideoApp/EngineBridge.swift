@@ -46,6 +46,14 @@ final class AppViewModel: ObservableObject {
     @Published var showSettings = false
     @Published var isSavingSettings = false
     @Published var studioSettings: StudioAppSettings = .defaults
+    @Published var creationMode: CreationMode = .template
+    @Published var jadeReference: JadeReference?
+    @Published var jadeReferenceLoading = false
+    @Published var jadeReferenceError = ""
+    @Published var jadeAxes: Set<String> = ["hook", "pace", "conversion"]
+    @Published var jadeGoal = "询价"
+    var jadeRequest: Task<Void, Never>?
+
     @Published var skeletonMode: SkeletonMode = .random
     @Published var skeletonNextIndex = 0
     @Published var showSkeletonManager = false
@@ -168,6 +176,9 @@ final class AppViewModel: ObservableObject {
     // Microkernel production state
     @Published var health = ToolHealth()
     @Published var batches: [BatchRecord] = []
+    @Published private(set) var hasOlderBatches = false
+    @Published private(set) var isLoadingOlderBatches = false
+    private var batchRefreshID = 0
     @Published var currentBatch: BatchRecord?
     @Published var adkStageLog: [ADKStageEvent] = []
     @Published var isRunningADK: Bool = false
@@ -2409,7 +2420,7 @@ final class AppViewModel: ObservableObject {
         return "/usr/bin/python3"
     }
 
-    private static let backendWatchDirs = ["server", "workflows", "transports", "kernel", "plugins"]
+    private static let backendWatchDirs = ["server", "workflows", "transports", "kernel", "plugins", "showroom_copy"]
     private static let backendWatchExts: Set<String> = ["py", "yaml", "yml"]
 
     /// Deterministically compute `YYYY.MM.DD·<sha256[:6]>` matching `server/build_info.py`.
@@ -2977,37 +2988,77 @@ final class AppViewModel: ObservableObject {
 
     // MARK: - Microkernel Batch Production
 
-    func loadBatches() async {
+    func loadBatches(older: Bool = false) async {
+        guard !isLoadingOlderBatches, !older || hasOlderBatches else { return }
+        if older { isLoadingOlderBatches = true }
+        defer { if older { isLoadingOlderBatches = false } }
+        batchRefreshID += 1
+        let refreshID = batchRefreshID
+        let previous = batches
+        let pageSize = 100
+        let lastActive = previous.lastIndex(where: \.isActive) ?? -1
+        var offset = older ? previous.count : 0
+        var loaded: [BatchRecord] = []
+        var seen = Set<String>()
+        var more: Bool?
         do {
-            let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches", query: [URLQueryItem(name: "limit", value: "100")])
-            if let rawBatches = obj["batches"],
-               let bData = try? JSONSerialization.data(withJSONObject: rawBatches),
-               let decoded = try? JSONDecoder().decode([BatchRecord].self, from: bData) {
-                batches = decoded
-                if let currentId = currentBatch?.id, let refreshed = decoded.first(where: { $0.id == currentId }) {
-                    currentBatch = refreshed
-                } else if currentBatch == nil {
-                    currentBatch = decoded.first
+            repeat {
+                let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches", query: [
+                    URLQueryItem(name: "limit", value: String(pageSize)),
+                    URLQueryItem(name: "offset", value: String(offset))
+                ])
+                guard refreshID == batchRefreshID, !Task.isCancelled else { return }
+                guard let raw = obj["batches"] else { throw URLError(.cannotParseResponse) }
+                let data = try JSONSerialization.data(withJSONObject: raw)
+                let page = try JSONDecoder().decode([BatchRecord].self, from: data)
+                let count = loaded.count
+                loaded.append(contentsOf: page.filter { seen.insert($0.id).inserted })
+                offset += page.count
+                more = obj["has_more"] as? Bool
+                // Only follow explicit pagination, and stop if a server ignores offset.
+                guard more == true, loaded.count > count, !older else { break }
+                // /tasks gives all members of one submission the same creation timestamp.
+                // Refresh the active window without repeatedly paging through old history.
+                let sameSubmission = loaded.first?.id != previous.first?.id
+                    && loaded.first?.independentTask == true
+                    && loaded.first?.createdAt == loaded.last?.createdAt
+                if offset > lastActive && !sameSubmission { break }
+            } while true
+
+            // Preserve newer SSE updates and avoid resurrecting jobs deleted during the request.
+            let before = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+            let current = Dictionary(uniqueKeysWithValues: batches.map { ($0.id, $0) })
+            let fresh: [BatchRecord] = loaded.compactMap { record in
+                current[record.id] == before[record.id] ? record : current[record.id]
+            }
+            if older {
+                let additions = fresh.filter { current[$0.id] == nil }
+                batches.append(contentsOf: additions)
+                hasOlderBatches = more == true && !additions.isEmpty
+                return
+            }
+            let inserted = batches.filter { before[$0.id] == nil && !seen.contains($0.id) }
+            let retained = more == false ? [] : batches.filter { before[$0.id] != nil && !seen.contains($0.id) }
+            let decoded = inserted + fresh + retained
+            if batches != decoded { batches = decoded }
+            hasOlderBatches = more == true && (retained.isEmpty || hasOlderBatches)
+            if let currentId = currentBatch?.id, let refreshed = decoded.first(where: { $0.id == currentId }) {
+                currentBatch = refreshed
+            } else if currentBatch == nil {
+                currentBatch = decoded.first
+            }
+            // Re-attach the live monitor when reopening the app.
+            if let rb = decoded.first(where: { $0.independentTask != true && $0.isActive }) {
+                if activeRunId != rb.id {
+                    isRunningADK = true
+                    if currentBatch == nil || currentBatch?.id == rb.id { currentBatch = rb }
+                    monitorActiveRun(rb.id)
                 }
-                // Re-attach UI live monitor automatically if a background task is still running after reopening App
-                let activeStates: Set<String> = ["RUNNING", "QUEUED", "POLLING"]
-                let runningBatch = decoded.first(where: {
-                    $0.independentTask != true && (activeStates.contains($0.runStatus ?? "") || $0.status == "running")
-                })
-                if let rb = runningBatch {
-                    if activeRunId != rb.id {
-                        isRunningADK = true
-                        if currentBatch == nil || currentBatch?.id == rb.id {
-                            currentBatch = rb
-                        }
-                        monitorActiveRun(rb.id)
-                    }
-                } else if activeRunId == nil {
-                    isRunningADK = false
-                }
+            } else if activeRunId == nil {
+                isRunningADK = false
             }
         } catch {
-            // Keep existing batches on transient error
+            if older { showNotice("加载更早的任务失败：\(error.localizedDescription)", isError: true) }
         }
     }
 
@@ -3097,7 +3148,7 @@ final class AppViewModel: ObservableObject {
 
         persistSeparatedModelSelections(writeRunConfig: true)
         let currentStartIdx = wardrobeNextIndex
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "references": refsMap,
             "protagonist_wardrobe": wardrobePayload,
             "wardrobe_mode": wardrobeMode.rawValue,
@@ -3124,6 +3175,20 @@ final class AppViewModel: ObservableObject {
             "normalize_loudness": normalizeLoudness,
             "plan_only": true
         ]
+
+        if creationMode == .remix {
+            guard canCreateJadeTasks, let reference = jadeReference else {
+                showNotice("请先选一条已拆解的爆款参考片。", isError: true)
+                return
+            }
+            do {
+                let pinned = try reference.writingSettings(axes: jadeAxes, goal: jadeGoal)
+                body.merge(pinned) { _, selected in selected }
+            } catch {
+                showNotice(error.localizedDescription, isError: true)
+                return
+            }
+        }
 
         let rotationCount = wardrobeRotation.count
         if wardrobeMode == .sequential && rotationCount > 1 {
@@ -3480,41 +3545,48 @@ final class AppViewModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([target])
     }
 
-    func regenerateJobWithSkeleton(jobId: String, skeletonId: String? = nil, onlyStage2: Bool = false) {
-        guard !regeneratingCopyJobIds.contains(jobId), !isCurrentBatchRunning, let batch = currentBatch,
-              let job = batch.jobs.first(where: { $0.id == jobId }), job.status != "done" else { return }
+    private func applyJobResponse(_ response: [String: Any], runId: String, jobId: String) throws {
+        guard response["ok"] as? Bool == true, let raw = response["batch"], !(raw is NSNull) else {
+            throw URLError(.cannotParseResponse)
+        }
+        let data = try JSONSerialization.data(withJSONObject: raw)
+        let batch = try JSONDecoder().decode(BatchRecord.self, from: data)
+        guard batch.id == runId, batch.jobs.contains(where: { $0.id == jobId }) else {
+            throw URLError(.badServerResponse)
+        }
+        upsertBatch(batch)
+        if currentBatch?.id == runId { currentBatch = batch }
+    }
+
+    func regenerateJobWithSkeleton(
+        runId: String, job: BatchJob, skeletonId: String? = nil, onlyStage2: Bool = false
+    ) async -> Bool {
+        let jobId = job.id
+        guard !regeneratingCopyJobIds.contains(jobId), !savingJobIds.contains(jobId),
+              let batch = batches.first(where: { $0.id == runId }), !batch.isActive,
+              let saved = batch.jobs.first(where: { $0.id == jobId }), saved.status != "done" else { return false }
         var body: [String: Any] = ["only_stage2": onlyStage2]
         if let skeletonId { body["skeleton_id"] = skeletonId }
         if onlyStage2 {
             body["title"] = job.title
             body["copywriting"] = job.copywriting
-            let saved = batches.first(where: { $0.id == batch.id })?.jobs.first(where: { $0.id == job.id })
-            if let duration = job.duration, duration != saved?.duration { body["duration"] = duration }
+            if let duration = job.duration, duration != saved.duration { body["duration"] = duration }
         }
         regeneratingCopyJobIds.insert(jobId)
+        defer { regeneratingCopyJobIds.remove(jobId) }
         showNotice(onlyStage2 ? "正在依口播定稿重出分镜…" : "正在按骨架重写口播及分镜…", isError: false)
-        Task {
-            defer { regeneratingCopyJobIds.remove(jobId) }
-            do {
-                let raw = try await apiRequest(
-                    method: "POST", path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/regenerate-copy",
-                    body: body, timeout: 900
-                )
-                if let record = raw["batch"],
-                   let data = try? JSONSerialization.data(withJSONObject: record),
-                   let updated = try? JSONDecoder().decode(BatchRecord.self, from: data) {
-                    if currentBatch?.id == batch.id, let returned = updated.jobs.first(where: { $0.id == jobId }),
-                       var current = currentBatch, let index = current.jobs.firstIndex(where: { $0.id == jobId }) {
-                        current.jobs[index] = returned
-                        currentBatch = current
-                        expandedJobIds.insert(jobId)
-                    }
-                    upsertBatch(updated)
-                }
-                showNotice(onlyStage2 ? "分镜已更新" : "新口播与分镜已就绪", isError: false)
-            } catch {
-                showNotice("重出失败：\(error.localizedDescription)", isError: true)
-            }
+        do {
+            let response = try await apiRequest(
+                method: "POST", path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/regenerate-copy",
+                body: body, timeout: 900
+            )
+            try applyJobResponse(response, runId: runId, jobId: jobId)
+            expandedJobIds.insert(jobId)
+            showNotice(onlyStage2 ? "分镜已更新" : "新口播与分镜已就绪", isError: false)
+            return true
+        } catch {
+            showNotice("重出失败：\(error.localizedDescription)", isError: true)
+            return false
         }
     }
 
@@ -3576,7 +3648,7 @@ final class AppViewModel: ObservableObject {
         syncPrompt: Bool = false,
         syncMode: String = "inplace"
     ) async -> Bool {
-        guard !savingJobIds.contains(job.id) else { return false }
+        guard !savingJobIds.contains(job.id), !regeneratingCopyJobIds.contains(job.id) else { return false }
         savingJobIds.insert(job.id)
         defer { savingJobIds.remove(job.id) }
         var body: [String: Any] = [
@@ -3606,14 +3678,11 @@ final class AppViewModel: ObservableObject {
                 body: body,
                 timeout: (syncPrompt && syncMode == "rewrite") ? 300 : 60
             )
-            if let rawBatch = obj["batch"],
-               !(rawBatch is NSNull),
-               let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
-               let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData) {
-                upsertBatch(decoded)
-                if currentBatch?.id == decoded.id {
-                    currentBatch = decoded
-                }
+            try applyJobResponse(obj, runId: runId, jobId: job.id)
+            if let saved = obj["job"] as? [String: Any], saved["copy_review_pending"] as? Bool == true {
+                let reason = saved["quality_notes"] as? String ?? "请检查口播与分镜"
+                showNotice("草稿已保存，\(reason)", isError: true)
+                return true
             }
             let promptSynced = (obj["prompt_synced"] as? Bool) ?? false
             let syncModeUsed = (obj["sync_mode_used"] as? String) ?? ""
@@ -4408,7 +4477,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func canSubmitSingleVideo(_ job: BatchJob, in batch: BatchRecord) -> Bool {
-        guard !isPostEditing, !regeneratingCopyJobIds.contains(job.id),
+        guard !isPostEditing, !regeneratingCopyJobIds.contains(job.id), !savingJobIds.contains(job.id),
               !submittingVideoJobIds.contains(job.id) else { return false }
         if canJoinVideoQueue(batch) {
             return job.canProduceEarlyVideo || (job.canProduceVideo && job.status != "pending")

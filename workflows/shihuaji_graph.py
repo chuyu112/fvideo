@@ -42,6 +42,7 @@ from workflows.shihuaji import (
     format_stage_timings,
     narrative_job_id,
     plan_narrative_batch,
+    ready_copy_issues,
 )
 from workflows.shihuaji_assets import (
     DEFAULT_LLM_MODEL,
@@ -53,6 +54,7 @@ from workflows.shihuaji_assets import (
     build_fallback_sop_items,
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
+    ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
     huahua_speaker_issue,
@@ -62,7 +64,7 @@ from workflows.shihuaji_assets import (
     normalize_wardrobe_mode,
     resolve_llm_route,
     select_wardrobe_outfits,
-    showroom_fact_issue,
+    spoken_issue,
     sync_prompt_duration_spec,
     validate_sop_item,
 )
@@ -244,9 +246,14 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     ratio,
                     auto_duration=auto_duration,
                     min_duration=min_dur,
+                    variant_start=int(ctx.state.get("task_variant") or 1),
+                    role_mode=ctx.state.get("task_role_mode") or "visitor",
                 )
                 return profile.name, items, f"拾花集 2.1 SOP 离线确定性模板通过（共 {len(items)} 条差异化脚本）"
 
+            prior_failure = ctx.state.get("single_stage_error")
+            if prior_failure:
+                raise RuntimeError(prior_failure)
             variant_chunks = [
                 list(range(start, min(start + MAX_VARIANTS_PER_LLM_CALL, variants + 1)))
                 for start in range(1, variants + 1, MAX_VARIANTS_PER_LLM_CALL)
@@ -332,16 +339,15 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             else:
                                 item_dur = max_dur_cap
                             it["duration"] = item_dur
-                            it["video_prompt"] = sync_prompt_duration_spec(
-                                str(it.get("video_prompt") or ""),
-                                item_dur,
+                            it["video_prompt"] = ensure_mandarin_voice(
+                                sync_prompt_duration_spec(str(it.get("video_prompt") or ""), item_dur), profile,
                             )
                         chunk_items = items[: len(chunk_variants)]
 
                         issues: list[str] = []
-                        if len(chunk_items) < len(chunk_variants):
+                        if len(items) != len(chunk_variants):
                             issues.append(
-                                f"仅返回 {len(chunk_items)} 条，必须输出 {len(chunk_variants)} 条"
+                                f"返回 {len(items)} 条，必须输出 {len(chunk_variants)} 条"
                                 f"独立版本（variant={chunk_variants}）"
                             )
                         for it in chunk_items:
@@ -380,9 +386,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             detail={"message": f"【{profile.name}】{progress_tag}FMcore SOP 门控触发精修：{feedback}"},
                         )
 
-                for item in chunk_items:
-                    if fact_issue := showroom_fact_issue(item, profile):
-                        raise RuntimeError(f"【{profile.name}】第 {item['variant']} 条文案需人工修订。{fact_issue}")
+                if issues:
+                    message = f"【{profile.name}】{progress_tag}两轮文案质检未通过：{feedback}"
+                    ctx.state["single_stage_error"] = message
+                    raise RuntimeError(message)
                 return chunk_items, chunk_note
 
             chunk_results = await asyncio.gather(
@@ -482,7 +489,9 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         "error": draft_err,
                         "gate_check": None,
                         "adk_stage": "failed" if is_draft_failed else "assembled",
-                        "quality_notes": " · ".join(filter(None, (qnote, item.get("market_fit_note")))),
+                        "quality_notes": draft_err if is_draft_failed else " · ".join(
+                            filter(None, (qnote, item.get("market_fit_note")))
+                        ),
                         "outfit_id": None,
                         "outfit_name": None,
                         "outfit_path": None,
@@ -629,6 +638,20 @@ def build_shihuaji_graph() -> WorkflowGraph:
         checkpoint: Callable[[], Awaitable[None]],
         sem: asyncio.Semaphore,
     ) -> None:
+        # Old drafts and resumed runs may bypass Studio. Reject contradictory speech
+        # before uploads, even when another job in the project has a checkpoint.
+        valid_jobs = []
+        for job in jobs:
+            if job.get("status") != "done":
+                profile = get_region_profile(job["region"])
+                if issue := spoken_issue(job, profile):
+                    job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
+                    continue
+                job["video_prompt"] = ensure_mandarin_voice(str(job.get("video_prompt") or ""), profile)
+            valid_jobs.append(job)
+        if len(valid_jobs) != len(jobs):
+            await checkpoint()
+        jobs = valid_jobs
         if not jobs:
             return
 
@@ -993,10 +1016,16 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 has_cloud_ckpt = video_platform == "libtv" and bool(
                     find_libtv_checkpoints(shared_work_dir, project_id=project_id, model_id=model_id)
                 )
-                if not has_cloud_ckpt and (issue := huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)):
-                    job.update(status="failed", error=issue, detail="请先更新花花独播提示词")
-                    await checkpoint()
-                    return
+                if not has_cloud_ckpt:
+                    if job.get("skeleton_id") or job.get("copy_review_pending"):
+                        issues = ready_copy_issues(job)
+                    else:
+                        issue = huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)
+                        issues = [issue] if issue else []
+                    if issues:
+                        job.update(status="failed", error="；".join(issues), detail="请先更新口播与分镜")
+                        await checkpoint()
+                        return
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (
@@ -1015,32 +1044,35 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     detail={"job": dict(job)},
                 )
                 try:
+                    video_payload = {
+                        "project_id": project_id,
+                        "node_name": f"FVideo-{safe_region}-{job_fp[:6]}",
+                        "model_id": model_id,
+                        "prompt": final_prompt,
+                        "resolution": resolution,
+                        "ratio": ratio,
+                        "duration": job_duration,
+                        "ref_node_keys": ref_keys,
+                        "output_path": str(out_mp4),
+                        "work_dir": str(shared_work_dir),
+                        "enable_sound": enable_sound,
+                        "count": count,
+                        "enable_portrait_check": enable_portrait_check,
+                        "checkpoint_key": job_fp,
+                        "job_id": str(job.get("id") or ""),
+                        "single_job_work_dir": bool(ctx.state.get("task_index")),
+                        "existing_node_id": (
+                            job.get("node_id") or "" if job.get("node_fp") == job_fp else ""
+                        ),
+                    }
                     vid_res = await ctx.executor.execute(
                         CapabilityRequest(
                             capability=CapabilityType.VIDEO_GENERATE,
                             run_id=ctx.run_id,
                             node_name=f"video_{job['id']}",
-                            payload={
-                                "project_id": project_id,
-                                "node_name": f"FVideo-{safe_region}-{job_fp[:6]}",
-                                "model_id": model_id,
-                                "prompt": final_prompt,
-                                "resolution": resolution,
-                                "ratio": ratio,
-                                "duration": job_duration,
-                                "ref_node_keys": ref_keys,
-                                "output_path": str(out_mp4),
-                                "work_dir": str(shared_work_dir),
-                                "enable_sound": enable_sound,
-                                "count": count,
-                                "enable_portrait_check": enable_portrait_check,
-                                "checkpoint_key": job_fp,
-                                "job_id": str(job.get("id") or ""),
-                                "single_job_work_dir": bool(ctx.state.get("task_index")),
-                                "existing_node_id": (
-                                    job.get("node_id") or "" if job.get("node_fp") == job_fp else ""
-                                ),
-                            },
+                            payload=video_payload,
+                            # A queue row ID is bookkeeping, not a generation parameter.
+                            cache_key_payload={k: v for k, v in video_payload.items() if k != "job_id"},
                             input_files=ref_files,
                             preferred_provider=video_provider,
                             allow_fallback=False,

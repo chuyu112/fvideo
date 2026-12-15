@@ -211,6 +211,10 @@ class StateStore:
             row = await cur.fetchone()
         if not row:
             return None
+        return self._decode_run(row)
+
+    @staticmethod
+    def _decode_run(row: aiosqlite.Row) -> dict[str, Any]:
         return {
             "run_id": row["run_id"],
             "workflow": row["workflow"],
@@ -223,6 +227,22 @@ class StateStore:
             "last_heartbeat": row["last_heartbeat"],
             "updated_at": row["updated_at"],
         }
+
+    async def workflow_page(
+        self, workflow: str, *, limit: int, offset: int = 0, hidden_flag: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Page visible records in stable creation order, irrespective of progress updates."""
+        async with self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            cur = await db.execute(
+                """
+                SELECT * FROM runs WHERE workflow = ?
+                AND COALESCE(json_extract(state_json, ?), 0) = 0
+                ORDER BY created_at DESC, run_id DESC LIMIT ? OFFSET ?
+                """,
+                (workflow, f"$.{hidden_flag}" if hidden_flag else None, limit, offset),
+            )
+            return [self._decode_run(row) for row in await cur.fetchall()]
 
     async def update_run(
         self,

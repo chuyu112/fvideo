@@ -20,6 +20,7 @@ BACKEND_WATCH_DIRS: tuple[str, ...] = (
     "transports",
     "kernel",
     "plugins",
+    "showroom_copy",
 )
 BACKEND_WATCH_EXTS: frozenset[str] = frozenset({".py", ".yaml", ".yml"})
 
