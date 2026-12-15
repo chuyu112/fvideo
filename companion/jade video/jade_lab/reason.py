@@ -72,7 +72,10 @@ RULES="""你是短视频投放复盘和编导。只做文本与附图推理，�
 # Load the same self-contained rules as Studio without importing either app's showroom_copy package.
 _studio_rules = ROOT.parent / "fvideo" / "showroom_copy" / "wording.py"
 _wording = run_path(str(_studio_rules if _studio_rules.is_file() else ROOT / "showroom_copy" / "wording.py"))
-WRITE = _wording["OPENING_LINE_RULE"] + _wording.get("TAIWAN_VOICE_RULE", "") + """
+_front = _wording.get("STOREFRONT_SPACE", "")
+WRITE = _wording["OPENING_LINE_RULE"] + _wording.get("TAIWAN_VOICE_RULE", "") + (
+    f"新稿若拍门头，{_front}室内开场不加门头，外景不用展厅图或货品图。" if _front else ""
+) + """
 首镜 speech 一次说完首句，前三秒可在 visual 里切换画面，话音不断。首句交代观众的具体选择或困惑，让后面的实物演示给出答案。只约束新稿，不改写原片记录。
 若主参考片用街区、建筑、行人或寻店悬念开场，保留这一作用。前3–5秒用街头新闻的纪实感拍当地人通勤、逛街等日常，首句把地区、生活动作和选货反差连成一句，前三秒点出看点，再切展厅用实物回答。提及地点时画面要一致。地标不代表店址，不编造新闻、活动或人气。地区不明时按真实画面写，不猜地名。原片直接看货时保留实物开场。
 draft 是新的可拍摄成品。title 为新选题。reference 写明借鉴的具体编号与保留或转换的机制。direction 写明该条的空间、光线、造型与实物连续性、声音、摄影主线。test 给出可直接读出的 B 版首句或替代镜头，明确只改变一项，以及如何同时用3秒留存与每千次播放有效评论/询价/到店之一判优，禁止预测数值。shots 是顺序镜头，每镜 visual 写可执行景别、具体物件、人物动作、机位或光线、口型或旁白，约25到50字。speech 是纯台词，按顺序拼接就是完整口播，带自然标点，不要标签或引号包裹。不要在文字里写时码，程序自动按字数分配，另留无台词收尾。每镜都要有台词。8秒内给第一份实物证据，中间要有递进、有具体判断依据。口语顺畅，不要一排排短促的碎词，避免批量套用同一句式。"""

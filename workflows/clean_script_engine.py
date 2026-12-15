@@ -17,7 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
-from showroom_copy.wording import OPENING_LINE_RULE, SHOWROOM_WORDING, TAIWAN_VOICE_RULE, wording_issue
+from showroom_copy.wording import (
+    OPENING_LINE_RULE,
+    SHOWROOM_WORDING,
+    STOREFRONT_SPACE,
+    TAIWAN_VOICE_RULE,
+    wording_issue,
+)
 
 DEFAULT_HOST_SHARE_TENTHS = 5
 _REF200_DIR = Path(__file__).resolve().parent.parent / "assets_library" / "product_showcase_reference_200"
@@ -505,7 +511,7 @@ OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
         "id": "storefront_direct",
         "name": "花花直接迎镜开口·背后是门头",
-        "guide": "开场 0–3 秒花花直接迎镜开口说话，背后是拾花集珠宝门头实景。",
+        "guide": "花花在门头外空手迎镜开口，背景只见外立面和招牌。硬切到展厅内再拍选货，首句连贯说完。",
     },
 )
 
@@ -554,7 +560,7 @@ _REFERENCE_OPENING = (
 _LOCAL_SCENE = (
     "地域开场前3–5秒拍当地生活，像街头新闻的现场观察。选一处当地人熟悉的地标作背景，"
     "近处拍当地人通勤、逛市集或相约购物等一个具体动作。首帧起花花画外音连贯说完整句，"
-    "镜内可切画面，用动作或物件接到展厅看货。口播提到的商圈、街区或地标必须与实景一致，不擅自加地名。"
+    "用动作或物件匹配剪辑，硬切到展厅内看货。口播提到的商圈、街区或地标必须与实景一致，不擅自加地名。"
     "不要空拍风景拖满时长，不虚构新闻、客流或排队。"
 )
 
@@ -1093,8 +1099,8 @@ def build_clean_stage2_prompt(
 
     base_img_labels = ["花花（严格锁定长相、发型、穿搭与饰品）", "展厅"] if is_three_ref else [
         "花花（严格锁定长相、发型、穿搭与饰品）",
-        "门头",
-        "展厅",
+        "门头（仅用外立面，室内不使用）",
+        "展厅（仅室内机位）",
     ]
     ref_parts = [f"@图片{i}={lbl}" for i, lbl in enumerate(base_img_labels, start=1)]
     lobby_tag = "@图片2" if is_three_ref else "@图片3"
@@ -1125,14 +1131,27 @@ def build_clean_stage2_prompt(
     opening_id = chosen_opening.get("id", "")
     opening_name = _template_guidance(chosen_opening.get("name", "当地街景地标"))
     if opening_id == "showroom_crowd":
-        opening_line = f"开场画面骨架【{opening_name}】：0–3 秒直接进{lobby_tag}展厅热闹人气实景，大厅众多本地素人买家在展柜前安静挑翡翠，切 @图片1 花花单人近景开口。"
+        opening_line = (
+            f"开场画面骨架【{opening_name}】：首帧机位已在{lobby_tag}展厅内部，背景只见室内。"
+            "0–3 秒拍大厅本地素人买家在展柜前安静挑翡翠，切 @图片1 花花单人近景开口。"
+        )
     elif opening_id == "storefront_direct":
-        sf_ref = f"{storefront_tag}门头" if storefront_tag else f"{lobby_tag}展厅门头入口"
-        opening_line = f"开场画面骨架【{opening_name}】：0–3 秒 @图片1 花花直接迎镜开口说话，背后是{sf_ref}实景。"
+        facade = (
+            f"背景只取{storefront_tag}的门楣和招牌，门前通道留空。"
+            if storefront_tag else "未绑定门头图，取花花近景，背景仅为虚化的建筑外墙，不虚构招牌。"
+        )
+        opening_line = (
+            f"开场画面骨架【{opening_name}】：0–3 秒 @图片1 花花在门外空手迎镜开口，{facade}"
+            f"约第3秒明确写出硬切到{lobby_tag}展厅内部的新机位。"
+            "首句若未说完，切后仍拍花花迎镜说完，声音连续，整句仍只写一行。"
+        )
     elif theme_id == "showroom" and duration > 8:
         opening_line = f"开场画面骨架【{opening_name}】：{_LOCAL_SCENE}"
     else:
-        opening_line = f"开场画面骨架【{opening_name}】：0–3 秒先拍{profile.name}当地真实街景与代表性地标实景，随即自然切入{lobby_tag}展厅与 @图片1 花花出镜。"
+        opening_line = (
+            f"开场画面骨架【{opening_name}】：0–3 秒先拍{profile.name}当地真实街景与代表性地标实景，"
+            f"随即硬切到{lobby_tag}展厅内与 @图片1 花花出镜。"
+        )
 
     if profile.id == "hk":
         voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（廣東話）自然演绎全部口播。"
@@ -1187,11 +1206,18 @@ def build_clean_stage2_prompt(
     template_visual_lines: list[str] = []
     if visual_bp.get("shotFormula") and sk_meta.get("dialogueMode") != "dual_rich_lady":
         shots = str(visual_bp["shotFormula"]).split("→")
-        if theme_id == "showroom" and duration > 8 and opening_id == "street_landmark" and len(shots) > 1:
-            shots = shots[1:]  # The template's old first shot may say to start inside.
-        formula = " → ".join(_template_guidance(shot) for shot in shots)
-        name = _template_guidance(sk_meta.get("name") or "")
-        template_visual_lines.append(f"- 模板配套镜头公式（{sk_meta.get('id', '')}·{name}）：{formula}")
+        if (
+            opening_id == "storefront_direct"
+            or (opening_id == "showroom_crowd" and re.search(r"[门門]|街景", shots[0]))
+            or (theme_id == "showroom" and duration > 8 and opening_id == "street_landmark" and len(shots) > 1)
+        ):
+            # Never ask for a second, incompatible scene at the same opening time.
+            shots = shots[1:]
+        if shots:
+            formula = " → ".join(_template_guidance(shot) for shot in shots)
+            name = _template_guidance(sk_meta.get("name") or "")
+            scope = "切入室内后，" if opening_id == "storefront_direct" else ""
+            template_visual_lines.append(f"- {scope}模板配套镜头公式（{sk_meta.get('id', '')}·{name}）：{formula}")
     if visual_bp.get("productFocus"):
         template_visual_lines.append(f"- 模板货品展示重点：{_template_guidance(visual_bp['productFocus'])}")
     template_visual_block = ("\n" + "\n".join(template_visual_lines)) if template_visual_lines else ""
@@ -1218,6 +1244,7 @@ def build_clean_stage2_prompt(
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
     # A market's styling guide is not evidence of a store address.
     region_rules = re.sub(r"(锁定场地氛围\*\*：)坐落于[^，。\n]*?的", r"\1", region_rules)
+    region_rules = region_rules.replace("平滑切入", "硬切到")
     region_block = f"\n【{profile.name}万事通 · 当地画面与地标规则】\n{region_rules}\n" if region_rules else ""
     target_model = "".join(c for c in (model_id or model_name).lower() if c.isalnum())
     timed_shots = any(model in target_model for model in ("seedance25", "magi2", "happywan", "wan30"))
@@ -1252,6 +1279,9 @@ def build_clean_stage2_prompt(
 
 【画面与场景编排】
 - {opening_line}
+- 如果分镜涉及门头，{STOREFRONT_SPACE}不跟拍穿门，不在门口透拍展厅或把室内布景延伸到门外。
+- 街景和门头镜头不用{lobby_tag}展厅图或货品图。陈列和互动只在室内拍。素材按需使用，室内开场不加门头。
+- 全片概述和逐镜画面都要分清内外景，优先于模板和参考片的运镜安排。
 - {scene_guide}
 - {interaction_line}{template_visual_block}
 - {showcase_guide}

@@ -5,6 +5,79 @@ from types import SimpleNamespace
 import pytest
 
 from workflows import shihuaji
+from workflows import shihuaji_assets as assets
+from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
+
+
+@pytest.mark.parametrize("with_front", [True, False])
+def test_storefront_replaces_incompatible_template_opening(with_front):
+    formula = "0–3s 展厅内行家与本地客人认真端详满盘好料 → 3–14s 花花从黑绒托盘挑起高冰手镯"
+    skeleton = {"visualBlueprint": {"shotFormula": formula}}
+
+    def build(opening):
+        return assets.build_stage2_storyboard_prompt(
+            profile=assets.get_region_profile("sg"), skeleton=skeleton, model_name="Wan 3.0",
+            ratio="9:16", is_three_ref=not with_front, showcase_refs=[{"title": "翡翠手镯"}],
+            opening_shot=opening, model_id="wan30",
+            item={"duration": 20, "guest_copy": "看颜色", "pivot_line": "再试戴", "spokesperson_copy": "合适"},
+        )
+
+    prompt = build(OPENING_SHOT_SKELETONS[2])
+    lobby = "@图片3" if with_front else "@图片2"
+    assert "满盘好料" not in prompt and "切入室内后" in prompt and "黑绒托盘" in prompt
+    assert "空手迎镜" in prompt and f"硬切到{lobby}展厅内部" in prompt
+    assert "平滑切入" not in prompt and "展厅门头入口" not in prompt
+    assert ("未绑定门头图" in prompt) != with_front
+    assert skeleton["visualBlueprint"]["shotFormula"] == formula
+    skeleton["visualBlueprint"]["shotFormula"] = "第一视角推门进入满厅翡翠展柜 → 试戴一只手镯"
+    indoor = build(OPENING_SHOT_SKELETONS[1])
+    assert "第一视角推门" not in indoor and f"首帧机位已在{lobby}展厅内部" in indoor
+    assert "试戴一只手镯" in indoor
+
+
+@pytest.mark.parametrize("visual", [
+    "花花站在门头前，入口深处客人端详满盘翡翠，3秒后从黑绒托盘拿镯子。",
+    "背后是门头实景，随后她在入口旁移向迎宾工作台递出吊坠。",
+    "前3秒门头清晰可辨，随后她把一只厚镯稳托在胸前，整句在同一镜内说完。",
+    "花花站在門頭外親切迎鏡，身旁是珠寶櫃檯。",
+    "店外的人行道摆满玻璃展柜。",
+    "从 @圖片2 推门走进 @圖片3，入口纵深带出展柜。",
+    "从 @图片2 缓推，同一画面出现 @图片3。",
+    "从 @图片3 看满柜翡翠，背景还要带到 @图片2。",
+])
+def test_reject_same_picture_showroom_and_facade(visual):
+    prompt = f"@图片2=门头，@图片3=展厅\n【逐镜分镜】\n镜头 1：{visual}\n花花画外音：「看这里」"
+    issue = assets.showroom_fact_issue({"video_prompt": prompt}, assets.get_region_profile("sg"))
+    assert "镜头 1" in issue and "硬切" in issue
+
+
+@pytest.mark.parametrize(("picture", "facade"), [
+    ("门头外花花佩戴原有项链，门外没有展柜、工作台。3秒硬切到 @图片3 拍展柜。", True),
+    ("门头前迎镜，切入展厅后才能看到托盘和试戴。", True),
+    ("短切 @圖片2 門頭，接回展廳全景，順勢跟拍花花沿展櫃挑翡翠。", True),
+    ("门外只拍花花，禁止摆放展柜、货盘。", True),
+    ("直接在展厅内从展柜侧拍，背景不出现门头。", False),
+    ("@图片3 展厅内客人在柜台前挑货。", False),
+    ("街头观察上班人群，硬切到 @图片3 展厅内，近拍托盘。", False),
+])
+def test_only_check_visible_scenes_not_dialogue_or_bindings(picture, facade):
+    copy = "台湾姐姐在门头前问我展柜里那只翡翠手镯究竟值不值得试戴？"
+    prompt = (f"@图片2=门头，@图片3=展厅，@图片4=货盘\n【逐镜分镜】\n镜头 1：{picture}\n"
+              f"花花画外音：「{copy}」\n镜头 2：展柜旁花花微笑。\n无台词")
+    assert not assets.storefront_scene_issue(prompt)
+    guarded = assets.ensure_storefront_space(prompt)
+    assert (guarded != prompt) == facade
+    assert assets.ensure_storefront_space(guarded) == guarded
+    assert not assets.storefront_scene_issue(guarded)
+    assert not assets.validate_shot_dialogue(guarded, copy, keep_opening=True)
+
+
+def test_old_timed_prompts_and_three_ref_layout():
+    assert assets.storefront_scene_issue("门头外面有展柜")
+    assert not assets.storefront_scene_issue("0–3秒｜花花在門頭前開口。3–6秒切入展廳，拿起貨盤。")
+    assert not assets.storefront_scene_issue("@图片2=展厅，@图片3=货盘\n镜头 1：@图片2 陈列 @图片3，顾客挑货。")
+    issue = assets.storefront_scene_issue("参考绑定：@图片2=门头\n0.0–5.8 秒｜门头前展柜上摆着托盘。")
+    assert "镜头 1" in issue
 
 
 @pytest.mark.parametrize("shared,regional", [(False, True), (True, False), (True, True), (False, False)])
@@ -38,7 +111,7 @@ async def test_regional_storefront_numbering(monkeypatch, tmp_path, shared, regi
 
 
 def test_natural_light_does_not_require_a_window():
-    from workflows.clean_script_engine import SHOWROOM_SCENE_ELEMENTS, SHOWROOM_INTERACTION_BEATS
+    from workflows.clean_script_engine import SHOWROOM_INTERACTION_BEATS, SHOWROOM_SCENE_ELEMENTS
 
     for pool in (SHOWROOM_SCENE_ELEMENTS, SHOWROOM_INTERACTION_BEATS):
         assert any("自然光下看底子和通透" in item["name"] for item in pool)

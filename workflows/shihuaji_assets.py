@@ -25,6 +25,7 @@ from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_la
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
+    STOREFRONT_SPACE,
     draft_wording_issue,
     first_sentence,
     opening_issue,
@@ -1442,6 +1443,8 @@ def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | N
         return issue
     if issue := spoken_issue(item, profile):
         return issue
+    if issue := storefront_scene_issue(str(item.get("video_prompt") or "")):
+        return issue
     text = "\n".join(str(item.get(field) or "") for field in ("copywriting", "hook", "title", "video_prompt"))
     location_text = re.sub(r"(?<=\d)[,，](?=\d{3}(?!\d))", "", text)
     if profile.id in {"tw", "th", "hk"} and _GUANGDONG_SHOWROOM.search(location_text):
@@ -1777,6 +1780,7 @@ def build_shihuaji_director_prompt(
 
     ref_section = (
         f"- 4 份锁定参考绑定（@图片1=花花、@图片2=门头、@图片3={showroom_ref}、@音频1=花花纯净干声；请固定写 `@音频1`，绝不写 `@音频1/@音频3` 斜杠混写）"
+        f"\n- 有门头镜头时，{STOREFRONT_SPACE}"
     )
     if auto_duration:
         natural_lo = min(
@@ -3610,7 +3614,7 @@ def complete_stage2_storyboard_voice(
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
-    video_prompt = ensure_mandarin_voice(video_prompt, profile)
+    video_prompt = ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile))
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
         voice_notes.append(_HUAHUA_SPEAKER_LOCK)
@@ -3728,6 +3732,86 @@ _SUPPORTING_MOUTH_OFFSCREEN_RE = re.compile(
     r"(?:仅|僅|只)(?:露出?|拍|保留)(?:配角|[顾顧][问問]|[顾顧]客)?(?:的)?(?:手|背影|肩)|"
     r"(?:配角|[顾顧][问問]|[顾顧]客)不入[镜鏡]"
 )
+
+
+_FACADE = re.compile(r"[门門](?:[头頭]|外|前|廊|口|楣)|店外|外立面")
+_FRONT_REF = re.compile(r"@[图圖]片2(?!\d)[^@，。\n]{0,16}[门門][头頭]")
+_INDOOR_DISPLAY = re.compile(
+    r"展[厅廳](?:[图圖]|全景|[内內]景|[纵縱]深)|(?:展|玻璃|珠[宝寶]|[长長]|[满滿])[柜櫃]|[柜櫃][台臺檯]"
+    r"|(?:工作|迎[宾賓]|展示?|前)[台臺檯]|[陈陳]列[区區]|[试試]戴[区區]"
+    r"|(?:托|[货貨满滿])[盘盤]|[绒絨]托|[挑选選揀看][货貨]|[试試]戴"
+    r"|(?:手持|手托|托起|[递遞]出|拿起|[举舉]起|托[着著])[^，。]{0,12}(?:翡翠|[镯鐲]|吊[坠墜]|耳[饰飾钉釘])"
+    r"|(?:翡翠|[镯鐲]|吊[坠墜])[稳穩轻輕双雙手掌心]{0,3}[托举舉]"
+)
+_SCENE_CUT = re.compile(
+    r"(?:硬|快|跳|短|[转轉])切|切(?:到|至|入|[进進过過]|回|[换換]|[镜鏡]|(?=\s*[@展室柜櫃门門]))"
+    r"|[转轉][场場]至|回到|再接|接[回到入]|回展[柜櫃]|→"
+)
+_NOT_VISIBLE = re.compile(
+    r"(?:[严嚴]禁|禁止|避免|[没沒]有|不(?:出现|出現|露|拍|[带帶]入|使用|[见見]|透拍)|[无無](?=展[柜櫃]))[^，。；\n]*"
+)
+
+
+def _storefront_shots(prompt: str) -> Iterator[tuple[int, str]]:
+    """Only inspect pictures. Reference lists and spoken mentions are not shot directions."""
+    if not _FACADE.search(prompt):
+        return
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    body = prompt[heading.end():] if heading else prompt
+    # The layout with no storefront binds image 2 to the showroom. Never infer a facade from its number alone.
+    if _FRONT_REF.search(prompt[:heading.start()] if heading else prompt):
+        body = re.sub(r"@[图圖]片2(?!\d)", "门头图", body)
+        body = re.sub(r"@[图圖]片3(?!\d)", "展厅图", body)
+    body = _NOT_VISIBLE.sub("", _SHOT_SPEECH_RE.sub("", body))
+    blocks = list(_SHOT_HEADING_RE.finditer(body))
+    if blocks:
+        for i, block in enumerate(blocks):
+            end = blocks[i + 1].start() if i + 1 < len(blocks) else len(body)
+            picture = body[block.start():end]
+            if _FACADE.search(picture):
+                yield i + 1, picture
+    else:
+        # Older Studio drafts use one timed line with optional inline dialogue.
+        index = 0
+        for line in body.splitlines():
+            line = line.lstrip(" \t-*")
+            timing = _STORYBOARD_TIME_HEADING.match(line)
+            if _STORYBOARD_TIME_FIRST.match(line) or timing:
+                index += 1
+                if timing and timing["shot"]:
+                    line = re.sub(r"^[｜|][^）)]*[）)][：:]", "", line[timing.end():].lstrip())
+                picture = re.split(r'[「“"]|逐字口播|[台臺][词詞][：:]', line, maxsplit=1)[0]
+                if _FACADE.search(picture):
+                    yield index, picture
+        if not index and "\n" not in body.strip() and _FACADE.search(body) and not re.search(
+            r"[参參]考|[绑綁]定|@[图圖]片\d+\s*=", prompt
+        ):
+            yield 1, body
+
+
+def storefront_scene_issue(prompt: str) -> str | None:
+    """One uninterrupted spoken line may span a hard cut between exterior and interior."""
+    for index, picture in _storefront_shots(prompt):
+        for scene in _SCENE_CUT.split(picture):
+            if not _FACADE.search(scene):
+                continue
+            for match in _INDOOR_DISPLAY.finditer(scene):
+                if _has_unnegated_term(scene, match.group()):
+                    return (
+                        f"镜头 {index} 把门头和「{match.group()}」写在同一画面。"
+                        "门外只拍外立面和空手迎镜的花花，硬切到展厅内再拍陈列和选货，首句口播保持连贯。"
+                    )
+    return None
+
+
+def ensure_storefront_space(prompt: str) -> str:
+    """Keep the physical separation in the actual render prompt, even if the writer omits it."""
+    if STOREFRONT_SPACE in prompt or not next(_storefront_shots(prompt), None):
+        return prompt
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    header = _DURATION_HEADER_RE.match(prompt)
+    offset = heading.start() if heading else header.end() if header else 0
+    return f"{prompt[:offset]}{STOREFRONT_SPACE}\n\n{prompt[offset:]}"
 
 
 def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:

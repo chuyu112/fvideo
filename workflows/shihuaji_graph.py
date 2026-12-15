@@ -55,6 +55,7 @@ from workflows.shihuaji_assets import (
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
     ensure_mandarin_voice,
+    ensure_storefront_space,
     estimate_copywriting_duration_sec,
     get_region_profile,
     huahua_speaker_issue,
@@ -65,6 +66,7 @@ from workflows.shihuaji_assets import (
     resolve_llm_route,
     select_wardrobe_outfits,
     spoken_issue,
+    storefront_scene_issue,
     sync_prompt_duration_spec,
     validate_sop_item,
 )
@@ -993,9 +995,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
             safe_region = (
                 "".join(ch for ch in str(job["region"]) if ch.isalnum() or "\u4e00" <= ch <= "\u9fff") or "region"
             )
-            fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
-            job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
-            out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
             shared_work_dir = (work_dir if ctx.state.get("task_index") else outputs_dir.parent) / "libtv_work"
             shared_work_dir.mkdir(parents=True, exist_ok=True)
             chunk_hint = (
@@ -1021,11 +1020,18 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         issues = ready_copy_issues(job)
                     else:
                         issue = huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)
+                        issue = issue or storefront_scene_issue(final_prompt)
                         issues = [issue] if issue else []
                     if issues:
                         job.update(status="failed", error="；".join(issues), detail="请先更新口播与分镜")
                         await checkpoint()
                         return
+                    # Guard older and edited drafts too, without changing the identity of a submitted node.
+                    if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
+                        final_prompt = job["video_prompt"] = ensure_storefront_space(final_prompt)
+                fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
+                job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
+                out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
                 job["status"] = "running"
                 job["progress"] = 15
                 job["detail"] = (

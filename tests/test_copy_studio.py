@@ -116,6 +116,40 @@ def test_failed_card_can_retry_and_keep_identity(desktop, failure):
     assert fresh["video_prompt"] and fresh["duration"] == 15
 
 
+def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, monkeypatch):
+    from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
+
+    client, _, provider = desktop
+    monkeypatch.setattr("server.studio_api.assign_opening_shots", lambda n: [OPENING_SHOT_SKELETONS[2]] * n)
+    base = writer(lambda _: _copy({}))
+    bad = "花花站在门头前，入口旁的工作台上摆满手镯。"
+    good = "花花在门头外迎镜开口，3秒硬切到展厅内，顾客在展柜前挑货，配角嘴部在画外。"
+    pictures = iter((bad, good, good))
+
+    async def respond(req):
+        result = await base(req)
+        if req.node_name.startswith("prompt_"):
+            result.data["video_prompt"] = result.data["video_prompt"].replace("展厅纪实", next(pictures), 1)
+        return result
+
+    provider.response_factory = respond
+    [(job, url)] = submit(client, skeleton_pool=["S18"])
+    assert job["status"] == "planned", job.get("error")
+    assert provider.call_count == 3
+    assert "把门头和「工作台」" in provider.calls[-1].payload["prompt"]
+    assert job["video_prompt"].count(assets.STOREFRONT_SPACE) == 1 and good in job["video_prompt"]
+    assert not assets.validate_shot_dialogue(job["video_prompt"], job["copywriting"], keep_opening=True)
+    edited = client.patch(url, json={"video_prompt": job["video_prompt"].replace(good, bad), "sync_prompt": False})
+    assert edited.json()["job"]["copy_review_pending"]
+    submit_bad = client.post(url.split("/jobs/")[0] + "/produce", json={})
+    assert submit_bad.status_code == 422 and "工作台" in submit_bad.json()["detail"]
+    regenerated = client.post(url + "/regenerate-copy", json={"only_stage2": True})
+    assert regenerated.status_code == 200, regenerated.text
+    fixed = regenerated.json()["job"]
+    assert fixed["copywriting"] == job["copywriting"] and good in fixed["video_prompt"]
+    assert not fixed.get("copy_review_pending") and provider.call_count == 4
+
+
 def test_edited_draft_is_reviewed_before_submission(desktop):
     client, _, provider = desktop
     provider.response_factory = writer(lambda _: short_copy())
