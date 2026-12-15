@@ -1069,7 +1069,7 @@ def test_both_roles_can_use_a_showroom_in_every_market(library: dict) -> None:
     assert "拾花集珠宝主理人" in prompt_direct
     assert "主理人和访客都可以介绍当地展厅" in prompt_direct
     assert "曼谷" not in prompt_direct
-    assert "繁體中文" in prompt_direct
+    assert "简体中文" in prompt_direct and "繁體中文" not in prompt_direct
     assert "主理人花花视角" in assets.build_narrative_topic_prompt(
         profile=tw, skeleton=sk_direct, library_meta=library,
         recent_history=[], batch_used_briefs=[],

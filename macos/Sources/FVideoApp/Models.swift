@@ -553,9 +553,9 @@ struct RegionOption: Identifiable, Codable, Hashable {
     }
 
     static let fallbackPresets: [RegionOption] = [
-        RegionOption(id: "tw", name: "台湾", flag: "🏮", scriptType: "繁體中文", currency: "新台幣", toneGuide: "台灣親切自然生活口語", localCues: "台北101/騎樓 · 三百坪展廳", defaultSelected: false),
+        RegionOption(id: "tw", name: "台湾", flag: "🏮", scriptType: "简体中文", currency: "新台币", toneGuide: "台湾亲切自然国语，繁体字幕", localCues: "台北101/骑楼 · 三百坪展厅", defaultSelected: false),
         RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: false),
-        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港幣", toneGuide: "地道香港粵語（廣東話）口播", localCues: "維港/中環 · 幾千呎源頭直發", defaultSelected: false),
+        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "简体中文", currency: "港币", toneGuide: "地道香港粤语（广东话）口播，繁体字幕", localCues: "维港/中环 · 几千呎源头直发", defaultSelected: false),
         RegionOption(id: "my", name: "马来西亚", flag: "🇲🇾", scriptType: "简体中文", currency: "马币", toneGuide: "大马华人热情接地气", localCues: "吉隆坡双峰塔/槟城 · 包清关", defaultSelected: false),
         RegionOption(id: "vn", name: "越南", flag: "🇻🇳", scriptType: "简体中文", currency: "美金锚点", toneGuide: "直击假货痛点强调真货", localCues: "胡志明市/河内 · 权威证书", defaultSelected: false),
         RegionOption(id: "th", name: "泰国", flag: "🇹🇭", scriptType: "简体中文", currency: "泰铢", toneGuide: "温和真诚重护身寓意", localCues: "曼谷暹罗/湄南河 · 观音佛公", defaultSelected: false),
@@ -1211,6 +1211,23 @@ struct GateCheckResult: Codable, Equatable {
     }
 }
 
+enum SubtitleScript {
+    static func defaultScript(for region: String) -> String {
+        let key = region.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
+        let aliases = ["台湾", "台灣", "臺湾", "臺灣", "香港", "taiwan", "hongkong"]
+        if ["tw", "hk", "zhtw", "zhhk"].contains(key) || aliases.contains(where: key.contains) {
+            return "zh_hant"
+        }
+        return key.isEmpty ? "original" : "zh_hans"
+    }
+
+    // Offline fallback for unsaved edits. Saved subtitles use the server's exact wording.
+    static func preview(_ text: String, script: String) -> String {
+        guard !text.isEmpty, script == "zh_hant" || script == "zh_hans" else { return text }
+        return text.applyingTransform(StringTransform("Hans-Hant"), reverse: script == "zh_hans") ?? text
+    }
+}
+
 struct BatchJob: Identifiable, Codable, Equatable {
     let id: String
     let index: Int
@@ -1219,7 +1236,10 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var duration: Int?
     var title: String
     var hook: String
-    var copywriting: String
+    var copywriting: String {
+        didSet { if oldValue != copywriting { subtitleCopywriting = nil } }
+    }
+    var subtitleCopywriting: String?
     var englishCopywriting: String?
     var videoPrompt: String
     var status: String
@@ -1228,6 +1248,11 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var detail: String
     var outputPath: String?
     var outputPaths: [String]?
+    var sourceVideoPaths: [String]?
+    var cleanMasterPath: String?
+    var cleanMasterPaths: [String]?
+    var cleanMasterError: String?
+    var subtitleAssPath: String?
     var subtitleZhPath: String?
     var subtitleEnPath: String?
     var originalOutputPath: String?
@@ -1264,6 +1289,12 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var creditsConditionalDiscount: Double?
     var costCnyConditional: Double?
 
+    var usesTraditionalSubtitles: Bool { SubtitleScript.defaultScript(for: region) == "zh_hant" }
+    var initialSubtitleText: String {
+        guard usesTraditionalSubtitles else { return copywriting }
+        return subtitleCopywriting ?? SubtitleScript.preview(copywriting, script: "zh_hant")
+    }
+
     var conditionalCreditLabel: String? {
         guard ["pending", "running", "done"].contains(status), creditsSource == "estimated",
               creditsDiscountSource != "manual",
@@ -1275,6 +1306,11 @@ struct BatchJob: Identifiable, Codable, Equatable {
     }
 
     var isDrafting: Bool { status == "drafting" }
+    var masterExportWarning: String? {
+        guard let detail = cleanMasterError?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !detail.isEmpty else { return nil }
+        return "1080P 底片未全部生成，原片已保留。\(detail)"
+    }
     var isScored: Bool {
         if seedScored == true { return true }
         if let sp = scoredVideoPath, !sp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
@@ -1290,7 +1326,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var displayStatus: String {
         if copyReviewPending == true && status != "done" { return "文案待复核" }
         switch status {
-        case "done": return cached ? "已命中缓存" : "已完成"
+        case "done":
+            if masterExportWarning != nil { return "底片异常" }
+            return cached ? "已命中缓存" : "已完成"
         case "running": return progress > 0 ? "生视频 \(progress)%" : "生视频中"
         case "pending": return "等待生视频"
         case "drafting":
@@ -1309,10 +1347,16 @@ struct BatchJob: Identifiable, Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, index, region, variant, duration, title, hook, copywriting, status, progress, cached, detail, error
+        case subtitleCopywriting = "subtitle_copywriting"
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
         case outputPaths = "output_paths"
+        case sourceVideoPaths = "source_video_paths"
+        case cleanMasterPath = "clean_master_path"
+        case cleanMasterPaths = "clean_master_paths"
+        case cleanMasterError = "clean_master_error"
+        case subtitleAssPath = "subtitle_ass_path"
         case subtitleZhPath = "subtitle_zh_path"
         case subtitleEnPath = "subtitle_en_path"
         case originalOutputPath = "original_output_path"

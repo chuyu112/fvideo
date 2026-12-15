@@ -45,7 +45,7 @@ from workflows.product_showcase_library import (
 from workflows.wardrobe_quality import load_ratings, rating_for_path, recommendation_weight
 
 SHIHUAJI_SHOWROOM_AREA = "近千平米"
-TAIWAN_COPY_RULE = "台灣版面向全台灣姐姐，正常大白話說話不刻意拗方言，自然輪換留言口令免費發最新畫冊。"
+TAIWAN_COPY_RULE = "台湾版面向全台湾，口播自然亲切，不刻意拗方言，自然轮换留言口令免费发最新画册。"
 # Local-unit labels only. Do not hardcode a ping or square-foot figure; speakers convert 近千平米.
 SHOWROOM_AREA_BY_UNIT = {
     "坪": "",
@@ -130,35 +130,35 @@ PRESET_REGIONS: list[RegionProfile] = [
         id="tw",
         name="台湾",
         flag="🏮",
-        script_type="繁體中文",
-        currency="新台幣（口播自然說「幾千塊 / 幾萬塊台幣」）",
+        script_type="简体中文",
+        currency="新台币（口播自然说「几千块 / 几万块台币」）",
         tone_guide=(
-            "正常通用大白話（繁體中文，不刻意說方言或裝台灣腔，說話爽快直接有帶貨衝擊力）。"
-            "用肯定句把信任說死，不要質疑、不要反問、不要寫問號，絕不把翡翠混稱為玉。"
+            "正常通用大白话（简体中文，不刻意说方言或装台湾腔，说话爽快直接有带货冲击力）。"
+            "用肯定句把信任说死，不要质疑、不要反问、不要写问号，绝不把翡翠混称为玉。"
         ),
-        local_cues="台北/新北/桃園/台中/台南/高雄生活圈。台灣有實體門市與展廳，緬甸翡翠源頭直營、公司在廣東四會專業做翡翠二十年，嫌百貨專櫃差價高。",
+        local_cues="台北/新北/桃园/台中/台南/高雄生活圈。台湾有实体门市与展厅，缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年，嫌百货专柜差价高。",
         default_selected=False,
-        landmarks="台北101晴空或璀璨夜景、信義區豪華商業大道與精品商圈天際線（周邊招牌自然虛化無亂碼）",
+        landmarks="台北101晴空或璀璨夜景、信义区豪华商业大道与精品商圈天际线（周边招牌自然虚化无乱码）",
         area_unit="坪",
-        cities="台北、新北、桃園、台中、台南、高雄、基隆",
+        cities="台北、新北、桃园、台中、台南、高雄、基隆",
         pain_points_and_angle=(
-            "貨源按原版說：全是緬甸源頭、天然真翡翠，產地直營批發價，公司在廣東四會專業做翡翠二十年。"
-            "嫌百貨專櫃中間差價高。【素材池·每條只需挑 1 個核心爽點講透】："
-            "同樣預算能挑到更透的翡翠 / 緬甸源頭直營、廣東四會二十年、自然光實拍 / 幾千塊台幣就能入手天然翡翠。"
-            "不要把原版改成「有沒有處理過，光看水頭哪看得出來」。"
+            "货源按原版说：全是缅甸源头、天然真翡翠，产地直营批发价，公司在广东四会专业做翡翠二十年。"
+            "嫌百货专柜中间差价高。【素材池·每条只需挑 1 个核心爽点讲透】："
+            "同样预算能挑到更透的翡翠 / 缅甸源头直营、广东四会二十年、自然光实拍 / 几千块台币就能入手天然翡翠。"
+            "不要把原版改成「有没有处理过，光看水头哪看得出来」。"
         ),
-        cta_style="底下留言「畫冊」，我發給你。",
+        cta_style="底下留言「画册」，我发给你。",
         region_markers=(
             "台湾", "台灣", "台北", "臺北", "新北", "桃园", "桃園", "台中", "臺中",
             "台南", "臺南", "高雄", "基隆", "台币", "台幣", "宝岛", "寶島",
         ),
         is_overseas_direct_ship=False,
-        showroom_location="台灣",
+        showroom_location="台湾",
         showroom_scale_note="展厅近千平米。台湾口播不要写死坪数；确需提面积时把近千平米换算成坪来说。",
-        dialogue_language="正常通用普通話自然口播（不刻意裝台灣腔或方言，100% 保留花花本人清晰普通話原聲），配繁體中文字幕（可選繁英雙語）",
-        hairstyle_guide="溫婉精緻自然微捲長髮、俐落低盤髮或質感鎖骨髮，偏日台系柔和光澤層次與自然黑棕髮色，端莊講究不邋遢",
-        wardrobe_guide="台系亞熱帶輕奢、低調貴氣、務實穩重的高端珠寶客群穿搭（輕薄高檔面料為主）：剪裁俐落的重磅桑蠶絲襯衫配高腰垂感西裝褲、收腰醋酸/真絲連衣裙、細膩冰絲/精紡薄針織開衫、精緻小香風薄款外套或真絲提花輕新中式，搭配精緻耳飾、小號皮質手袋與低跟鞋/樂福鞋（男士為高支棉商務襯衫或精紡針織 POLO 衫配西褲）；嚴禁寬鬆皺感棉麻/亞麻家居服、睡衣感套裝與平底拖鞋，杜絕厚重冬裝",
-        street_and_scenes="台北信義區 101 豪華商業大道、敦南/仁愛頂級精品商圈、現代高端百貨與甲級商廈大堂、開闊大氣的豪華旗艦展廳與私享珠寶會所（嚴禁老舊小巷與窄騎樓）",
+        dialogue_language="正常通用普通话自然口播（不刻意装台湾腔或方言，100% 保留花花本人清晰普通话原声），口播文案和整份视频提示词用简体字",
+        hairstyle_guide="温婉精致自然微卷长发、俐落低盘发或质感锁骨发，偏日台系柔和光泽层次与自然黑棕发色，端庄讲究不邋遢",
+        wardrobe_guide="台系亚热带轻奢、低调贵气、务实稳重的高端珠宝客群穿搭（轻薄高档面料为主）：剪裁俐落的重磅桑蚕丝衬衫配高腰垂感西装裤、收腰醋酸/真丝连衣裙、细腻冰丝/精纺薄针织开衫、精致小香风薄款外套或真丝提花轻新中式，搭配精致耳饰、小号皮质手袋与低跟鞋/乐福鞋（男士为高支棉商务衬衫或精纺针织 POLO 衫配西裤）；严禁宽松皱感棉麻/亚麻家居服、睡衣感套装与平底拖鞋，杜绝厚重冬装",
+        street_and_scenes="台北信义区 101 豪华商业大道、敦南/仁爱顶级精品商圈、现代高端百货与甲级商厦大堂、开阔大气的豪华旗舰展厅与私享珠宝会所（严禁老旧小巷与窄骑楼）",
     ),
     RegionProfile(
         id="sg",
@@ -195,21 +195,21 @@ PRESET_REGIONS: list[RegionProfile] = [
         id="hk",
         name="香港",
         flag="🇭🇰",
-        script_type="繁體中文",
-        currency="港幣（口播用「幾千港幣起 / 源頭直營價」）",
+        script_type="简体中文",
+        currency="港币（口播用「几千港币起 / 源头直营价」）",
         tone_guide=(
-            "地道香港粵語（繁體中文），像香港本地姐妹自然傾偈，口氣真誠爽快（嚴禁混稱玉/玉石）。"
+            "地道香港粤语（简体中文），像香港本地姐妹自然倾偈，口气真诚爽快（严禁混称玉/玉石）。"
         ),
-        local_cues="港島/九龍/新界/中環/尖沙咀/銅鑼灣/沙田，商場金行舖租天價搞到差價翻倍，與緬甸源頭一關之隔。",
+        local_cues="港岛/九龙/新界/中环/尖沙咀/铜锣湾/沙田，商场金行铺租天价搞到差价翻倍，与缅甸源头一关之隔。",
         default_selected=False,
-        landmarks="維多利亞港天際線、中環或尖沙咀現代街景、雙層紅的士與叮叮車遠景（招牌自然虛化無亂碼）",
+        landmarks="维多利亚港天际线、中环或尖沙咀现代街景、双层红的士与叮叮车远景（招牌自然虚化无乱码）",
         area_unit="平方呎",
-        cities="香港、港島、九龍、新界、中環、尖沙咀、銅鑼灣、沙田",
+        cities="香港、港岛、九龙、新界、中环、尖沙咀、铜锣湾、沙田",
         pain_points_and_angle=(
-            "香港舖租天價搞到金行珠寶行價高；主打「同緬甸源頭一關之隔，拾花集珠寶源頭供貨送到香港屋企，"
-            "平過香港珠寶行一半以上、自然光實拍、跟權威證書」。"
+            "香港铺租天价搞到金行珠宝行价高；主打「同缅甸源头一关之隔，拾花集珠宝源头供货送到香港屋企，"
+            "平过香港珠宝行一半以上、自然光实拍、跟权威证书」。"
         ),
-        cta_style="底下留言「畫冊 / 加一 / 翡翠」，我發給你最新翡翠畫冊（不用刻意留言要地址）",
+        cta_style="底下留言「画册 / 加一 / 翡翠」，我发给你最新翡翠画册（不用刻意留言要地址）",
         region_markers=(
             "香港", "港岛", "港島", "九龙", "九龍", "新界", "中环", "中環",
             "尖沙咀", "铜锣湾", "銅鑼灣", "沙田", "维港", "維港", "港币", "港幣", "港紙", "港纸",
@@ -217,10 +217,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         is_overseas_direct_ship=True,
         showroom_location="香港",
         showroom_scale_note="展厅近千平米。香港口播用近千平米，或把近千平米换算成平方呎，禁止再写三万二千呎。",
-        dialogue_language="地道香港粵語（廣東話）自然口播（跨語種復刻花花本人清亮音色講粵語），配繁體中文字幕",
-        hairstyle_guide="貴氣精緻港風名媛髮型：飽滿光澤波浪大捲髮、優雅高定低盤髮或俐落立體鎖骨髮，妝容精緻明艷有高級氣場",
-        wardrobe_guide="香港富婆/名媛貴婦奢華穿搭（高定質感面料為主）：精緻粗花呢小香風套裝、重磅真絲/緞面優雅洋裝、剪裁挺括的高定淺色/香檳色西裝外套或羊絨披肩、華雅重磅真絲/宋錦盤扣新中式，搭配精緻鑽石/珍珠耳環、頂級質感小號皮質手袋與尖頭高跟鞋/精緻低跟鞋（男士為高定西裝或挺括高支商務襯衫）；嚴禁休閒居家感、寬鬆皺感棉麻或平底拖鞋",
-        street_and_scenes="維多利亞港璀璨天際線、中環置地廣場與尖沙咀海港城一線豪華商業大道、頂級奢侈品商圈摩天樓、氣派奢華的香港商業區旗艦珠寶展廳與高層私享會所（嚴禁老舊窄巷與社區小街鋪）",
+        dialogue_language="地道香港粤语（广东话）自然口播（跨语种复刻花花本人清亮音色讲粤语），口播文案和整份视频提示词用简体字",
+        hairstyle_guide="贵气精致港风名媛发型：饱满光泽波浪大卷发、优雅高定低盘发或俐落立体锁骨发，妆容精致明艳有高级气场",
+        wardrobe_guide="香港富婆/名媛贵妇奢华穿搭（高定质感面料为主）：精致粗花呢小香风套装、重磅真丝/缎面优雅洋装、剪裁挺括的高定浅色/香槟色西装外套或羊绒披肩、华雅重磅真丝/宋锦盘扣新中式，搭配精致钻石/珍珠耳环、顶级质感小号皮质手袋与尖头高跟鞋/精致低跟鞋（男士为高定西装或挺括高支商务衬衫）；严禁休闲居家感、宽松皱感棉麻或平底拖鞋",
+        street_and_scenes="维多利亚港璀璨天际线、中环置地广场与尖沙咀海港城一线豪华商业大道、顶级奢侈品商圈摩天楼、气派奢华的香港商业区旗舰珠宝展厅与高层私享会所（严禁老旧窄巷与社区小街铺）",
     ),
     RegionProfile(
         id="my",
@@ -1820,7 +1820,7 @@ def build_shihuaji_director_prompt(
         matched_categories=matched_cats,
     )
     showcase_section = f"\n{showcase_block}\n" if showcase_block else ""
-    return f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
+    prompt = f"""你是【拾花集珠宝 × 主播花花】的顶级出海翡翠短视频首席导演与爆款口播编剧。仅做纯文本创作，不执行任何 shell 命令，不读写任何文件。
 请严格按照《拾花集AI视频制作SOP（2.1版）》，专门针对【{profile.name}】市场，直接新写以下 {batch_size} 条**完全不同钩子、不同口播内容与不同分镜侧重**、可直接送入 {model_name}（全能参考 mixed2video）的高活人感爆款口播文案与完整电影级纪实分镜视频提示词（对应 variant 编号：[{variant_list_str}]）。不要加载或照抄任何母版文案。
 
 ================ 一、项目核心定位与参考素材 ================
@@ -1865,6 +1865,7 @@ def build_shihuaji_director_prompt(
 {SPEECH_SCRIPT} 对照原稿时忽略繁简字形差异。
 {feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
+    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
 
 
 def _compact_preview(market: str, locale: str, host: bool, variant: int) -> tuple[str, str, str, str]:
@@ -1915,8 +1916,8 @@ def build_fallback_sop_items(
         raise ValueError("预览序号须从 1 开始，身份须为 host 或 visitor")
     host = role_mode == "host"
     speaker_scene = "主理人身份在展厅帮助顾客挑货" if host else "访客身份在柜台外侧逛展分享"
-    locale = "hk" if is_cantonese else "tw" if is_trad else "zh"
-    market = "台灣" if profile.id == "tw" else "海外" if profile.id == "global" else profile.name
+    locale = "hk" if is_cantonese else "tw" if profile.id == "tw" else "zh"
+    market = "海外" if profile.id == "global" else profile.name
     capacity = (duration - 1) * 6 + 2
 
     for v in range(variant_start, variant_start + variants):
@@ -1929,7 +1930,7 @@ def build_fallback_sop_items(
         if is_cantonese:
             s2 = "拾花集珠寶嘅香港展廳精緻好逛，揀啱圈口，仲可以逐隻試戴。"
             s4 = f"想睇新款畫冊，下面留言{cta}我發畀你！{slogan}"
-        elif is_trad:
+        elif profile.id == "tw":
             s2 = f"拾花集珠寶的台灣展廳{SHIHUAJI_SHOWROOM_AREA}，適合慢慢試戴比較。"
             s4 = f"想看新款畫冊，底下留言{cta}我發妳！{slogan}"
         else:
@@ -1945,6 +1946,8 @@ def build_fallback_sop_items(
             s1, s2, s3, s4 = _compact_preview(market, locale, host, v)
             if duration >= 7:
                 s4 += slogan
+        if profile.id in {"tw", "hk"}:
+            s1, s2, s3, s4 = map(simplified_speech, (s1, s2, s3, s4))
         copy = s1 + s2 + s3 + s4
         if _count_spoken_chars(copy) > capacity:
             raise ValueError(f"{market}的完整预览口播无法放进 {duration} 秒，请延长时长。")
@@ -2844,7 +2847,7 @@ def build_narrative_topic_prompt(
         from workflows import jade_remix
         ref = jade_remix.checked(skeleton)
         mode_hint = ("主理人花花" if skeleton.get("role_mode") == "host" else "访客花花") + "。" + jade_remix.instruction(ref)
-    return f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
+    prompt = f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
 市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
 本地线索：{profile.local_cues}｜语气：{profile.tone_guide}
 {mode_hint}
@@ -2863,6 +2866,7 @@ def build_narrative_topic_prompt(
 本批指定重点：{brand_brief or '无'}
 上轮反馈：{revision_feedback or '无'}
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
+    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
 
 
 MIN_AD_DURATION_SEC = 14
@@ -2972,9 +2976,9 @@ def get_ad_format_spec(skeleton: dict[str, Any]) -> dict[str, Any]:
 
 def _short_voice_style(profile: RegionProfile) -> str:
     if is_cantonese_profile(profile):
-        return "地道香港繁體粵語爆款投流帶貨口吻（敢講、爽快、有衝擊力，自然用 係/唔使/做水魚/平一半/發畀你）"
-    if profile.script_type == "繁體中文":
-        return "正常通用大白話（繁體中文，不刻意拗方言），像爆款投流帶貨主播一樣爽快有衝擊力"
+        return "地道香港粤语口吻，简体字书写（敢讲、爽快、有冲击力，自然用唔使/做水鱼/平一半/发畀你）"
+    if profile.id == "tw":
+        return "台湾自然国语（简体字，不刻意拗方言），口气亲切爽快，有冲击力"
     if profile.id == "sg":
         return "正常通用大白话（可自然带新币、狮城、逛Mall等大家都懂的说法），像爆款投流带货主播一样爽快有冲击力"
     return f"正常通用大白话（{profile.script_type}，不刻意拗方言），像爆款投流带货主播一样爽快有冲击力"
@@ -3090,7 +3094,7 @@ def load_copy_brain_playbook_notes(
 
 
 _PRIMARY_REGION_OPENERS: dict[str, str] = {
-    "tw": "台灣",
+    "tw": "台湾",
     "hk": "香港",
     "sg": "新加坡、狮城",
     "my": "马来西亚、大马",
@@ -3363,11 +3367,23 @@ def _smooth_region_comma_prefix(text: str, profile: RegionProfile) -> str:
     return f"{region}{rest}"
 
 
+def studio_script_text(item: dict[str, Any], profile: RegionProfile) -> dict[str, Any]:
+    """Use one writing system for Studio text, without modifying media, source cases, or captions."""
+    if profile.id not in {"tw", "hk"}:
+        return item
+    result = dict(item)
+    for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword", "copywriting", "video_prompt"):
+        value = result.get(field)
+        if isinstance(value, str) and value:
+            result[field] = simplified_speech(value)
+    return result
+
+
 def sanitize_stage1_copy(
     item: dict[str, Any], profile: RegionProfile, *, add_slogan: bool = True,
 ) -> dict[str, Any]:
     """Deterministically repair mechanical typos (digits, ?, banned word slips) so great try=1 copy never retries."""
-    cleaned = dict(item)
+    cleaned = dict(studio_script_text(item, profile))
     is_trad = profile.script_type == "繁體中文"
     for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword"):
         if isinstance(cleaned.get(field), str) and cleaned[field].strip():
@@ -3395,7 +3411,7 @@ def sanitize_stage1_copy(
     if isinstance(cleaned.get("english_copywriting"), str):
         en_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in cleaned["english_copywriting"].splitlines() if ln.strip()]
         cleaned["english_copywriting"] = "\n".join(en_lines)
-    return cleaned
+    return studio_script_text(cleaned, profile)
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -3599,6 +3615,8 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
 
 def ensure_mandarin_voice(video_prompt: str, profile: RegionProfile) -> str:
     """Also bind manually edited and legacy prompts before computing the video fingerprint."""
+    if profile.id in {"tw", "hk"}:
+        video_prompt = simplified_speech(video_prompt)
     if profile.id == "hk" or not video_prompt.strip():
         return video_prompt
     if profile.id == "jp":

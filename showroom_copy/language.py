@@ -15,7 +15,9 @@ JAPAN_COPY = (
 
 def copy_language_rule(market: str) -> str:
     if market in {"hk", "香港"}:
-        return "全篇用地道香港粵語（廣東話），以繁體中文書寫。"
+        return "全篇说地道香港粤语（广东话），保留粤语用词和语气。标题、文案和全部提示词均用简体中文。"
+    if market in {"tw", "台湾", "台灣", "臺灣"}:
+        return "全篇说台湾自然国语（中文普通话），保留台湾日常用语。标题、文案和全部提示词均用简体中文。"
     if market in {"jp", "日本"}:
         return JAPAN_COPY
     return "面向全球华人，全篇说中文普通话（国语）。当地生活习惯和消费场景均用中文表达。"

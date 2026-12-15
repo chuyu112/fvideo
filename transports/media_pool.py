@@ -7,6 +7,8 @@ import os
 import re
 import shutil
 import signal
+import struct
+from functools import lru_cache
 from pathlib import Path
 from statistics import median
 from tempfile import TemporaryDirectory
@@ -18,6 +20,44 @@ from transports.base import (
     NonRetryableTransportError,
     RetryableTransportError,
 )
+
+# Disambiguate common Cantonese phrases. Single-character substitutions would
+# also change unrelated words such as 系列, 系統 and 只要.
+_CANTONESE_CAPTION_FORMS = {
+    "呢只": "呢隻", "嗰只": "嗰隻", "系咪": "係咪", "真系": "真係", "唔系": "唔係",
+    "睇吓": "睇吓", "试吓": "試吓", "試吓": "試吓",
+}
+
+
+@lru_cache(maxsize=8)
+def _ass_font_family(path: Path, mtime_ns: int) -> str | None:
+    """libass matches the OpenType family (name ID 1), not the filename."""
+    try:
+        with path.open("rb") as fp:
+            _, tables = struct.unpack(">IH", fp.read(6))
+            fp.seek(12)
+            for _ in range(tables):
+                tag, _, offset, size = struct.unpack(">4sIII", fp.read(16))
+                if tag == b"name":
+                    fp.seek(offset)
+                    names = fp.read(min(size, 1 << 20))
+                    break
+            else:
+                return None
+        _, count, base = struct.unpack_from(">3H", names)
+        family = None
+        for i in range(count):
+            platform, _, lang, kind, length, pos = struct.unpack_from(">6H", names, 6 + i * 12)
+            if platform not in (0, 3) or kind != 1:
+                continue
+            name = names[base + pos : base + pos + length].decode("utf-16-be").strip()
+            if name and not re.search(r"[,\x00-\x1f]", name):
+                family = name
+                if lang == 0x804:  # Simplified Chinese family if present.
+                    break
+        return family
+    except (OSError, struct.error, UnicodeError):
+        return None
 
 
 class GateCheckFailedError(NonRetryableTransportError):
@@ -71,13 +111,15 @@ class MediaProcessPool:
                 )
                 try:
                     out_b, err_b = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-                except TimeoutError as exc:
+                except (TimeoutError, asyncio.CancelledError) as exc:
                     if proc.returncode is None and proc.pid:
                         try:
                             os.killpg(proc.pid, signal.SIGKILL)
                         except ProcessLookupError:
                             pass
                     await proc.communicate()
+                    if isinstance(exc, asyncio.CancelledError):
+                        raise
                     raise RetryableTransportError(f"Media command timed out after {timeout}s") from exc
 
                 return (
@@ -193,7 +235,10 @@ class MediaProcessPool:
         raw = json.loads(stdout)
         streams = raw.get("streams") or []
         fmt = raw.get("format") or {}
-        v_stream = next((s for s in streams if s.get("codec_type") == "video"), None)
+        v_stream = next(
+            (s for s in streams if s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")),
+            None,
+        )
         a_stream = next((s for s in streams if s.get("codec_type") == "audio"), None)
 
         def _to_float(val: Any) -> float | None:
@@ -242,6 +287,11 @@ class MediaProcessPool:
             if len(parts) == 2 and float(parts[1]) > 0:
                 fps = round(float(parts[0]) / float(parts[1]), 2)
 
+        video = v_stream or {}
+        rotation = next(
+            (s["rotation"] for s in video.get("side_data_list") or [] if "rotation" in s),
+            (video.get("tags") or {}).get("rotate", 0),
+        )
         return {
             "path": str(p),
             "size_bytes": p.stat().st_size,
@@ -249,6 +299,14 @@ class MediaProcessPool:
             "duration_ms": round(dur * 1000),
             "has_video": v_stream is not None,
             "has_audio": a_stream is not None,
+            "has_subtitles": any(s.get("codec_type") == "subtitle" for s in streams),
+            "video_codec": video.get("codec_name"),
+            "pixel_format": video.get("pix_fmt"),
+            "video_frames": int(video["nb_frames"]) if str(video.get("nb_frames")).isdigit() else None,
+            "video_time_base": video.get("time_base"),
+            "sample_aspect_ratio": video.get("sample_aspect_ratio"),
+            "rotation": _to_float(rotation) or 0.0,
+            "audio_codec": (a_stream or {}).get("codec_name"),
             "width": int(v_stream["width"]) if v_stream and v_stream.get("width") else None,
             "height": int(v_stream["height"]) if v_stream and v_stream.get("height") else None,
             "fps": fps,
@@ -2012,15 +2070,33 @@ class MediaProcessPool:
         }
 
     @staticmethod
-    def _resolve_1080p_target(width: int | None, height: int | None) -> tuple[int, int]:
-        """Resolve standard 1080p output dimensions preserving portrait/landscape orientation."""
-        w = int(width or 0)
-        h = int(height or 0)
-        if h > w:
-            return (1080, 1920)
-        if w > h:
-            return (1920, 1080)
-        return (1080, 1080)
+    def _resolve_1080p_target(width: float | None, height: float | None) -> tuple[int, int]:
+        """Keep the display ratio and an even long edge, snapping e.g. 480x854 to 9:16."""
+        if not width or not height or min(width, height) <= 0:
+            return (1080, 1080)
+        ratio = max(width, height) / min(width, height)
+        long_side = 1920 if math.isclose(ratio, 16 / 9, rel_tol=0.005) else round(540 * ratio) * 2
+        return (1080, long_side) if height > width else (long_side, 1080)
+
+    @staticmethod
+    def _scale_1080p(meta: dict[str, Any]) -> tuple[int, int, str]:
+        """Match FFmpeg's autorotation and account for non-square input pixels."""
+        x, y = float(meta.get("width") or 0), float(meta.get("height") or 0)
+        if x <= 0 or y <= 0:
+            raise NonRetryableTransportError("缺少有效的视频画面尺寸")
+        sar = re.fullmatch(r"(\d+):(\d+)", str(meta.get("sample_aspect_ratio") or ""))
+        if sar and int(sar[1]) and int(sar[2]):
+            x *= int(sar[1]) / int(sar[2])
+        if round(float(meta.get("rotation") or 0) / 90) % 2:
+            x, y = y, x
+        w, h = MediaProcessPool._resolve_1080p_target(x, y)
+        # For encoder-rounded 9:16 sources scale uniformly, then trim the few extra edge pixels.
+        factor = max(w / x, h / y)
+        sw, sh = round(x * factor / 2) * 2, round(y * factor / 2) * 2
+        scale = f"scale={sw}:{sh}:flags=lanczos"
+        if (sw, sh) != (w, h):
+            scale += f",crop={w}:{h}"
+        return w, h, f"{scale},setsar=1"
 
     @staticmethod
     def _has_traditional_chinese(text: str) -> bool:
@@ -2034,30 +2110,106 @@ class MediaProcessPool:
 
     @staticmethod
     def _resolve_xinqingnian_font(zh_script: str = "original", text: str = "") -> tuple[str, str | None]:
-        """Locate Jianying's XinQingNianTi font locally (Simplified Chinese only), falling back to PingFang TC/SC.
-
-        XinQingNianTi (`新青年体.ttf`) only contains Simplified Chinese glyphs and lacks common Traditional
-        characters (e.g. 幾/塊/萬/幣/質/鐲/種/體/廣/華/寶), which causes libass/CoreText mixed-font fallback.
-        For Traditional Chinese (`zh_hant` or text containing TC glyphs), always use uniform `PingFang TC`.
-        """
-        is_tc = str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} or MediaProcessPool._has_traditional_chinese(text)
-        if is_tc:
-            return ("PingFang TC", None)
-
+        """Use the same primary face for both scripts. libass falls back per missing glyph."""
         candidates: list[Path] = []
         env_font = os.environ.get("FVIDEO_SUBTITLE_FONT_PATH", "").strip()
         if env_font:
-            candidates.append(Path(env_font))
+            candidates.append(Path(env_font).expanduser())
         candidates.extend(
             [
-                Path("/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf"),
                 Path.cwd() / "assets_library" / "fonts" / "新青年体.ttf",
+                Path.home() / "Library" / "Fonts" / "新青年体.ttf",
+                Path("/Library/Fonts/新青年体.ttf"),
+                Path("/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf"),
             ]
         )
         for p in candidates:
-            if p.is_file():
-                return ("新青年体", str(p.parent))
-        return ("PingFang SC", None)
+            try:
+                family = _ass_font_family(p, p.stat().st_mtime_ns)
+            except OSError:
+                continue
+            if family:
+                return (family, str(p.parent))
+        is_tc = str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} or MediaProcessPool._has_traditional_chinese(text)
+        return ("PingFang TC" if is_tc else "PingFang SC", None)
+
+    async def export_clean_master(self, video_path: str | Path, out_mp4: str | Path) -> dict[str, Any]:
+        """Export only the source picture and optional audio. Publish after FFprobe validation."""
+        src, dst = Path(video_path), Path(out_mp4)
+        if not src.is_file():
+            raise NonRetryableTransportError(f"找不到原片：{src}")
+        if dst.suffix.lower() != ".mp4" or dst.is_dir():
+            raise NonRetryableTransportError("1080P 底片需要独立的 MP4 文件路径")
+        if src.resolve() == dst.resolve() or (dst.exists() and src.samefile(dst)):
+            raise NonRetryableTransportError("1080P 底片不能覆盖原片")
+        source = await self.probe(src)
+        w, h, scale = self._scale_1080p(source)
+        copy_video = (
+            (source["width"], source["height"]) == (w, h)
+            and source["video_codec"] == "h264"
+            and source["pixel_format"] == "yuv420p"
+            and source["sample_aspect_ratio"] == "1:1"
+            and not source["rotation"]
+        )
+        copy_audio = source["audio_codec"] == "aac"
+        cmd = [
+            resolve_media_binary("ffmpeg"), "-nostdin", "-hide_banner", "-v", "error", "-xerror",
+            "-copyts", "-i", str(src.resolve()), "-map", "0:V:0", "-map", "0:a:0?", "-sn", "-dn",
+            "-map_metadata", "-1", "-map_chapters", "-1",
+        ]
+        if copy_video:
+            cmd.extend(["-c:v", "copy"])
+        else:
+            # No fps, -r, or -shortest. Preserve fractional frame rates and varying frame intervals.
+            cmd.extend([
+                "-vf", scale, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
+                "-pix_fmt", "yuv420p", "-vsync", "0",
+            ])
+            if source["video_time_base"]:
+                cmd.extend(["-enc_time_base:v", source["video_time_base"]])
+        if source["has_audio"]:
+            cmd.extend(["-c:a", "copy"] if copy_audio else ["-c:a", "aac", "-b:a", "192k"])
+        else:
+            cmd.append("-an")
+
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".fvideo-master-", dir=dst.parent) as scratch:
+            pending = Path(scratch) / "clean.mp4"
+            cmd.extend(["-movflags", "+faststart", str(pending)])
+            code, _, stderr = await self._run_cmd(cmd, timeout_sec=600.0)
+            if code or not pending.is_file() or not pending.stat().st_size:
+                raise NonRetryableTransportError(f"1080P 底片导出失败：{stderr.strip()[-600:]}")
+            result = await self.probe(pending)
+            if (
+                (result["width"], result["height"]) != (w, h)
+                or result["video_codec"] != "h264"
+                or result["pixel_format"] != "yuv420p"
+                or result["sample_aspect_ratio"] != "1:1"
+                or result["rotation"]
+                or result["has_subtitles"]
+                or result["has_audio"] != source["has_audio"]
+                or (result["has_audio"] and result["audio_codec"] != "aac")
+                or result["duration_sec"] <= 0
+            ):
+                raise NonRetryableTransportError("1080P 底片的画面尺寸、编码或音轨校验未通过")
+            if source["video_frames"] and result["video_frames"] != source["video_frames"]:
+                raise NonRetryableTransportError("1080P 底片与原片帧数不一致")
+            # Compare individual streams rather than container duration, which may include subtitles.
+            for key in ("video_duration_sec", "audio_duration_sec"):
+                if source[key] is not None and (result[key] is None or abs(source[key] - result[key]) > 0.08):
+                    raise NonRetryableTransportError("1080P 底片与原片音视频时长不一致")
+            if source["has_audio"]:
+                def av_offset(meta: dict[str, Any]) -> float:
+                    return (meta["video_start_sec"] or 0.0) - (meta["audio_start_sec"] or 0.0)
+
+                if abs(av_offset(source) - av_offset(result)) > 0.08:
+                    raise NonRetryableTransportError("1080P 底片与原片音画起点偏差过大")
+            pending.replace(dst)
+        return {
+            "output_path": str(dst), "width": w, "height": h, "fps": result["fps"],
+            "duration_sec": result["duration_sec"], "has_audio": result["has_audio"],
+            "video_copied": copy_video, "audio_copied": copy_audio,
+        }
 
     async def normalize_video_loudness(
         self,
@@ -2084,12 +2236,12 @@ class MediaProcessPool:
             str(src),
         ]
         if upscale_1080p:
-            tw, th = self._resolve_1080p_target(src_meta.get("width"), src_meta.get("height"))
+            _, _, scale = self._scale_1080p(src_meta)
             fps = max(24, int(target_fps or 30))
             cmd.extend(
                 [
                     "-vf",
-                    f"scale={tw}:{th}:flags=lanczos,fps={fps}",
+                    f"{scale},fps={fps}",
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -2700,6 +2852,16 @@ class MediaProcessPool:
         return {"output_path": str(dst), "probe": meta, "bottom_ratio": ratio}
 
     @staticmethod
+    def subtitle_script_for_region(region: str | None, requested: str | None = None) -> str:
+        """Resolve caption script independently of the spoken script and prompt."""
+        name = re.sub(r"[\s_-]+", "", str(region or "").lower()).replace("臺", "台").replace("灣", "湾")
+        if name in {"tw", "hk", "zhtw", "zhhk"} or any(
+            alias in name for alias in ("台湾", "香港", "taiwan", "hongkong")
+        ):
+            return "zh_hant"
+        return str(requested or "original").strip().lower()
+
+    @staticmethod
     def convert_chinese_script(text: str, zh_script: str = "original") -> str:
         """Convert Chinese subtitle text to Simplified (`zh_hans`) or Traditional (`zh_hant`)."""
         mode = str(zh_script or "original").strip().lower()
@@ -2712,7 +2874,7 @@ class MediaProcessPool:
         if mode in {"zh_hans", "zh-cn", "sc", "simplified", "简体"}:
             return str(zhconv.convert(text, "zh-cn"))
         if mode in {"zh_hant", "zh-tw", "zh-hk", "tc", "traditional", "繁体", "繁體"}:
-            return str(zhconv.convert(text, "zh-hant"))
+            return str(zhconv.convert(text, "zh-hant", _CANTONESE_CAPTION_FORMS))
         return text
 
     @staticmethod
@@ -2847,14 +3009,16 @@ class MediaProcessPool:
                 )
             return entries
 
-        speak_span = max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2))
+        speak_span = min(duration_sec, max(1.5, duration_sec - (1.4 if duration_sec > 5.0 else 0.2)))
         weights = [max(2, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
         total_w = max(1, sum(weights))
+        # A minimum of 350 ms per cue can exhaust a short clip before the last line.
+        durations = [max(0.35, speak_span * w / total_w) for w in weights]
+        scale = min(1.0, duration_sec / sum(durations))
         cursor = 0.0
-        for idx, (seg, w) in enumerate(zip(chunks, weights, strict=True)):
-            seg_dur = speak_span * (w / total_w)
+        for idx, (seg, seg_dur) in enumerate(zip(chunks, durations, strict=True)):
             t0 = cursor
-            t1 = min(duration_sec, cursor + max(0.35, seg_dur))
+            t1 = min(duration_sec, cursor + seg_dur * scale)
             cursor = t1
             entries.append(
                 {
@@ -2882,6 +3046,153 @@ class MediaProcessPool:
         return "\n".join(blocks)
 
     @staticmethod
+    def _read_srt_segments(srt: str) -> list[tuple[float, float, str]]:
+        """Use only a complete, valid SRT. Never silently lose a malformed cue."""
+        times = r"(\d{1,4}):([0-5]\d):([0-5]\d)[,.](\d{3})"
+        cues = []
+        srt = (srt or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").strip()
+        for block in re.split(r"\n[ \t]*\n+", srt):
+            lines = block.strip().splitlines()
+            if lines and lines[0].strip().isdigit():
+                lines.pop(0)
+            if len(lines) < 2 or not (match := re.fullmatch(rf"{times}\s*-->\s*{times}", lines[0].strip())):
+                return []
+            h, m, s, ms, h2, m2, s2, ms2 = map(int, match.groups())
+            start = h * 3600 + m * 60 + s + ms / 1000
+            end = h2 * 3600 + m2 * 60 + s2 + ms2 / 1000
+            if start >= end:
+                return []
+            cues.append((start, end, "\n".join(lines[1:])))
+        return cues
+
+    @staticmethod
+    def _subtitle_shot_segments(
+        video_prompt: str, text: str, duration: float, zh_script: str,
+    ) -> list[tuple[float, float, str]]:
+        """Honor speech windows and leave silent shots blank, unless the script has since changed."""
+        if not video_prompt:
+            return []
+        from workflows.storyboard_format import SHOT_RE, TIME_RANGE, VOICE_RE, normalize_storyboard
+
+        prompt = normalize_storyboard(video_prompt, infer_heading=True)
+        shots = list(SHOT_RE.finditer(prompt))
+        voice = VOICE_RE
+        if not shots:
+            # showroom_copy.visuals writes unnumbered windows followed by 花花「...」.
+            shots = list(re.finditer(rf"(?m)^[ \t]*{TIME_RANGE}[ \t　:：]+", prompt))
+            voice = re.compile(r'(?m)^[ \t]*(?:花花|富婆)[ \t]*[「“"](?P<text>[^\n]+)[」”"][ \t]*$')
+        windows = []
+        last_end = 0.0
+        for i, shot in enumerate(shots):
+            if not shot["start"] or not shot["end"]:
+                return []
+            start, end = float(shot["start"]), float(shot["end"])
+            if not last_end <= start < end <= duration:
+                return []
+            last_end = end
+            limit = shots[i + 1].start() if i + 1 < len(shots) else len(prompt)
+            speech = "".join(v["text"].strip() for v in voice.finditer(prompt, shot.end(), limit))
+            if speech:
+                windows.append((start, end, speech))
+
+        def words(value: str) -> str:
+            return re.sub(r"[\W_]+", "", MediaProcessPool.convert_chinese_script(value, zh_script))
+
+        if text and words(text) != words("".join(line for _, _, line in windows)):
+            return []
+        cues = []
+        for start, end, line in windows:
+            parts = MediaProcessPool.segment_subtitle_text(MediaProcessPool.convert_chinese_script(line, zh_script))
+            weight = sum(map(len, parts))
+            cursor = start
+            consumed = 0
+            for part in parts:
+                consumed += len(part)
+                stop = round(start + (end - start) * consumed / weight, 3)
+                if stop <= cursor:
+                    return []
+                cues.append((cursor, stop, part))
+                cursor = stop
+        return cues
+
+    @staticmethod
+    def _jianying_font_sizes(font_size: int, en_font_size: int | None, w: int, h: int) -> tuple[int, int]:
+        """Support Jianying's 13/11 sizes and the older 720p-based sizes."""
+        scale = min(w, h) / 1080.0
+        zh = max(36, round(font_size * scale * (5.23 if font_size <= 24 else 1.5 * 1.18)))
+        en = int(en_font_size or 0)
+        return zh, max(24, round(en * scale * (4.73 if en <= 22 else 1.5 * 1.2) if en else zh * 0.76))
+
+    @staticmethod
+    def build_subtitle_files(
+        *,
+        region: str,
+        zh_text: str,
+        en_text: str = "",
+        bilingual: bool = True,
+        duration: float,
+        ratio: str,
+        video_prompt: str = "",
+        zh_srt: str = "",
+        en_srt: str = "",
+        zh_script: str = "original",
+        font_size: int = 13,
+        en_font_size: int = 11,
+        zh_y_pos: int = -430,
+        en_y_pos: int = -560,
+    ) -> dict[str, str]:
+        """Build editable SRTs and a styled ASS in memory without rendering or translating."""
+        pool = MediaProcessPool
+        zh_script = pool.subtitle_script_for_region(region, zh_script)
+        text = re.sub(r"(?:花花|富婆)\s*[:：]\s*", "", zh_text or "").strip()
+        zh = pool._read_srt_segments(zh_srt)
+        en = pool._read_srt_segments(en_srt)
+        if not zh:
+            if not math.isfinite(duration) or duration <= 0:
+                raise ValueError("请提供有效的视频时长")
+            zh = pool._subtitle_shot_segments(video_prompt, text, duration, zh_script)
+        if zh:
+            entries = [
+                {"start_sec": a, "end_sec": b, "zh": pool.convert_chinese_script(line, zh_script)}
+                for a, b, line in zh
+            ]
+        elif text:
+            entries = pool._build_timed_bilingual_entries(text, duration, zh_script=zh_script)
+        else:
+            raise ValueError("没有可用的中文字幕文案")
+        if en:
+            # A post-edited English track can legitimately have independent cue boundaries.
+            entries.extend({"start_sec": a, "end_sec": b, "en": line} for a, b, line in en)
+            entries.sort(key=lambda e: e["start_sec"])
+        elif en_text and en_text.strip():
+            lines = pool._align_secondary_lines(len(entries), secondary_text=en_text)
+            for entry, line in zip(entries, lines, strict=True):
+                entry["en"] = line
+
+        w, h = 1080, 1920
+        if match := re.fullmatch(r"\s*(\d{1,4})\s*[:：/x×]\s*(\d{1,4})\s*", ratio or ""):
+            x, y = map(int, match.groups())
+            if 0 < x and 0 < y and 0.25 <= x / y <= 4:
+                w, h = pool._resolve_1080p_target(x, y)
+        zh_fs, en_fs = pool._jianying_font_sizes(font_size, en_font_size, w, h)
+        # Jianying stacks simultaneous captions from the bottom up in file order.
+        # Keep the explicit ASS positions for renderers that support them.
+        ass_entries = []
+        if bilingual:
+            ass_entries.extend(dict(e, zh="") for e in entries if e.get("en"))
+        ass_entries.extend(dict(e, en="") for e in entries if e.get("zh"))
+        ass_entries.sort(key=lambda e: e["start_sec"])
+        ass = pool._build_ass_from_copywriting(
+            "".join(e.get("zh", "") for e in entries), duration, entries=ass_entries,
+            play_res_x=w, play_res_y=h, preset_style="jianying_9x16", zh_script=zh_script,
+            font_size=zh_fs, en_font_size=en_fs, zh_y_pos=zh_y_pos, en_y_pos=en_y_pos,
+        )
+        files = {"zh.srt": pool._render_srt_entries(entries), "subtitles.ass": ass}
+        if en_body := pool._render_srt_entries(entries, field="en"):
+            files["en.srt"] = en_body
+        return files
+
+    @staticmethod
     def _build_ass_from_copywriting(
         text: str,
         duration_sec: float,
@@ -2899,17 +3210,22 @@ class MediaProcessPool:
         zh_font_name: str | None = None,
         zh_y_pos: int = -430,
         en_y_pos: int = -560,
+        entries: list[dict[str, Any]] | None = None,
     ) -> str:
         """Auto-segment copywriting into crisp single- or bilingual (ZH SC/TC + EN) ASS subtitles."""
-        entries = MediaProcessPool._build_timed_bilingual_entries(
-            text,
-            duration_sec,
-            zh_script=zh_script,
-            secondary_text=secondary_text,
-            secondary_lines=secondary_lines,
-            timed_segments=timed_segments,
-        )
+        if entries is None:
+            entries = MediaProcessPool._build_timed_bilingual_entries(
+                text,
+                duration_sec,
+                zh_script=zh_script,
+                secondary_text=secondary_text,
+                secondary_lines=secondary_lines,
+                timed_segments=timed_segments,
+            )
         has_secondary = any(bool(e.get("en")) for e in entries)
+        primary_font = zh_font_name or MediaProcessPool._resolve_xinqingnian_font(zh_script, text)[0]
+        zh_bold_flag = -1 if primary_font.startswith("PingFang") else 0
+        system_font = ".AppleSystemUIFont"
 
         def _fmt_ass_time(sec: float) -> str:
             total_cs = max(0, round(sec * 100))
@@ -2921,10 +3237,8 @@ class MediaProcessPool:
             h = total_m // 60
             return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
+        zh_position = en_position = ""
         if preset_style == "jianying_9x16":
-            primary_font = zh_font_name or (
-                "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
-            )
             eff_en_fs = max(20, int(en_font_size) if en_font_size else round(font_size * 0.76))
             # Jianying 9:16 coordinate mapping (center=0, downward negative on 1080x1920 reference)
             cx = round(play_res_x / 2.0)
@@ -2936,70 +3250,37 @@ class MediaProcessPool:
             zh_outline = round(max(2.0, 3.5 * (play_res_x / 1080.0)), 1)
             en_outline = round(max(1.5, 2.5 * (play_res_x / 1080.0)), 1)
 
-            zh_bold_flag = 0 if primary_font == "新青年体" else -1
+            zh_position = f"{{\\an5\\pos({cx},{zh_cy})}}"
+            en_position = f"{{\\an5\\pos({cx},{en_cy})}}"
             styles = [
                 f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
                 f"{zh_bold_flag},0,0,0,100,100,1,0,1,{zh_outline},0,5,{side_margin},{side_margin},0,1"
             ]
             if has_secondary:
                 styles.append(
-                    f"Style: Secondary,Helvetica Neue,{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
+                    f"Style: Secondary,{system_font},{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
                     f"0,0,0,0,100,100,0,0,1,{en_outline},0,5,{side_margin},{side_margin},0,1"
                 )
 
-            header = (
-                "[Script Info]\n"
-                "ScriptType: v4.00+\n"
-                f"PlayResX: {play_res_x}\n"
-                f"PlayResY: {play_res_y}\n"
-                "WrapStyle: 0\n"
-                "ScaledBorderAndShadow: yes\n\n"
-                "[V4+ Styles]\n"
-                "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
-                "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
-                "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-                + "\n".join(styles)
-                + "\n\n"
-                "[Events]\n"
-                "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-            )
-            lines = [header]
-            for item in entries:
-                t0_s = _fmt_ass_time(float(item["start_sec"]))
-                t1_s = _fmt_ass_time(float(item["end_sec"]))
-                safe_txt = str(item["zh"]).replace("\\", "\\\\").replace("{", "（").replace("}", "）")
-                lines.append(
-                    f"Dialogue: 0,{t0_s},{t1_s},Default,,0,0,0,,{{\\an5\\pos({cx},{zh_cy})}}{safe_txt}\n"
+        else:
+            eff_en_fs = max(16, int(en_font_size) if en_font_size else round(font_size * 0.62))
+            primary_margin_v = margin_v + round(eff_en_fs * 1.9) + 12 if has_secondary else margin_v
+            styles = [
+                f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
+                f"{zh_bold_flag},0,0,0,100,100,1,0,1,3,0,2,36,36,{primary_margin_v},1"
+            ]
+            if has_secondary:
+                styles.append(
+                    f"Style: Secondary,{system_font},{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
+                    f"0,0,0,0,100,100,0.4,0,1,2,0,2,36,36,{margin_v},1"
                 )
-                if has_secondary and item.get("en"):
-                    safe_en = str(item["en"]).replace("\\", "\\\\").replace("{", "(").replace("}", ")")
-                    lines.append(
-                        f"Dialogue: 0,{t0_s},{t1_s},Secondary,,0,0,0,,{{\\an5\\pos({cx},{en_cy})}}{safe_en}\n"
-                    )
-            return "".join(lines)
-
-        primary_font = zh_font_name or (
-            "PingFang TC" if str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} else "PingFang SC"
-        )
-        eff_en_fs = max(16, int(en_font_size) if en_font_size else round(font_size * 0.62))
-        primary_margin_v = margin_v + round(eff_en_fs * 1.9) + 12 if has_secondary else margin_v
-
-        styles = [
-            f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,"
-            f"-1,0,0,0,100,100,1,0,1,3,1,2,36,36,{primary_margin_v},1"
-        ]
-        if has_secondary:
-            styles.append(
-                f"Style: Secondary,Helvetica Neue,{eff_en_fs},&H00E8F6FF,&H0000FFFF,&H00000000,&H90000000,"
-                f"0,0,0,0,100,100,0.4,0,1,2,1,2,36,36,{margin_v},1"
-            )
 
         header = (
             "[Script Info]\n"
             "ScriptType: v4.00+\n"
             f"PlayResX: {play_res_x}\n"
             f"PlayResY: {play_res_y}\n"
-            "WrapStyle: 2\n"
+            f"WrapStyle: {0 if preset_style == 'jianying_9x16' else 2}\n"
             "ScaledBorderAndShadow: yes\n\n"
             "[V4+ Styles]\n"
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
@@ -3014,11 +3295,14 @@ class MediaProcessPool:
         for item in entries:
             t0_s = _fmt_ass_time(float(item["start_sec"]))
             t1_s = _fmt_ass_time(float(item["end_sec"]))
-            safe_txt = str(item["zh"]).replace("\\", "\\\\").replace("{", "（").replace("}", "）")
-            lines.append(f"Dialogue: 0,{t0_s},{t1_s},Default,,0,0,0,,{safe_txt}\n")
-            if has_secondary and item.get("en"):
-                safe_en = str(item["en"]).replace("\\", "\\\\").replace("{", "(").replace("}", ")")
-                lines.append(f"Dialogue: 0,{t0_s},{t1_s},Secondary,,0,0,0,,{safe_en}\n")
+            for field, style, pos, left, right in (
+                ("zh", "Default", zh_position, "（", "）"),
+                ("en", "Secondary", en_position, "(", ")"),
+            ):
+                if item.get(field):
+                    safe = str(item[field]).replace("\\", "\\\\").replace("{", left).replace("}", right)
+                    safe = r"\N".join(safe.splitlines())
+                    lines.append(f"Dialogue: 0,{t0_s},{t1_s},{style},,0,0,0,,{pos}{safe}\n")
         return "".join(lines)
 
     async def _resolve_timed_segments_asr(
@@ -3167,25 +3451,12 @@ class MediaProcessPool:
         has_audio = bool(meta.get("has_audio", True))
 
         if upscale_1080p:
-            w, h = self._resolve_1080p_target(src_w, src_h)
+            w, h, scale = self._scale_1080p(meta)
         else:
             w, h = src_w, src_h
 
         if preset_style == "jianying_9x16":
-            # Map either Jianying font sizes (13 / 11) or 720p-base sizes cleanly to 1080p canvas
-            if font_size <= 24:
-                scale_fs = max(36, round(font_size * 5.23 * (min(w, h) / 1080.0)))
-            else:
-                scale_fs = max(36, round(font_size * (min(w, h) / 720.0) * 1.18))
-            if en_font_size:
-                if int(en_font_size) <= 22:
-                    scale_en_fs = max(24, round(int(en_font_size) * 4.73 * (min(w, h) / 1080.0)))
-                else:
-                    scale_en_fs = max(24, round(int(en_font_size) * (min(w, h) / 720.0) * 1.2))
-            else:
-                scale_en_fs = max(24, round(scale_fs * 0.76))
-            converted_for_font = self.convert_chinese_script(text, zh_script)
-            zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script, text=converted_for_font)
+            scale_fs, scale_en_fs = self._jianying_font_sizes(font_size, en_font_size, w, h)
         else:
             scale_fs = max(22, round(font_size * (min(w, h) / 720.0)))
             scale_en_fs = (
@@ -3193,7 +3464,8 @@ class MediaProcessPool:
                 if en_font_size
                 else max(16, round(scale_fs * 0.62))
             )
-            zh_font_name, fonts_dir = (None, None)
+        converted_for_font = self.convert_chinese_script(text, zh_script)
+        zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script, text=converted_for_font)
 
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 
@@ -3232,15 +3504,13 @@ class MediaProcessPool:
         ass_content = self._build_ass_from_copywriting(
             text,
             dur,
+            entries=entries,
             play_res_x=w,
             play_res_y=h,
             font_size=scale_fs,
             margin_v=scale_mv,
             zh_script=zh_script,
-            secondary_text=secondary_text,
-            secondary_lines=secondary_lines,
             en_font_size=scale_en_fs,
-            timed_segments=timed_segments,
             preset_style=preset_style,
             zh_font_name=zh_font_name,
             zh_y_pos=zh_y_pos,
@@ -3251,7 +3521,7 @@ class MediaProcessPool:
         filters: list[str] = []
         if upscale_1080p:
             fps = max(24, int(target_fps or 30))
-            filters.append(f"scale={w}:{h}:flags=lanczos")
+            filters.append(scale)
             filters.append(f"fps={fps}")
         if mask_bottom_ratio > 0.0:
             ratio = min(0.35, max(0.05, float(mask_bottom_ratio)))
@@ -3454,6 +3724,8 @@ class MediaPoolProvider(BaseProvider):
                 req.payload["output_dir"],
                 max_sec=float(req.payload.get("max_sec", 29.0)),
             )
+        elif op == "export_clean_master":
+            data = await self.pool.export_clean_master(file_path, req.payload["output_path"])
         elif op == "normalize_video_loudness":
             data = await self.pool.normalize_video_loudness(
                 file_path,

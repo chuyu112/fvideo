@@ -50,6 +50,9 @@ def test_all_13_preset_region_agents_write_isolated_stage1_and_stage2_prompts() 
         )
         assert expected_title in p1
         assert expected_marker in p1
+        if rid in {"tw", "hk"}:
+            assert ra.get_region_agent(rid).script_type == "简体中文"
+            assert f"目标市场：{prof.name}（简体中文" in p1
         # Stage-1 must never leak visual `@图片1` tags
         assert "@图片1" not in p1
 

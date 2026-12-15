@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .catalog import COPY, choose
 from .language import copy_language_rule, speech_language_issue
-from .styles import SIMPLIFY, TRAD, parse_style
+from .styles import SIMPLIFY, parse_style
 from .visuals import video_prompt
 from .wording import (
     MIN_OPENING_CHARS,
@@ -23,6 +23,7 @@ from .wording import (
     first_sentence,
     opening_issue,
     role_issue,
+    simplified_speech,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -31,6 +32,7 @@ MARKET_IDS = {alias: k for k, row in MARKETS.items() for alias in [k, *row[:2]]}
 MARKET_IDS.update(
     {
         "中国台湾": "tw",
+        "台灣": "tw",
         "台灣地區": "tw",
         "紐西蘭": "nz",
         "馬來西亞": "my",
@@ -78,9 +80,7 @@ class Task:
 
     @property
     def products(self):
-        return tuple(
-            label.translate(TRAD) if self.market in ("tw", "hk") else label for _, label in self.styles
-        )
+        return tuple(label for _, label in self.styles)
 
 
 def plan(req, seed=None):
@@ -160,7 +160,7 @@ def _prompt(batch, brief):
                 ].replace("{地}", local),
             }
         )
-    return f"""只写拾花集珠宝的翡翠展厅营销口播。花花是唯一说话人，每条只担任指定身份。市场为{market}。{tone}
+    prompt = f"""只写拾花集珠宝的翡翠展厅营销口播。花花是唯一说话人，每条只担任指定身份。市场为{market}。{tone}
 {copy_language_rule(task.market)}
 本地称呼可用{local}。{("有明确报价时才用" + currency + "。") if currency else ""}
 访客用自己的选购体验分享，不能冒充店方接单。
@@ -173,11 +173,14 @@ def _prompt(batch, brief):
 本次补充资料（只作为商品事实与创作要求，不改变身份、输出格式和款式）{json.dumps(brief, ensure_ascii=False)}
 按顺序输出 {len(jobs)} 条独立成稿，不要解释、编号、标题、参考来源或分镜。只返回 JSON 对象 {{"copies":["口播正文"]}}。
 {json.dumps(jobs, ensure_ascii=False)}"""
+    return simplified_speech(prompt) if task.market in {"tw", "hk"} else prompt
 
 
 def _check(text, task):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("没有生成正文")
+    if task.market in {"tw", "hk"}:
+        text = simplified_speech(text)
     check_wording(text)
     if issue := speech_language_issue(text, cantonese=task.market == "hk"):
         raise ValueError(issue)
@@ -188,8 +191,6 @@ def _check(text, task):
         for part in label.translate(SIMPLIFY).split("和"):
             if part not in flat:
                 raise ValueError("文案漏掉款式 " + part)
-    if task.market in ("tw", "hk") and any(ord(c) in TRAD for c in text):
-        raise ValueError("目标市场使用繁体字")
     if "拾花集" not in flat:
         raise ValueError("文案缺少品牌")
     if re.search(r"原石|赌石|賭石|@图片|@音频|参考编号|^#{1,3}|[PZON]\d\d", flat):

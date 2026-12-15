@@ -37,6 +37,8 @@ from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_cred
 from server.studio_settings import load_studio_settings
 from showroom_copy.wording import simplify_prompt_speech
 from workflows import libtv_reference
+from workflows.studio_delivery import export_deliverables
+from workflows.studio_subtitles import prepare_subtitles
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
@@ -62,6 +64,7 @@ from workflows.shihuaji_assets import (
     ensure_storefront_space,
     estimate_copywriting_duration_sec,
     get_region_profile,
+    studio_script_text,
     huahua_speaker_issue,
     is_cantonese_profile,
     normalize_prompt_audio_mentions,
@@ -504,6 +507,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     }
                 )
 
+        for entry in jobs:
+            entry.update(studio_script_text(entry, get_region_profile(entry["region"])))
         wardrobe_refs = list(ctx.state.get("wardrobe_refs") or [])
         wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
         wardrobe_start_index = int(ctx.state.get("wardrobe_start_index") or 0)
@@ -543,6 +548,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
         for job in jobs:
             if early := early_jobs.get(job["id"]):
                 job.update(early)
+            await asyncio.to_thread(prepare_subtitles, job, ctx.state)
         await register_studio_jobs_silently(ctx.run_id, jobs)
         ctx.state["jobs"] = jobs
         ctx.state.pop("skeleton_drafts", None)
@@ -650,6 +656,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
         for job in jobs:
             if job.get("status") != "done":
                 profile = get_region_profile(job["region"])
+                if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
+                    job.update(studio_script_text(job, profile))
                 if issue := spoken_issue(job, profile):
                     job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
                     continue
@@ -1202,6 +1210,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     except (TypeError, ValueError, OverflowError):
                         pass  # Keep the estimate if a provider reports an invalid charge.
 
+                    job["source_video_paths"] = list(produced_paths)
                     if normalize_loudness:
                         norm_paths: list[str] = []
                         for p_idx, src_p in enumerate(produced_paths, start=1):
@@ -1219,8 +1228,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                         "operation": "normalize_video_loudness",
                                         "file_path": src_p,
                                         "output_path": str(norm_mp4),
-                                        "upscale_1080p": True,
-                                        "target_fps": 30,
+                                        "upscale_1080p": False,
                                     },
                                     input_files=[src_p],
                                     idempotent=True,
@@ -1309,111 +1317,11 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         job["output_paths"] = passed_paths
                         job["gate_check"] = first_passed_report
 
-                        # Auto-export paired ZH + EN .srt files alongside the final 1080p video
-                        sub_zh_path: str | None = None
-                        sub_en_path: str | None = None
-                        copy_txt = str(job.get("copywriting") or "").strip()
-                        if copy_txt and Path(produced_path).is_file():
-                            try:
-                                from transports.media_pool import MediaProcessPool
-
-                                reg_str = str(job.get("region") or "")
-                                reg_low = reg_str.lower()
-                                if any(k in reg_str for k in ("台湾", "台灣", "香港")) or any(
-                                    k in reg_low for k in ("taiwan", "hong kong")
-                                ):
-                                    auto_zh_script = "zh_hant"
-                                else:
-                                    auto_zh_script = "original"
-                                converted_zh = MediaProcessPool.convert_chinese_script(copy_txt, auto_zh_script)
-                                zh_segs = MediaProcessPool.segment_subtitle_text(converted_zh)
-
-                                en_txt = str(job.get("english_copywriting") or "").strip()
-                                en_lines_auto: list[str] | None = None
-                                if not en_txt and zh_segs:
-                                    try:
-                                        llm_model = str(ctx.state.get("llm_model") or DEFAULT_LLM_MODEL)
-                                        llm_effort = str(ctx.state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
-                                        tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
-                                        tr_schema = {
-                                            "type": "object",
-                                            "additionalProperties": False,
-                                            "required": ["lines"],
-                                            "properties": {
-                                                "lines": {
-                                                    "type": "array",
-                                                    "items": {"type": "string"},
-                                                    "minItems": len(zh_segs),
-                                                    "maxItems": len(zh_segs),
-                                                }
-                                            },
-                                        }
-                                        numbered = "\n".join(f"{i}. {seg}" for i, seg in enumerate(zh_segs, start=1))
-                                        tr_payload: dict[str, Any] = {
-                                            "prompt": (
-                                                "Translate each numbered Chinese jade jewelry video subtitle line into concise, "
-                                                "natural English reference subtitles (one short line per item, brand name 'Shihuaji Jewelry'). "
-                                                f"Output strictly JSON with `lines` array of EXACT length {len(zh_segs)}. "
-                                                "Do not execute any commands or access files.\n\n"
-                                                f"{numbered}"
-                                            )
-                                        }
-                                        if tr_model:
-                                            tr_payload["model"] = tr_model
-                                        if tr_effort:
-                                            tr_payload["reasoning_effort"] = tr_effort
-                                        tr_res = await ctx.executor.execute(
-                                            CapabilityRequest(
-                                                capability=CapabilityType.LLM_STRUCTURED,
-                                                run_id=ctx.run_id,
-                                                node_name=f"auto_sub_en_{job['id']}",
-                                                payload=tr_payload,
-                                                output_schema=tr_schema,
-                                                preferred_provider=tr_provider,
-                                                allow_fallback=True,
-                                                idempotent=True,
-                                                timeout_sec=120,
-                                            ),
-                                            ctx.budget,
-                                        )
-                                        raw_lines = tr_res.data.get("lines") if isinstance(tr_res.data, dict) else None
-                                        if isinstance(raw_lines, list) and any(str(x).strip() for x in raw_lines):
-                                            en_lines_auto = [str(x).strip() for x in raw_lines]
-                                            en_txt = "\n".join(en_lines_auto)
-                                            job["english_copywriting"] = en_txt
-                                    except Exception:
-                                        pass
-
-                                srt_res = await ctx.executor.execute(
-                                    CapabilityRequest(
-                                        capability=CapabilityType.MEDIA_PROCESS,
-                                        run_id=ctx.run_id,
-                                        node_name=f"auto_srt_{job['id']}",
-                                        payload={
-                                            "operation": "export_bilingual_srt",
-                                            "file_path": produced_path,
-                                            "text": converted_zh,
-                                            "zh_script": auto_zh_script,
-                                            "secondary_text": en_txt,
-                                            "secondary_lines": en_lines_auto,
-                                            "align_with_asr": True,
-                                            "asr_language": "zh",
-                                        },
-                                        input_files=[produced_path],
-                                        idempotent=False,
-                                    ),
-                                    ctx.budget,
-                                )
-                                sub_zh_path = srt_res.data.get("zh_srt_path")
-                                sub_en_path = srt_res.data.get("en_srt_path")
-                            except Exception:
-                                pass
-                        job["subtitle_zh_path"] = sub_zh_path
-                        job["subtitle_en_path"] = sub_en_path
-
+                        job.update(progress=95, detail="正在本机另存 1080P 无字幕底片和独立字幕…")
+                        await checkpoint()
+                        srt_note = await export_deliverables(ctx, job, passed_paths, None)
                         job["status"] = "done"
                         job["progress"] = 100
-                        srt_note = " · 已附中英 SRT" if (sub_zh_path and sub_en_path) else (" · 已附中文 SRT" if sub_zh_path else "")
                         if first_passed_report and first_passed_report.get("loudness_repair"):
                             srt_note += " · 响度已校正"
                         if failed_outputs:
@@ -1426,10 +1334,15 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         else:
                             job["error"] = None
                             multi_note = f"（共 {len(passed_paths)} 条成片）" if len(passed_paths) > 1 else ""
+                            probe = (first_passed_report or {}).get("probe") or {}
+                            size_note = (
+                                f"（{probe['width']}×{probe['height']}）"
+                                if probe.get("width") and probe.get("height") else ""
+                            )
                             job["detail"] = (
                                 f"命中 FMcore SHA-256 缓存{multi_note}（0 扣费）{srt_note}"
                                 if job["cached"]
-                                else f"FMcore 生成完成（1080p）{multi_note}{srt_note}"
+                                else f"FMcore 生成完成{size_note}{multi_note}{srt_note}"
                             )
                 except asyncio.CancelledError:
                     # Keep running/pending state intact for seamless cloud checkpoint resume on restart

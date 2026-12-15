@@ -412,9 +412,16 @@ struct ControlPanel: View {
 
                 Divider()
 
-                Toggle("FFmpeg 自动标准化响度（-14 LUFS）", isOn: $vm.normalizeLoudness)
-                    .font(.caption)
-                    .toggleStyle(.checkbox)
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("FFmpeg 自动标准化响度（-14 LUFS）", isOn: $vm.normalizeLoudness)
+                        .font(.caption)
+                        .toggleStyle(.checkbox)
+                        .help("只调整音频响度。关闭后仍会另存 1080P 无字幕底片。")
+                    Text("每条新视频自动另存 1080P 无字幕底片，保留原片和原帧率。字幕单独保存。")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("补充卖点 / 主推翡翠品类（可选；留空默认按拾花集 2.1 SOP 全品类直出）")

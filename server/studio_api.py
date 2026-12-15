@@ -97,6 +97,7 @@ from workflows.clean_script_engine import (
     assign_showroom_element_sets,
     clamp_host_share_tenths,
 )
+from workflows.studio_subtitles import download_subtitles, prepare_subtitles
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -126,6 +127,7 @@ from workflows.shihuaji_assets import (
     ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
+    studio_script_text,
     list_llm_models,
     list_preset_regions,
     load_skeleton_library,
@@ -259,6 +261,18 @@ def director_workbench_selection(workspace: dict[str, Any] | None, director_mode
 
 def _prompt_preview(job: dict, state: dict) -> dict:
     """Show the same first line the provider will receive, without changing the editable copy."""
+    from transports.media_pool import MediaProcessPool
+
+    if "draft_subtitles" in job:
+        job = dict(job)
+        job.pop("draft_subtitles")
+    region = str(job.get("region") or next(iter(state.get("regions") or []), ""))
+    if MediaProcessPool.subtitle_script_for_region(region) == "zh_hant":
+        # These are independent projections. Do not rewrite a previously submitted job.
+        job = studio_script_text(dict(job), get_region_profile(region))
+        job["subtitle_copywriting"] = MediaProcessPool.convert_chinese_script(
+            str(job.get("copywriting") or ""), "zh_hant",
+        )
     video = state.get(libtv_reference.SLOT) if state.get("model_id") in libtv_reference.SUPPORTED_MODELS else None
     if not job.get("video_prompt") or job.get("status") in {"running", "done"}:
         return job
@@ -504,6 +518,17 @@ class EditJobReq(BaseModel):
     sync_mode: Literal["auto", "inplace", "rewrite"] = "auto"
 
 
+class SubtitleDownloadReq(BaseModel):
+    subtitle_text: str | None = Field(None, max_length=20000)
+    english_subtitle_text: str | None = Field(None, max_length=20000)
+    zh_script: Literal["original", "zh_hans", "zh_hant"] = "original"
+    bilingual: bool = True
+    font_size: int = Field(13, ge=8, le=24)
+    en_font_size: int = Field(11, ge=6, le=20)
+    zh_y_pos: int = Field(-430, ge=-800, le=200)
+    en_y_pos: int = Field(-560, ge=-850, le=100)
+
+
 class PostEditJobReq(BaseModel):
     # trim_crop | cut_ranges | merge_videos | mute | add_subtitles | remove_subtitles_ffmpeg | remove_subtitles_libtv | restore_original
     operation: str
@@ -598,6 +623,10 @@ def _prompt_has_copy(prompt: str, copy: str, parts: list[str]) -> bool:
 
 
 def _invalidate_translation(job: dict[str, Any]) -> None:
+    job.pop("draft_subtitles", None)
+    job.pop("subtitle_timing_source", None)
+    job.pop("subtitle_ass_path", None)
+    job.pop("subtitle_tracks", None)
     job["hook"] = first_sentence(str(job.get("copywriting") or ""))
     job["english_copywriting"] = ""
     job["subtitle_zh_path"] = job["subtitle_en_path"] = None
@@ -2584,6 +2613,9 @@ def build_studio_router() -> APIRouter:
             job.pop("copy_review_pending", None)
             if not req.only_stage2:
                 job.pop("template_id", None)
+                job.pop("subtitle_ass_path", None)
+                job.pop("subtitle_tracks", None)
+                job.pop("subtitle_timing_source", None)
                 job["subtitle_zh_path"] = job["subtitle_en_path"] = None
             regen_txt = format_elapsed_sec(regen_elapsed)
             regen_breakdown = format_stage_timings(regen_timings)
@@ -2600,6 +2632,7 @@ def build_studio_router() -> APIRouter:
                 state["batch_status"] = "planned"
             if not any(other.get("status") == "failed" for other in jobs):
                 state["last_error"] = None
+            await asyncio.to_thread(prepare_subtitles, job, state)
             state["jobs"] = jobs
             async with track_opening(rt.store, state, job) as duplicate:
                 if duplicate and not req.only_stage2:
@@ -2721,6 +2754,13 @@ def build_studio_router() -> APIRouter:
                 raise HTTPException(status_code=409, detail="所选条目尚无通过质检的提示词")
         for job in jobs:
             patch = req.edits.get(job["id"]) if queue is None or not queue.planning else None
+            if job.get("status") in {"planned", "failed", "drafting"} and (
+                selected_ids is None or job["id"] in selected_ids
+            ):
+                profile = get_region_profile(job["region"])
+                job.update(studio_script_text(job, profile))
+                if patch:
+                    patch = studio_script_text(patch, profile)
             before_duration = job.get("duration")
             if patch:
                 old_job_snapshot = dict(job)
@@ -2948,6 +2988,26 @@ def build_studio_router() -> APIRouter:
             )
         return {"ok": True, "run_id": run_id, "status": "CANCELLED"}
 
+    @router.get("/batches/{run_id}/jobs/{job_id}/subtitles")
+    @router.post("/batches/{run_id}/jobs/{job_id}/subtitles")
+    async def studio_subtitles(
+        run_id: str, job_id: str, request: Request, response: Response, req: SubtitleDownloadReq | None = None,
+    ) -> dict[str, Any]:
+        rec = await _rt(request).store.get_run(run_id)
+        if not rec or rec.get("workflow") != "shihuaji":
+            raise HTTPException(status_code=404, detail="未找到指定制作批次")
+        state = rec.get("state") or {}
+        jobs = state.get("jobs") or narrative_job_preview(run_id, state, stopped=True)
+        job = next((j for j in jobs if str(j.get("id")) == job_id), None)
+        if not job:
+            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            options = req.model_dump(exclude_none=True) if req else None
+            return await asyncio.to_thread(download_subtitles, job, state, options)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @router.patch("/batches/{run_id}/jobs/{job_id}")
     async def studio_edit_job(
         run_id: str, job_id: str, req: EditJobReq, request: Request
@@ -2968,6 +3028,10 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="未找到指定任务条目")
 
         job = jobs[target_idx]
+        profile = get_region_profile(job["region"])
+        if profile.id in {"tw", "hk"}:
+            job = studio_script_text(job, profile)
+            req = req.model_copy(update=studio_script_text(req.model_dump(exclude_unset=True), profile))
         old_job = dict(job)
         model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
@@ -3178,7 +3242,8 @@ def build_studio_router() -> APIRouter:
                 )
             else:
                 job["detail"] = f"已更新{'、'.join(changed_fields)}"
-        jobs[target_idx] = job
+        jobs[target_idx] = job = studio_script_text(job, profile)
+        await asyncio.to_thread(prepare_subtitles, job, state)
         state["jobs"] = jobs
 
         current = await rt.store.get_run(run_id)
@@ -3471,7 +3536,7 @@ def build_studio_router() -> APIRouter:
             from transports.media_pool import MediaProcessPool
 
             sub_txt = (req.subtitle_text if req.subtitle_text is not None else (job.get("copywriting") or "")).strip()
-            zh_script = str(req.zh_script or "original").strip().lower()
+            zh_script = MediaProcessPool.subtitle_script_for_region(job.get("region"), req.zh_script)
             if zh_script not in {"original", "zh_hans", "zh_hant"}:
                 zh_script = "original"
             if not sub_txt and req.align_with_asr and op != "translate_subtitles":
@@ -3582,6 +3647,7 @@ def build_studio_router() -> APIRouter:
                 )
                 if res.data.get("zh_srt_path"):
                     job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
+                    job["subtitle_timing_source"] = res.data.get("timing_source")
                 if res.data.get("en_srt_path"):
                     job["subtitle_en_path"] = str(res.data["en_srt_path"])
                 script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
@@ -3624,6 +3690,7 @@ def build_studio_router() -> APIRouter:
                 )
                 if res.data.get("zh_srt_path"):
                     job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
+                    job["subtitle_timing_source"] = res.data.get("timing_source")
                 if res.data.get("en_srt_path"):
                     job["subtitle_en_path"] = str(res.data["en_srt_path"])
                 script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
@@ -3730,7 +3797,7 @@ def build_studio_router() -> APIRouter:
             body = await request.json()
         except Exception:
             body = {}
-        zh_script = str(body.get("zh_script") or "original").strip().lower()
+        zh_script = MediaProcessPool.subtitle_script_for_region(job.get("region"), body.get("zh_script"))
         language = str(body.get("language") or "zh").strip() or "zh"
         hint = str(body.get("initial_prompt") or job.get("copywriting") or "").strip()
 
@@ -5166,7 +5233,8 @@ def build_studio_router() -> APIRouter:
                 "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
                 "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
                 "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"
-                "- 面向全球华人，香港用地道香港粤语（繁体），其余市场全程中文普通话（台湾繁体，其他简体）。"
+                "- 香港用地道香港粤语，台湾用自然国语，其他市场用中文普通话。标题、文案和整份提示词用简体字。"
+                "台湾及香港只在输出中文字幕时转为繁体。"
                 "日本只用在日华人常说的中文生活用语，所有对白、旁白和画外音均用普通话。\n"
                 "- 文案按所选地区直接新写，不加载母版。"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "

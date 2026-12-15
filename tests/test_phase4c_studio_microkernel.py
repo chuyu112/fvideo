@@ -490,7 +490,7 @@ def test_taiwan_sop_uses_taiwan_showroom_and_accepts_local_area() -> None:
         model_name="Seedance 2.5",
         revision_feedback="",
     )
-    assert "展廳在台灣" in instruction
+    assert "展厅在台湾" in instruction
     assert "近千平米" in instruction and "换算成坪" in instruction and "曼谷" not in instruction
 
     [item] = build_fallback_sop_items(profile, 1, 28, "9:16")
@@ -622,8 +622,8 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert not re.search(r"[0-9A-Za-z]", vc.trad)
     tw_codes = {c["name"] for c in get_region_codenames(tw)}
     us_codes = {c["name"] for c in get_region_codenames(get_region_profile("美国"))}
-    assert {"翡翠界蜜雪冰城", "翡翠界胖東來", "翡翠界好市多", "翡翠界全聯", "翡翠界奧特萊斯"}.issubset(tw_codes)
-    assert "翡翠界免稅店" not in tw_codes
+    assert {"翡翠界蜜雪冰城", "翡翠界胖东来", "翡翠界好市多", "翡翠界全联", "翡翠界奥特莱斯"}.issubset(tw_codes)
+    assert "翡翠界免税店" not in tw_codes
     assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
     assert "翡翠界全联" not in us_codes
 
@@ -645,10 +645,10 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert f"【本条视频总时长：{it['duration']}秒" in it["video_prompt"]
         assert validate_sop_item(it, idx, tw, int(it["duration"]), auto_duration=True, max_duration=30) == []
 
-    # Hong Kong uses authentic Cantonese (Traditional script) by default, triggering Cantonese prompt & voice lock.
+    # Hong Kong uses authentic Cantonese (Simplified script) by default, triggering Cantonese prompt & voice lock.
     hk = get_region_profile("香港")
     assert is_cantonese_profile(hk)
-    assert "粵語" in hk.tone_guide and "普通話配音" not in hk.tone_guide
+    assert "粤语" in hk.tone_guide and "普通话配音" not in hk.tone_guide
     hk_director_prompt = build_shihuaji_director_prompt(
         profile=hk,
         variants=1,
@@ -660,11 +660,11 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         auto_duration=True,
         min_duration=25,
     )
-    assert "地道香港粵語（廣東話）" in hk_director_prompt
+    assert "地道香港粤语（广东话）" in hk_director_prompt
     assert "近千平米" in hk_director_prompt
-    assert "三萬二千呎" in hk_director_prompt
-    assert "跨語種 100% 復刻" in hk_director_prompt and "主播花花本人音色" in hk_director_prompt
-    assert "香港嘅翡翠圈最近真係傳開晒" not in hk_director_prompt
+    assert "三万二千呎" in hk_director_prompt
+    assert "跨语种 100% 复刻" in hk_director_prompt and "主播花花本人音色" in hk_director_prompt
+    assert "香港嘅翡翠圈最近真系传开晒" not in hk_director_prompt
     assert "正面爆款" not in hk_director_prompt
     assert "標杆1" not in hk_director_prompt and "标杆1" not in hk_director_prompt
     assert "近千平米" in hk_director_prompt
@@ -702,8 +702,8 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert len(hk_items_20) == 20
     for idx, it in enumerate(hk_items_20, start=1):
         assert 25 <= int(it["duration"]) <= 28
-        assert "香港展廳精緻好逛" in it["copywriting"]
-        assert "三萬二千呎" not in it["copywriting"]
+        assert "香港展厅精致好逛" in it["copywriting"]
+        assert "三万二千呎" not in it["copywriting"]
         assert "粤语" in it["video_prompt"] or "粵語" in it["video_prompt"]
         assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in it["video_prompt"]
         assert "50mm" in it["video_prompt"] and "20–38mm" in it["video_prompt"]
@@ -1098,7 +1098,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert sync_resp.json()["sync_mode_used"] == "inplace"
         synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
         assert "满盘飘花手镯任拣" in synced_job["video_prompt"]
-        assert "滿盤飄花手鐲任揀" in synced_job["copywriting"]
+        assert "满盘飘花手镯任拣" in synced_job["copywriting"]
+        assert "滿盤飄花手鐲任揀" in synced_job["subtitle_copywriting"]
 
         # Subsequent copywriting edit replaces the prior spoken text cleanly without leaving stale copy behind
         sync_resp_2 = client.patch(
@@ -1325,19 +1326,20 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         stored = client.get(batch_url).json()["batch"]["jobs"][0]
         if edit_case == "unmatched":
             assert response.status_code == 422
-            assert stored["copywriting"] == old_copy and stored["video_prompt"] == prompt
+            assert stored["copywriting"] == simplified_speech(old_copy)
+            assert stored["video_prompt"] == simplified_speech(prompt)
             return
 
         assert response.status_code == 200, response.text
         assert response.json()["prompt_synced"] is True
-        assert stored["copywriting"] == new_copy
+        assert stored["copywriting"] == simplified_speech(new_copy)
         assert all(simplified_speech(part) in stored["video_prompt"] for part in new_parts)
         assert all(simplified_speech(part) not in stored["video_prompt"] for part in old_parts)
         assert "我发畀你" in stored["video_prompt"] and "我發畀你" not in stored["video_prompt"]
-        assert "手腕特寫" in stored["video_prompt"]
-        assert "窗邊" not in stored["video_prompt"]
+        assert "手腕特写" in stored["video_prompt"]
+        assert "窗边" not in stored["video_prompt"]
         if edit_case == "both":
-            assert "櫃前跟拍" in stored["video_prompt"]
+            assert "柜前跟拍" in stored["video_prompt"]
             assert "23.0–24.0 秒｜闭唇定格" in stored["video_prompt"]
 
 

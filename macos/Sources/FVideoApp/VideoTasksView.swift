@@ -3,6 +3,7 @@ import AVKit
 import AppKit
 import CoreText
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Keep the server-owned gray video instruction first during edits and comparisons.
 private func durationParts(_ prompt: String) -> (lead: String, body: String) {
@@ -280,7 +281,7 @@ struct VideoTasksView: View {
                                 .clipShape(Capsule())
                         }
                     }
-                    .help(row.job.error ?? row.job.detail)
+                    .help(row.job.masterExportWarning ?? row.job.error ?? row.job.detail)
                 }.width(min: 88, ideal: 118)
                 TableColumn("模型 / 参数") { row in
                     let settings = vm.videoSettings(for: row.run, job: editableJob(row))
@@ -323,6 +324,11 @@ struct VideoTasksView: View {
                             selectedTask = selectedTask == row.id ? nil : row.id
                             vm.expandedJobIds.insert(row.id)
                         }
+                        CleanMasterMenu(job: row.job, compact: true)
+                        if row.job.canDownloadSubtitles {
+                            SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: row.job, compact: true)
+                                .disabled(hasUnsavedEdits(row))
+                        }
                         if canReview(row) {
                             Button("审核") {
                                 vm.sendJobToDirectorReview(run: row.run, job: editableJob(row))
@@ -339,7 +345,7 @@ struct VideoTasksView: View {
                         }
                     }
                     .buttonStyle(.borderless)
-                }.width(min: 196, ideal: 240)
+                }.width(min: 254, ideal: 303)
             }
             if let row = rows.first(where: { $0.id == selectedTask }) {
                 ScrollView { taskCard(row) }
@@ -436,6 +442,7 @@ struct VideoTasksView: View {
             videoMetaBadge: settings.videoParamSummary(),
             copyMetaBadge: row.run.copyModelSummary,
             creditMetaBadge: vm.jobCreditBadge(job, in: row.run),
+            subtitleDownload: SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job),
             managedPrefix: submitted ? nil : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix),
             referenceSnapshot: submitted ? vm.referenceSummary(for: job, in: settings) : nil,
             referenceEstimate: offer.map {
@@ -636,6 +643,7 @@ private struct JobCardView: View {
     let videoMetaBadge: String
     let copyMetaBadge: String
     let creditMetaBadge: String
+    let subtitleDownload: SubtitleDownloadMenu
     // Keep historical prompts intact. On a draft, sync the read-only first line
     // with the current offer without marking the user's script as edited.
     let managedPrefix: String?
@@ -724,7 +732,7 @@ private struct JobCardView: View {
 
     private var statusColor: Color {
         switch job.status {
-        case "done": return .green
+        case "done": return job.masterExportWarning == nil ? .green : .orange
         case "running", "pending": return .blue
         case "planned", "drafting": return .purple
         case "escalated", "failed": return .red
@@ -758,6 +766,12 @@ private struct JobCardView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
+                CleanMasterMenu(job: job)
+                if job.canDownloadSubtitles {
+                    subtitleDownload
+                        .disabled(hasUnsavedChanges || isSaving)
+                        .help(hasUnsavedChanges ? "请先保存修改再下载字幕" : "无需生成视频即可下载 ASS 或 SRT 字幕")
+                }
                 if job.isScored {
                     Label("已配乐", systemImage: "music.note")
                         .font(.caption2.bold())
@@ -961,6 +975,13 @@ private struct JobCardView: View {
                     .foregroundColor(.orange)
                     .lineLimit(isExpanded ? nil : 2)
                     .help(reason)
+            }
+            if let warning = job.masterExportWarning {
+                Label(warning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .lineLimit(isExpanded ? nil : 2)
+                    .help(warning)
             }
             let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let hasGateWarning = job.gateCheck?.passed == false
@@ -1274,10 +1295,163 @@ private struct JobCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .stroke(
-                    job.status == "done" ? Color.green.opacity(0.3) : Color.primary.opacity(0.08),
+                    job.status == "done" ? statusColor.opacity(0.3) : Color.primary.opacity(0.08),
                     lineWidth: 1
                 )
         )
+    }
+}
+
+// MARK: - Local video and subtitle files
+
+private struct CleanMasterFiles {
+    let masters: [URL]
+    let sources: [URL]
+
+    init(job: BatchJob) {
+        // Older jobs may have only output_path. It can point at a subtitled edit.
+        masters = Self.existing((job.cleanMasterPaths ?? []) + [job.cleanMasterPath].compactMap { $0 })
+        guard !masters.isEmpty || job.masterExportWarning != nil else { sources = []; return }
+        let originals = job.sourceVideoPaths ?? []
+        let fallback = [job.originalOutputPath ?? job.outputPath].compactMap { $0 }
+        let available = Self.existing(originals.isEmpty ? fallback : originals)
+        sources = available.filter { [masters] in !masters.contains($0) }
+    }
+
+    static func existing(_ paths: [String]) -> [URL] {
+        var seen: Set<URL> = []
+        return paths.compactMap { path in
+            guard !path.isEmpty else { return nil }
+            let file = URL(fileURLWithPath: path).standardizedFileURL
+            var isDirectory: ObjCBool = false
+            guard seen.insert(file).inserted,
+                  FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory),
+                  !isDirectory.boolValue else { return nil }
+            return file
+        }
+    }
+}
+
+private struct CleanMasterMenu: View {
+    let job: BatchJob
+    var compact = false
+
+    var body: some View {
+        let files = CleanMasterFiles(job: job)
+        if !files.masters.isEmpty || !files.sources.isEmpty {
+            let title = files.masters.isEmpty ? "原片" : "1080P 底片"
+            Menu {
+                ForEach(files.masters, id: \.self) { file in
+                    Button("1080P 无字幕底片 · \(file.lastPathComponent)") {
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
+                    }
+                }
+                if !files.masters.isEmpty && !files.sources.isEmpty { Divider() }
+                ForEach(files.sources, id: \.self) { file in
+                    Button("原片 · \(file.lastPathComponent)") {
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
+                    }
+                }
+            } label: {
+                if compact {
+                    Image(systemName: "film").accessibilityLabel(title)
+                } else {
+                    Label(title, systemImage: "film").font(.caption.bold())
+                }
+            }
+            .fixedSize()
+            .controlSize(.small)
+            .help(files.masters.isEmpty ? "在 Finder 中显示原片" : "在 Finder 中显示 1080P 无字幕底片或原片")
+        }
+    }
+}
+
+private extension BatchJob {
+    var canDownloadSubtitles: Bool {
+        !copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || subtitleZhPath != nil || subtitleAssPath != nil
+    }
+}
+
+private struct SubtitleDownloadMenu: View {
+    let vm: AppViewModel
+    let runId: String
+    let job: BatchJob
+    var editing = false
+    var compact = false
+    @State private var requesting = false
+    @State private var message = ""
+
+    var body: some View {
+        Menu {
+            Button("ASS · 带样式和时间轴") { save("subtitles.ass") }
+            Divider()
+            Button("中文 SRT · 纯文字与时间轴") { save("zh.srt") }
+            Button("英文 SRT · 已有译文") { save("en.srt") }
+            if let path = job.subtitleAssPath, let file = CleanMasterFiles.existing([path]).first {
+                Divider()
+                Button("在 Finder 中显示已存 ASS 字幕") {
+                    NSWorkspace.shared.activateFileViewerSelecting([file])
+                }
+            }
+        } label: {
+            if compact {
+                Image(systemName: "arrow.down.to.line").accessibilityLabel("下载字幕")
+            } else {
+                Label(requesting ? "准备中…" : "下载字幕", systemImage: "arrow.down.to.line")
+                    .font(.caption.bold())
+            }
+        }
+        .fixedSize()
+        .controlSize(.small)
+        .disabled(requesting || (editing && vm.isPostEditing))
+        .help("下载本地字幕，不生成视频、不调用翻译。ASS 保留样式，SRT 只含时间和文字。")
+        .alert("无法下载字幕", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
+            Button("好", role: .cancel) { message = "" }
+        } message: { Text(message) }
+    }
+
+    private func save(_ key: String) {
+        guard !requesting else { return }
+        requesting = true
+        Task { @MainActor in
+            defer { requesting = false }
+            do {
+                let payload = try await vm.subtitleDownload(runId: runId, job: job, editing: editing)
+                guard let files = payload["files"] as? [String: String], let text = files[key],
+                      !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    message = key == "en.srt" ? "暂无英文字幕。请在字幕编辑器填入英文译文后再下载。" : "暂无字幕，请先完成口播文案。"
+                    return
+                }
+                let panel = NSSavePanel()
+                let stem = job.title.components(separatedBy: CharacterSet(charactersIn: "/:\\\n\r")).joined(separator: "_")
+                panel.title = "下载字幕"
+                panel.prompt = "保存"
+                panel.canCreateDirectories = true
+                panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                panel.nameFieldStringValue = "\(stem.isEmpty ? job.region : String(stem.prefix(65)))_\(key)"
+                panel.allowedContentTypes = [UTType(filenameExtension: key.hasSuffix(".ass") ? "ass" : "srt") ?? .plainText]
+                switch payload["timing"] as? String {
+                case "aligned": panel.message = "已按成片语音对齐时间轴。"
+                case "saved": panel.message = "沿用已有字幕文件的时间轴。"
+                default: panel.message = "按分镜或口播时长预估时间轴，成片后可重新对齐。"
+                }
+                if key == "subtitles.ass" {
+                    panel.message += " 文件已记录字体、描边和位置，剪映导入后请核对样式。"
+                }
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                let pair = vm.resolveCompanionSubtitlePaths(for: job.outputPath, job: job)
+                let sources = [pair.zh, pair.en, job.subtitleAssPath, job.outputPath, job.originalOutputPath].compactMap { $0 }
+                let destination = url.standardizedFileURL.resolvingSymlinksInPath()
+                guard !sources.contains(where: { URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath() == destination }) else {
+                    message = "请选择其他文件名或目录，保留原片和原字幕。"
+                    return
+                }
+                try text.write(to: url, atomically: true, encoding: .utf8)
+                vm.showNotice("字幕已保存到 \(url.path)", isError: false)
+            } catch {
+                message = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -1289,6 +1463,13 @@ private struct VideoPostEditSheet: View {
 
     private var job: BatchJob? {
         vm.currentBatch?.jobs.first(where: { $0.id == jobId })
+    }
+
+    private var previewSubtitleText: String {
+        if vm.postSubtitleZhScript == "zh_hant", vm.postSubtitleText == job?.subtitleCopywriting {
+            return vm.postSubtitleText
+        }
+        return SubtitleScript.preview(vm.postSubtitleText, script: vm.postSubtitleZhScript)
     }
 
     private var hasVideo: Bool {
@@ -1313,6 +1494,9 @@ private struct VideoPostEditSheet: View {
                     }
                 }
                 Spacer()
+                if let batch = vm.currentBatch, let j = job {
+                    SubtitleDownloadMenu(vm: vm, runId: batch.id, job: j, editing: true)
+                }
                 if let j = job,
                    let orig = j.originalOutputPath,
                    orig != j.outputPath,
@@ -1359,7 +1543,8 @@ private struct VideoPostEditSheet: View {
                         && (vm.postActiveTab == 1 || (!vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && companionSrt.zh != nil))
                     let subPreviewCfg = SubtitlePreviewConfig(
                         enabled: showLiveSub,
-                        zhText: vm.postSubtitleText,
+                        zhText: previewSubtitleText,
+                        zhScript: vm.postSubtitleZhScript,
                         enText: vm.postSubtitleEnglishText,
                         bilingual: vm.postSubtitleBilingual,
                         zhFontSize: vm.postSubtitleFontSize,
@@ -1770,7 +1955,7 @@ private struct VideoPostEditSheet: View {
 
             GroupBox(label: Label("配字幕（剪映 9:16 参数 · 实时预览 · 同步导出中/英 SRT）", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("简体中文用新青年体、繁体中文自动切统一粗体苹方（避免缺字混字体），默认 13/11 号 · Y -430/-560 白字黑边，左侧实时预览。")
+                    Text("中文优先新青年体，缺字回退系统字体。英文用系统字体。白字黑边，默认 13/11 号，中文 Y -430、英文 Y -560。下载 ASS 可保留样式。")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -1778,15 +1963,21 @@ private struct VideoPostEditSheet: View {
                         Text("中文格式")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        Picker("", selection: $vm.postSubtitleZhScript) {
-                            Text("原样").tag("original")
-                            Text("简体中文").tag("zh_hans")
-                            Text("繁体中文").tag("zh_hant")
+                        if job?.usesTraditionalSubtitles == true {
+                            Text("繁体中文")
+                                .font(.caption.bold())
+                                .help("台湾和香港的中文字幕使用繁体。文案和提示词保留简体。")
+                        } else {
+                            Picker("", selection: $vm.postSubtitleZhScript) {
+                                Text("原样").tag("original")
+                                Text("简体中文").tag("zh_hans")
+                                Text("繁体中文").tag("zh_hant")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 196)
+                            .controlSize(.small)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 196)
-                        .controlSize(.small)
 
                         Toggle("中英双字幕", isOn: $vm.postSubtitleBilingual)
                             .font(.caption.bold())
@@ -2384,32 +2575,12 @@ private enum XinQingNianFontLoader {
         }
         return nil
     }()
-
-    private static let cachedCTFont: CTFont? = {
-        guard let psName = registeredPostScriptName else { return nil }
-        return CTFontCreateWithName(psName as CFString, 40, nil)
-    }()
-
-    /// Verify every non-whitespace character in `text` exists in XinQingNianTi; otherwise return false
-    /// so Traditional Chinese falls back cleanly to a single uniform TC font instead of mixing two fonts.
-    static func coversAllGlyphs(in text: String) -> Bool {
-        guard let font = cachedCTFont else { return false }
-        for ch in text {
-            if ch.isWhitespace || ch.isNewline { continue }
-            var utf16 = Array(ch.utf16)
-            var glyphs = Array<CGGlyph>(repeating: 0, count: utf16.count)
-            let ok = CTFontGetGlyphsForCharacters(font, &utf16, &glyphs, utf16.count)
-            if !ok || glyphs.contains(0) {
-                return false
-            }
-        }
-        return true
-    }
 }
 
 private struct SubtitlePreviewConfig: Equatable {
     var enabled: Bool
     var zhText: String
+    var zhScript: String
     var enText: String
     var bilingual: Bool
     var zhFontSize: Int
@@ -2453,7 +2624,7 @@ private enum SubtitlePreviewEngine {
                     PreviewSubtitleCue(
                         startSec: item.start,
                         endSec: item.end,
-                        zh: item.text,
+                        zh: curFlat.isEmpty ? SubtitleScript.preview(item.text, script: cfg.zhScript) : item.text,
                         en: cfg.bilingual && idx < alignedEn.count ? alignedEn[idx] : ""
                     )
                 }
@@ -2688,13 +2859,12 @@ private struct BilingualSubtitleOverlay: View {
             let enY = max(20, min(h - 20, h * (960.0 - CGFloat(config.enYPos)) / 1920.0))
 
             let zhFont: Font = {
-                if let psName = XinQingNianFontLoader.registeredPostScriptName,
-                   XinQingNianFontLoader.coversAllGlyphs(in: config.zhText) {
+                if let psName = XinQingNianFontLoader.registeredPostScriptName {
                     return .custom(psName, size: zhPt)
                 }
-                return .custom("PingFangTC-Semibold", size: zhPt)
+                return .system(size: zhPt, weight: .semibold)
             }()
-            let enFont: Font = .custom("Helvetica Neue", size: enPt)
+            let enFont: Font = .system(size: enPt)
 
             ZStack {
                 if config.maskBottom {

@@ -205,7 +205,13 @@ def test_storefront_shot_formats_on_studio_and_retry(desktop, monkeypatch, regio
     assert job["opening_shot_id"] == "storefront_direct" and job["skeleton_id"] == template
     assert provider.call_count == 2
     assert "【试戴连续性】" in job["video_prompt"] and "【逐镜分镜】" in job["video_prompt"]
-    assert job["duration"] == duration and job["copywriting"].startswith(parts[0])
+    assert job["duration"] == duration and job["copywriting"].startswith(assets.simplified_speech(parts[0]))
+    if region == "台湾":
+        assert job["copywriting"] == assets.simplified_speech(job["copywriting"])
+        assert "手鐲" in job["subtitle_copywriting"]
+    download = client.get(url + "/subtitles")
+    assert download.status_code == 200, download.text
+    assert "Dialogue:" in download.json()["files"]["subtitles.ass"] and provider.call_count == 2
     assert not assets.storyboard_time_issue(job["video_prompt"], duration)
     mode = "text"
     result = client.post(url + "/regenerate-copy", json={"only_stage2": True})

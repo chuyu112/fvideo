@@ -278,22 +278,22 @@ TAIWAN_AGENT = RegionExpertAgent(
     region_id="tw",
     name="台湾",
     title="台湾万事通 Agent",
-    language_label="自然国语（繁体中文）",
-    script_type="繁體中文",
+    language_label="自然国语（简体中文）",
+    script_type="简体中文",
     currency_label="新台币",
     landmarks=("台北101天际线", "信义豪华商业大道", "顶级精品商圈", "高端现代地标"),
-    local_nouns=("百貨", "專櫃", "質感", "底下留言", "私訊", "台幣", "坪"),
+    local_nouns=("百货", "专柜", "质感", "底下留言", "私讯", "台币", "坪"),
 )
 
 HONGKONG_AGENT = RegionExpertAgent(
     region_id="hk",
     name="香港",
     title="香港万事通 Agent",
-    language_label="地道香港粤语（繁体中文）",
-    script_type="繁體中文",
+    language_label="地道香港粤语（简体中文）",
+    script_type="简体中文",
     currency_label="港币",
     landmarks=("维多利亚港天际线", "中环/尖沙咀豪华商业大道", "顶级奢侈品商圈", "现代摩天楼"),
-    local_nouns=("金行", "睇貨", "揀翡翠", "啱心水", "下面留言", "發畀你", "港幣", "呎"),
+    local_nouns=("金行", "睇货", "拣翡翠", "啱心水", "下面留言", "发畀你", "港币", "呎"),
 )
 
 SINGAPORE_AGENT = RegionExpertAgent(
@@ -435,7 +435,9 @@ CORE_REGION_AGENTS: dict[str, RegionExpertAgent] = {
 
 _REGION_ALIASES: dict[str, str] = {
     "tw": "tw", "台湾": "tw", "台灣": "tw", "臺灣": "tw", "taiwan": "tw",
+    "zh-tw": "tw", "zh_tw": "tw", "中国台湾": "tw", "中國臺灣": "tw", "中國台灣": "tw",
     "hk": "hk", "香港": "hk", "hongkong": "hk", "hong kong": "hk",
+    "zh-hk": "hk", "zh_hk": "hk", "中国香港": "hk", "中國香港": "hk",
     "sg": "sg", "新加坡": "sg", "singapore": "sg",
     "my": "my", "马来西亚": "my", "馬來西亞": "my", "大马": "my", "大馬": "my", "malaysia": "my",
     "th": "th", "泰国": "th", "泰國": "th", "thailand": "th",

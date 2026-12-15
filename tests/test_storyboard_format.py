@@ -175,13 +175,14 @@ def test_visible_bangle_with_pronoun_only_in_presenters_line():
     ("台湾", "在台灣試戴這只飄綠手鐲，妳看是不是更顯白？", "在台湾试戴这只飘绿手镯，你看是不是更显白？"),
     ("越南", "在越南挑翡翠手鐲，妳把這兩只放一起就看懂了。", "在越南挑翡翠手镯，你把这两只放一起就看懂了。"),
 ])
-def test_spoken_characters_change_without_changing_language_or_store_signage(region, original, spoken):
+def test_spoken_characters_and_regional_prompt_script_preserve_language(region, original, spoken):
     data = staged()
     data["shots"][0].update(speech=original, visual="花花在店內，品牌招牌顯示「拾花集珠寶」。")
     raw = render_storyboard(data)
     final = assets.complete_stage2_storyboard_voice(raw, assets.get_region_profile(region), is_three_ref=False)
     assert f"花花同步对白：「{spoken}」" in final
-    assert "品牌招牌顯示「拾花集珠寶」" in final
+    sign = "品牌招牌显示「拾花集珠宝」" if region in {"台湾", "香港"} else "品牌招牌顯示「拾花集珠寶」"
+    assert sign in final
     assert ("地道香港粤语" in final) == (region == "香港")
     assert ("普通话" in final) != (region == "香港")
     assert "繁体粤语" not in final

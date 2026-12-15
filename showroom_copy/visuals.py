@@ -141,4 +141,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
 
         intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{simplified_speech(line)}」")
     intro.append(f"{seconds - 1}–{seconds} 秒　保持末镜构图，花花闭唇自然微笑，无台词。")
-    return check_wording("\n\n".join(intro))
+    prompt = "\n\n".join(intro)
+    if is_hk or region in {"tw", "台湾", "台灣", "臺灣"}:
+        prompt = simplified_speech(prompt)
+    return check_wording(prompt)

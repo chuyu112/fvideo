@@ -373,7 +373,8 @@ final class AppViewModel: ObservableObject {
         postEditJobId = jobId
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
-            postSubtitleText = j.copywriting
+            postSubtitleZhScript = SubtitleScript.defaultScript(for: j.region)
+            postSubtitleText = j.initialSubtitleText
             let existingEn = (j.englishCopywriting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !existingEn.isEmpty {
                 postSubtitleEnglishText = existingEn
@@ -383,15 +384,6 @@ final class AppViewModel: ObservableObject {
                 postSubtitleEnglishText = loaded
             } else {
                 postSubtitleEnglishText = ""
-            }
-            let regLower = j.region.lowercased()
-            if j.region.contains("台湾") || j.region.contains("台灣") || j.region.contains("香港")
-                || regLower.contains("taiwan") || regLower.contains("hong kong") {
-                postSubtitleZhScript = "zh_hant"
-            } else if !j.region.isEmpty {
-                postSubtitleZhScript = "zh_hans"
-            } else {
-                postSubtitleZhScript = "original"
             }
             postAudioMode = hasVid ? "dual_pass" : "dialogue"
             postAudioPrompt = hasVid ? "" : j.copywriting
@@ -2601,7 +2593,9 @@ final class AppViewModel: ObservableObject {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
-        if path == "/api/v1/studio/libtv/pricing" { req.cachePolicy = .reloadIgnoringLocalCacheData }
+        if path == "/api/v1/studio/libtv/pricing" || path.hasSuffix("/subtitles") {
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -2756,6 +2750,7 @@ final class AppViewModel: ObservableObject {
 
     private func notifyBatchCompletion(_ decoded: BatchRecord) {
         let doneCount = decoded.jobs.filter { $0.status == "done" }.count
+        let masterWarnings = decoded.jobs.filter { $0.masterExportWarning != nil }.count
         if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath {
             previewVideoPath = firstVideo
         }
@@ -2764,6 +2759,8 @@ final class AppViewModel: ObservableObject {
                 expandedJobIds.insert(job.id)
             }
             showNotice("文案与分镜已就绪，可在任务中单独生视频", isError: false)
+        } else if masterWarnings > 0 {
+            showNotice("有 \(masterWarnings) 条任务的 1080P 底片另存异常，原片已保留。请在任务卡片查看原因。", isError: true)
         } else if doneCount == decoded.jobs.count && !decoded.jobs.isEmpty {
             showNotice("批量出片完成！共 \(doneCount) 条视频已保存并通过 FMcore 体检", isError: false)
         } else if decoded.status == "partial" {
@@ -5083,6 +5080,25 @@ final class AppViewModel: ObservableObject {
         NSWorkspace.shared.open(dir)
     }
 
+    func subtitleDownload(runId: String, job: BatchJob, editing: Bool) async throws -> [String: Any] {
+        var body: [String: Any]?
+        if editing {
+            body = [
+                "subtitle_text": postSubtitleText,
+                "english_subtitle_text": postSubtitleEnglishText,
+                "zh_script": job.usesTraditionalSubtitles ? "zh_hant" : postSubtitleZhScript,
+                "bilingual": postSubtitleBilingual,
+                "font_size": postSubtitleFontSize, "en_font_size": postSubtitleEnFontSize,
+                "zh_y_pos": postSubtitleZhY, "en_y_pos": postSubtitleEnY
+            ]
+        }
+        return try await apiRequest(
+            method: editing ? "POST" : "GET",
+            path: "/api/v1/studio/batches/\(runId)/jobs/\(job.id)/subtitles",
+            body: body, timeout: 30
+        )
+    }
+
     func resolveCompanionSubtitlePaths(for videoPath: String?, job: BatchJob? = nil) -> (zh: String?, en: String?) {
         let fm = FileManager.default
         var zhPath: String? = nil
@@ -5133,7 +5149,7 @@ final class AppViewModel: ObservableObject {
         let pair = resolveCompanionSubtitlePaths(for: path, job: matchedJob)
         var urls: [URL] = []
         var seen: Set<String> = []
-        for candidate in [path, pair.zh, pair.en].compactMap({ $0 }) {
+        for candidate in [path, pair.zh, pair.en, matchedJob?.subtitleAssPath].compactMap({ $0 }) where !candidate.isEmpty {
             let std = URL(fileURLWithPath: candidate).standardizedFileURL
             if fm.fileExists(atPath: std.path), !seen.contains(std.path) {
                 seen.insert(std.path)

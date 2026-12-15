@@ -77,12 +77,7 @@ class ShowroomTests(unittest.TestCase):
             self.assertIn(sum(x["role"] == "host" for x in rows), [2, 3])
             for row in rows:
                 self.assertEqual(set(row), {"region", "variant", "role", "copywriting"})
-                self.assertTrue(
-                    all(
-                        s in row["copywriting"]
-                        for s in (["手鐲", "吊墜", "戒指"] if region == "台湾" else SIMPLE["styles"])
-                    )
-                )
+                self.assertTrue(all(s in row["copywriting"] for s in SIMPLE["styles"]))
 
     def test_distribution(self):
         for n in [1, 2, 3, 5, 10, 20]:
@@ -101,7 +96,7 @@ class ShowroomTests(unittest.TestCase):
         job = plan(
             dict(SIMPLE, regions=["香港", "hk"], styles=["項鍊", "吊坠", "吊墜", "胸针／耳饰", "戒指"])
         )[0]
-        self.assertEqual(job.products, ("吊墜", "胸針和耳飾", "戒指"))
+        self.assertEqual(job.products, ("吊坠", "胸针和耳饰", "戒指"))
         self.assertEqual(plan(dict(SIMPLE, styles=["项链"]))[0].styles, (("吊坠", "项链"),))
         for label in ["耳坠", "胸针", "耳饰", "耳钉"]:
             self.assertEqual(plan(dict(SIMPLE, styles=[label]))[0].styles, (("耳饰胸针", label),))
@@ -111,7 +106,7 @@ class ShowroomTests(unittest.TestCase):
 
         labels = ["項鏈", "葫蘆", "耳環", "胸針", "手鍊"]
         job = plan({"regions": ["台灣"], "styles": labels})[0]
-        self.assertEqual(job.products, ("項鍊", "葫蘆", "耳環", "胸針", "手鍊"))
+        self.assertEqual(job.products, ("项链", "葫芦", "耳环", "胸针", "手链"))
         self.assertEqual(find_styles("、".join(labels)), ["吊坠", "耳饰胸针", "手链"])
         self.assertEqual(find_styles("项链和耳钉"), ["吊坠", "耳饰胸针"])
 
@@ -201,6 +196,32 @@ class ShowroomTests(unittest.TestCase):
             self.assertNotIn("、」", prompt)
         self.assertEqual(plain, rows)
 
+    def test_tw_hk_simplified_copy_and_prompts_keep_local_wording(self):
+        for region, sample, expected in (
+            ("台灣", "在台灣拾花集珠寶挑翡翠手鐲時，兩隻一起試戴才看得出哪隻更襯膚色。",
+             "在台湾拾花集珠宝挑翡翠手镯时，两只一起试戴才看得出哪只更衬肤色。"),
+            ("香港", "喺香港拾花集珠寶揀翡翠手鐲，兩隻擺埋一齊睇先知邊隻襯衫。",
+             "喺香港拾花集珠宝拣翡翠手镯，两只摆埋一齐睇先知边只衬衫。"),
+        ):
+            req = {"regions": [region], "styles": ["手鐲"]}
+            for source in (sample, expected):
+                prompts = []
+
+                def fake(prompt, count):
+                    prompts.append(prompt)
+                    return [source]
+
+                [row] = generate(req, writer=fake, with_prompts=True, seed=6)
+                self.assertEqual(len(prompts), 1)
+                self.assertIn("简体中文", prompts[0])
+                self.assertEqual(prompts[0], simplified_speech(prompts[0]))
+                self.assertEqual(row["copywriting"], expected)
+                self.assertEqual(row["video_prompt"], simplified_speech(row["video_prompt"]))
+                self.assertEqual("全片只说香港粤语" in row["video_prompt"], region == "香港")
+            [offline] = generate(req, with_prompts=True, seed=6)
+            for key in ("copywriting", "video_prompt"):
+                self.assertEqual(offline[key], simplified_speech(offline[key]))
+
     def test_visual_follows_approved_words(self):
         copy = "看这只手镯。自然光下看底子和通透。你喜欢哪一种颜色？"
         shape = visual_choice(copy, ["手镯"], Counter(), random.Random(4))
@@ -224,6 +245,7 @@ class ShowroomTests(unittest.TestCase):
             )
             self.assertEqual("".join(re.findall("花花「(.*)」", prompt)),
                              "我在拾花集珠宝看手镯。吊坠、戒指也带来一起配。这套你觉得怎么样？")
+            self.assertEqual(prompt, simplified_speech(prompt))
             self.assertNotIn("、」", prompt)
             sequences.add(prompt)
         self.assertEqual(len(sequences), len(VISUAL))

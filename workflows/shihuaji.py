@@ -58,6 +58,7 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_ad_format_spec,
     get_region_profile,
+    studio_script_text,
     get_skeleton_ad_format,
     huahua_speaker_issue,
     load_recent_skeleton_history,
@@ -555,7 +556,7 @@ class NarrativeEngine:
             draft["copy"] = item
             await checkpoint()
 
-        item = draft["copy"]
+        item = draft["copy"] = studio_script_text(draft["copy"], profile)
         if issue := draft_wording_issue(item):
             raise NarrativeDraftError(issue)
         if not draft.get("history_written"):
@@ -579,11 +580,11 @@ class NarrativeEngine:
         draft: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
-        item = draft["copy"]
+        profile = get_region_profile(draft["region"])
+        item = draft["copy"] = studio_script_text(draft["copy"], profile)
         # The old shot directions are being replaced and must not veto a corrected script.
         if issue := draft_wording_issue({**item, "video_prompt": ""}):
             raise NarrativeDraftError(issue)
-        profile = get_region_profile(draft["region"])
         saved = draft.get("storyboard") or {}
         if issue := spoken_issue({**item, "video_prompt": saved.get("video_prompt", "")}, profile):
             raise NarrativeDraftError(issue)

@@ -16,6 +16,24 @@ from server.studio_api import build_studio_router
 from transports.media_pool import MediaProcessPool
 
 
+@pytest.mark.parametrize("region", [
+    "TW", "zh-TW", "台湾", "台灣", "臺灣", "中國臺灣", "Taiwan",
+    "hk", "zh_HK", "香港", "Hong Kong", "HongKong", "hong-kong",
+])
+def test_traditional_caption_regions_are_independent_of_copy_script(region: str):
+    for requested in (None, "original", "zh_hans", "zh_hant"):
+        assert MediaProcessPool.subtitle_script_for_region(region, requested) == "zh_hant"
+    assert MediaProcessPool.subtitle_script_for_region("新加坡", "zh_hans") == "zh_hans"
+    assert MediaProcessPool.subtitle_script_for_region("越南") == "original"
+
+
+def test_hong_kong_captions_keep_cantonese_context():
+    convert = MediaProcessPool.convert_chinese_script
+    caption = convert("你睇吓呢只手镯系咪几靓？佢真系识拣！只要拣同一系列。", "zh_hant")
+    assert caption == "你睇吓呢隻手鐲係咪幾靚？佢真係識揀！只要揀同一系列。"
+    assert convert(caption, "zh_hant") == caption
+
+
 def test_convert_chinese_script_sc_tc_and_original():
     src_sc = "台湾姐妹来看看这块满绿翡翠手镯，品质绝对震撼！"
     src_tc = "台灣姐妹來看看這塊滿綠翡翠手鐲，品質絕對震撼！"
@@ -79,7 +97,8 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping():
         margin_v=110,
         zh_script="zh_hant",
     )
-    assert "Style: Default,PingFang TC,38," in ass_tc
+    font_tc, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hant")
+    assert f"Style: Default,{font_tc},38," in ass_tc
     assert "Style: Secondary," not in ass_tc
     assert "的朋友大家好" in ass_tc
     assert "灣" in ass_tc
@@ -100,8 +119,10 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping():
         ],
         en_font_size=24,
     )
-    assert "Style: Default,PingFang SC,38," in ass_bi
-    assert "Style: Secondary,Helvetica Neue,24," in ass_bi
+    font_sc, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hans")
+    assert f"Style: Default,{font_sc},38," in ass_bi
+    assert "Style: Secondary,.AppleSystemUIFont,24," in ass_bi
+    assert ass_bi.count("&H00FFFFFF,&H00FFFFFF,&H00000000,") == 2
     # Default MarginV must sit above Secondary MarginV so lines never collide
     default_line = next(ln for ln in ass_bi.splitlines() if ln.startswith("Style: Default,"))
     secondary_line = next(ln for ln in ass_bi.splitlines() if ln.startswith("Style: Secondary,"))
@@ -218,7 +239,7 @@ class _FakeRuntime:
 
 
 @pytest.mark.asyncio
-async def test_post_edit_add_subtitles_bilingual_auto_translate_api(tmp_path: Path):
+async def test_post_edit_add_subtitles_bilingual_auto_translate_api(tmp_path: Path, offline_studio: None):
     """POST /post-edit with bilingual=True & blank EN triggers 1-to-1 LLM translation + TC conversion."""
     store = StateStore(tmp_path / "test.db")
     await store.init()
@@ -279,13 +300,13 @@ async def test_post_edit_add_subtitles_bilingual_auto_translate_api(tmp_path: Pa
     assert len(media_call.payload["secondary_lines"]) == 2
     assert media_call.payload["secondary_lines"][0] == "English subtitle line 1."
 
-    # 2) Bilingual with manual english_subtitle_text & zh_hans -> skips LLM, burns SC+EN
+    # Even a stale editor setting must preserve Taiwan captions and the manually supplied English.
     rt.executor.calls.clear()
     resp2 = client.post(
         f"/api/v1/studio/batches/{run_id}/jobs/job_01/post-edit",
         json={
             "operation": "add_subtitles",
-            "subtitle_text": "台灣姐妹看過來！這塊滿綠翡翠超驚豔。",
+            "subtitle_text": "台湾姐妹看过来！这块满绿翡翠超惊艳。",
             "zh_script": "zh_hans",
             "bilingual": True,
             "english_subtitle_text": "Look here, ladies!\nThis vivid green jadeite is stunning.",
@@ -294,10 +315,12 @@ async def test_post_edit_add_subtitles_bilingual_auto_translate_api(tmp_path: Pa
         },
     )
     assert resp2.status_code == 200, resp2.text
-    assert "中英双字幕（简体+EN）" in resp2.json()["job"]["detail"]
+    assert "中英双字幕（繁体+EN）" in resp2.json()["job"]["detail"]
+    assert resp2.json()["job"]["copywriting"] == "台湾姐妹看过来！这块满绿翡翠超惊艳。"
     assert len(rt.executor.calls) == 1
     assert rt.executor.calls[0].capability == CapabilityType.MEDIA_PROCESS
-    assert rt.executor.calls[0].payload["zh_script"] == "zh_hans"
+    assert rt.executor.calls[0].payload["zh_script"] == "zh_hant"
+    assert "這塊滿綠翡翠" in rt.executor.calls[0].payload["text"]
     assert "Look here, ladies!" in rt.executor.calls[0].payload["secondary_text"]
 
 
@@ -422,7 +445,14 @@ async def test_jianying_9x16_preset_burns_1080p_at_neg430_and_neg560(tmp_path: P
 
 
 @pytest.mark.asyncio
-async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Path):
+@pytest.mark.parametrize("region,copy,script,expected", [
+    ("新加坡", "新加坡的姐姐看过来！这块翡翠超显气色。", "zh_hans", "这块翡翠超显气色"),
+    ("臺灣", "台湾的姐姐看过来！这块翡翠超显气色。", "zh_hant", "這塊翡翠超顯氣色"),
+    ("hk", "香港姊妹，我喺香港拣咗呢只翡翠手镯。", "zh_hant", "我喺香港揀咗呢隻翡翠手鐲"),
+])
+async def test_post_edit_export_subtitles_srt_reuses_stage1_english(
+    tmp_path: Path, offline_studio: None, region: str, copy: str, script: str, expected: str,
+):
     """POST /post-edit export_subtitles_srt reuses job.english_copywriting without redundant LLM calls."""
     store = StateStore(tmp_path / "test_srt.db")
     await store.init()
@@ -430,6 +460,11 @@ async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Pa
     class _SrtExecutor(_FakeExecutor):
         async def execute(self, req: CapabilityRequest, budget_state: dict[str, Any] | None = None) -> CapabilityResult:
             self.calls.append(req)
+            if req.payload.get("operation") == "transcribe_media":
+                return CapabilityResult(
+                    provider="stub.asr",
+                    data={"text": copy, "segments": [{"start": 0.0, "end": 1.0, "text": copy}]},
+                )
             if req.capability == CapabilityType.MEDIA_PROCESS and req.payload.get("operation") == "export_bilingual_srt":
                 vp = Path(req.payload["file_path"])
                 zh_p = vp.with_name(f"{vp.stem}_zh.srt")
@@ -458,8 +493,8 @@ async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Pa
             {
                 "id": "job_01",
                 "index": 1,
-                "region": "新加坡",
-                "copywriting": "新加坡的姐姐看过来！这块翡翠超显气色。",
+                "region": region,
+                "copywriting": copy,
                 "english_copywriting": "Look here, ladies in Singapore!\nThis jadeite brightens your glow.",
                 "output_path": str(src_video),
                 "status": "done",
@@ -488,35 +523,105 @@ async def test_post_edit_export_subtitles_srt_reuses_stage1_english(tmp_path: Pa
     # Skipped LLM translation because Stage-1 already generated english_copywriting!
     assert len(rt.executor.calls) == 1
     assert rt.executor.calls[0].capability == CapabilityType.MEDIA_PROCESS
+    media = rt.executor.calls[0].payload
+    assert media["zh_script"] == script
+    assert expected in media["text"]
+    assert media["secondary_text"] == initial_state["jobs"][0]["english_copywriting"]
+    assert job_out["copywriting"] == copy
+    transcript = client.post(f"/api/v1/studio/batches/{run_id}/jobs/job_01/transcribe", json={})
+    assert transcript.status_code == 200
+    assert expected in transcript.json()["text"]
+    assert expected in transcript.json()["segments"][0]["text"]
 
 
-def test_traditional_chinese_avoids_simplified_only_xinqingnian_font():
-    # Traditional Chinese text must resolve to uniform PingFang TC (not Simplified-only 新青年体)
-    font_tc, dir_tc = MediaProcessPool._resolve_xinqingnian_font(
-        "original", text="幾千塊到幾萬塊台幣就很有質感"
+def test_traditional_chinese_uses_same_xinqingnian_family_if_available(tmp_path: Path, monkeypatch):
+    font = tmp_path / "新青年体.ttf"
+    font.touch()
+    monkeypatch.setenv("FVIDEO_SUBTITLE_FONT_PATH", str(font))
+    monkeypatch.setattr("transports.media_pool._ass_font_family", lambda path, _: "文悦新青年体 W8")
+    for script in ("original", "zh_hant", "zh_hans"):
+        assert MediaProcessPool._resolve_xinqingnian_font(script, "好幾萬塊") == ("文悦新青年体 W8", str(tmp_path))
+    files = MediaProcessPool.build_subtitle_files(
+        region="香港", zh_text="你睇吓呢只手镯系咪几靓？", duration=4, ratio="9:16", en_text="Isn't it nice?"
     )
-    assert font_tc == "PingFang TC"
-    assert dir_tc is None
+    ass = files["subtitles.ass"]
+    assert "Style: Default,文悦新青年体 W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
+    assert "Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000," in ass
+    assert "你睇吓呢隻手鐲係咪幾靚？" in ass
+    assert r"\pos(540,1390)" in ass and r"\pos(540,1520)" in ass
+    monkeypatch.setattr("transports.media_pool._ass_font_family", lambda *_: None)
+    assert MediaProcessPool._resolve_xinqingnian_font("zh_hant") == ("PingFang TC", None)
+    assert MediaProcessPool._resolve_xinqingnian_font("zh_hans") == ("PingFang SC", None)
 
-    font_tc2, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hant", text="简单测试")
-    assert font_tc2 == "PingFang TC"
 
-    ass_tc = MediaProcessPool._build_ass_from_copywriting(
-        "幾千塊到幾萬塊台幣就很有質感",
-        duration_sec=4.0,
-        play_res_x=1080,
-        play_res_y=1920,
-        font_size=68,
-        zh_script="zh_hant",
-        preset_style="jianying_9x16",
-        zh_font_name=font_tc,
+def test_subtitle_download_uses_speech_windows_skips_silent_shots_and_keeps_positions():
+    prompt = """【逐镜分镜】
+镜头 1（0–2 秒）：门外。
+无台词
+镜头 2（2–5 秒）：展厅。
+花花同步对白：「台湾的朋友看这里。」
+镜头 3（5.5–9 秒）：手腕。
+花花画外音：「这只手镯透亮。」
+镜头 4（9–10 秒）：静止。
+无台词"""
+    files = MediaProcessPool.build_subtitle_files(
+        region="台湾", zh_script="zh_hans", zh_text="花花：台湾的朋友看这里。这只手镯透亮。",
+        duration=10, ratio="16:9", video_prompt=prompt, en_text="Look here.\nWhat a bangle!",
+        zh_y_pos=-320, en_y_pos=-640, font_size=14, en_font_size=12,
     )
-    # PingFang TC uses Bold=-1 for uniform heavy weight
-    assert "Style: Default,PingFang TC,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1," in ass_tc
+    assert set(files) == {"subtitles.ass", "zh.srt", "en.srt"}
+    for name in ("zh.srt", "en.srt"):
+        assert files[name].count("-->") == 2
+        assert "00:00:02,000 --> 00:00:05,000" in files[name]
+        assert "00:00:05,500 --> 00:00:09,000" in files[name]
+    assert "臺灣的朋友看這裡。" in files["zh.srt"]
+    assert "這隻手鐲透亮。" in files["zh.srt"]
+    assert "What a bangle!" in files["en.srt"]
+    ass = files["subtitles.ass"]
+    assert "PlayResX: 1920\nPlayResY: 1080" in ass
+    assert r"\pos(960,720)" in ass and r"\pos(960,900)" in ass
+    assert ",73,&H00FFFFFF," in ass and ",57,&H00FFFFFF," in ass
+    # A manual edit invalidates the old speech windows. Do not lose the new words.
+    edited = MediaProcessPool.build_subtitle_files(
+        region="新加坡", zh_text="换一个手镯。", duration=10, ratio="1:1", video_prompt=prompt, zh_srt="bad data"
+    )
+    assert set(edited) == {"zh.srt", "subtitles.ass"}
+    assert "换一个手镯。" in edited["zh.srt"] and "台湾" not in edited["zh.srt"]
+    assert "Style: Secondary," not in edited["subtitles.ass"]
+
+
+def test_subtitle_download_preserves_independently_aligned_srt_and_multiline_text():
+    files = MediaProcessPool.build_subtitle_files(
+        region="TW", zh_text="旧文案。", duration=8, ratio="9:16", en_text="unused",
+        zh_srt="\ufeff1\r\n00:00:02,035 --> 00:00:02,205\r\n这只手镯\r\n很显白。\r\n",
+        en_srt="1\n00:00:01,600 --> 00:00:03,300\nVery bright!\n",
+    )
+    assert "00:00:02,035 --> 00:00:02,205\n這隻手鐲\n很顯白。" in files["zh.srt"]
+    assert "00:00:01,600 --> 00:00:03,300\nVery bright!" in files["en.srt"]
+    ass = files["subtitles.ass"]
+    assert ass.count("Dialogue:") == 2
+    assert r"這隻手鐲\N很顯白。" in ass
+    assert "0:00:01.60,0:00:03.30,Secondary" in ass
+    assert "unused" not in ass
+    with pytest.raises(ValueError):
+        MediaProcessPool.build_subtitle_files(region="TW", zh_text="", duration=8, ratio="9:16")
+
+
+def test_subtitle_download_supports_showroom_prompt_and_short_fallback():
+    files = MediaProcessPool.build_subtitle_files(
+        region="台湾", zh_text="看这里！这一只是冰种。", duration=6, ratio="9:16",
+        video_prompt="0–1.8 秒　展厅内。\n花花「看这里！」\n\n1.8–5 秒　试戴。\n花花「这一只是冰种。」\n\n5–6 秒　无台词。",
+    )
+    assert "00:00:00,000 --> 00:00:01,800" in files["zh.srt"]
+    assert "00:00:01,800 --> 00:00:05,000" in files["zh.srt"]
+    short = MediaProcessPool.build_subtitle_files(region="香港", zh_text="一，二，三，四，五。", duration=1, ratio="9:16")
+    cues = MediaProcessPool._read_srt_segments(short["zh.srt"])
+    assert len(cues) == 5
+    assert all(0 <= start < end <= 1 for start, end, _ in cues)
 
 
 @pytest.mark.asyncio
-async def test_post_edit_translate_subtitles_populates_english_without_reencoding(tmp_path: Path):
+async def test_post_edit_translate_subtitles_populates_english_without_reencoding(tmp_path: Path, offline_studio: None):
     store = StateStore(tmp_path / "test_tr.db")
     await store.init()
     rt = _FakeRuntime(store)
