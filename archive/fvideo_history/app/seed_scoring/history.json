@@ -1,0 +1,102 @@
+[
+  {
+    "id": "sc_20261209_003428_deb1e4",
+    "created_at": "2026-12-09 00:34:28",
+    "source_video": "[temp]/pytest/pytest-92/test_standalone_seed_voice_and0/sample_jade.mp4",
+    "output_video": "./workspace/fvideo_app/outputs/sample_jade_scored_003428.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 0.0,
+    "bgm_prompt": "0.0s-4.0s 轻柔古筝拨弦引入；4.0s-10.0s 柔和弦乐铺底，人声处保持克制，纯器乐无人声。",
+    "sfx_prompt": "1.2s 翡翠手镯轻放丝绒托盘清脆微响，其余时段安静。",
+    "tracks": {
+      "bgm": {
+        "audio_path": "./workspace/fvideo_app/seed_scoring/sc_20261209_003428_deb1e4/sc_20261209_003428_deb1e4_bgm_r0.wav",
+        "output_path": "./workspace/fvideo_app/seed_scoring/sc_20261209_003428_deb1e4/sc_20261209_003428_deb1e4_bgm_r0.wav",
+        "speaker": "S_huahua3",
+        "resource_id": "seed-icl-2.0"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "sc_20261209_003359_3c0654",
+    "created_at": "2026-12-09 00:33:59",
+    "source_video": "[temp]/pytest/pytest-93/test_standalone_seed_voice_and0/sample_jade.mp4",
+    "output_video": "./workspace/fvideo_app/outputs/sample_jade_scored_003359.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 0.0,
+    "bgm_prompt": "0.0s-4.0s 轻柔古筝拨弦引入；4.0s-10.0s 柔和弦乐铺底，人声处保持克制，纯器乐无人声。",
+    "sfx_prompt": "1.2s 翡翠手镯轻放丝绒托盘清脆微响，其余时段安静。",
+    "tracks": {
+      "bgm": {
+        "audio_path": "./workspace/fvideo_app/seed_scoring/sc_20261209_003359_3c0654/sc_20261209_003359_3c0654_bgm_r0.wav",
+        "output_path": "./workspace/fvideo_app/seed_scoring/sc_20261209_003359_3c0654/sc_20261209_003359_3c0654_bgm_r0.wav",
+        "speaker": "S_huahua3",
+        "resource_id": "seed-icl-2.0"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "sc_20261208_220044_f4e7ae",
+    "created_at": "2026-12-08 22:00:44",
+    "source_video": "[temp]/pytest/pytest-91/test_standalone_seed_voice_and0/sample_jade.mp4",
+    "output_video": "./workspace/fvideo_app/outputs/sample_jade_scored_220044.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 0.0,
+    "bgm_prompt": "0.0s-4.0s 轻柔古筝拨弦引入；4.0s-10.0s 柔和弦乐铺底，人声处保持克制，纯器乐无人声。",
+    "sfx_prompt": "1.2s 翡翠手镯轻放丝绒托盘清脆微响，其余时段安静。",
+    "tracks": {
+      "bgm": {
+        "audio_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_220044_f4e7ae/sc_20261208_220044_f4e7ae_bgm_r0.wav",
+        "output_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_220044_f4e7ae/sc_20261208_220044_f4e7ae_bgm_r0.wav",
+        "speaker": "S_huahua3",
+        "resource_id": "seed-icl-2.0"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "sc_20261208_215712_70d7cd",
+    "created_at": "2026-12-08 21:57:12",
+    "source_video": "[temp]/pytest/pytest-90/test_standalone_seed_voice_and0/sample_jade.mp4",
+    "output_video": "./workspace/fvideo_app/outputs/sample_jade_scored_215712.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 0.0,
+    "bgm_prompt": "0.0s-4.0s 轻柔古筝拨弦引入；4.0s-10.0s 柔和弦乐铺底，人声处保持克制，纯器乐无人声。",
+    "sfx_prompt": "1.2s 翡翠手镯轻放丝绒托盘清脆微响，其余时段安静。",
+    "tracks": {
+      "bgm": {
+        "audio_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_215712_70d7cd/sc_20261208_215712_70d7cd_bgm_r0.wav",
+        "output_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_215712_70d7cd/sc_20261208_215712_70d7cd_bgm_r0.wav",
+        "speaker": "S_huahua3",
+        "resource_id": "seed-icl-2.0"
+      }
+    },
+    "warnings": []
+  },
+  {
+    "id": "sc_20261208_215639_8a758d",
+    "created_at": "2026-12-08 21:56:39",
+    "source_video": "[temp]/pytest/pytest-89/test_standalone_seed_voice_and0/sample_jade.mp4",
+    "output_video": "./workspace/fvideo_app/outputs/sample_jade_scored_215639.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 0.0,
+    "bgm_prompt": "0.0s-4.0s 轻柔古筝拨弦引入；4.0s-10.0s 柔和弦乐铺底，人声处保持克制，纯器乐无人声。",
+    "sfx_prompt": "1.2s 翡翠手镯轻放丝绒托盘清脆微响，其余时段安静。",
+    "tracks": {
+      "bgm": {
+        "audio_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_215639_8a758d/sc_20261208_215639_8a758d_bgm_r0.wav",
+        "output_path": "./workspace/fvideo_app/seed_scoring/sc_20261208_215639_8a758d/sc_20261208_215639_8a758d_bgm_r0.wav",
+        "speaker": "S_huahua3",
+        "resource_id": "seed-icl-2.0"
+      }
+    },
+    "warnings": []
+  }
+]

@@ -1,0 +1,614 @@
+{
+  "basePortraitPath": "assets_library/refs/wardrobe_base.png",
+  "mode": "sequential",
+  "nextSequentialIndex": 42,
+  "outfits": [
+    {
+      "filename": "01_protagonist.png",
+      "id": "outfit_4cf59c5e",
+      "name": "黑丝绒V领镶钻鱼尾礼服",
+      "occasion": "适合高端晚宴、私享品鉴会、收藏级满绿高货讲解与品牌形象片",
+      "path": "assets_library/wardrobe/01_protagonist.png"
+    },
+    {
+      "filename": "80_char_flow_nano_banana_3_268963e4.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_01_268963",
+      "name": "墨黑立领卷袖真丝衬衫 + 细皮带高腰西装长裤套装",
+      "occasion": "【极简静奢·四季通用】干练高级珠宝顾问穿搭，适合展厅讲解、会所接待及日常通勤",
+      "path": "assets_library/wardrobe/80_char_flow_nano_banana_3_268963e4.png",
+      "sourceDesc": "墨黑立领卷袖真丝衬衫 + 细皮带高腰西装长裤套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/01_garment_seedream_5_5_f5af2d2e37.png"
+    },
+    {
+      "filename": "81_char_flow_nano_banana_3_b72b4c64.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_81_b72b4c",
+      "name": "曜石黑重磅绉纱一字船领雕塑长礼服",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "path": "assets_library/wardrobe/81_char_flow_nano_banana_3_b72b4c64.png",
+      "sourceDesc": "曜石黑重磅绉纱一字船领雕塑长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/01_曜石黑重磅绉纱一字船领雕塑长礼服.png"
+    },
+    {
+      "filename": "82_char_flow_nano_banana_3_2d5759ed.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_82_2d5759",
+      "name": "炭黑建筑感方领重磅绉纱中长连衣裙",
+      "occasion": "【台北极简静奢·连衣裙】适合简约展厅出镜、画廊品鉴与知性日常口播",
+      "path": "assets_library/wardrobe/82_char_flow_nano_banana_3_2d5759ed.png",
+      "sourceDesc": "炭黑建筑感方领重磅绉纱中长连衣裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/01_炭黑建筑感方领重磅绉纱中长连衣裙.png"
+    },
+    {
+      "filename": "83_char_flow_nano_banana_3_ea56ca43.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_83_ea56ca",
+      "name": "极简纯黑无袖半高领重磅绉纱上衣+垂坠阔腿长裤",
+      "occasion": "【台北极简静奢｜极黑全套】纯黑哑光重磅绉纱无袖半高领与平整胸前剪裁，形成极佳黑底显色画布，利落阔腿拖地垂感尽显策展人权威气质。适配高冰蛋面、翡翠珠链、大尺寸无事牌，适合收藏级单品特写与高级展厅讲解。",
+      "path": "assets_library/wardrobe/83_char_flow_nano_banana_3_ea56ca43.png",
+      "sourceDesc": "极简纯黑无袖半高领重磅绉纱上衣+垂坠阔腿长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/02_garment_seedream_5_5_4aa13dc658.png"
+    },
+    {
+      "filename": "84_char_flow_nano_banana_3_da420aee.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_84_da420a",
+      "name": "暖燕麦色真丝羊毛极简V领直筒连衣裙",
+      "occasion": "【台北极简静奢·连衣裙】适合简约展厅出镜、画廊品鉴与知性日常口播",
+      "path": "assets_library/wardrobe/84_char_flow_nano_banana_3_da420aee.png",
+      "sourceDesc": "暖燕麦色真丝羊毛极简V领直筒连衣裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/02_暖燕麦色真丝羊毛极简V领直筒连衣裙.png"
+    },
+    {
+      "filename": "85_char_flow_nano_banana_3_54c5d717.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_85_54c5d7",
+      "name": "暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "path": "assets_library/wardrobe/85_char_flow_nano_banana_3_54c5d717.png",
+      "sourceDesc": "暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/02_暖象牙白重磅真丝羊毛方领长礼服 + 同色极简短裁晚宴披肩外套.png"
+    },
+    {
+      "filename": "86_char_flow_nano_banana_3_d7a4d37e.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_86_d7a4d3",
+      "name": "赫本风方领精纺针织上衣+象牙白高腰阔腿西裤",
+      "occasion": "【台北极简静奢｜哑光黑+暖象牙白】赫本风几何方领精纺针织搭配五分袖与暖象牙白高腰阔腿西裤，凸显锁骨线条且温雅不甜腻。适配冰阳绿平安扣、精致镶嵌锁骨链与白冰手镯，适合日常精致品鉴、悦己种草与轻奢沙龙出镜。",
+      "path": "assets_library/wardrobe/86_char_flow_nano_banana_3_d7a4d37e.png",
+      "sourceDesc": "赫本风方领精纺针织上衣+象牙白高腰阔腿西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/03_garment_seedream_5_5_01080a4320.png"
+    },
+    {
+      "filename": "87_char_flow_nano_banana_3_d917fa20.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_87_d917fa",
+      "name": "墨翠黑重磅哑光丝绉削肩立领长礼服",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "path": "assets_library/wardrobe/87_char_flow_nano_banana_3_d917fa20.png",
+      "sourceDesc": "墨翠黑重磅哑光丝绉削肩立领长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/03_墨翠黑重磅哑光丝绉削肩立领长礼服.png"
+    },
+    {
+      "filename": "88_char_flow_nano_banana_3_13ccae23.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_88_13ccae",
+      "name": "深墨蓝折纸领无袖收腰中长连衣裙",
+      "occasion": "【台北极简静奢·连衣裙】适合简约展厅出镜、画廊品鉴与知性日常口播",
+      "path": "assets_library/wardrobe/88_char_flow_nano_banana_3_13ccae23.png",
+      "sourceDesc": "深墨蓝折纸领无袖收腰中长连衣裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/03_深墨蓝折纸领无袖收腰中长连衣裙.png"
+    },
+    {
+      "filename": "89_char_flow_nano_banana_3_9bab0ba1.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_89_9bab0b",
+      "name": "窄肩收腰黑西装+象牙白真丝背心+同色直筒西裤",
+      "occasion": "【台北极简静奢｜极黑+象牙白内搭】东亚窄肩收腰羊毛混纺西装推至七分袖，内搭哑光重磅象牙白真丝小V背心，干练可信赖。适配收藏级满绿挂件、高货戒面与高定翡翠耳饰，适合主理人权威背书、私享会选品与正式商务品鉴。",
+      "path": "assets_library/wardrobe/89_char_flow_nano_banana_3_9bab0ba1.png",
+      "sourceDesc": "窄肩收腰黑西装+象牙白真丝背心+同色直筒西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/04_garment_seedream_5_5_441538eb21.png"
+    },
+    {
+      "filename": "90_char_flow_nano_banana_3_3021bd42.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_90_3021bd",
+      "name": "冷雾灰三醋酸低立领暗门襟衬衫裙",
+      "occasion": "【台北极简静奢·连衣裙】适合简约展厅出镜、画廊品鉴与知性日常口播",
+      "path": "assets_library/wardrobe/90_char_flow_nano_banana_3_3021bd42.png",
+      "sourceDesc": "冷雾灰三醋酸低立领暗门襟衬衫裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/04_冷雾灰三醋酸低立领暗门襟衬衫裙.png"
+    },
+    {
+      "filename": "91_char_flow_nano_banana_3_35c1709a.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_91_35c170",
+      "name": "极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "path": "assets_library/wardrobe/91_char_flow_nano_banana_3_35c1709a.png",
+      "sourceDesc": "极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/04_极黑丝毛混纺极简晚宴吸烟装套装（无袖西装 + 垂坠阔腿长裤）.png"
+    },
+    {
+      "filename": "92_char_flow_nano_banana_3_f2bde404.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_92_f2bde4",
+      "name": "深浓缩咖啡色船领真丝七分袖上衣+燕麦色直筒西裤",
+      "occasion": "【台北极简静奢｜深咖棕+燕麦米白】深浓缩咖啡色哑光重磅真丝船领七分袖上衣配燕麦色利落直筒西裤，暖调沉静极具高级感。适配阳绿、黄翡、红翡与木那雪花棉，适合暖光展厅讲解、秋冬季主题品鉴与温润氛围直播。",
+      "path": "assets_library/wardrobe/92_char_flow_nano_banana_3_f2bde404.png",
+      "sourceDesc": "深浓缩咖啡色船领真丝七分袖上衣+燕麦色直筒西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/05_garment_seedream_5_5_64d7d53ef3.png"
+    },
+    {
+      "filename": "93_char_flow_nano_banana_3_5b815eaf.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_93_5b815e",
+      "name": "深炭灰单粒暗扣西装 + 象牙白丝质背心 + 烟管西裤",
+      "occasion": "【台北极简静奢·工作西服】适合商务通勤、展厅主理人出镜与专业翡翠讲解",
+      "path": "assets_library/wardrobe/93_char_flow_nano_banana_3_5b815eaf.png",
+      "sourceDesc": "深炭灰单粒暗扣西装 + 象牙白丝质背心 + 烟管西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/05_深炭灰单粒暗扣西装 + 象牙白丝质背心 + 烟管西裤.png"
+    },
+    {
+      "filename": "94_char_flow_nano_banana_3_9cb83d51.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_94_9cb83d",
+      "name": "深波尔多黑重磅醋酸不对称斜领修身长礼服",
+      "occasion": "【极简静奢·香港晚宴】适合晚宴、私享品鉴和高级珠宝展示",
+      "path": "assets_library/wardrobe/94_char_flow_nano_banana_3_9cb83d51.png",
+      "sourceDesc": "深波尔多黑重磅醋酸不对称斜领修身长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/05_深波尔多黑重磅醋酸不对称斜领修身长礼服.png"
+    },
+    {
+      "filename": "95_char_flow_nano_banana_3_5188ce03.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_95_5188ce",
+      "name": "深炭灰建筑感斜襟无袖长马甲+同色垂感西裤",
+      "occasion": "【台北极简静奢｜深炭灰单色】建筑感双面毛绉纱不对称斜襟无袖长马甲配同色垂感阔腿西裤，暗扣收腰雕塑线条，呈画廊级冷调高级感。适配高冰蓝水、天空蓝与飘花手镯，适合高端艺术展厅出镜与清冷通透种水专场。",
+      "path": "assets_library/wardrobe/95_char_flow_nano_banana_3_5188ce03.png",
+      "sourceDesc": "深炭灰建筑感斜襟无袖长马甲+同色垂感西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/06_garment_seedream_5_5_6a0420484d.png"
+    },
+    {
+      "filename": "96_char_flow_nano_banana_3_9a4dad53.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_96_9a4dad",
+      "name": "暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤",
+      "occasion": "【台北极简静奢·工作西服】适合商务通勤、展厅主理人出镜与专业翡翠讲解",
+      "path": "assets_library/wardrobe/96_char_flow_nano_banana_3_9a4dad53.png",
+      "sourceDesc": "暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/06_暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤.png"
+    },
+    {
+      "filename": "97_char_flow_nano_banana_3_4e1367a1.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_97_4e1367",
+      "name": "暖象牙白重磅真丝单肩建筑感垂坠长礼服",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path": "assets_library/wardrobe/97_char_flow_nano_banana_3_4e1367a1.png",
+      "sourceDesc": "暖象牙白重磅真丝单肩建筑感垂坠长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png"
+    },
+    {
+      "filename": "98_char_flow_nano_banana_3_01d0433a.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_98_01d043",
+      "name": "哑光黑重磅三醋酸无袖小V领连体裤",
+      "occasion": "【台北极简静奢｜曜石黑单色】曜石黑重磅三醋酸无袖小V领连体裤配同材质腰带，无缝极简胸面与修长直筒阔腿剪裁气场十足。适配满绿无事牌、翡翠蛋面套链与粗条正圈手镯，适合大货重器展示、品牌大片与高客单专场直播。",
+      "path": "assets_library/wardrobe/98_char_flow_nano_banana_3_01d0433a.png",
+      "sourceDesc": "哑光黑重磅三醋酸无袖小V领连体裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/07_garment_seedream_5_5_ba7e86b4a5.png"
+    },
+    {
+      "filename": "99_char_flow_nano_banana_3_cdb28070.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_99_cdb280",
+      "name": "曜石黑短款收腰西装 + 象牙白内搭 + 高腰铅笔中长裙",
+      "occasion": "【台北极简静奢·工作西服】适合商务通勤、展厅主理人出镜与专业翡翠讲解",
+      "path": "assets_library/wardrobe/99_char_flow_nano_banana_3_cdb28070.png",
+      "sourceDesc": "曜石黑短款收腰西装 + 象牙白内搭 + 高腰铅笔中长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/07_曜石黑短款收腰西装 + 象牙白内搭 + 高腰铅笔中长裙.png"
+    },
+    {
+      "filename": "100_char_flow_nano_banana_3_c5e3228d.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_100_c5e322",
+      "name": "浅青瓷灰极简挂脖无袖真丝垂坠长礼服",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path": "assets_library/wardrobe/100_char_flow_nano_banana_3_c5e3228d.png",
+      "sourceDesc": "浅青瓷灰极简挂脖无袖真丝垂坠长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/07_浅青瓷灰极简挂脖无袖真丝垂坠长礼服.png"
+    },
+    {
+      "filename": "101_char_flow_nano_banana_3_90a65b74.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_101_90a65b",
+      "name": "暖象牙白无袖半高领针织+炭黑高腰A字中长裙",
+      "occasion": "【台北极简静奢｜暖象牙白+深炭黑】暖象牙白精纺哑光针织无袖半高领配深炭黑羊毛混纺A字中长裙，白底上装可极致衬托深色系翡翠色泽。适配墨翠、浓紫罗兰与高绿挂件，适合知性亲和讲解、深色翡翠专场与优雅日常播报。",
+      "path": "assets_library/wardrobe/101_char_flow_nano_banana_3_90a65b74.png",
+      "sourceDesc": "暖象牙白无袖半高领针织+炭黑高腰A字中长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/08_garment_seedream_5_5_86c708e728.png"
+    },
+    {
+      "filename": "102_char_flow_nano_banana_3_d6eba379.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_102_d6eba3",
+      "name": "冷岩灰哑光羊毛三件套（西装 + 修身马甲 + 直筒西裤）",
+      "occasion": "【台北极简静奢·工作西服】适合商务通勤、展厅主理人出镜与专业翡翠讲解",
+      "path": "assets_library/wardrobe/102_char_flow_nano_banana_3_d6eba379.png",
+      "sourceDesc": "冷岩灰哑光羊毛三件套（西装 + 修身马甲 + 直筒西裤）｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/08_冷岩灰哑光羊毛三件套（西装 + 修身马甲 + 直筒西裤）.png"
+    },
+    {
+      "filename": "103_char_flow_nano_banana_3_61ccb3b1.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_103_61ccb3",
+      "name": "曜石黑重磅真丝无袖极简V领微开衩晚宴长裙",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path": "assets_library/wardrobe/103_char_flow_nano_banana_3_61ccb3b1.png",
+      "sourceDesc": "曜石黑重磅真丝无袖极简V领微开衩晚宴长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/08_曜石黑重磅真丝无袖极简V领微开衩晚宴长裙.png"
+    },
+    {
+      "filename": "104_char_flow_nano_banana_3_7b39cdc2.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_104_7b39cd",
+      "name": "深午夜蓝无领短款七分袖小西装+哑光黑微喇西裤",
+      "occasion": "【台北极简静奢｜极深午夜蓝+纯黑】极深午夜蓝毛绉纱无领短款七分袖小西装内搭同色哑光真丝背心，下配纯黑微喇西裤，沉稳利落拉长比例。适配冰紫罗兰、白冰玻璃种与高货戒面，适合高端鉴宝专访、源头选货与信赖背书出镜。",
+      "path": "assets_library/wardrobe/104_char_flow_nano_banana_3_7b39cdc2.png",
+      "sourceDesc": "深午夜蓝无领短款七分袖小西装+哑光黑微喇西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/09_garment_seedream_5_5_3a95e41f27.png"
+    },
+    {
+      "filename": "105_char_flow_nano_banana_3_e9c23498.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_105_e9c234",
+      "name": "【网球】暖象牙白极简立领无袖网球裙套装（墨绿细滚边）",
+      "occasion": "【台北极简静奢·运动套装】适合城市运动与休闲场景",
+      "path": "assets_library/wardrobe/105_char_flow_nano_banana_3_e9c23498.png",
+      "sourceDesc": "【网球】暖象牙白极简立领无袖网球裙套装（墨绿细滚边）｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/09_【网球】暖象牙白极简立领无袖网球裙套装（墨绿细滚边）.png"
+    },
+    {
+      "filename": "106_char_flow_nano_banana_3_a6f01610.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_106_a6f016",
+      "name": "暖沙金米色真丝亚麻建筑感无袖两件套晚宴装",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path": "assets_library/wardrobe/106_char_flow_nano_banana_3_a6f01610.png",
+      "sourceDesc": "暖沙金米色真丝亚麻建筑感无袖两件套晚宴装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/09_暖沙金米色真丝亚麻建筑感无袖两件套晚宴装.png"
+    },
+    {
+      "filename": "107_char_flow_nano_banana_3_18f601f3.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_107_18f601",
+      "name": "冷烟灰重磅绉纱交叉裹身中袖上衣+纯黑直筒长裙",
+      "occasion": "【台北极简静奢｜冷烟灰+哑光黑】冷烟灰重磅绉纱折纸感交叉V领五分袖上衣搭配纯黑直筒中长裙，沉静雅致自带东方现代美感。适配阳绿平安扣、冰种阳绿蛋面与圆条手镯，适合高端私域品鉴、日常精致直播与典雅展厅拍摄。",
+      "path": "assets_library/wardrobe/107_char_flow_nano_banana_3_18f601f3.png",
+      "sourceDesc": "冷烟灰重磅绉纱交叉裹身中袖上衣+纯黑直筒长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/10_garment_seedream_5_5_24f8fd962d.png"
+    },
+    {
+      "filename": "108_char_flow_nano_banana_3_466ce4dc.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_108_466ce4",
+      "name": "【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙",
+      "occasion": "【台北极简静奢·运动套装】适合城市运动与休闲场景",
+      "path": "assets_library/wardrobe/108_char_flow_nano_banana_3_466ce4dc.png",
+      "sourceDesc": "【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/10_【网球】哑光黑无袖针织网球Polo + 霜白高腰微百褶网球短裙.png"
+    },
+    {
+      "filename": "109_char_flow_nano_banana_3_d5d5b4d5.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_109_d5d5b4",
+      "name": "深午夜蓝轻盈真丝重绉极简斗篷袖长礼服",
+      "occasion": "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path": "assets_library/wardrobe/109_char_flow_nano_banana_3_d5d5b4d5.png",
+      "sourceDesc": "深午夜蓝轻盈真丝重绉极简斗篷袖长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/10_深午夜蓝轻盈真丝重绉极简斗篷袖长礼服.png"
+    },
+    {
+      "filename": "110_char_flow_nano_banana_3_011c35c5.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_110_011c35",
+      "name": "哑光黑极简低立领水滴扣无袖直筒中长裙",
+      "occasion": "【台北极简静奢｜纯黑单色】当代东方极简双绉无袖直筒中长裙，超低小立领配几何微开口，去繁就简摒弃传统盘扣刺绣，胸面平整利落。适配满绿翡翠珠链、高冰葫芦/福豆吊坠与满绿手镯，适合中式极简美学大片与高频百搭直播。",
+      "path": "assets_library/wardrobe/110_char_flow_nano_banana_3_011c35c5.png",
+      "sourceDesc": "哑光黑极简低立领水滴扣无袖直筒中长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/11_garment_seedream_5_5_163aa12173.png"
+    },
+    {
+      "filename": "111_char_flow_nano_banana_3_04faaa05.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_111_04faaa",
+      "name": "【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤",
+      "occasion": "【台北极简静奢·运动套装】适合城市运动与休闲场景",
+      "path": "assets_library/wardrobe/111_char_flow_nano_banana_3_04faaa05.png",
+      "sourceDesc": "【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/11_【慢跑】冷灰褐半拉链哑光慢跑上衣 + 炭黑高腰修身慢跑长裤.png"
+    },
+    {
+      "filename": "112_char_flow_nano_banana_3_1fa86d64.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_112_1fa86d",
+      "name": "暖燕麦色双面羊绒极简浴袍系带长款大衣套装",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "path": "assets_library/wardrobe/112_char_flow_nano_banana_3_1fa86d64.png",
+      "sourceDesc": "暖燕麦色双面羊绒极简浴袍系带长款大衣套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/11_暖燕麦色双面羊绒极简浴袍系带长款大衣套装.png"
+    },
+    {
+      "filename": "113_char_flow_nano_banana_3_caecaaa3.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_113_caecaa",
+      "name": "深摩卡棕精纺V领针织上衣+霜白垂坠长裤",
+      "occasion": "【台北极简静奢｜深摩卡棕+霜白】深摩卡棕精纺美丽诺羊毛暗扣V领针织七分袖上衣，搭配霜白色重磅三醋酸垂坠直筒裤，温暖雅致自带亲和力与专业度。适配阳绿、翠绿、冰黄翡与翡翠手串，适合秋冬季温馨聊翠与高质感日常直播。",
+      "path": "assets_library/wardrobe/113_char_flow_nano_banana_3_caecaaa3.png",
+      "sourceDesc": "深摩卡棕精纺V领针织上衣+霜白垂坠长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/12_garment_seedream_5_5_59be2200ab.png"
+    },
+    {
+      "filename": "114_char_flow_nano_banana_3_afe99d49.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_114_afe99d",
+      "name": "【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤",
+      "occasion": "【极简静奢·轻运动】适合户外网球/慢跑/骑行与轻松生活场景",
+      "path": "assets_library/wardrobe/114_char_flow_nano_banana_3_afe99d49.png",
+      "sourceDesc": "【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/12_【骑行】曜石黑拼雾灰极简专业骑行服 + 哑光黑背带骑行短裤.png"
+    },
+    {
+      "filename": "115_char_flow_nano_banana_3_15f262cc.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_115_15f262",
+      "name": "深炭黑无领建筑感双面羊毛直筒长外套套装",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "path": "assets_library/wardrobe/115_char_flow_nano_banana_3_15f262cc.png",
+      "sourceDesc": "深炭黑无领建筑感双面羊毛直筒长外套套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/12_深炭黑无领建筑感双面羊毛直筒长外套套装.png"
+    },
+    {
+      "filename": "116_char_flow_nano_banana_3_a9132db5.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_116_a9132d",
+      "name": "骨白色暗门襟无袖立领衬衫+深炭灰双褶阔腿西裤",
+      "occasion": "【台北极简静奢｜骨白+深炭灰】骨白色重磅哑光棉绉无袖低立领暗门襟衬衫，搭配深炭灰羊毛双褶阔腿西裤，清爽通透又不失挺括气场。适配帝王绿、墨翠、浓艳满绿蛋面与乌鸡种，适合明亮自然光展厅验货与深色/满绿重货展示。",
+      "path": "assets_library/wardrobe/116_char_flow_nano_banana_3_a9132db5.png",
+      "sourceDesc": "骨白色暗门襟无袖立领衬衫+深炭灰双褶阔腿西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/13_garment_seedream_5_5_0d7c63af09.png"
+    },
+    {
+      "filename": "117_char_flow_nano_banana_3_35e6009c.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_117_35e600",
+      "name": "柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤",
+      "occasion": "【台北极简静奢·日常休闲】适合休闲探店、轻松口播与日常穿搭场景",
+      "path": "assets_library/wardrobe/117_char_flow_nano_banana_3_35e6009c.png",
+      "sourceDesc": "柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/13_柔雾白精纺短袖针织T恤 + 深原色直筒牛仔裤.png"
+    },
+    {
+      "filename": "118_char_flow_nano_banana_3_2cf82588.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_118_2cf825",
+      "name": "浅灰驼色双面羊毛短款立领斗篷式外套套装",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "path": "assets_library/wardrobe/118_char_flow_nano_banana_3_2cf82588.png",
+      "sourceDesc": "浅灰驼色双面羊毛短款立领斗篷式外套套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/13_浅灰驼色双面羊毛短款立领斗篷式外套套装.png"
+    },
+    {
+      "filename": "119_char_flow_nano_banana_3_125054cc.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_119_125054",
+      "name": "极黑微斜领锁骨针织中袖上衣+暗炭灰极细暗纹西裤",
+      "occasion": "【台北极简静奢｜极黑+暗炭灰】极黑建筑感微斜领精纺中袖针织上衣，细腻勾勒锁骨又克制得体，配暗炭灰极细同色暗纹直筒西裤，尽显设计师审美。适配冰种阳绿、白冰玻璃种与高定镶嵌胸针，适合精致单品细讲与摩登画廊风出镜。",
+      "path": "assets_library/wardrobe/119_char_flow_nano_banana_3_125054cc.png",
+      "sourceDesc": "极黑微斜领锁骨针织中袖上衣+暗炭灰极细暗纹西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/14_garment_seedream_5_5_e376546952.png"
+    },
+    {
+      "filename": "120_char_flow_nano_banana_3_998b7923.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_120_998b79",
+      "name": "深午夜蓝窄驳领精纺羊毛H型大衣三件套",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "path": "assets_library/wardrobe/120_char_flow_nano_banana_3_998b7923.png",
+      "sourceDesc": "深午夜蓝窄驳领精纺羊毛H型大衣三件套｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/14_深午夜蓝窄驳领精纺羊毛H型大衣三件套.png"
+    },
+    {
+      "filename": "121_char_flow_nano_banana_3_0afd175d.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_121_0afd17",
+      "name": "深燕麦色亚麻真丝暗扣七分袖衬衫 + 暖白阔腿亚麻长裤",
+      "occasion": "【台北极简静奢·日常休闲】适合休闲探店、轻松口播与日常穿搭场景",
+      "path": "assets_library/wardrobe/121_char_flow_nano_banana_3_0afd175d.png",
+      "sourceDesc": "深燕麦色亚麻真丝暗扣七分袖衬衫 + 暖白阔腿亚麻长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/14_深燕麦色亚麻真丝暗扣七分袖衬衫 + 暖白阔腿亚麻长裤.png"
+    },
+    {
+      "filename": "122_char_flow_nano_banana_3_5de4d263.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_122_5de4d2",
+      "name": "建筑感极黑无袖长款西装马甲裙",
+      "occasion": "【台北极简静奢｜极黑单色】拍卖行专家级极黑哑光羊毛无袖西装马甲裙，利落窄驳领、暗门襟配同色腰带收出挺括A字裙摆，高权威强气场。适配顶级收藏级手镯、长款珠链与大克拉蛋面戒指，适合高定私洽、拍卖级专场与品牌形象片。",
+      "path": "assets_library/wardrobe/122_char_flow_nano_banana_3_5de4d263.png",
+      "sourceDesc": "建筑感极黑无袖长款西装马甲裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/15_garment_seedream_5_5_cac276be34.png"
+    },
+    {
+      "filename": "123_char_flow_nano_banana_3_9903a03b.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_123_9903a0",
+      "name": "柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙",
+      "occasion": "【极简静奢·日本秋冬】适合秋冬都市通勤、精品展厅和日常出镜",
+      "path": "assets_library/wardrobe/123_char_flow_nano_banana_3_9903a03b.png",
+      "sourceDesc": "柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/15_柔雾米灰双面羊绒中长款翻领大衣 + 纯黑精纺针织连衣裙.png"
+    },
+    {
+      "filename": "124_char_flow_nano_banana_3_cf3d7058.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_124_cf3d70",
+      "name": "深炭黑罗纹船领七分袖针织衫 + 深墨橄榄高腰锥形休闲裤",
+      "occasion": "【台北极简静奢·日常休闲】适合休闲探店、轻松口播与日常穿搭场景",
+      "path": "assets_library/wardrobe/124_char_flow_nano_banana_3_cf3d7058.png",
+      "sourceDesc": "深炭黑罗纹船领七分袖针织衫 + 深墨橄榄高腰锥形休闲裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/15_深炭黑罗纹船领七分袖针织衫 + 深墨橄榄高腰锥形休闲裤.png"
+    },
+    {
+      "filename": "125_char_flow_nano_banana_3_2b77af69.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_125_2b77af",
+      "name": "深墨橄榄黑重磅绉纱圆领七分袖上衣+暖灰褐锥形西裤",
+      "occasion": "【台北极简静奢｜深墨橄榄黑+暖灰褐】画廊策展人风格深墨橄榄黑重磅绉纱圆领七分袖上衣，搭配暖灰褐（Taupe）利落锥形西裤，低调内敛且极衬多色翡翠。适配阳绿、黄加绿、晴水与春带彩，适合文化感玉石鉴赏与特色多色翠专场。",
+      "path": "assets_library/wardrobe/125_char_flow_nano_banana_3_2b77af69.png",
+      "sourceDesc": "深墨橄榄黑重磅绉纱圆领七分袖上衣+暖灰褐锥形西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/16_garment_seedream_5_5_b313476c29.png"
+    },
+    {
+      "filename": "126_char_flow_nano_banana_3_671af8bd.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_126_671af8",
+      "name": "曜石黑重磅高立领防风双面羊绒大衣套装",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "path": "assets_library/wardrobe/126_char_flow_nano_banana_3_671af8bd.png",
+      "sourceDesc": "曜石黑重磅高立领防风双面羊绒大衣套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/16_曜石黑重磅高立领防风双面羊绒大衣套装.png"
+    },
+    {
+      "filename": "127_char_flow_nano_banana_3_2a853419.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_127_2a8534",
+      "name": "暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤",
+      "occasion": "【台北极简静奢·日常休闲】适合休闲探店、轻松口播与日常穿搭场景",
+      "path": "assets_library/wardrobe/127_char_flow_nano_banana_3_2a853419.png",
+      "sourceDesc": "暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/16_暖灰褐精纺羊绒拉链开衫 + 象牙白背心 + 炭黑垂坠休闲长裤.png"
+    },
+    {
+      "filename": "128_char_flow_nano_banana_3_1cef1714.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_128_1cef17",
+      "name": "哑光黑丝毛混纺短袖立裁收腰上衣+同色极简中长伞裙",
+      "occasion": "【台北极简静奢｜纯黑全套】经典纯黑哑光丝毛混纺短袖公主线收腰上衣配同色极简立裁中长伞裙，优雅端庄零多余装饰，丝毛哑光质感绝不反光抢镜。适配满绿蛋面耳环、高冰观音/佛公与细条美人镯，适合优雅珠宝顾问出镜与高端沙龙直播。",
+      "path": "assets_library/wardrobe/128_char_flow_nano_banana_3_1cef1714.png",
+      "sourceDesc": "哑光黑丝毛混纺短袖立裁收腰上衣+同色极简中长伞裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/17_garment_seedream_5_5_f9192e2903.png"
+    },
+    {
+      "filename": "129_char_flow_nano_banana_3_47067bbe.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_129_47067b",
+      "name": "墨玉黑哑光重磅真丝斜襟立领上衣 + 同色垂坠阔腿裤",
+      "occasion": "【台北极简静奢·现代新中式】适合中式展厅、展陈鉴赏与温雅茶叙",
+      "path": "assets_library/wardrobe/129_char_flow_nano_banana_3_47067bbe.png",
+      "sourceDesc": "墨玉黑哑光重磅真丝斜襟立领上衣 + 同色垂坠阔腿裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/17_墨玉黑哑光重磅真丝斜襟立领上衣 + 同色垂坠阔腿裤.png"
+    },
+    {
+      "filename": "130_char_flow_nano_banana_3_e388e37b.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_130_e388e3",
+      "name": "深浓缩咖啡色极简哑光高定长款羽绒大衣套装",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "path": "assets_library/wardrobe/130_char_flow_nano_banana_3_e388e37b.png",
+      "sourceDesc": "深浓缩咖啡色极简哑光高定长款羽绒大衣套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/17_深浓缩咖啡色极简哑光高定长款羽绒大衣套装.png"
+    },
+    {
+      "filename": "131_char_flow_nano_banana_3_09f1c7a0.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_131_09f1c7",
+      "name": "柔雾暖灰羊绒羊毛混纺短袖半高领针织+炭黑高腰阔腿西裤",
+      "occasion": "【台北极简静奢｜柔雾暖灰+深炭黑】柔雾暖灰精细羊绒羊毛混纺低半高领五分袖针织配深炭黑高腰阔腿西裤，高级雾灰底色柔和托出翡翠荧光与种水。适配高冰玻璃种、浓阳绿与帝王绿戒镯，适合温柔权威感日常直播与细腻水头展示。",
+      "path": "assets_library/wardrobe/131_char_flow_nano_banana_3_09f1c7a0.png",
+      "sourceDesc": "柔雾暖灰羊绒羊毛混纺短袖半高领针织+炭黑高腰阔腿西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/18_garment_seedream_5_5_a099f0e024.png"
+    },
+    {
+      "filename": "132_char_flow_nano_banana_3_5da62c66.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_132_5da62c",
+      "name": "冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "path": "assets_library/wardrobe/132_char_flow_nano_banana_3_5da62c66.png",
+      "sourceDesc": "冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/18_冷岩灰高克重麦尔登羊毛双排暗扣防寒长外套套装.png"
+    },
+    {
+      "filename": "133_char_flow_nano_banana_3_5d06ce84.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_133_5d06ce",
+      "name": "月白色哑光醋酸暗单扣立领衫 + 墨黑建筑感改良马面中长裙",
+      "occasion": "【台北极简静奢·现代新中式】适合中式展厅、展陈鉴赏与温雅茶叙",
+      "path": "assets_library/wardrobe/133_char_flow_nano_banana_3_5d06ce84.png",
+      "sourceDesc": "月白色哑光醋酸暗单扣立领衫 + 墨黑建筑感改良马面中长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/18_月白色哑光醋酸暗单扣立领衫 + 墨黑建筑感改良马面中长裙.png"
+    },
+    {
+      "filename": "134_char_flow_nano_banana_3_a08c0a6b.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_134_a08c0a",
+      "name": "深可可黑暗门襟重磅真丝卷袖衬衫+同色高腰直筒西裤",
+      "occasion": "【台北极简静奢｜深可可黑全套】深可可黑重磅哑光双绉真丝暗门襟卷袖衬衫配同色丝毛直筒西裤，比纯黑更温润深邃，中前臂卷袖利于手镯试戴。适配帝王绿、辣阳绿、冰黄翡与无事牌，适合高阶鉴赏家出镜、重器讲解与旗舰直播间。",
+      "path": "assets_library/wardrobe/134_char_flow_nano_banana_3_a08c0a6b.png",
+      "sourceDesc": "深可可黑暗门襟重磅真丝卷袖衬衫+同色高腰直筒西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/19_garment_seedream_5_5_0333d6efdd.png"
+    },
+    {
+      "filename": "135_char_flow_nano_banana_3_874b84ca.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_135_874b84",
+      "name": "深茶褐真丝亚麻对襟立领短袖衫 + 暖象牙白阔腿长裤",
+      "occasion": "【台北极简静奢·现代新中式】适合中式展厅、展陈鉴赏与温雅茶叙",
+      "path": "assets_library/wardrobe/135_char_flow_nano_banana_3_874b84ca.png",
+      "sourceDesc": "深茶褐真丝亚麻对襟立领短袖衫 + 暖象牙白阔腿长裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/19_深茶褐真丝亚麻对襟立领短袖衫 + 暖象牙白阔腿长裤.png"
+    },
+    {
+      "filename": "136_char_flow_nano_banana_3_0e4f14a9.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_136_0e4f14",
+      "name": "霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "path": "assets_library/wardrobe/136_char_flow_nano_banana_3_0e4f14a9.png",
+      "sourceDesc": "霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/19_霜白重磅双面羊毛羊绒高领裹身长外套 + 暖灰驼羊绒套装.png"
+    },
+    {
+      "filename": "137_char_flow_nano_banana_3_19c6913c.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_137_19c691",
+      "name": "暖象牙白双面羊毛极简方船领七分袖连衣裙",
+      "occasion": "【台北极简静奢｜暖象牙白单色】博物馆级暖象牙白双面羊毛绉纱极简方船领七分袖连衣裙，无缝平整胸面搭配自然收腰与微A中长裙摆，纯净圣洁凸显浓郁翡翠色泽。适配浓绿满绿挂件、墨翠、高冰紫罗兰与满绿圆条手镯，适合高定形象片与名品专场。",
+      "path": "assets_library/wardrobe/137_char_flow_nano_banana_3_19c6913c.png",
+      "sourceDesc": "暖象牙白双面羊毛极简方船领七分袖连衣裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20/20_garment_seedream_5_5_021d73f280.png"
+    },
+    {
+      "filename": "138_char_flow_nano_banana_3_3bb87492.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_138_3bb874",
+      "name": "墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装",
+      "occasion": "【极简静奢·加拿大秋冬】适合寒冷天气的城市外景、秋冬通勤和外套穿搭",
+      "path": "assets_library/wardrobe/138_char_flow_nano_banana_3_3bb87492.png",
+      "sourceDesc": "墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_3/20_墨黑极简哑光防风科技面料修身长款无毛领派克大衣套装.png"
+    },
+    {
+      "filename": "139_char_flow_nano_banana_3_3fcd6f39.png",
+      "generatedByModel": "Google Flow · Nano Banana 3",
+      "id": "outfit_flow_nb3_139_3fcd6f",
+      "name": "青黛灰真丝重绉现代极简改良长裙",
+      "occasion": "【台北极简静奢·现代新中式】适合中式展厅、展陈鉴赏与温雅茶叙",
+      "path": "assets_library/wardrobe/139_char_flow_nano_banana_3_3fcd6f39.png",
+      "sourceDesc": "青黛灰真丝重绉现代极简改良长裙｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠/戒指与腕表。",
+      "sourceGarmentPath": "assets_library/garments/taipei_20_2/20_青黛灰真丝重绉现代极简改良长裙.png"
+    }
+  ]
+}
