@@ -99,13 +99,13 @@ final class AppViewModel: ObservableObject {
 
     // Microkernel hot-swappable LLM model & reasoning effort
     @Published var llmModels: [LLMModelSpec] = LLMModelSpec.defaults
-    @Published var selectedLLMModel: String = "gpt-6.2-sol" {
+    @Published var selectedLLMModel: String = "gpt-6.3-astra" {
         didSet {
             UserDefaults.standard.set(selectedLLMModel, forKey: "fvideo.selectedLLMModel")
             persistSeparatedModelSelections()
         }
     }
-    @Published var reasoningEffort: String = "xhigh" {
+    @Published var reasoningEffort: String = "high" {
         didSet {
             UserDefaults.standard.set(reasoningEffort, forKey: "fvideo.reasoningEffort")
             persistSeparatedModelSelections()
@@ -183,6 +183,7 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var isLoadingOlderBatches = false
     @Published private(set) var recreatingHistoryJobs: Set<String> = []
     @Published private(set) var exportingCleanMasters: Set<String> = []
+    @Published private(set) var reviewingVideoJobIds: Set<String> = []
     private var batchRefreshID = 0
     @Published var currentBatch: BatchRecord?
     @Published var adkStageLog: [ADKStageEvent] = []
@@ -232,7 +233,7 @@ final class AppViewModel: ObservableObject {
     @Published var postSubtitleEnglishText: String = ""
     @Published var postSubtitleAlignASR: Bool = true
     @Published var postSubtitleFontSize: Int = 13
-    @Published var postSubtitleEnFontSize: Int = 11
+    @Published var postSubtitleEnFontSize: Int = 10
     @Published var postSubtitleZhY: Int = -430
     @Published var postSubtitleEnY: Int = -560
     @Published var postSubtitleUpscale1080p: Bool = true
@@ -377,17 +378,11 @@ final class AppViewModel: ObservableObject {
         if let j = currentBatch?.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
             postSubtitleZhScript = SubtitleScript.defaultScript(for: j.region)
-            postSubtitleText = j.initialSubtitleText
-            let existingEn = (j.englishCopywriting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !existingEn.isEmpty {
-                postSubtitleEnglishText = existingEn
-            } else if let enSrt = resolveCompanionSubtitlePaths(for: j.outputPath, job: j).en,
-                      let loaded = Self.extractPlainLinesFromSrt(path: enSrt),
-                      !loaded.isEmpty {
-                postSubtitleEnglishText = loaded
-            } else {
-                postSubtitleEnglishText = ""
-            }
+            // A corrected SRT can differ from the planned copy. Open the actual captions.
+            let pair = resolveCompanionSubtitlePaths(for: j.outputPath, job: j)
+            postSubtitleText = pair.zh.flatMap { Self.extractPlainLinesFromSrt(path: $0) } ?? j.initialSubtitleText
+            postSubtitleEnglishText = pair.en.flatMap { Self.extractPlainLinesFromSrt(path: $0) }
+                ?? (j.englishCopywriting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             postAudioMode = hasVid ? "dual_pass" : "dialogue"
             postAudioPrompt = hasVid ? "" : j.copywriting
             postSfxPrompt = ""
@@ -491,10 +486,16 @@ final class AppViewModel: ObservableObject {
 
         try? FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
         loadLocalSkeletonLibrary()
-        if let savedModel = UserDefaults.standard.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
+        let prefs = UserDefaults.standard
+        if !prefs.bool(forKey: "fvideo.astraHighCopyDefaultApplied") {
+            prefs.set("gpt-6.3-astra", forKey: "fvideo.selectedLLMModel")
+            prefs.set("high", forKey: "fvideo.reasoningEffort")
+            prefs.set(true, forKey: "fvideo.astraHighCopyDefaultApplied")
+        }
+        if let savedModel = prefs.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
             self.selectedLLMModel = savedModel
         }
-        if let savedEffort = UserDefaults.standard.string(forKey: "fvideo.reasoningEffort"), !savedEffort.isEmpty {
+        if let savedEffort = prefs.string(forKey: "fvideo.reasoningEffort"), !savedEffort.isEmpty {
             self.reasoningEffort = savedEffort
         }
         if let savedDirectorModel = UserDefaults.standard.string(forKey: "fvideo.directorLLMModel"), !savedDirectorModel.isEmpty {
@@ -540,7 +541,7 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    static func discoverProjectRoot() -> URL {
+    nonisolated static func discoverProjectRoot() -> URL {
         let fm = FileManager.default
         if let envRoot = ProcessInfo.processInfo.environment["FVIDEO_ROOT"],
            fm.fileExists(atPath: envRoot + "/server/app.py") {
@@ -2297,9 +2298,45 @@ final class AppViewModel: ObservableObject {
             manuallyPinnedOutfitJobIds.insert(jobId)
             currentBatch = batch
             upsertBatch(batch)
+            let runId = batch.id
+            let body: [String: Any] = [
+                "outfit_id": outfit.id,
+                "outfit_name": outfit.name,
+                "outfit_path": outfit.path,
+            ]
+            Task {
+                if let resp = try? await apiRequest(
+                    method: "PATCH",
+                    path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)",
+                    body: body,
+                    timeout: 20
+                ) {
+                    try? applyJobResponse(resp, runId: runId, jobId: jobId)
+                }
+            }
         } else {
             manuallyPinnedOutfitJobIds.remove(jobId)
             applyWardrobeToCurrentBatch(onlyUnpinned: true)
+            if let refreshed = currentBatch,
+               let rIdx = refreshed.jobs.firstIndex(where: { $0.id == jobId }) {
+                let updated = refreshed.jobs[rIdx]
+                let runId = refreshed.id
+                let body: [String: Any] = [
+                    "outfit_id": updated.outfitId ?? "",
+                    "outfit_name": updated.outfitName ?? "",
+                    "outfit_path": updated.outfitPath ?? "",
+                ]
+                Task {
+                    if let resp = try? await apiRequest(
+                        method: "PATCH",
+                        path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)",
+                        body: body,
+                        timeout: 20
+                    ) {
+                        try? applyJobResponse(resp, runId: runId, jobId: jobId)
+                    }
+                }
+            }
         }
     }
 
@@ -4961,10 +4998,18 @@ final class AppViewModel: ObservableObject {
         var sections: [String] = [
             "【送审工作区任务】",
             "run_id: \(run.id) | job_id: \(job.id) | #\(job.index) · \(job.region) · \(durationSec)秒",
+            "【花花穿搭】\(job.outfitName ?? "沿用人物图")",
             "【标题】\n\(titleText.isEmpty ? "（空）" : titleText)",
             "【口播文案】\n\(copyText.isEmpty ? "（空）" : copyText)",
             "【视频提示词】\n\(promptText.isEmpty ? "（空）" : promptText)",
-            "请审核这条任务的标题、文案和提示词：先给出简洁直接的优化建议；如果你建议改动，可以附带一张「一键写入导演修改到工作区」确认卡，方便我选择手动修改或一键应用；如果我让你直接改，就直接帮我写回工作区。"
+            """
+            请审核标题、口播和分镜。只指出一个最影响成片的问题，先核对穿搭与口播、镜头动作是否一致。优先找会拍错、说不完、画面与口播矛盾或开头留不住人的具体位置。
+            用三行回答，总计不超过 120 字，每行以对应标签开头。
+            【关键问题】点出第几镜或哪句原话，引用最短必要片段。
+            【影响】说清观众会看到或听到什么问题。
+            【直接改成】给能直接替换的短句或镜头动作，保留原设定。
+            没有明显问题只回「【可以生成】」和一句根据。不要复述整篇、展开全套分镜、介绍工具或自动改稿。
+            """
         ]
         if let sk = job.skeletonId, !sk.isEmpty {
             sections.insert("骨架：\(sk) \(job.skeletonName ?? "")", at: 2)
@@ -5161,6 +5206,43 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func reviewJobVideo(runId: String, jobId: String, force: Bool = true) async {
+        let key = "\(runId)/\(jobId)"
+        guard !reviewingVideoJobIds.contains(key),
+              let batch = batches.first(where: { $0.id == runId }),
+              let job = batch.jobs.first(where: { $0.id == jobId }) else { return }
+        let candidate = (job.scoredVideoPath?.isEmpty == false ? job.scoredVideoPath : nil) ?? job.outputPath ?? ""
+        guard !candidate.isEmpty, FileManager.default.fileExists(atPath: candidate) else {
+            showNotice("该任务暂无本地成片文件，无法审片。", isError: true)
+            return
+        }
+        reviewingVideoJobIds.insert(key)
+        defer { reviewingVideoJobIds.remove(key) }
+        do {
+            let result = try await apiRequest(
+                method: "POST",
+                path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/review-video",
+                body: ["video_path": candidate, "force": force,
+                       "reviewer_model": StudioAppSettings.reviewModel, "reasoning_effort": StudioAppSettings.reviewEffort],
+                timeout: 660
+            )
+            try applyJobResponse(result, runId: runId, jobId: jobId)
+            if let rev = result["review"] as? [String: Any] {
+                let verdict = (rev["verdict"] as? String) ?? ""
+                let label = verdict == "pass" ? "通过" : (verdict == "fail" ? "未通过" : "待修")
+                let total = (rev["overall_score"] as? Int) ?? 0
+                let vis = (rev["visual_score"] as? Int) ?? total
+                let aud = (rev["audio_score"] as? Int) ?? total
+                let sub = (rev["subtitle_score"] as? Int) ?? total
+                showNotice("\(StudioAppSettings.reviewLabel) 审片\(label) \(total)分（画面\(vis) · 音频检测\(aud) · 字幕\(sub)）", isError: verdict == "fail")
+            } else {
+                showNotice("AI 审片完成。", isError: false)
+            }
+        } catch {
+            showNotice("审片失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
     func subtitleDownload(runId: String, job: BatchJob, editing: Bool) async throws -> [String: Any] {
         var body: [String: Any]?
         if editing {
@@ -5209,7 +5291,7 @@ final class AppViewModel: ObservableObject {
 
     static func extractPlainLinesFromSrt(path: String) -> String? {
         guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-        let blocks = raw.components(separatedBy: "\n\n")
+        let blocks = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")
         var lines: [String] = []
         for block in blocks {
             let parts = block
@@ -5230,7 +5312,7 @@ final class AppViewModel: ObservableObject {
         let pair = resolveCompanionSubtitlePaths(for: path, job: matchedJob)
         var urls: [URL] = []
         var seen: Set<String> = []
-        for candidate in [path, pair.zh, pair.en, matchedJob?.subtitleAssPath].compactMap({ $0 }) where !candidate.isEmpty {
+        for candidate in [path, pair.zh, pair.en].compactMap({ $0 }) where !candidate.isEmpty {
             let std = URL(fileURLWithPath: candidate).standardizedFileURL
             if fm.fileExists(atPath: std.path), !seen.contains(std.path) {
                 seen.insert(std.path)

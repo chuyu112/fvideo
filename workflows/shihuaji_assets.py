@@ -529,8 +529,8 @@ def list_preset_regions() -> list[dict[str, Any]]:
 # 3. Unified LLM Model Catalog (Codex + AG 反重力 + Active Microkernel Providers)
 # =============================================================================
 
-DEFAULT_LLM_MODEL = "gpt-6.2-sol"
-DEFAULT_REASONING_EFFORT = "xhigh"
+DEFAULT_LLM_MODEL = "gpt-6.3-astra"
+DEFAULT_REASONING_EFFORT = "high"
 CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
 AGY_MODEL_CATALOG: list[dict[str, Any]] = [
@@ -728,7 +728,9 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                         "provider": "codex",
                         "name": f"{display} (Codex)",
                         "efforts": efforts,
-                        "default_effort": "xhigh" if "xhigh" in efforts else efforts[-1],
+                        "default_effort": DEFAULT_REASONING_EFFORT if slug == DEFAULT_LLM_MODEL else (
+                            "xhigh" if "xhigh" in efforts else efforts[-1]
+                        ),
                     }
                 )
         except Exception:
@@ -758,6 +760,14 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                 "default_effort": "high",
             },
         ]
+
+    # Return the copywriting default first even when the local model cache is stale.
+    if not any(m["id"] == DEFAULT_LLM_MODEL for m in codex_models):
+        codex_models.append({
+            "id": DEFAULT_LLM_MODEL, "name": "GPT-6.3 Astra (Codex)", "provider": "codex",
+            "efforts": list(CODEX_REASONING_EFFORTS), "default_effort": DEFAULT_REASONING_EFFORT,
+        })
+    codex_models.sort(key=lambda m: m["id"] != DEFAULT_LLM_MODEL)
 
     agy_models = [
         {
@@ -2146,6 +2156,8 @@ def build_wardrobe_tryon_prompt(
         if keep_emerald_pendant and "jewelry" not in accessory_slots:
             edits.append("保留 @图片1 原有的翡翠吊坠、耳饰与戒指。")
         edits.append("保留未指定的服饰、发型及原有多视图排版、姿势、背景和光线。")
+        if has_garment_image:
+            edits.append("服装面料必须经高温蒸汽精熨般平整顺滑、挺括垂坠，自动抚平参考衣图上的胸腰拉扯折痕、压痕与杂乱褶皱，绝不照搬原图皱褶。")
         if extra_prompt.strip():
             edits.append(f"补充要求：{extra_prompt.strip()}。")
         edits.append("单手腕最多一只翡翠手镯，绝不与手表叠戴在同一只手腕。")
@@ -2165,8 +2177,8 @@ def build_wardrobe_tryon_prompt(
     if has_garment_image:
         garment_part = (
             "仅将 @图片1 中所有角度视图里人物身上的衣服，精准替换为 @图片2 展示的同款服装"
-            "（严格还原 @图片2 的服装款式、领口、袖长、剪裁版型、颜色花纹与真实面料垂坠褶皱，"
-            "自然贴合 @图片1 原人物的肩颈腰臀身形与站姿动作）"
+            "（严格还原 @图片2 的服装款式、领口、袖长、剪裁版型与颜色花纹，但面料必须像经过高温蒸汽精熨的高定成衣一样平整顺滑、挺括垂坠，"
+            "自动抚平 @图片2 参考衣图上的任何胸腰拉扯折痕、压痕与杂乱褶皱，绝不照搬原图皱褶，干净贴合 @图片1 原人物的肩颈腰臀身形与站姿动作）"
         )
         if desc_clean:
             garment_part += f"，并按说明「{desc_clean}」微调细节"
@@ -2174,7 +2186,7 @@ def build_wardrobe_tryon_prompt(
         style_text = desc_clean or "温润优雅的浅香槟米白新中式真丝连衣裙"
         garment_part = (
             f"仅将 @图片1 中所有角度视图里人物身上的衣服，精准替换为：{style_text}"
-            "（剪裁合身、高级面料垂坠质感与真实布料褶皱自然贴合原人物身形与动作）"
+            "（高定级立体剪裁合身、面料平整挺括无杂乱褶皱、柔滑垂坠自然贴合原人物身形与动作）"
         )
 
     extra_part = f"补充要求：{extra_clean}。" if extra_clean else ""
@@ -3704,12 +3716,44 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
     return prompt[:heading.start()] + f"【试戴连续性】{BANGLE_DEMO}\n\n" + heading[0] + pictures
 
 
+_PENDANT_TRYON_RE = re.compile(r"吊[坠墜]|[项項][链鏈]|[挂掛]件|佛公|[观觀]音|平安扣|如意|福瓜|[叶葉]子|[无無]事牌")
+_PENDANT_WEAR_RE = re.compile(r"[试試]戴|佩戴|[颈頸][间間畔]|锁骨|鎖骨|贴肤|貼膚")
+_PENDANT_CONTINUITY_LOCK = (
+    "【主角翡翠连续性】本片从托盘拿起、颈间/锁骨试戴、手持特写到鉴定证书旁展示的始终是同一件唯一主角翡翠"
+    "（器型、底色/绿色占比与色带分布、扣头镶嵌全片前后完全一致，绝不中途变器型或变色系）。"
+    "试戴或展示该吊坠时，花花颈间仅佩戴这一件主角吊坠，绝不退回或叠加 @图片1 参考图原有的绿蛋面项链。"
+)
+
+
+def ensure_pendant_continuity(prompt: str) -> str:
+    """Guard pendant try-on prompts against reverting to @图片1's default green cabochon necklace or morphing across shots."""
+    if not prompt or _PENDANT_CONTINUITY_LOCK in prompt:
+        return prompt
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    setup = prompt[:heading.start()] if heading else prompt
+    body = prompt[heading.start():] if heading else ""
+    check_text = body or prompt
+    if not (_PENDANT_TRYON_RE.search(check_text) and _PENDANT_WEAR_RE.search(check_text)):
+        return prompt
+    # Also strip conflicting "与原有佩饰不变" phrasing in setup when trying on a pendant.
+    setup = re.sub(
+        r"([，、与與和])原有佩[饰飾](?:不变|不變)?",
+        r"\1非颈部原有配饰不变（颈间仅戴本片正在试戴的主角吊坠，不叠加原有绿蛋面项链）",
+        setup,
+    )
+    if heading:
+        return f"{setup.rstrip()}\n\n{_PENDANT_CONTINUITY_LOCK}\n\n{body.lstrip()}"
+    return f"{setup.rstrip()}\n\n{_PENDANT_CONTINUITY_LOCK}"
+
+
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
-    video_prompt = ensure_storefront_space(ensure_mandarin_voice(simplify_prompt_speech(video_prompt), profile))
+    video_prompt = ensure_pendant_continuity(
+        ensure_storefront_space(ensure_mandarin_voice(simplify_prompt_speech(video_prompt), profile))
+    )
     video_prompt = video_prompt.replace("同步对白只对花花的口型，画面只露出花花的嘴部。", _HUAHUA_FRAMING)
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:

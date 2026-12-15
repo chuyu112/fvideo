@@ -508,6 +508,7 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     static let agyHighEfforts: [String] = ["low", "medium", "high"]
 
     static let defaults: [LLMModelSpec] = [
+        LLMModelSpec(id: "gpt-6.3-astra", provider: "codex", name: "GPT-6.3 Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6.2-sol", provider: "codex", name: "GPT-6.2-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
         LLMModelSpec(id: "gpt-6.2-astra", provider: "codex", name: "GPT-6.2-Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
         LLMModelSpec(id: "gpt-6.1-terra", provider: "codex", name: "GPT-6.1 Terra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
@@ -570,6 +571,9 @@ struct RegionOption: Identifiable, Codable, Hashable {
 }
 
 struct StudioAppSettings: Codable, Equatable {
+    static let reviewModel = "gpt-6.3-astra"
+    static let reviewEffort = "max"
+    static let reviewLabel = "GPT-6.3 Astra · Max"
     var creditUnitPriceCny: [String: Double]
     var libtvPackagePriceCny: Double
     var libtvPackageCredits: Double
@@ -577,6 +581,7 @@ struct StudioAppSettings: Codable, Equatable {
     var modelDiscounts: [String: Double]
     var defaultHostShareTenths: Int
     var autoExportSubtitles: Bool
+    var autoVideoReview: Bool
 
     enum CodingKeys: String, CodingKey {
         case creditUnitPriceCny = "credit_unit_price_cny"
@@ -586,6 +591,7 @@ struct StudioAppSettings: Codable, Equatable {
         case modelDiscounts = "model_discounts"
         case defaultHostShareTenths = "default_host_share_tenths"
         case autoExportSubtitles = "auto_export_subtitles"
+        case autoVideoReview = "auto_video_review"
     }
 
     static let defaults = StudioAppSettings(
@@ -607,7 +613,8 @@ struct StudioAppSettings: Codable, Equatable {
         ],
         modelDiscounts: [:],
         defaultHostShareTenths: 5,
-        autoExportSubtitles: true
+        autoExportSubtitles: true,
+        autoVideoReview: false
     )
 
     init(
@@ -617,7 +624,8 @@ struct StudioAppSettings: Codable, Equatable {
         modelCreditRates: [String: [String: Double]] = StudioAppSettings.defaults.modelCreditRates,
         modelDiscounts: [String: Double] = StudioAppSettings.defaults.modelDiscounts,
         defaultHostShareTenths: Int = 5,
-        autoExportSubtitles: Bool = true
+        autoExportSubtitles: Bool = true,
+        autoVideoReview: Bool = false
     ) {
         self.creditUnitPriceCny = creditUnitPriceCny
         self.libtvPackagePriceCny = libtvPackagePriceCny
@@ -626,6 +634,7 @@ struct StudioAppSettings: Codable, Equatable {
         self.modelDiscounts = modelDiscounts
         self.defaultHostShareTenths = defaultHostShareTenths
         self.autoExportSubtitles = autoExportSubtitles
+        self.autoVideoReview = autoVideoReview
     }
 
     init(from decoder: Decoder) throws {
@@ -637,6 +646,7 @@ struct StudioAppSettings: Codable, Equatable {
         modelDiscounts = (try? c.decode([String: Double].self, forKey: .modelDiscounts)) ?? Self.defaults.modelDiscounts
         defaultHostShareTenths = (try? c.decode(Int.self, forKey: .defaultHostShareTenths)) ?? 5
         autoExportSubtitles = (try? c.decode(Bool.self, forKey: .autoExportSubtitles)) ?? true
+        autoVideoReview = (try? c.decode(Bool.self, forKey: .autoVideoReview)) ?? false
     }
 }
 
@@ -1228,6 +1238,68 @@ enum SubtitleScript {
     }
 }
 
+struct VideoReviewReport: Codable, Equatable {
+    var status: String?
+    var verdict: String?
+    var overallScore: Int?
+    var visualScore: Int?
+    var audioScore: Int?
+    var subtitleScore: Int?
+    var summary: String?
+    var visualIssues: [String]?
+    var audioIssues: [String]?
+    var subtitleIssues: [String]?
+    var blockingIssues: [String]?
+    var highlights: [String]?
+    var recommendedAction: String?
+    var reviewerLabel: String?
+    var reviewerProvider: String?
+    var reviewerModel: String?
+    var error: String?
+    var reviewedAt: String?
+
+    var isDone: Bool { status == "done" }
+    var isError: Bool { status == "error" }
+
+    var verdictText: String {
+        switch verdict {
+        case "pass": return "审片通过"
+        case "warn": return "审片待修"
+        case "fail": return "审片未过"
+        default: return isError ? "审片异常" : "待审片"
+        }
+    }
+
+    var shortBadgeText: String {
+        if isError { return "审片异常" }
+        if let score = overallScore {
+            switch verdict {
+            case "pass": return "审片 \(score)分"
+            case "fail": return "未过 \(score)分"
+            default: return "待修 \(score)分"
+            }
+        }
+        return verdictText
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case status, verdict, summary, highlights, error
+        case overallScore = "overall_score"
+        case visualScore = "visual_score"
+        case audioScore = "audio_score"
+        case subtitleScore = "subtitle_score"
+        case visualIssues = "visual_issues"
+        case audioIssues = "audio_issues"
+        case subtitleIssues = "subtitle_issues"
+        case blockingIssues = "blocking_issues"
+        case recommendedAction = "recommended_action"
+        case reviewerLabel = "reviewer_label"
+        case reviewerProvider = "reviewer_provider"
+        case reviewerModel = "reviewer_model"
+        case reviewedAt = "reviewed_at"
+    }
+}
+
 struct BatchJob: Identifiable, Codable, Equatable {
     let id: String
     var historyImported: Bool?
@@ -1264,6 +1336,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var taskId: String?
     var error: String?
     var gateCheck: GateCheckResult?
+    var videoReview: VideoReviewReport?
     var adkStage: String?
     var qualityNotes: String?
     var copyReviewPending: Bool?
@@ -1368,6 +1441,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case postHistory = "post_history"
         case taskId = "task_id"
         case gateCheck = "gate_check"
+        case videoReview = "video_review"
         case adkStage = "adk_stage"
         case qualityNotes = "quality_notes"
         case copyReviewPending = "copy_review_pending"

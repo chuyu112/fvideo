@@ -47,7 +47,21 @@ function makeModel(modelId) {
   }
 }
 
-function visibleText(message) {
+export function visibleText(message) {
+  let text = rawText(message)
+  if (message?.role !== "assistant") return text
+  // Older transcripts sometimes stored the entire CLI response. Read its prose only.
+  for (let depth = 0; depth < 3 && text.trimStart().startsWith("{"); depth++) {
+    try {
+      const envelope = JSON.parse(text)
+      if (typeof envelope?.text !== "string" || !Array.isArray(envelope.toolCalls)) break
+      text = envelope.text
+    } catch { break }
+  }
+  return text
+}
+
+function rawText(message) {
   if (typeof message?.content === "string") return message.content
   if (!Array.isArray(message?.content)) return ""
   return message.content
@@ -225,6 +239,8 @@ export class DirectorHost {
     })
     await resourceLoader.reload()
     const runtime = this.createRuntime(model)
+    const directorTools = createDirectorTools(this)
+    this.directorTools = directorTools
     const { session } = await createAgentSession({
       cwd: this.root,
       agentDir: this.agentDir,
@@ -234,7 +250,8 @@ export class DirectorHost {
       sessionManager,
       settingsManager,
       resourceLoader,
-      customTools: createDirectorTools(this),
+      customTools: directorTools,
+      tools: directorTools.map((tool) => tool.name),
       noTools: "builtin",
     })
     this.session = session
@@ -282,14 +299,26 @@ export class DirectorHost {
   async completeModelTurn(model, context, stream) {
     try {
       const transcript = sanitizeTranscript(context?.messages || [], model.id)
-      const tools = (context?.tools || []).map((tool) => ({
+      const rawTools = Array.isArray(context?.tools) && context.tools.length
+        ? context.tools
+        : (this.session?.agent?.state?.tools?.length
+          ? this.session.agent.state.tools
+          : (this.directorTools || []))
+      const tools = rawTools.map((tool) => ({
         name: tool.name,
         description: tool.description || "",
       }))
+      const runtimeSystemPrompt = [
+        DIRECTOR_SYSTEM_PROMPT,
+        "",
+        "# 本轮导演台实时身份（系统注入，不要猜测）",
+        `- 右侧导演台当前实际运行的模型：${this.modelId}，推理档：${this.effort}。`,
+        "- 当用户问右侧导演台「你是什么模型」「你是 grok4.6 吗」等自身信息时，直接按上面实时模型与推理档如实回答（也可调用 director_self 核对）。注意这是右侧导演台自己的模型，不是左侧文案模型。",
+      ].join("\n")
       const result = await this.runModel({
         modelId: this.modelId,
         effort: this.effort,
-        systemPrompt: DIRECTOR_SYSTEM_PROMPT,
+        systemPrompt: runtimeSystemPrompt,
         transcript,
         tools,
       })

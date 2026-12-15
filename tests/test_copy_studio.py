@@ -101,7 +101,7 @@ def test_failed_card_can_retry_and_keep_identity(desktop, failure):
     [(job, url)] = submit(client, duration=15)
     assert job["status"] == "failed" and job["skeleton_id"] == "S01", job
     assert job["error"] and job["variant"] == 1
-    assert provider.call_count == (3 if failure == "bad_shots" else 2)
+    assert provider.call_count == 2
     if failure == "bad_shots":
         assert job["copywriting"] == invalid["copywriting"]
     else:
@@ -134,9 +134,12 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
 
     provider.response_factory = respond
     [(job, url)] = submit(client, skeleton_pool=["S18"])
-    assert job["status"] == "planned", job.get("error")
-    assert provider.call_count == 3
-    assert "把门头和「工作台」" in provider.calls[-1].payload["prompt"]
+    assert job["status"] == "failed" and "把门头和「工作台」" in (job.get("error") or "")
+    assert provider.call_count == 2
+    regenerated = client.post(url + "/regenerate-copy", json={"only_stage2": True})
+    assert regenerated.status_code == 200, regenerated.text
+    job = regenerated.json()["job"]
+    assert job["status"] == "planned" and provider.call_count == 3
     assert job["video_prompt"].count(assets.STOREFRONT_SPACE) == 1 and good in job["video_prompt"]
     assert not assets.validate_shot_dialogue(job["video_prompt"], job["copywriting"], keep_opening=True)
     edited = client.patch(url, json={"video_prompt": job["video_prompt"].replace(good, bad), "sync_prompt": False})

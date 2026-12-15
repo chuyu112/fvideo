@@ -1331,6 +1331,7 @@ def _resolve_chunk_checkpoint(
         item
         for item in find_libtv_checkpoints(work_dir, project_id=project_id, model_id=model_id)
         if str(item.get("_path") or "").endswith(suffix)
+        and bool(item.get("submitted", True))
     ]
     if job_id:
         for item in candidates:
@@ -1542,11 +1543,27 @@ class LibTvCliProvider(BaseProvider):
                 uploaded[slot] = node_key
                 if cur_sha:
                     uploaded_hashes[slot] = cur_sha
-            return CapabilityResult(
-                status="completed",
-                provider=self.name,
-                data={"project_id": project_id, "uploaded_refs": uploaded, "uploaded_ref_hashes": uploaded_hashes},
-            )
+            data = {"project_id": project_id, "uploaded_refs": uploaded, "uploaded_ref_hashes": uploaded_hashes}
+            cover_slot = payload.get("cover_slot")
+            if cover_slot and cover_slot in uploaded:
+                node = uploaded[cover_slot]
+                if node != payload.get("previous_cover_node"):
+                    try:
+                        detail = await run_libtv_cli(["node", node, "-p", project_id], cwd=work_dir, timeout_sec=20)
+                        image = detail.get("data") or {}
+                        urls = image.get("url") or []
+                        if image.get("type") != "image" or not isinstance(urls, list) or not urls or not str(urls[0]).startswith("https://"):
+                            raise ValueError("穿搭节点未返回封面图")
+                        result = await run_libtv_cli(
+                            ["project", "update", project_id, "--cover-url", urls[0]], cwd=work_dir, timeout_sec=30,
+                        )
+                        if not result.get("ok") or result.get("projectUuid") != project_id:
+                            raise ValueError("画布未确认更新")
+                        data["cover_node"] = node
+                    except (RetryableTransportError, NonRetryableTransportError, ValueError, OSError):
+                        # Preserve the project and uploaded keys. A cosmetic failure must not duplicate a canvas.
+                        data["cover_warning"] = "LibTV 未确认封面更新，已保留本条穿搭图作为画布首图"
+            return CapabilityResult(status="completed", provider=self.name, data=data)
 
         if action in {"seed_audio_15", "audio_generate"} or req.capability in {
             CapabilityType.AUDIO_GENERATE,
@@ -2056,9 +2073,16 @@ class LibTvCliProvider(BaseProvider):
                     detail = await run_libtv_cli(
                         ["node", chunk_node_id, "-p", project_id], cwd=work_dir, timeout_sec=30.0,
                     )
-                    check_mixed_inputs(
-                        detail["data"]["params"], prompt, ref_node_keys, payload["ref_kinds"],
-                    )
+                    try:
+                        check_mixed_inputs(
+                            detail["data"]["params"], prompt, ref_node_keys, payload["ref_kinds"],
+                        )
+                    except Exception:
+                        if not submitted:
+                            _clear_ckpt(ckpt_file)
+                            if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
+                                _clear_ckpt(matched_ckpt_file)
+                        raise
                 _write_ckpt(
                     ckpt_file,
                     {

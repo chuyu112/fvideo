@@ -25,6 +25,7 @@ from showroom_copy.wording import (
     simplify_prompt_speech,
     wording_issue,
 )
+from workflows import studio_outfit
 from workflows.clean_script_engine import (
     assign_fast_15s_flags,
     assign_opening_shots,
@@ -60,7 +61,6 @@ from workflows.shihuaji_assets import (
     estimate_copywriting_duration_sec,
     get_ad_format_spec,
     get_region_profile,
-    studio_script_text,
     get_skeleton_ad_format,
     huahua_speaker_issue,
     load_recent_skeleton_history,
@@ -75,6 +75,7 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     spoken_issue,
     storyboard_time_issue,
+    studio_script_text,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
@@ -200,6 +201,7 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
             continue
         metadata = {**copy, **storyboard}
         jobs.append({
+            **{k: draft.get(k) for k in studio_outfit.FIELDS},
             **{key: metadata[key] for key in SKELETON_JOB_FIELDS if key in metadata},
             "id": job_id, "index": index,
             "region": draft["region"], "variant": state.get("task_variant") or draft["variant"], "title": topic.get("title", ""),
@@ -352,8 +354,11 @@ class NarrativeEngine:
         attempt_state: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
         accept: Callable[[dict[str, Any]], Awaitable[str | None]] | None = None,
+        max_attempts: int = 2,
+        outfit: dict | None = None,
     ) -> dict[str, Any]:
-        while int(attempt_state.get("failures", 0)) < 2:
+        limit = max(1, int(max_attempts))
+        while int(attempt_state.get("failures", 0)) < limit:
             attempt = int(attempt_state.get("failures", 0)) + 1
             feedback = str(attempt_state.get("feedback") or "")
             await self.ctx.store.emit_trace(
@@ -364,6 +369,14 @@ class NarrativeEngine:
                 "prompt": prompt(feedback),
                 "_draft_slot": f"{self.ctx.run_id}:{node_name}",
             }
+            input_files = []
+            if outfit:
+                payload["prompt"] += studio_outfit.outfit_instruction(outfit)
+                path = Path(outfit.get("outfit_path") or "")
+                if self.provider == "codex.local" and path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                    input_files = [str(path)]
+                    payload["image_inputs"] = input_files
+                    payload["prompt"] += "附图是本条花花定妆图，按图核对服装。"
             if self.runtime_model:
                 payload["model"] = self.runtime_model
             if self.effort:
@@ -375,6 +388,7 @@ class NarrativeEngine:
                         run_id=self.ctx.run_id,
                         node_name=f"{node_name}_try{attempt}",
                         payload=payload,
+                        input_files=input_files,
                         output_schema=schema,
                         preferred_provider=self.provider,
                         allow_fallback=False,
@@ -423,7 +437,7 @@ class NarrativeEngine:
             topic = {key: copy[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
         else:
             skeleton = draft["skeleton"]
-            profile = get_region_profile(draft["region"])
+            profile = studio_outfit.writing_profile(get_region_profile(draft["region"]), draft)
             recent = await asyncio.to_thread(load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace)
             t0 = time.monotonic()
             topic = await self._stage(
@@ -434,7 +448,7 @@ class NarrativeEngine:
                     batch_used_briefs=batch_used_briefs, brand_brief=self.brand_brief, revision_feedback=feedback,
                 ),
                 lambda item: [] if str(item.get("title") or "").strip() else ["title 不能为空"],
-                draft.setdefault("topic_attempt", {}), checkpoint,
+                draft.setdefault("topic_attempt", {}), checkpoint, outfit=draft,
             )
             _record_draft_timing(draft, "topic_sec", time.monotonic() - t0)
         draft["topic"] = topic
@@ -448,7 +462,7 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         skeleton = draft["skeleton"]
-        profile = get_region_profile(draft["region"])
+        profile = studio_outfit.writing_profile(get_region_profile(draft["region"]), draft)
         if "copy" not in draft:
             topic = draft.get("topic")
             recent = await asyncio.to_thread(
@@ -482,6 +496,7 @@ class NarrativeEngine:
                 if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
                     return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
                 issues = copy_issues(merged, profile, role_mode=role, max_duration=cap)
+                issues.extend(studio_outfit.outfit_issues({**merged, **{k: draft.get(k) for k in studio_outfit.FIELDS}}))
                 if skeleton.get("jadeReference"):
                     from workflows import jade_remix
                     issues.extend(jade_remix.copy_feedback(skeleton["jadeReference"], merged, cap))
@@ -504,7 +519,7 @@ class NarrativeEngine:
                 clean_and_check,
                 draft.setdefault("stage1", {}),
                 checkpoint,
-                accept=reserve_opening,
+                accept=reserve_opening, outfit=draft,
             )
             if topic is None:
                 if not isinstance(item.get("creative_brief"), dict) or not item.get("creative_brief"):
@@ -582,8 +597,12 @@ class NarrativeEngine:
         draft: dict[str, Any],
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
-        profile = get_region_profile(draft["region"])
+        profile = studio_outfit.writing_profile(get_region_profile(draft["region"]), draft)
         item = draft["copy"] = studio_script_text(draft["copy"], profile)
+        for key in studio_outfit.FIELDS:
+            draft.setdefault(key, item.get(key))
+        if conflicts := studio_outfit.outfit_issues({**item, **{k: draft.get(k) for k in studio_outfit.FIELDS}, "video_prompt": ""}):
+            raise NarrativeDraftError(conflicts[0])
         # The old shot directions are being replaced and must not veto a corrected script.
         if issue := draft_wording_issue({**item, "video_prompt": ""}):
             raise NarrativeDraftError(issue)
@@ -594,7 +613,9 @@ class NarrativeEngine:
             if issue := draft_wording_issue(draft["storyboard"]):
                 raise NarrativeDraftError(issue)
             saved_prompt = simplify_prompt_speech(normalize_storyboard(str(saved.get("video_prompt") or "")))
-            saved["video_prompt"] = ensure_mandarin_voice(saved_prompt, profile)
+            if conflicts := studio_outfit.outfit_issues({**draft, "video_prompt": saved_prompt}):
+                raise NarrativeDraftError(conflicts[0])
+            saved["video_prompt"] = studio_outfit.bind_outfit(ensure_mandarin_voice(saved_prompt, profile), draft)
             return draft["storyboard"]
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
@@ -651,6 +672,8 @@ class NarrativeEngine:
             if not raw:
                 return ["video_prompt 不能为空"]
             copy = str(item.get("copywriting") or combine_skeleton_copy(item))
+            if conflicts := studio_outfit.outfit_issues({**draft, "video_prompt": raw}):
+                return conflicts
             if issue := huahua_speaker_issue(copy, raw):
                 return [issue]
             if issues := validate_shot_dialogue(raw, copy, keep_opening=True):
@@ -680,10 +703,11 @@ class NarrativeEngine:
             _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
             checkpoint,
+            max_attempts=1, outfit=draft,
         )
         _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {
-            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
+            "video_prompt": studio_outfit.bind_outfit(sync_prompt_duration_spec(result["video_prompt"], item["duration"]), draft),
             "storyboard_timeline": calculate_stage2_timeline(item),
             "showcase_refs": showcase_refs,
             "opening_shot": opening_shot,
@@ -753,6 +777,7 @@ def ready_copy_issues(job: dict[str, Any]) -> list[str]:
     if not copy.strip() or not prompt.strip() or not duration:
         return ["请先补全文案、时长与分镜"]
     issues = copy_issues(job, get_region_profile(job["region"]), role_mode=job.get("role_mode"), max_duration=duration)
+    issues.extend(studio_outfit.outfit_issues(job))
     if issue := storyboard_time_issue(prompt, duration):
         issues.append(issue)
     if SHOT_STORYBOARD_HEADING_RE.search(prompt):
@@ -855,6 +880,12 @@ async def plan_narrative_batch(
         await checkpoint()
 
     drafts = state["skeleton_drafts"]
+    outfits = studio_outfit.plan_outfits(state, regions, variants)
+    for draft in drafts:
+        if draft["key"] in outfits and not draft.get("outfit_path"):
+            draft.update(outfits[draft["key"]])
+    if outfits:
+        await checkpoint()
 
     async def run_draft(draft: dict[str, Any]) -> None:
         await engine.write_copy(draft, [], checkpoint)
@@ -947,6 +978,7 @@ async def plan_narrative_batch(
             item_payload["stage_timings"] = timings
             if timings.get("total_sec") is not None:
                 item_payload["copy_elapsed_sec"] = timings["total_sec"]
+        item_payload.update({k: draft.get(k) for k in studio_outfit.FIELDS})
         buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [

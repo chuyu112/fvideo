@@ -212,52 +212,74 @@ private struct WardrobePanelCard: View {
                     .contentShape(Rectangle())
                     .onTapGesture { openWardrobePicker() }
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 8) {
-                            ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
-                                let isNext = vm.wardrobeMode == .sequential
-                                    && vm.wardrobeOutfits.count > 1
-                                    && outfit.id == vm.nextWardrobeOutfitID
-                                WardrobeThumbTile(
-                                    index: idx + 1,
-                                    outfit: outfit,
-                                    isNextSequential: isNext,
-                                    onTap: { vm.openWardrobeManagerList() },
-                                    onDownload: {
-                                        downloadSingleImage(
-                                            path: outfit.path,
-                                            suggestedName: String(format: "%02d_%@", idx + 1, outfit.name),
-                                            onNotice: { vm.showNotice($0, isError: $1) }
-                                        )
-                                    },
-                                    onDelete: { vm.removeWardrobeOutfit(id: outfit.id) }
-                                )
-                            }
-
-                            Button(action: { vm.openWardrobeTryOnStudio() }) {
-                                VStack(spacing: 4) {
-                                    Image(systemName: "sparkles")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundColor(.purple)
-                                    Text("AI换装")
-                                        .font(.system(size: 9.5, weight: .semibold))
-                                        .foregroundColor(.purple)
-                                        .lineLimit(1)
+                    ScrollViewReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 8) {
+                                ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
+                                    let isNext = vm.wardrobeMode == .sequential
+                                        && vm.wardrobeOutfits.count > 1
+                                        && outfit.id == vm.nextWardrobeOutfitID
+                                    WardrobeThumbTile(
+                                        index: idx + 1,
+                                        outfit: outfit,
+                                        isNextSequential: isNext,
+                                        onTap: { vm.openWardrobeManagerList() },
+                                        onDownload: {
+                                            downloadSingleImage(
+                                                path: outfit.path,
+                                                suggestedName: String(format: "%02d_%@", idx + 1, outfit.name),
+                                                onNotice: { vm.showNotice($0, isError: $1) }
+                                            )
+                                        },
+                                        onDelete: { vm.removeWardrobeOutfit(id: outfit.id) }
+                                    )
+                                    .id(outfit.id)
                                 }
-                                .frame(width: 52, height: 86)
-                                .background(Color.purple.opacity(0.08))
-                                .clipShape(RoundedRectangle(cornerRadius: 7))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .strokeBorder(Color.purple.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3]))
-                                )
+
+                                Button(action: { vm.openWardrobeTryOnStudio() }) {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "sparkles")
+                                            .font(.system(size: 16, weight: .bold))
+                                            .foregroundColor(.purple)
+                                        Text("AI换装")
+                                            .font(.system(size: 9.5, weight: .semibold))
+                                            .foregroundColor(.purple)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(width: 52, height: 86)
+                                    .background(Color.purple.opacity(0.08))
+                                    .clipShape(RoundedRectangle(cornerRadius: 7))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .strokeBorder(Color.purple.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3]))
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .help("上传衣服图，用 Seedream 等模型生成新穿搭角色图")
                             }
-                            .buttonStyle(.plain)
-                            .help("上传衣服图，用 Seedream 等模型生成新穿搭角色图")
+                            .padding(6)
                         }
-                        .padding(6)
+                        .frame(height: 98)
+                        .onAppear {
+                            if vm.wardrobeMode == .sequential, let nextId = vm.nextWardrobeOutfitID {
+                                proxy.scrollTo(nextId, anchor: .leading)
+                            }
+                        }
+                        .onChange(of: vm.nextWardrobeOutfitID) { nextId in
+                            if vm.wardrobeMode == .sequential, let nextId {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    proxy.scrollTo(nextId, anchor: .leading)
+                                }
+                            }
+                        }
+                        .onChange(of: vm.wardrobeMode) { mode in
+                            if mode == .sequential, let nextId = vm.nextWardrobeOutfitID {
+                                withAnimation(.easeInOut(duration: 0.25)) {
+                                    proxy.scrollTo(nextId, anchor: .leading)
+                                }
+                            }
+                        }
                     }
-                    .frame(height: 98)
                 }
             }
             .onDrop(
@@ -453,7 +475,7 @@ private struct WardrobeThumbTile: View {
 
                 VStack {
                     HStack {
-                        Text("\(index)")
+                        Text(isNextSequential ? "下套#\(index)" : "\(index)")
                             .font(.system(size: 9, weight: .bold).monospacedDigit())
                             .foregroundColor(.white)
                             .padding(.horizontal, 4.5)

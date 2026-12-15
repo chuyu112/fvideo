@@ -107,12 +107,13 @@ async def test_variable_frame_times_and_audio_offset_survive_rotation(tmp_path: 
     subprocess.run([
         *ffmpeg, "-f", "lavfi", "-i", "color=c=black:s=320x180:r=24:d=0.8",
         "-itsoffset", "0.15", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=0.7",
-        "-vf", "select='not(eq(mod(n,5),0))'", "-vsync", "vfr", "-pix_fmt", "yuv420p",
+        "-vf", "select='not(eq(mod(n,5),0))'", "-fps_mode:v", "vfr", "-pix_fmt", "yuv420p",
         "-c:v", "libx264", "-c:a", "aac", str(plain),
     ], check=True, capture_output=True)
     subprocess.run([
-        *ffmpeg, "-copyts", "-i", str(plain), "-c", "copy", "-metadata:s:v:0", "rotate=90", str(rotated),
+        *ffmpeg, "-copyts", "-display_rotation:v:0", "90", "-i", str(plain), "-c", "copy", str(rotated),
     ], check=True, capture_output=True)
+    assert abs((await MediaProcessPool().probe(rotated))["rotation"]) == 90
     master = await MediaProcessPool().export_clean_master(rotated, out)
     assert (master["width"], master["height"]) == (1080, 1920)
     for stream in ("a", "v"):

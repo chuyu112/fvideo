@@ -173,10 +173,12 @@ struct PiChatPanel: View {
                     }
                     .padding(10)
                 }
-                .onChange(of: vm.piMessages.count) { _ in
-                    if let lastId = vm.piMessages.last?.id {
-                        withAnimation { proxy.scrollTo(lastId, anchor: .bottom) }
-                    }
+                .onChange(of: vm.piMessages.last?.id) { _ in
+                    guard let last = vm.piMessages.last else { return }
+                    // A review can be taller than the sidebar. Start at the conclusion.
+                    let target = last.kind == "confirm" && vm.piMessages.dropLast().last?.role == "assistant"
+                        ? vm.piMessages.dropLast().last ?? last : last
+                    withAnimation { proxy.scrollTo(target.id, anchor: target.role == "assistant" ? .top : .bottom) }
                 }
             }
 
@@ -228,9 +230,7 @@ private struct PiBubbleView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(card.title)
                             .font(.caption.bold())
-                        Text(message.text)
-                            .font(.callout)
-                            .textSelection(.enabled)
+                        DirectorMessageBody(message: message)
                         if card.state == "pending" {
                             HStack(spacing: 8) {
                                 Button("确认", action: onConfirm)
@@ -249,9 +249,7 @@ private struct PiBubbleView: View {
                     .background(Color.orange.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 } else {
-                    Text(message.text)
-                        .font(isStatus ? .caption : .callout)
-                        .textSelection(.enabled)
+                    DirectorMessageBody(message: message)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
                         .background(
@@ -263,7 +261,7 @@ private struct PiBubbleView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
             }
-            if !isUser { Spacer(minLength: 24) }
+            if !isUser { Spacer(minLength: 0) }
         }
     }
 }

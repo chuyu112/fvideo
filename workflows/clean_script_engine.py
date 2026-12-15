@@ -622,7 +622,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "appraiser_eval",
         "name": "鉴定师鉴定评估",
         "copy_hint": "自然带出展厅有专业鉴定师现场看货鉴定评估，每件配权威鉴定证书，一物一证安心踏实。",
-        "visual_guide": "展厅专业鉴定师在工作台用放大镜安静看货评估、并呈现一物一证权威鉴定证书细节（鉴定师全程闭嘴不出声）。",
+        "visual_guide": "展厅专业鉴定师在工作台用放大镜安静看货评估、并呈现一物一证权威鉴定证书细节（鉴定师全程闭嘴不出声；证书上印的实物照必须与台面上的这件翡翠完全同一件，器型、底色与颜色分布完全一致，严禁货证不符，小字自然虚化）。",
     },
     {
         "id": "inlay_master_custom",
@@ -717,7 +717,7 @@ SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
         "id": "tryon_and_cert",
         "name": "上手试戴与证书细节",
         "copy_hint": "画面重点围绕当面上手试戴手镯/吊坠、看显白效果与一物一证安心体验，无需提喝茶。",
-        "guide": "重点穿插花花或当地素人近景上手试戴手镯/吊坠、自然光下看佩戴效果与核对鉴定证书细节；本条不要安排倒茶、端茶或喝茶动作。",
+        "guide": "重点穿插花花或当地素人近景上手试戴手镯/吊坠、自然光下看佩戴效果与核对鉴定证书细节（拍到证书时须写明证书实物照与当前翡翠完全同一件、器型颜色分布完全一致）；本条不要安排倒茶、端茶或喝茶动作。",
     },
     {
         "id": "advisor_and_catalog",
@@ -1110,10 +1110,28 @@ def build_clean_stage2_prompt(
         "guest_copy", "pivot_line", "spokesperson_copy"
     )))
     subject = f"{item.get('title', '')} {item.get('focus_category', '')} {copy_text}"
-    portrait = "花花（严格锁定长相、发型、穿搭与饰品）"
     bangle = bool(re.search(r"[镯鐲]|圈口", subject))
+    pendant = bool(
+        re.search(r"吊[坠墜]|[项項][链鏈]|[挂掛]件|佛公|[观觀]音|平安扣|如意|福瓜|[叶葉]子|[无無]事牌|蛋面", subject)
+    )
+    ring = bool(re.search(r"戒指|指[环環]|戒面", subject))
+    unlocked_parts: list[str] = []
     if bangle:
-        portrait = "花花（锁定长相、发型、穿搭和非腕部饰品，腕部按试戴镜头）"
+        unlocked_parts.append("腕部")
+    if pendant:
+        unlocked_parts.append("颈部/项链")
+    if ring:
+        unlocked_parts.append("指间")
+    if unlocked_parts:
+        parts_str = "与".join(unlocked_parts)
+        pendant_override = (
+            "；试戴或展示吊坠时颈间只戴本片正在试戴的那唯一一件主角吊坠，绝不保留、退回或叠加 @图片1 原有的绿蛋面项链"
+            if pendant
+            else ""
+        )
+        portrait = f"花花（锁定长相、发型、穿搭与非{parts_str}饰品，{parts_str}按试戴镜头{pendant_override}）"
+    else:
+        portrait = "花花（严格锁定长相、发型、穿搭与饰品）"
     base_img_labels = [portrait, "展厅"] if is_three_ref else [
         portrait,
         "门头（仅用外立面，室内不使用）",
@@ -1140,6 +1158,13 @@ def build_clean_stage2_prompt(
         f"\n- {BANGLE_DEMO}在对应的 visual 里明确写出戴镯手腕及举腕动作。"
         "花花本人讲上手效果的镜头用花花同步对白。掌心托镯只用于展示货品细节。换款用切镜，先后试戴。"
         if bangle else ""
+    )
+    pendant_guide = (
+        "\n- 吊坠/挂件试戴防穿帮（极其重要）：@图片1 花花原有颈间绿蛋面项链严禁抢镜或替换本片主角货品！"
+        "必须在 setup 明确写死本片唯一主角吊坠的【具体器型 + 具体底色/色带 + 扣头/镶嵌样式】"
+        "（例如「白冰素扣笑佛吊坠」或「白底飘阳绿佛公吊坠」），从托盘拿起、贴肤/颈间试戴、自然光特写到鉴定证书同框，"
+        "每一镜都必须写明并保持这同一件吊坠的器型与配色不变，严禁盘里拿白冰佛公、戴上脖子变回绿蛋面、证书旁又变成飘绿佛公。"
+        if pendant else ""
     )
 
     if opening_shot:
@@ -1311,9 +1336,11 @@ def build_clean_stage2_prompt(
 
 【画面底线】
 1. 满屏无黑边、无字幕、无水印；
-2. 单手腕只戴唯一一只手镯，不和手表叠戴。{wrist_guide}
-3. 翡翠静止摆放，不自转、不发光；
-4. 末尾留 1 秒微笑定格（无台词）。
+2. 单手腕只戴唯一一只手镯，不和手表叠戴。{wrist_guide}{pendant_guide}
+3. 翡翠静止摆放，不自转、不发光；描写翡翠质感与飘花时严禁使用「纹理 / 纹路 / 内部纹理 / 丝状 / 丝络 / 脉络 / 纹裂 / 裂纹 / 石纹」等字眼（极易让视频模型生成满身纹裂），改用「水头清透、玉质纯净细腻、底子干净匀净、表面光洁如镜、色韵如云雾柔和晕开」；
+4. 唯一主角翡翠跨镜头强一致：必须在 setup 明确锁定本片唯一主角翡翠的外貌规格（具体器型如佛公/手镯/平安扣/蛋面 + 具体底色与飘色分布 + 镶嵌扣头），并在「盘中拿起 → 颈间/腕间试戴 → 自然光特写 → 鉴定证书同框 → 镶嵌微调 → 尾镜展示」所有相关镜头中严格复述同一件货品，绝不中途变器型、变色系或退回 @图片1 原有绿蛋面项链；
+5. 一物一证强一致：凡镜头中出现鉴定证书与翡翠实物同框，必须在画面描述中强制锁定「证书上印的实物照片与台面/手中的这件主角翡翠完全是同一件（器型、白底/绿色占比与色带分布完全一致，且与前镜试戴/拿起的是同一件）」，证书文字自然柔焦虚化，严禁货证不符或前后换货；
+6. 末尾留 1 秒微笑定格（无台词）。
 
 {duration_header}
 【逐镜写法】

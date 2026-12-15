@@ -44,6 +44,19 @@ struct SettingsSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    GroupBox(label: Label("AI 审片", systemImage: "eye.circle")) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                LabeledContent("审片模型", value: "GPT-6.3 Astra")
+                                Divider().frame(height: 16)
+                                LabeledContent("推理强度", value: "Max")
+                            }
+                            Toggle("成片后自动审片", isOn: $draft.autoVideoReview)
+                                .onChange(of: draft.autoVideoReview) { _ in hasLocalEdits = true }
+                            Text("手动和自动审片均使用此模型。检查抽帧、语音转写、音频指标与字幕，原声音色和口型需人工复核。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(4)
+                    }
                     creditUnitPriceSection
                     modelCreditRatesSection
                     defaultsAndDirsSection
@@ -359,7 +372,7 @@ struct SettingsSheet: View {
                     )
                     .font(.caption.monospacedDigit())
                 }
-                Toggle("成片后自动保存独立字幕（ASS / SRT）", isOn: $draft.autoExportSubtitles)
+                Toggle("成片后自动保存独立字幕（SRT）", isOn: $draft.autoExportSubtitles)
                     .font(.caption)
                 Text("关闭后仍可下载草稿字幕。需要 1080P 无字幕底片时，在任务上点「另存 1080P」。")
                     .font(.caption2)

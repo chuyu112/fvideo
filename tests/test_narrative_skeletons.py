@@ -666,7 +666,13 @@ async def test_queue_shows_copy_before_prompt_and_keeps_the_same_card(tmp_path: 
         rt = app.state.runtime
         rt.router.register_provider("codex.local", mock)
         rt.router.reload_from_yaml()
-        response = await client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "plan_only": True})
+        portrait = tmp_path / "navy.png"
+        portrait.write_bytes(b"test portrait")
+        name = "深墨蓝折纸领无袖收腰中长连衣裙"
+        response = await client.post(f"{STUDIO}/batches", json={
+            "regions": ["sg"], "plan_only": True,
+            "protagonist_wardrobe": [{"id": "navy", "name": name, "path": str(portrait)}],
+        })
         assert response.status_code == 200, response.text
         run_id = response.json()["run_id"]
         run_task = rt.scheduler._active_tasks[run_id]
@@ -686,6 +692,12 @@ async def test_queue_shows_copy_before_prompt_and_keeps_the_same_card(tmp_path: 
         await asyncio.wait_for(run_task, timeout=4)
         [finished] = (await client.get(url)).json()["batch"]["jobs"]
         assert finished["id"] == written["id"] and finished["title"] == written["title"]
+        assert finished["outfit_name"] == written["outfit_name"] == name
+        assert name in finished["video_prompt"]
+        assert len(mock.calls) == 2
+        for call in mock.calls:
+            assert call.input_files == [str(portrait)] == call.payload["image_inputs"]
+            assert name in call.payload["prompt"]
         assert finished["status"] == "planned" and finished["video_prompt"]
         traces = await rt.store.get_traces(run_id)
         assert sum(event["event_type"] == "plan_progress" for event in traces) >= 2
@@ -895,7 +907,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert client.post(f"{STUDIO}/batches", json={"regions": ["sg"], "duration": 2}).status_code == 422
         submitted = client.post(f"{STUDIO}/batches", json={
             "regions": ["sg"], "variants_per_region": 4, "model_id": "seedance_2_5",
-            "llm_model": "gpt-6.2-sol", "duration": 26, "auto_duration": False,
+            "duration": 26, "auto_duration": False,
         })
         assert submitted.status_code == 200, submitted.text
         run_id = submitted.json()["run_id"]
@@ -910,7 +922,8 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
             key = f"r1_v{idx}"
             names = [req.node_name for req in mock.calls[:8] if f"_{key}_" in req.node_name]
             assert names == [f"copy_{key}_try1", f"prompt_{key}_try1"]
-        assert all(req.payload["reasoning_effort"] == "xhigh" for req in mock.calls[:8])
+        assert all(req.payload["model"] == "gpt-6.3-astra" for req in mock.calls[:8])
+        assert all(req.payload["reasoning_effort"] == "high" for req in mock.calls[:8])
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
         selected = next(sk for sk in library["skeletons"] if sk["id"] == "S03")

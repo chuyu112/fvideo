@@ -36,21 +36,22 @@ FOUR_SECOND_DURATION = 97 / 24
 
 @pytest.mark.parametrize("model,res", [("magi_2", "1080p"), ("seedance_2_5_flash", "480p")])
 def test_canvas_references_are_real_node_ids_and_literal_numbers(model, res):
-    keys = ["portrait", "showroom", "bracelet", "voice", "gray"]
-    kinds = ["image", "image", "image", "audio", "video"]
+    # LibTV orders mixed2video references as image -> video -> audio.
+    keys = ["portrait", "showroom", "bracelet", "gray", "voice"]
+    kinds = ["image", "image", "image", "video", "audio"]
     raw = "@图片1 主播在 @图片2 展厅看 @图片3 手镯，声音参考 @音频1"
-    draft = libtv_reference.bind_reference(raw, selected=True, video_index=len(keys))
-    assert draft.splitlines()[0].startswith("完全忽略参考视频 @5 的画面内容")
+    draft = libtv_reference.bind_reference(raw, selected=True, video_index=4)
+    assert draft.splitlines()[0].startswith("完全忽略参考视频 @4 的画面内容")
     assert draft.splitlines()[1].startswith("@1 主播")
-    assert libtv_reference.bind_reference(draft, selected=True, video_index=len(keys)) == draft
+    assert libtv_reference.bind_reference(draft, selected=True, video_index=4) == draft
     args = libtv_cli.build_video_node_args(
         model_id=model, prompt=draft, resolution=res, ratio="16:9", duration=5,
         project_id="project", node_name="test", ref_node_keys=keys, ref_kinds=kinds,
     )
     assert [args[i + 1] for i, v in enumerate(args) if v == "--left"] == keys
     result = args[args.index("--prompt") + 1]
-    assert result.endswith("@1 主播在 @2 展厅看 @3 手镯，声音参考 @4")
-    assert "{{Mixed" not in result and "@5 的画面内容" in result
+    assert result.endswith("@1 主播在 @2 展厅看 @3 手镯，声音参考 @5")
+    assert "{{Mixed" not in result and "@4 的画面内容" in result
     params = {"prompt": result, "mixedListOrder": keys}
     for kind in set(kinds):
         params[kind + "List"] = [{"nodeId": k} for k, t in zip(keys, kinds, strict=True) if t == kind]
@@ -267,9 +268,11 @@ def test_live_reference_offer_auto_attaches_once(
     [video] = provider.video_refs
     assert video["slot"] == SLOT and video["sha256"] == ref["sha256"]
     [nodes] = provider.recorded_ref_node_keys
-    assert nodes[-1] == f"node_{SLOT}" and nodes.count(f"node_{SLOT}") == 1
-    assert f"参考视频 @{len(nodes)} 的" in provider.recorded_prompts[0]
-    assert f"参考视频 @{len(nodes)} 的" in batch["jobs"][0]["video_prompt"]
+    assert nodes[-2] == f"node_{SLOT}" and nodes[-1] == "node_reference_audio"
+    assert nodes.count(f"node_{SLOT}") == 1
+    video_index = len(nodes) - 1
+    assert f"参考视频 @{video_index} 的" in provider.recorded_prompts[0]
+    assert f"参考视频 @{video_index} 的" in batch["jobs"][0]["video_prompt"]
     assert "node_reference_audio" in nodes and "node_protagonist" in nodes
     _check_gray_intro(provider.recorded_prompts[0])
     [job] = result["jobs"]
@@ -602,3 +605,25 @@ def test_stale_client_cannot_select_external_media_or_disable_eligible_preset(
     result = _produce(client, batch, **{SLOT: forged})
     assert result[SLOT] == ref and spoof not in read_paths
     assert provider.video_refs[0]["sha256"] == ref["sha256"]
+
+
+def test_unsubmitted_checkpoint_is_not_reused_by_fallback(tmp_path):
+    stale = tmp_path / "ckpt_oldhash_c1.json"
+    stale.write_text(json.dumps({
+        "project_id": "proj",
+        "node_id": "stale_unsubmitted_node",
+        "model_id": "seedance_2_5_flash",
+        "job_id": "job_1",
+        "submitted": False,
+        "updated_at": time.time(),
+    }))
+    matched, saved = libtv_cli._resolve_chunk_checkpoint(
+        tmp_path,
+        ckpt_key="newhash",
+        chunk_idx=1,
+        project_id="proj",
+        model_id="seedance_2_5_flash",
+        job_id="job_1",
+        allow_single_job_fallback=True,
+    )
+    assert matched is None and saved is None

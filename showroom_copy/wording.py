@@ -113,12 +113,30 @@ def check_capacity(text, seconds):
         raise ValueError(f"口播超出 {seconds} 秒容量，请精简内容或延长时长。")
 
 
+_JADE_TEXTURE_FORBIDDEN = re.compile(
+    r"(?<!木)(?<!大理石)(?<!石材)(?<!台面)(?<!地面)(?<!地板)(?<!绒面)(?<!布料)(?<!织物)(?<!皮质)(?<!金属)(?<!墙面)(?<!墙壁)"
+    r"(?:[纹紋]理|[纹紋]路|[纹紋]裂|裂[纹紋])"
+    r"|(?<!大理)石[纹紋]"
+    r"|[丝絲][状狀]|[丝絲][络絡]|[脉脈][络絡]"
+)
+
+
+def jade_texture_issue(prompt: str) -> str | None:
+    """Block jade texture/vein wording in video prompts so video models do not render cracks."""
+    flat = _SPACING.sub("", str(prompt or ""))
+    if m := _JADE_TEXTURE_FORBIDDEN.search(flat):
+        return f"视频提示词含「{m.group(0)}」，翡翠不能写纹理/纹路/丝状/脉络（易生成纹裂），请改为水头清透、玉质纯净细腻、底子干净匀净、色韵如云雾柔和晕开。"
+    return None
+
+
 def draft_wording_issue(item):
     # Inspect deliverables, not old skeleton snapshots, attachment paths or usage history.
     for key in ("title", "hook", "cta_keyword", "copywriting", "english_copywriting", "video_prompt"):
         issue = wording_issue(str(item.get(key) or ""))
         if issue:
             return issue
+    if issue := jade_texture_issue(str(item.get("video_prompt") or "")):
+        return issue
     parts = ("guest_copy", "pivot_line", "spokesperson_copy")
     return wording_issue("".join(str(item.get(key) or "") for key in parts))
 

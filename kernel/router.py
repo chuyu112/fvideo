@@ -148,9 +148,10 @@ class CapabilityRouter:
     ) -> tuple[RouterSnapshot, list[str]]:
         snap = self._snapshot
         chain = list(snap.routes.get(capability, []))
+        if preferred and not allow_fallback:
+            # A missing explicit provider must not send the request to another one.
+            return snap, [preferred]
         if preferred and preferred in snap.providers:
-            if not allow_fallback:
-                return snap, [preferred]
             chain = [preferred] + [p for p in chain if p != preferred]
         if not chain:
             raise LookupError(f"能力 {capability} 未配置任何可用插件路由")

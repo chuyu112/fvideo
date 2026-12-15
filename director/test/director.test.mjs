@@ -8,7 +8,7 @@ import { buildCliInvocation } from "../src/cli-args.mjs"
 import { parseModelJson } from "../src/cli-model.mjs"
 import { acquireLease } from "../src/lease.mjs"
 import { sanitizeTranscript } from "../src/sanitize.mjs"
-import { createDirectorHost } from "../src/session-host.mjs"
+import { createDirectorHost, visibleText } from "../src/session-host.mjs"
 import { listenDirector } from "../src/server.mjs"
 
 function tempDir() {
@@ -429,4 +429,12 @@ test("导演台审核工作区任务：支持修改确认卡一键写回，也�
   } finally {
     await host.dispose()
   }
+})
+
+test("history renders escaped review text without replaying tools or changing pasted JSON", () => {
+  const text = "审核结论：口播太长。\n\n镜头 1：腕部"
+  const wrapped = JSON.stringify({ text, toolCalls: [{ name: "not_executed" }] })
+  assert.equal(visibleText({ role: "assistant", content: [{ type: "text", text: wrapped }] }), text)
+  assert.equal(visibleText({ role: "user", content: wrapped }), wrapped)
+  assert.equal(visibleText({ role: "assistant", content: '{"text":"sample"}' }), '{"text":"sample"}')
 })

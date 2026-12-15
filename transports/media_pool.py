@@ -28,6 +28,10 @@ _CANTONESE_CAPTION_FORMS = {
     "睇吓": "睇吓", "试吓": "試吓", "試吓": "試吓",
 }
 
+_MAC_SYSTEM_FONT = Path("/System/Library/Fonts/SFNS.ttf")
+# libass/CoreText resolves the full face name to FZLTZHB--B51-0 (兰亭黑-繁 中黑).
+_ZH_SUBTITLE_FONT = "Lantinghei TC Demibold"
+
 
 @lru_cache(maxsize=8)
 def _ass_font_family(path: Path, mtime_ns: int) -> str | None:
@@ -2099,39 +2103,14 @@ class MediaProcessPool:
         return w, h, f"{scale},setsar=1"
 
     @staticmethod
-    def _has_traditional_chinese(text: str) -> bool:
-        raw = str(text or "")
-        if not raw:
-            return False
-        try:
-            return MediaProcessPool.convert_chinese_script(raw, "zh_hans") != raw
-        except Exception:
-            return False
-
-    @staticmethod
-    def _resolve_xinqingnian_font(zh_script: str = "original", text: str = "") -> tuple[str, str | None]:
-        """Use the same primary face for both scripts. libass falls back per missing glyph."""
-        candidates: list[Path] = []
-        env_font = os.environ.get("FVIDEO_SUBTITLE_FONT_PATH", "").strip()
-        if env_font:
-            candidates.append(Path(env_font).expanduser())
-        candidates.extend(
-            [
-                Path.cwd() / "assets_library" / "fonts" / "新青年体.ttf",
-                Path.home() / "Library" / "Fonts" / "新青年体.ttf",
-                Path("/Library/Fonts/新青年体.ttf"),
-                Path("/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf"),
-            ]
-        )
-        for p in candidates:
-            try:
-                family = _ass_font_family(p, p.stat().st_mtime_ns)
-            except OSError:
-                continue
-            if family:
-                return (family, str(p.parent))
-        is_tc = str(zh_script or "").lower() in {"zh_hant", "tc", "traditional"} or MediaProcessPool._has_traditional_chinese(text)
-        return ("PingFang TC" if is_tc else "PingFang SC", None)
+    def _subtitle_font() -> tuple[str, Path | None]:
+        """Use the installed face unless the user explicitly configured a local font file."""
+        override = os.environ.get("FVIDEO_SUBTITLE_FONT_PATH", "").strip()
+        if override:
+            path = Path(override).expanduser()
+            if path.is_file() and (family := _ass_font_family(path, path.stat().st_mtime_ns)):
+                return family, path
+        return _ZH_SUBTITLE_FONT, None
 
     async def export_clean_master(self, video_path: str | Path, out_mp4: str | Path) -> dict[str, Any]:
         """Export only the source picture and optional audio. Publish after FFprobe validation."""
@@ -2163,7 +2142,7 @@ class MediaProcessPool:
             # No fps, -r, or -shortest. Preserve fractional frame rates and varying frame intervals.
             cmd.extend([
                 "-vf", scale, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
-                "-pix_fmt", "yuv420p", "-vsync", "0",
+                "-pix_fmt", "yuv420p", "-fps_mode:v", "passthrough",
             ])
             if source["video_time_base"]:
                 cmd.extend(["-enc_time_base:v", source["video_time_base"]])
@@ -2880,11 +2859,12 @@ class MediaProcessPool:
     @staticmethod
     def segment_subtitle_text(text: str) -> list[str]:
         """Split Chinese/Cantonese copywriting cleanly into balanced <=16-char caption lines."""
-        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        cleaned = (text or "").strip()
         if not cleaned:
             raise NonRetryableTransportError("字幕文案不能为空")
 
-        raw_chunks = [c.strip() for c in re.split(r"(?<=[。！？?!，,；;])", cleaned) if c.strip()]
+        # A line break from an edited SRT is a deliberate cue boundary.
+        raw_chunks = [c.strip() for c in re.split(r"[\r\n]+|(?<=[。！？?!，,；;])", cleaned) if c.strip()]
         chunks: list[str] = []
         for seg in raw_chunks:
             seg = seg.rstrip("，,；;")
@@ -2893,7 +2873,8 @@ class MediaProcessPool:
             if len(seg) <= 16:
                 chunks.append(seg)
             else:
-                step = 13
+                # Avoid a 13-character cue followed by a 2-3 character flash.
+                step = math.ceil(len(seg) / math.ceil(len(seg) / 13))
                 for i in range(0, len(seg), step):
                     part = seg[i : i + step].strip()
                     if part:
@@ -2901,11 +2882,197 @@ class MediaProcessPool:
         return chunks or [cleaned[:16]]
 
     @staticmethod
+    def _group_primary_sentences(primary_chunks: list[str]) -> list[tuple[int, int]]:
+        """Group timed Chinese subtitle chunks into full sentences using terminal punctuation."""
+        if not primary_chunks:
+            return []
+        groups: list[tuple[int, int]] = []
+        start = 0
+        end_re = re.compile(r"[。！？!?…]+[」』”\"'】）)]*$")
+        for idx, chunk in enumerate(primary_chunks):
+            if end_re.search((chunk or "").strip()):
+                groups.append((start, idx + 1))
+                start = idx + 1
+        if start < len(primary_chunks):
+            groups.append((start, len(primary_chunks)))
+        return groups
+
+    @staticmethod
+    def _split_english_into_slots(text: str, count: int) -> list[str]:
+        """Split a single English sentence into `count` balanced clause/word slots."""
+        cleaned = re.sub(r"\s+", " ", (text or "").strip())
+        if count <= 0:
+            return []
+        if not cleaned:
+            return [""] * count
+        if count == 1:
+            return [cleaned]
+        slots = [cleaned]
+        clause_re = re.compile(r"(?<=[.!?;,:])\s+|(?<=[—–])\s*")
+        while len(slots) < count:
+            longest_idx = max(range(len(slots)), key=lambda i: len(slots[i].split()))
+            candidate = slots[longest_idx]
+            sub = [c.strip() for c in clause_re.split(candidate) if c.strip()]
+            if len(sub) >= 2:
+                # Choose the punctuation split closest to equal character weight.
+                total_len = sum(len(x) for x in sub)
+                best_k = 1
+                best_diff = float("inf")
+                acc = 0
+                for k in range(1, len(sub)):
+                    acc += len(sub[k - 1])
+                    diff = abs(acc - (total_len - acc))
+                    if diff < best_diff:
+                        best_diff = diff
+                        best_k = k
+                left = " ".join(sub[:best_k]).strip()
+                right = " ".join(sub[best_k:]).strip()
+                slots[longest_idx : longest_idx + 1] = [left, right]
+                continue
+            words = candidate.split()
+            if len(words) >= 2:
+                mid = len(words) // 2
+                slots[longest_idx : longest_idx + 1] = [
+                    " ".join(words[:mid]),
+                    " ".join(words[mid:]),
+                ]
+            else:
+                slots.append("")
+        return slots[:count]
+
+    @staticmethod
+    def _split_english_for_window(
+        sentence: str,
+        duration_sec: float,
+        *,
+        max_chars: int = 58,
+        max_words: int = 11,
+    ) -> list[str]:
+        """Split an English sentence into natural subtitle cues fitting its spoken window."""
+        cleaned = re.sub(r"\s+", " ", (sentence or "").strip())
+        if not cleaned:
+            return []
+        words = cleaned.split()
+        if (len(cleaned) <= max_chars and len(words) <= max_words) or duration_sec <= 2.4:
+            return [cleaned]
+        needed = max(math.ceil(len(cleaned) / max_chars), math.ceil(len(words) / max_words))
+        max_by_time = max(1, int(duration_sec // 0.9))
+        target = max(1, min(4, needed, max_by_time))
+        parts = [p for p in MediaProcessPool._split_english_into_slots(cleaned, target) if p.strip()]
+        return parts or [cleaned]
+
+    @staticmethod
+    def _extract_english_units(
+        *,
+        secondary_lines: list[str] | None = None,
+        secondary_text: str = "",
+        expected_groups: int = 0,
+    ) -> list[str]:
+        """Extract ordered English sentences/lines from explicit lines or paragraph text."""
+        if secondary_lines:
+            cleaned = [re.sub(r"\s+", " ", str(s or "").strip()) for s in secondary_lines if str(s or "").strip()]
+            if cleaned:
+                if expected_groups > 0 and len(cleaned) == expected_groups:
+                    return cleaned
+                if len(cleaned) > 1 or not secondary_text.strip():
+                    return cleaned
+        raw = (secondary_text or "").strip()
+        if not raw:
+            return []
+        explicit_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in raw.splitlines() if ln.strip()]
+        if expected_groups > 0 and len(explicit_lines) == expected_groups:
+            return explicit_lines
+        if len(explicit_lines) > 1:
+            return explicit_lines
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", raw) if s.strip()]
+        if expected_groups > 0 and len(sentences) == expected_groups:
+            return sentences
+        return sentences or explicit_lines
+
+    @staticmethod
+    def _build_aligned_english_cues(
+        zh_entries: list[dict[str, Any]],
+        *,
+        secondary_text: str = "",
+        secondary_lines: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Build sentence-synchronized English cues that never drift across Chinese sentences."""
+        if not zh_entries:
+            return []
+        raw_lines = (
+            [re.sub(r"\s+", " ", str(s or "").strip()) for s in secondary_lines if str(s or "").strip()]
+            if secondary_lines
+            else [re.sub(r"\s+", " ", ln.strip()) for ln in (secondary_text or "").splitlines() if ln.strip()]
+        )
+        # Case 1: Exact 1-to-1 per Chinese cue (e.g., per-cue translation).
+        if raw_lines and len(raw_lines) == len(zh_entries):
+            return [
+                {"start_sec": e["start_sec"], "end_sec": e["end_sec"], "en": line}
+                for e, line in zip(zh_entries, raw_lines, strict=True)
+                if line
+            ]
+
+        primary_chunks = [str(e.get("zh") or "") for e in zh_entries]
+        groups = MediaProcessPool._group_primary_sentences(primary_chunks)
+        en_units = MediaProcessPool._extract_english_units(
+            secondary_lines=secondary_lines,
+            secondary_text=secondary_text,
+            expected_groups=len(groups),
+        )
+        if not en_units:
+            return []
+
+        cues: list[dict[str, Any]] = []
+        # Case 2: Exact sentence-level alignment (1 English sentence per Chinese sentence group).
+        if groups and len(en_units) == len(groups):
+            for (g_start, g_end), en_sent in zip(groups, en_units, strict=True):
+                win_start = float(zh_entries[g_start]["start_sec"])
+                win_end = float(zh_entries[g_end - 1]["end_sec"])
+                win_dur = max(0.25, win_end - win_start)
+                parts = MediaProcessPool._split_english_for_window(en_sent, win_dur)
+                weights = [max(1, len(p)) for p in parts]
+                total_w = sum(weights)
+                cursor = win_start
+                consumed = 0
+                for idx_p, (part, w) in enumerate(zip(parts, weights, strict=True)):
+                    consumed += w
+                    stop = win_end if idx_p == len(parts) - 1 else round(win_start + win_dur * consumed / total_w, 3)
+                    stop = max(round(cursor + 0.05, 3), min(win_end, stop))
+                    cues.append({"start_sec": round(cursor, 3), "end_sec": round(stop, 3), "en": part})
+                    cursor = stop
+            return cues
+
+        # Case 3: Fallback when sentence counts differ — distribute proportionally by char weight
+        # across the overall speech span instead of crowding lines into tiny trailing Chinese cues.
+        span_start = float(zh_entries[0]["start_sec"])
+        span_end = float(zh_entries[-1]["end_sec"])
+        span_dur = max(0.5, span_end - span_start)
+        all_parts: list[str] = []
+        total_chars = max(1, sum(len(u) for u in en_units))
+        for unit in en_units:
+            est_dur = span_dur * max(1, len(unit)) / total_chars
+            all_parts.extend(MediaProcessPool._split_english_for_window(unit, est_dur))
+        if not all_parts:
+            return []
+        weights = [max(1, len(p)) for p in all_parts]
+        total_w = sum(weights)
+        cursor = span_start
+        consumed = 0
+        for idx_p, (part, w) in enumerate(zip(all_parts, weights, strict=True)):
+            consumed += w
+            stop = span_end if idx_p == len(all_parts) - 1 else round(span_start + span_dur * consumed / total_w, 3)
+            stop = max(round(cursor + 0.05, 3), min(span_end, stop))
+            cues.append({"start_sec": round(cursor, 3), "end_sec": round(stop, 3), "en": part})
+            cursor = stop
+        return cues
+
+    @staticmethod
     def _align_secondary_lines(
         target_count: int,
         *,
         secondary_lines: list[str] | None = None,
         secondary_text: str = "",
+        primary_chunks: list[str] | None = None,
     ) -> list[str]:
         """Align English (or any secondary language) subtitle lines 1-to-1 with primary chunks."""
         if target_count <= 0:
@@ -2913,15 +3080,34 @@ class MediaProcessPool:
         if secondary_lines:
             cleaned = [re.sub(r"\s+", " ", str(s or "").strip()) for s in secondary_lines]
             if any(cleaned):
-                if len(cleaned) >= target_count:
-                    return cleaned[:target_count]
-                return cleaned + [""] * (target_count - len(cleaned))
+                if len(cleaned) == target_count:
+                    return cleaned
+                if not primary_chunks:
+                    if len(cleaned) >= target_count:
+                        return cleaned[:target_count]
+                    return cleaned + [""] * (target_count - len(cleaned))
+                if not secondary_text:
+                    secondary_text = "\n".join(s for s in cleaned if s)
         raw = (secondary_text or "").strip()
         if not raw:
             return []
         explicit_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in raw.splitlines() if ln.strip()]
         if len(explicit_lines) == target_count:
             return explicit_lines
+        # Sentence-group-aware alignment when primary Chinese chunks are available.
+        if primary_chunks and len(primary_chunks) == target_count:
+            groups = MediaProcessPool._group_primary_sentences(primary_chunks)
+            en_units = MediaProcessPool._extract_english_units(
+                secondary_lines=secondary_lines,
+                secondary_text=raw,
+                expected_groups=len(groups),
+            )
+            if groups and len(en_units) == len(groups):
+                aligned: list[str] = []
+                for (g_start, g_end), en_sent in zip(groups, en_units, strict=True):
+                    aligned.extend(MediaProcessPool._split_english_into_slots(en_sent, g_end - g_start))
+                if len(aligned) == target_count:
+                    return aligned
         if len(explicit_lines) > 1:
             clauses = explicit_lines
         else:
@@ -2994,6 +3180,7 @@ class MediaProcessPool:
             len(chunks),
             secondary_lines=secondary_lines,
             secondary_text=secondary_text,
+            primary_chunks=chunks,
         )
         entries: list[dict[str, Any]] = []
         if timed_segments:
@@ -3117,7 +3304,7 @@ class MediaProcessPool:
 
     @staticmethod
     def _jianying_font_sizes(font_size: int, en_font_size: int | None, w: int, h: int) -> tuple[int, int]:
-        """Support Jianying's 13/11 sizes and the older 720p-based sizes."""
+        """Support Jianying's 13/10 sizes and the older 720p-based sizes."""
         scale = min(w, h) / 1080.0
         zh = max(36, round(font_size * scale * (5.23 if font_size <= 24 else 1.5 * 1.18)))
         en = int(en_font_size or 0)
@@ -3137,9 +3324,10 @@ class MediaProcessPool:
         en_srt: str = "",
         zh_script: str = "original",
         font_size: int = 13,
-        en_font_size: int = 11,
+        en_font_size: int = 10,
         zh_y_pos: int = -430,
         en_y_pos: int = -560,
+        include_ass: bool = True,
     ) -> dict[str, str]:
         """Build editable SRTs and a styled ASS in memory without rendering or translating."""
         pool = MediaProcessPool
@@ -3165,9 +3353,22 @@ class MediaProcessPool:
             entries.extend({"start_sec": a, "end_sec": b, "en": line} for a, b, line in en)
             entries.sort(key=lambda e: e["start_sec"])
         elif en_text and en_text.strip():
-            lines = pool._align_secondary_lines(len(entries), secondary_text=en_text)
-            for entry, line in zip(entries, lines, strict=True):
+            # Keep identical (start_sec, end_sec) with each Chinese cue while aligning strictly
+            # inside Chinese sentence groups so English never drifts AND Jianying never flips tracks.
+            zh_only = [e for e in entries if e.get("zh")]
+            lines = pool._align_secondary_lines(
+                len(zh_only),
+                secondary_text=en_text,
+                primary_chunks=[str(e.get("zh") or "") for e in zh_only],
+            )
+            for entry, line in zip(zh_only, lines, strict=True):
                 entry["en"] = line
+
+        files = {"zh.srt": pool._render_srt_entries(entries)}
+        if en_body := pool._render_srt_entries(entries, field="en"):
+            files["en.srt"] = en_body
+        if not include_ass:
+            return files
 
         w, h = 1080, 1920
         if match := re.fullmatch(r"\s*(\d{1,4})\s*[:：/x×]\s*(\d{1,4})\s*", ratio or ""):
@@ -3187,9 +3388,7 @@ class MediaProcessPool:
             play_res_x=w, play_res_y=h, preset_style="jianying_9x16", zh_script=zh_script,
             font_size=zh_fs, en_font_size=en_fs, zh_y_pos=zh_y_pos, en_y_pos=en_y_pos,
         )
-        files = {"zh.srt": pool._render_srt_entries(entries), "subtitles.ass": ass}
-        if en_body := pool._render_srt_entries(entries, field="en"):
-            files["en.srt"] = en_body
+        files["subtitles.ass"] = ass
         return files
 
     @staticmethod
@@ -3223,9 +3422,10 @@ class MediaProcessPool:
                 timed_segments=timed_segments,
             )
         has_secondary = any(bool(e.get("en")) for e in entries)
-        primary_font = zh_font_name or MediaProcessPool._resolve_xinqingnian_font(zh_script, text)[0]
-        zh_bold_flag = -1 if primary_font.startswith("PingFang") else 0
-        system_font = ".AppleSystemUIFont"
+        primary_font = zh_font_name or MediaProcessPool._subtitle_font()[0]
+        # A synthetic bold flag selects Heavy instead of the requested Demibold.
+        zh_bold_flag = -1 if primary_font.startswith(("PingFang", "Heiti")) else 0
+        system_font = "System Font" if preset_style == "jianying_9x16" and _MAC_SYSTEM_FONT.is_file() else "Helvetica Neue"
 
         def _fmt_ass_time(sec: float) -> str:
             total_cs = max(0, round(sec * 100))
@@ -3247,8 +3447,8 @@ class MediaProcessPool:
             zh_cy = max(40, min(play_res_y - 40, zh_cy))
             en_cy = max(40, min(play_res_y - 40, en_cy))
             side_margin = max(40, round(140 * (play_res_x / 1080.0)))
-            zh_outline = round(max(2.0, 3.5 * (play_res_x / 1080.0)), 1)
-            en_outline = round(max(1.5, 2.5 * (play_res_x / 1080.0)), 1)
+            zh_outline = round(max(2.5, 4.5 * (play_res_x / 1080.0)), 1)
+            en_outline = round(max(2.0, 3.5 * (play_res_x / 1080.0)), 1)
 
             zh_position = f"{{\\an5\\pos({cx},{zh_cy})}}"
             en_position = f"{{\\an5\\pos({cx},{en_cy})}}"
@@ -3300,10 +3500,49 @@ class MediaProcessPool:
                 ("en", "Secondary", en_position, "(", ")"),
             ):
                 if item.get(field):
-                    safe = str(item[field]).replace("\\", "\\\\").replace("{", left).replace("}", right)
+                    body = str(item[field])
+                    safe = body.replace("\\", "\\\\").replace("{", left).replace("}", right)
                     safe = r"\N".join(safe.splitlines())
                     lines.append(f"Dialogue: 0,{t0_s},{t1_s},{style},,0,0,0,,{pos}{safe}\n")
         return "".join(lines)
+
+    @staticmethod
+    def _voiced_proportional_segments(
+        chunks: list[str], gaps: list[dict[str, float]], dur: float,
+    ) -> list[tuple[float, float, str]]:
+        """Spread chunks over the audible parts of the clip by text length, skipping real silences."""
+        if not chunks or dur <= 0:
+            return []
+        voiced: list[tuple[float, float]] = []
+        cursor = 0.0
+        for gap in sorted(gaps, key=lambda g: g["start_sec"]):
+            if gap["start_sec"] > cursor:
+                voiced.append((cursor, gap["start_sec"]))
+            cursor = max(cursor, gap["end_sec"])
+        if cursor < dur:
+            voiced.append((cursor, dur))
+        voiced = [(a, b) for a, b in voiced if b - a > 0.05]
+        total = sum(b - a for a, b in voiced)
+        if total < 1.0:
+            return []
+
+        def real_time(t: float) -> float:
+            for a, b in voiced:
+                if t <= b - a:
+                    return a + t
+                t -= b - a
+            return voiced[-1][1]
+
+        weights = [max(1, len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", c))) for c in chunks]
+        whole = sum(weights)
+        out: list[tuple[float, float, str]] = []
+        done = 0
+        for chunk, w in zip(chunks, weights, strict=True):
+            start = real_time(total * done / whole)
+            done += w
+            end = real_time(total * done / whole)
+            out.append((round(start, 3), round(max(end, start + 0.2), 3), chunk))
+        return out
 
     async def _resolve_timed_segments_asr(
         self,
@@ -3316,26 +3555,49 @@ class MediaProcessPool:
         asr_language: str | None,
         has_audio: bool,
         allow_fallback: bool = True,
+        asr_result: dict[str, Any] | None = None,
+        saved_srt: str = "",
     ) -> tuple[list[tuple[float, float, str]] | None, str]:
+        saved = self._read_srt_segments(saved_srt) if saved_srt else []
+        if (saved and saved[-1][1] <= dur + 0.01
+                and all(b <= c for (_, b, _), (c, _, _) in zip(saved, saved[1:]))
+                and "".join(text.split()) == "".join("".join(s.split()) for _, _, s in saved)):
+            return ([(a, b, self.convert_chinese_script(s, zh_script)) for a, b, s in saved], "saved")
         if not align_with_asr or not has_audio:
             return (None, "proportional")
         try:
             from transports.asr_engine import align_chunks_to_asr, is_mlx_whisper_available, transcribe_media
 
-            if allow_fallback and not is_mlx_whisper_available():
+            has_speech = asr_result and (asr_result.get("words") or asr_result.get("segments"))
+            if not has_speech and allow_fallback and not is_mlx_whisper_available():
                 return (None, "proportional_no_asr")
 
             converted = self.convert_chinese_script(text, zh_script) if (text or "").strip() else ""
-            asr_res = await transcribe_media(
-                src,
-                language=asr_language,
-                initial_prompt=converted[:220] if converted else None,
-            )
+            # Transcribe the actual speech first. Prompting with the full script can cause
+            # Whisper to repeat it in a single truncated segment with broken word times.
+            asr_res = asr_result if has_speech else await transcribe_media(src, language=asr_language)
             if converted:
                 chunks = self.segment_subtitle_text(converted)
                 aligned = align_chunks_to_asr(chunks, asr_res, dur)
                 if aligned:
-                    return (aligned, "asr_aligned")
+                    try:
+                        gaps = (await self.detect_silence(src, noise_db=-35.0, min_duration_sec=0.15))["intervals"]
+                    except Exception:
+                        gaps = []
+                    # A short cue or a long outro must not shift every spoken word.
+                    # Move an onset out of a measured pause, leaving other anchors intact.
+                    result = []
+                    for start, end, line in aligned:
+                        for gap in gaps:
+                            if gap["start_sec"] - 0.06 <= start < gap["end_sec"] <= end - 0.3:
+                                start = gap["end_sec"]
+                                break
+                        result.append((start, end, line))
+                    if any(b > c for (_, b, _), (c, _, _) in zip(result, result[1:])) or (
+                        result[-1][1] < dur - 1.5 and len("".join(chunks)) > 12 * result[-1][1]
+                    ):
+                        return (self._voiced_proportional_segments(chunks, gaps, dur), "proportional_fallback")
+                    return (result, "asr_aligned")
                 return (None, "proportional_fallback")
             direct: list[tuple[float, float, str]] = []
             for seg in asr_res.get("segments") or []:
@@ -3362,6 +3624,8 @@ class MediaProcessPool:
         asr_language: str | None = "zh",
         zh_srt_path: str | Path | None = None,
         en_srt_path: str | Path | None = None,
+        asr_result: dict[str, Any] | None = None,
+        saved_srt: str = "",
     ) -> dict[str, Any]:
         """Export paired ZH + EN .srt files alongside the video so Finder shows all 3 files together."""
         src = Path(video_path)
@@ -3380,6 +3644,8 @@ class MediaProcessPool:
             asr_language=asr_language,
             has_audio=has_audio,
             allow_fallback=True,
+            asr_result=asr_result,
+            saved_srt=saved_srt,
         )
         entries = self._build_timed_bilingual_entries(
             text,
@@ -3433,6 +3699,7 @@ class MediaProcessPool:
         zh_y_pos: int = -430,
         en_y_pos: int = -560,
         export_srt_files: bool = True,
+        saved_srt: str = "",
     ) -> dict[str, Any]:
         """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass.
 
@@ -3464,8 +3731,7 @@ class MediaProcessPool:
                 if en_font_size
                 else max(16, round(scale_fs * 0.62))
             )
-        converted_for_font = self.convert_chinese_script(text, zh_script)
-        zh_font_name, fonts_dir = self._resolve_xinqingnian_font(zh_script, text=converted_for_font)
+        zh_font_name, custom_font = self._subtitle_font()
 
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 
@@ -3478,6 +3744,7 @@ class MediaProcessPool:
             asr_language=asr_language,
             has_audio=has_audio,
             allow_fallback=True,
+            saved_srt=saved_srt,
         )
 
         entries = self._build_timed_bilingual_entries(
@@ -3527,12 +3794,6 @@ class MediaProcessPool:
             ratio = min(0.35, max(0.05, float(mask_bottom_ratio)))
             filters.append(f"drawbox=x=0:y=ih*(1-{ratio:.3f}):w=iw:h=ih*{ratio:.3f}:color=black@0.70:t=fill")
         escaped_ass = str(ass_path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-        if fonts_dir:
-            escaped_fonts = str(Path(fonts_dir).resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
-            filters.append(f"ass='{escaped_ass}':fontsdir='{escaped_fonts}'")
-        else:
-            filters.append(f"ass='{escaped_ass}'")
-
         ffmpeg = resolve_media_binary("ffmpeg")
         cmd = [
             ffmpeg,
@@ -3559,7 +3820,19 @@ class MediaProcessPool:
             cmd.append("-an")
         cmd.extend(["-movflags", "+faststart", str(dst)])
 
-        code, _, stderr = await self._run_cmd(cmd, timeout_sec=300.0 if upscale_1080p else 240.0)
+        # CoreText handles the installed Chinese face. Expose Apple's hidden UI font to libass.
+        with TemporaryDirectory(prefix="fvideo-subfonts-") as tmp:
+            fonts = [custom_font] if custom_font else []
+            if preset_style == "jianying_9x16" and _MAC_SYSTEM_FONT.is_file():
+                fonts.append(_MAC_SYSTEM_FONT)
+            for font in set(fonts):
+                (Path(tmp) / font.name).symlink_to(font.resolve())
+            ass_filter = f"ass='{escaped_ass}'"
+            if fonts:
+                escaped_fonts = tmp.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+                ass_filter += f":fontsdir='{escaped_fonts}'"
+            cmd[cmd.index("-vf") + 1] = ",".join([*filters, ass_filter])
+            code, _, stderr = await self._run_cmd(cmd, timeout_sec=300.0 if upscale_1080p else 240.0)
         if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
             raise NonRetryableTransportError(f"ffmpeg burn_styled_subtitles failed: {stderr[-300:]}")
         out_meta = await self.probe(dst)
@@ -3795,6 +4068,8 @@ class MediaPoolProvider(BaseProvider):
                 secondary_lines=[str(x) for x in raw_sec_lines] if isinstance(raw_sec_lines, list) else None,
                 align_with_asr=bool(req.payload.get("align_with_asr", True)),
                 asr_language=str(req.payload.get("asr_language") or "zh"),
+                asr_result=req.payload.get("asr_result"),
+                saved_srt=str(req.payload.get("saved_srt") or ""),
                 zh_srt_path=req.payload.get("zh_srt_path"),
                 en_srt_path=req.payload.get("en_srt_path"),
             )
@@ -3813,6 +4088,7 @@ class MediaPoolProvider(BaseProvider):
                 en_font_size=int(req.payload["en_font_size"]) if req.payload.get("en_font_size") else None,
                 align_with_asr=bool(req.payload.get("align_with_asr", False)),
                 asr_language=str(req.payload.get("asr_language") or "zh"),
+                saved_srt=str(req.payload.get("saved_srt") or ""),
                 upscale_1080p=bool(req.payload.get("upscale_1080p", False)),
                 target_fps=int(req.payload.get("target_fps", 30)),
                 preset_style=str(req.payload.get("preset_style") or "legacy"),

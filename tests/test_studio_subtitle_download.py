@@ -118,13 +118,35 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
         return CapabilityResult(provider="offline", data={"timing_source": "asr_aligned"})
 
     ctx = SimpleNamespace(executor=SimpleNamespace(execute=execute), run_id="run", state={"ratio": "9:16"}, budget={})
-    await export_deliverables(ctx, job, [str(p) for p in sources], {"segments": []})
+    note = await export_deliverables(ctx, job, [str(p) for p in sources], {"segments": []})
     assert calls == ["export_bilingual_srt"] * 2
     assert all(src.read_bytes() == b"source" for src in sources)
     assert not job["clean_master_paths"] and not job["clean_master_path"]
     assert not list(tmp_path.glob("*1080p.mp4"))
     for track, sec in zip(job["subtitle_tracks"], (1, 3), strict=True):
-        ass = Path(track["subtitle_ass_path"]).read_text()
-        assert f"0:00:0{sec}.25" in ass and "手鐲" in ass and "A bright bangle." in ass
-        assert ass.index("A bright bangle") < ass.index("這隻手鐲")
-    assert download_subtitles(job, ctx.state)["files"]["subtitles.ass"] == Path(job["subtitle_ass_path"]).read_text()
+        zh = Path(track["subtitle_zh_path"]).read_text()
+        en = Path(track["subtitle_en_path"]).read_text()
+        assert zh.splitlines()[1] == en.splitlines()[1] == f"00:00:0{sec},250 --> 00:00:06,500"
+        assert "手鐲" in zh and "A bright bangle." in en
+        source = Path(track["video_path"])
+        assert set(tmp_path.glob(f"{source.stem}*.srt")) == {
+            tmp_path / f"{source.stem}_zh.srt", tmp_path / f"{source.stem}_en.srt",
+        }
+        assert "A bright bangle." not in zh and "手鐲" not in en
+    assert "中英 SRT" in note and "ASS" not in note
+    assert not job.get("subtitle_ass_path") and not list(tmp_path.glob("*.ass"))
+    assert download_subtitles(job, ctx.state)["files"]["zh.srt"] == Path(job["subtitle_zh_path"]).read_text()
+
+
+def test_reopening_manually_corrected_srt_keeps_its_own_timeline(api, tmp_path):
+    client, job, _ = api
+    job.update(output_path=str(tmp_path / "video.mp4"), subtitle_timing_source="saved")
+    lines = {"zh": "上手試戴", "en": "Try it on."}
+    for lang, text in lines.items():
+        path = tmp_path / f"{lang}.srt"
+        path.write_text(f"1\n00:00:03,240 --> 00:00:04,840\n{text}\n", encoding="utf-8")
+        job[f"subtitle_{lang}_path"] = str(path)
+    data = client.post(URL, json={"subtitle_text": lines["zh"], "english_subtitle_text": lines["en"]}).json()
+    assert data["timing"] == "saved"
+    for lang, text in lines.items():
+        assert f"00:00:03,240 --> 00:00:04,840\n{text}" in data["files"][lang + ".srt"]

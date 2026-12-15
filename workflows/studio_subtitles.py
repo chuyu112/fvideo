@@ -25,7 +25,9 @@ def _inputs(job: dict, state: dict) -> dict[str, Any]:
 
 
 def _key(values: dict) -> str:
-    return hashlib.sha256(json.dumps(values, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    # Bump when the styled subtitle defaults change. Existing video sidecars stay untouched.
+    inputs = {"style": "lanting-tc-demibold-13-10", **values}
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def prepare_subtitles(job: dict, state: dict) -> None:
@@ -41,7 +43,7 @@ def prepare_subtitles(job: dict, state: dict) -> None:
         logger.warning("Could not prepare captions for job %s", job.get("id"), exc_info=True)
 
 
-def _sidecar(job: dict, state: dict, language: str) -> str:
+def read_subtitle_sidecar(job: dict, state: dict, language: str) -> str:
     raw = job.get(f"subtitle_{language}_path")
     if not raw:
         return ""
@@ -64,23 +66,27 @@ def download_subtitles(job: dict, state: dict, options: dict | None = None) -> d
     """Read an existing time track, or build an estimate without calling any providers."""
     values = _inputs(job, state)
     options = dict(options or {})
-    zh_srt, en_srt = (_sidecar(job, state, lang) for lang in ("zh", "en"))
+    zh_srt, en_srt = (read_subtitle_sidecar(job, state, lang) for lang in ("zh", "en"))
     if not options and not zh_srt and not en_srt:
         draft = job.get("draft_subtitles") or {}
         if draft.get("key") == _key(values) and draft.get("files"):
-            return {"ok": True, "files": draft["files"], "timing": "estimated"}
+            return {"ok": True, "files": {k: v for k, v in draft["files"].items() if k != "bilingual.srt"}, "timing": "estimated"}
 
     def comparable(text: str) -> str:
         return re.sub(r"\s+", "", Media.convert_chinese_script(text, "zh_hans"))
 
     zh = options.pop("subtitle_text", None)
     en = options.pop("english_subtitle_text", None)
-    if zh is not None and comparable(zh) != comparable(values["zh_text"]):
+    saved_zh = "".join(line for _, _, line in Media._read_srt_segments(zh_srt))
+    saved_en = "".join(line for _, _, line in Media._read_srt_segments(en_srt))
+    if zh is not None and comparable(zh) != comparable(values["zh_text"]) and (
+        not saved_zh or comparable(zh) != comparable(saved_zh)
+    ):
         values["zh_text"] = zh.strip()
         zh_srt = en_srt = ""
         if not en:
             values["en_text"] = ""
-    if en and en.strip() != values["en_text"]:
+    if en and en.strip() != values["en_text"] and (not en_srt or comparable(en) != comparable(saved_en)):
         values["en_text"] = en.strip()
         en_srt = ""
     source = job.get("subtitle_timing_source")
@@ -88,7 +94,7 @@ def download_subtitles(job: dict, state: dict, options: dict | None = None) -> d
     if zh_srt:
         if source in ("asr_aligned", "asr_direct"):
             timing = "aligned"
-        elif not source:
+        elif not source or source == "saved":
             timing = "saved"
     files = Media.build_subtitle_files(**values, **options, zh_srt=zh_srt, en_srt=en_srt)
     return {"ok": True, "files": files, "timing": timing}

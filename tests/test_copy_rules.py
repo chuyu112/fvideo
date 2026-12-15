@@ -184,3 +184,18 @@ def test_fallback_variants_follow_slot_and_role(role, duration):
         assert not assets.copy_issues(job, profile, max_duration=job["duration"])
         assert not assets.validate_shot_dialogue(job["video_prompt"], job["copywriting"])
         assert not assets.storyboard_time_issue(job["video_prompt"], job["duration"])
+
+
+def test_jade_texture_wording_blocked_in_video_prompt():
+    from showroom_copy.wording import draft_wording_issue, jade_texture_issue
+
+    assert jade_texture_issue("柔和反光映出清透底子与内部细腻纹理，背景干净虚化。")
+    assert jade_texture_issue("保留翡翠天然纹理和光泽")
+    assert jade_texture_issue("镜头掠过清晰的绿花纹路")
+    assert jade_texture_issue("冰透底子中的丝状绿花，保留真实反光与内部纹理")
+    assert jade_texture_issue("表面无纹裂与石纹")
+    assert jade_texture_issue("柔和反光映出清透底子与水头，玉质细腻温润，色韵柔和晕开。") is None
+    assert jade_texture_issue("穿米白真丝连衣裙在展厅试戴手镯") is None
+    assert jade_texture_issue("大理石纹理柜台与木纹展桌上的黑绒托盘") is None
+    assert draft_wording_issue({"title": "翡翠手镯", "video_prompt": "拍翡翠内部细腻纹理"})
+    assert draft_wording_issue({"title": "翡翠手镯", "video_prompt": "水头清透、玉质纯净细腻"}) is None

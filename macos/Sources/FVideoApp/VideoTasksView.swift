@@ -1,12 +1,11 @@
 import AVFoundation
 import AVKit
 import AppKit
-import CoreText
 import SwiftUI
 import UniformTypeIdentifiers
 
 // Keep the server-owned gray video instruction first during edits and comparisons.
-private func durationParts(_ prompt: String) -> (lead: String, body: String) {
+func durationParts(_ prompt: String) -> (lead: String, body: String) {
     let parts = referenceParts(prompt.trimmingCharacters(in: .whitespacesAndNewlines))
     var body = parts.body.trimmingCharacters(in: .whitespacesAndNewlines)
     if body.hasPrefix("【本条视频总时长："), let end = body.firstIndex(of: "】") {
@@ -16,7 +15,7 @@ private func durationParts(_ prompt: String) -> (lead: String, body: String) {
 }
 
 // An indexed lead from the job knows the actual ordering of its mixed media.
-private func referenceParts(_ prompt: String) -> (lead: String, body: String) {
+func referenceParts(_ prompt: String) -> (lead: String, body: String) {
     var body = prompt[...]
     var lead = ""
     while body.hasPrefix("完全忽略参考视频"),
@@ -28,7 +27,7 @@ private func referenceParts(_ prompt: String) -> (lead: String, body: String) {
     return (lead, String(body))
 }
 
-private func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body: String) {
+func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body: String) {
     guard let prefix else { return ("", prompt) }
     let parts = referenceParts(prompt)
     guard !prefix.isEmpty, !parts.body.isEmpty else { return ("", parts.body) }
@@ -36,16 +35,39 @@ private func previewReference(_ prompt: String, prefix: String?) -> (lead: Strin
     return (lead.trimmingCharacters(in: .newlines), parts.body)
 }
 
-private func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
     let speakEnd = max(2, duration - 1)
     let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
     let parts = durationParts(prompt)
     return parts.body.isEmpty ? parts.lead : "\(parts.lead)\(header)\n\(parts.body)"
 }
 
+enum TaskDisplayMode: String, CaseIterable, Identifiable {
+    case table
+    case gallery
+    case deck
+
+    var id: String { rawValue }
+}
+
+struct TaskRowItem: Identifiable {
+    let run: BatchRecord
+    let job: BatchJob
+    var id: String { run.isHistory ? "\(run.id)/\(job.id)" : job.id }
+    var canStop: Bool { run.independentTask == true && run.isActive }
+    var historyVideo: String? {
+        guard let path = job.outputPath, !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return path
+    }
+    var historyLabel: String { historyVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
+}
+
 struct VideoTasksView: View {
     @ObservedObject var vm: AppViewModel
-    @AppStorage("FVideo.taskTableLayout") private var showTable = false
+    @AppStorage("FVideo.taskDisplayMode") private var displayModeRaw = TaskDisplayMode.gallery.rawValue
+    @AppStorage("FVideo.taskTableLayout") private var legacyShowTable = false
+    @AppStorage("FVideo.taskDisplayModeMigrated") private var displayModeMigrated = false
     @State private var selectedTask: String?
     @State private var copiedDraftID: String?
     @State private var deleting: TaskRow?
@@ -53,17 +75,17 @@ struct VideoTasksView: View {
     @State private var zoomedVideoPath: String?
     @State private var edits: [String: TaskEdit] = [:]
 
-    private struct TaskRow: Identifiable {
-        let run: BatchRecord
-        let job: BatchJob
-        var id: String { run.isHistory ? "\(run.id)/\(job.id)" : job.id }
-        var canStop: Bool { run.independentTask == true && run.isActive }
-        var historyVideo: String? {
-            guard let path = job.outputPath, !path.isEmpty,
-                  FileManager.default.fileExists(atPath: path) else { return nil }
-            return path
-        }
-        var historyLabel: String { historyVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
+    private typealias TaskRow = TaskRowItem
+
+    private var displayMode: TaskDisplayMode {
+        TaskDisplayMode(rawValue: displayModeRaw) ?? .gallery
+    }
+
+    private var displayModeBinding: Binding<TaskDisplayMode> {
+        Binding(
+            get: { displayMode },
+            set: { displayModeRaw = $0.rawValue }
+        )
     }
 
     private struct TaskEdit {
@@ -127,6 +149,7 @@ struct VideoTasksView: View {
     var body: some View {
         let rows = tasks
         let hasActiveTasks = vm.batches.contains(where: \.isActive)
+            || rows.contains(where: { $0.job.videoReview?.status == "running" })
         VStack(spacing: 10) {
             HStack {
                 Text("视频任务").font(.headline)
@@ -138,41 +161,55 @@ struct VideoTasksView: View {
                     .disabled(vm.isLoadingOlderBatches)
                 }
                 Spacer()
-                Picker("显示方式", selection: $showTable) {
-                    Label("表格", systemImage: "tablecells").tag(true)
-                    Label("卡片", systemImage: "rectangle.grid.1x2").tag(false)
+                Picker("显示方式", selection: displayModeBinding) {
+                    Label("表格", systemImage: "tablecells").tag(TaskDisplayMode.table)
+                    Label("画廊", systemImage: "rectangle.grid.1x2").tag(TaskDisplayMode.gallery)
+                    Label("卡片", systemImage: "rectangle.grid.2x2").tag(TaskDisplayMode.deck)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 160)
+                .frame(width: 240)
             }
             HStack(alignment: .top, spacing: 12) {
                 if rows.isEmpty {
                     Text("创建任务后，选题、文案和分镜会在这里逐条显示。")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if showTable {
-                    taskTable(rows)
                 } else {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 10) {
-                                ForEach(rows) { row in taskCard(row) }
+                    switch displayMode {
+                    case .table:
+                        taskTable(rows)
+                    case .gallery:
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(rows) { row in taskCard(row) }
+                                }
+                                .padding(.vertical, 2)
                             }
-                            .padding(.vertical, 2)
+                            .onChange(of: copiedDraftID) { id in
+                                if let id { proxy.scrollTo(id, anchor: .top) }
+                            }
                         }
-                        .onChange(of: copiedDraftID) { id in
-                            if let id { proxy.scrollTo(id, anchor: .top) }
-                        }
+                    case .deck:
+                        taskDeck(rows)
                     }
                 }
                 previewPane
             }
         }
+        .onAppear {
+            if !displayModeMigrated {
+                if legacyShowTable {
+                    displayModeRaw = TaskDisplayMode.table.rawValue
+                }
+                displayModeMigrated = true
+            }
+        }
         .task(id: hasActiveTasks) {
             guard hasActiveTasks else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard !Task.isCancelled else { return }
                 await vm.loadBatches()
             }
@@ -296,6 +333,16 @@ struct VideoTasksView: View {
                                 .padding(.vertical, 1)
                                 .background(Color.pink.opacity(0.16))
                                 .foregroundColor(.pink)
+                                .clipShape(Capsule())
+                        }
+                        if let rev = row.job.videoReview, rev.isDone || rev.isError {
+                            let c: Color = rev.verdict == "pass" ? .green : (rev.verdict == "fail" || rev.isError ? .red : .orange)
+                            Text(rev.shortBadgeText)
+                                .font(.system(size: 9.5, weight: .bold).monospacedDigit())
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(c.opacity(0.16))
+                                .foregroundColor(c)
                                 .clipShape(Capsule())
                         }
                     }
@@ -529,6 +576,85 @@ struct VideoTasksView: View {
         if row.run.isHistory { historyCard(row) } else { localTaskCard(row) }
     }
 
+    private func taskDeck(_ rows: [TaskRow]) -> some View {
+        TaskDeckView(
+            rows: rows,
+            vm: vm,
+            selectedTaskID: $selectedTask,
+            copiedDraftID: copiedDraftID,
+            editableJob: { editableJob($0) },
+            jobBinding: { row in
+                Binding(
+                    get: { editableJob(row) },
+                    set: { edits[row.id] = TaskEdit(original: row.job, updated: $0) }
+                )
+            },
+            hasUnsavedEdits: { hasUnsavedEdits($0) },
+            hasCopyEdits: { hasCopyEdits($0) },
+            canDelete: { canDelete($0) },
+            canReview: { canReview($0) },
+            onSaveEdits: { row in
+                if hasCopyEdits(row) && hasPromptEdits(row) {
+                    confirmingSave = row
+                } else if hasCopyEdits(row) {
+                    commitSave(row, syncPrompt: true, syncMode: "inplace")
+                } else {
+                    commitSave(row, syncPrompt: false)
+                }
+            },
+            onRewriteStoryboard: { row in
+                commitSave(row, syncPrompt: true, syncMode: "rewrite")
+            },
+            onDiscardEdits: { row in
+                edits.removeValue(forKey: row.id)
+            },
+            onReviewInDirector: { row in
+                vm.sendJobToDirectorReview(run: row.run, job: editableJob(row))
+            },
+            onSelectOutfit: { row, outfit in
+                activate(row)
+                vm.assignManualOutfit(jobId: row.id, outfit: outfit)
+            },
+            onPlay: { row, path in
+                activate(row)
+                vm.playPreviewVideo(path: path)
+            },
+            onZoomVideo: { path in
+                zoomedVideoPath = path
+            },
+            onReveal: { path in
+                vm.revealInFinder(path: path)
+            },
+            onRetrySingle: { row in
+                submitSingleVideo(row)
+            },
+            onDeleteSingle: { row in
+                deleting = row
+            },
+            onOpenPostEdit: { row in
+                activate(row)
+                vm.openPostEditSheet(for: row.id)
+            },
+            onRegenerateCopy: { row, skeletonId, onlyStage2 in
+                let draft = editableJob(row)
+                vm.currentBatch = row.run
+                Task {
+                    let ok = await vm.regenerateJobWithSkeleton(
+                        runId: row.run.id, job: draft, skeletonId: skeletonId, onlyStage2: onlyStage2
+                    )
+                    finishEdit(row, submitted: draft, succeeded: ok)
+                }
+            },
+            onRecreateHistory: { row in
+                Task {
+                    guard let id = await vm.recreateHistoryJob(runId: row.run.id, jobId: row.job.id) else { return }
+                    selectedTask = id
+                    copiedDraftID = id
+                }
+            }
+        )
+    }
+
     private func localTaskCard(_ row: TaskRow) -> some View {
         let job = editableJob(row)
         let settings = vm.videoSettings(for: row.run, job: job)
@@ -548,6 +674,7 @@ struct VideoTasksView: View {
             creditMetaBadge: vm.jobCreditBadge(job, in: row.run),
             subtitleDownload: SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job),
             cleanMasterButton: CleanMasterButton(vm: vm, runId: row.run.id, job: job),
+            videoReviewButton: VideoReviewActionButton(vm: vm, runId: row.run.id, job: job),
             managedPrefix: submitted ? nil : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix),
             referenceSnapshot: submitted ? vm.referenceSummary(for: job, in: settings) : nil,
             referenceEstimate: offer.map {
@@ -750,6 +877,7 @@ private struct JobCardView: View {
     let creditMetaBadge: String
     let subtitleDownload: SubtitleDownloadMenu
     let cleanMasterButton: CleanMasterButton
+    let videoReviewButton: VideoReviewActionButton
     // Keep historical prompts intact. On a draft, sync the read-only first line
     // with the current offer without marking the user's script as edited.
     let managedPrefix: String?
@@ -872,11 +1000,12 @@ private struct JobCardView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
+                videoReviewButton
                 cleanMasterButton
                 if job.canDownloadSubtitles {
                     subtitleDownload
                         .disabled(hasUnsavedChanges || isSaving)
-                        .help(hasUnsavedChanges ? "请先保存修改再下载字幕" : "无需生成视频即可下载 ASS 或 SRT 字幕")
+                        .help(hasUnsavedChanges ? "请先保存修改再下载字幕" : "下载带时间轴的中文或英文 SRT")
                 }
                 if job.isScored {
                     Label("已配乐", systemImage: "music.note")
@@ -1073,6 +1202,10 @@ private struct JobCardView: View {
                 .padding(.vertical, 5)
                 .background(Color.pink.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+
+            if let review = job.videoReview {
+                VideoReviewReportBox(review: review, expanded: isExpanded)
             }
 
             if job.copyReviewPending == true, let reason = job.qualityNotes {
@@ -1408,9 +1541,178 @@ private struct JobCardView: View {
     }
 }
 
+// MARK: - Independent Multimodal Video + Audio + Subtitle Review UI
+
+struct VideoReviewActionButton: View {
+    @ObservedObject var vm: AppViewModel
+    let runId: String
+    let job: BatchJob
+    var compact = false
+
+    private var hasPlayableVideo: Bool {
+        let candidate = (job.scoredVideoPath?.isEmpty == false ? job.scoredVideoPath : nil) ?? job.outputPath ?? ""
+        return !candidate.isEmpty && FileManager.default.fileExists(atPath: candidate)
+    }
+
+    var body: some View {
+        if hasPlayableVideo {
+            let key = "\(runId)/\(job.id)"
+            let busy = vm.reviewingVideoJobIds.contains(key) || job.videoReview?.status == "running"
+            let hasReview = job.videoReview?.isDone == true
+            Button {
+                Task { await vm.reviewJobVideo(runId: runId, jobId: job.id, force: true) }
+            } label: {
+                HStack(spacing: 4) {
+                    if busy {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: hasReview ? "checkmark.shield.fill" : "eye.circle")
+                            .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                    }
+                    Text((busy ? "审片中" : (hasReview ? "重审" : "AI 审片")) + " · " + StudioAppSettings.reviewLabel)
+                        .font(compact ? .system(size: 10, weight: .semibold) : .caption.bold())
+                }
+            }
+            .controlSize(.small)
+            .fixedSize()
+            .disabled(busy)
+            .help("GPT-6.3 Astra · Max 检查抽帧、语音转写、音频指标及字幕。原声音色和口型需人工复核。")
+        }
+    }
+}
+
+struct VideoReviewReportBox: View {
+    let review: VideoReviewReport
+    var expanded: Bool = false
+
+    private var tone: Color {
+        if review.isError || review.verdict == "fail" { return .red }
+        if review.verdict == "pass" { return .green }
+        return .orange
+    }
+
+    var body: some View {
+        if review.status == "running" {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("\(review.reviewerLabel ?? "AI") 正在审片…")
+                    .font(.caption2.bold())
+                    .foregroundColor(.purple)
+                Spacer()
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.purple.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Label(review.verdictText, systemImage: review.verdict == "pass" ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
+                    .font(.caption.bold())
+                    .foregroundColor(tone)
+                if let total = review.overallScore {
+                    Text("\(total)分")
+                        .font(.caption.bold().monospacedDigit())
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(tone.opacity(0.16))
+                        .foregroundColor(tone)
+                        .clipShape(Capsule())
+                }
+                if let v = review.visualScore, let a = review.audioScore {
+                    let subStr = review.subtitleScore.map { " · 字幕\($0)" } ?? ""
+                    Text("画面\(v) · \(review.reviewerProvider == "codex.local" ? "音频检测" : "声音")\(a)\(subStr)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundColor(.secondary)
+                }
+                Spacer(minLength: 4)
+                if let label = review.reviewerLabel, !label.isEmpty {
+                    Text(label)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            if review.isError, let err = review.error, !err.isEmpty {
+                Text("审片异常：\(err)")
+                    .font(.caption2)
+                    .foregroundColor(.red)
+                    .lineLimit(expanded ? nil : 2)
+            } else if let summary = review.summary, !summary.isEmpty {
+                Text(summary)
+                    .font(.caption)
+                    .foregroundColor(.primary)
+                    .lineLimit(expanded ? nil : 2)
+                    .textSelection(.enabled)
+            }
+
+            let blockers = review.blockingIssues ?? []
+            let visIssues = review.visualIssues ?? []
+            let audIssues = review.audioIssues ?? []
+            let subIssues = review.subtitleIssues ?? []
+            let highlights = review.highlights ?? []
+
+            if !blockers.isEmpty {
+                ForEach(Array(blockers.prefix(expanded ? 8 : 2).enumerated()), id: \.offset) { _, issue in
+                    Label(issue, systemImage: "xmark.octagon.fill")
+                        .font(.caption2)
+                        .foregroundColor(.red)
+                        .lineLimit(expanded ? nil : 1)
+                }
+            }
+
+            if expanded {
+                if !visIssues.isEmpty {
+                    Text("画面问题：" + visIssues.joined(separator: "；"))
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                        .textSelection(.enabled)
+                }
+                if !audIssues.isEmpty {
+                    Text("声音问题：" + audIssues.joined(separator: "；"))
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                        .textSelection(.enabled)
+                }
+                if !subIssues.isEmpty {
+                    Text("字幕问题：" + subIssues.joined(separator: "；"))
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                        .textSelection(.enabled)
+                }
+                if !highlights.isEmpty {
+                    Text("亮点：" + highlights.joined(separator: "；"))
+                        .font(.caption2)
+                        .foregroundColor(.green)
+                }
+            } else {
+                let firstAny = visIssues.first.map { "画面：\($0)" }
+                    ?? audIssues.first.map { "声音：\($0)" }
+                    ?? subIssues.first.map { "字幕：\($0)" }
+                if let firstAny, blockers.isEmpty {
+                    Text(firstAny)
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tone.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(tone.opacity(0.24), lineWidth: 1)
+        )
+        }
+    }
+}
+
 // MARK: - Local video and subtitle files
 
-private struct CleanMasterButton: View {
+struct CleanMasterButton: View {
     @ObservedObject var vm: AppViewModel
     let runId: String
     let job: BatchJob
@@ -1456,13 +1758,14 @@ private struct CleanMasterButton: View {
     }
 }
 
-private extension BatchJob {
+extension BatchJob {
     var canDownloadSubtitles: Bool {
-        !copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || subtitleZhPath != nil || subtitleAssPath != nil
+        guard status != "done", outputPath?.isEmpty != false, outputPaths?.isEmpty != false else { return false }
+        return !copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || subtitleZhPath != nil || subtitleAssPath != nil
     }
 }
 
-private struct SubtitleDownloadMenu: View {
+struct SubtitleDownloadMenu: View {
     let vm: AppViewModel
     let runId: String
     let job: BatchJob
@@ -1473,16 +1776,8 @@ private struct SubtitleDownloadMenu: View {
 
     var body: some View {
         Menu {
-            Button("ASS · 带样式和时间轴") { save("subtitles.ass") }
-            Divider()
-            Button("中文 SRT · 纯文字与时间轴") { save("zh.srt") }
-            Button("英文 SRT · 已有译文") { save("en.srt") }
-            if let path = job.subtitleAssPath, let file = CleanMasterFiles.existing([path]).first {
-                Divider()
-                Button("在 Finder 中显示已存 ASS 字幕") {
-                    NSWorkspace.shared.activateFileViewerSelecting([file])
-                }
-            }
+            Button("中文 SRT") { save("zh.srt") }
+            Button("英文 SRT") { save("en.srt") }
         } label: {
             if compact {
                 Image(systemName: "arrow.down.to.line").accessibilityLabel("下载字幕")
@@ -1494,7 +1789,7 @@ private struct SubtitleDownloadMenu: View {
         .fixedSize()
         .controlSize(.small)
         .disabled(requesting || (editing && vm.isPostEditing))
-        .help("下载本地字幕，不生成视频、不调用翻译。ASS 保留样式，SRT 只含时间和文字。")
+        .help("剪映中分别导入两份 SRT。取消勾选「应用到全部字幕」，分轨选择中文和英文，独立调字体与位置。")
         .alert("无法下载字幕", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) {
             Button("好", role: .cancel) { message = "" }
         } message: { Text(message) }
@@ -1509,7 +1804,7 @@ private struct SubtitleDownloadMenu: View {
                 let payload = try await vm.subtitleDownload(runId: runId, job: job, editing: editing)
                 guard let files = payload["files"] as? [String: String], let text = files[key],
                       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    message = key == "en.srt" ? "暂无英文字幕。请在字幕编辑器填入英文译文后再下载。" : "暂无字幕，请先完成口播文案。"
+                    message = key != "zh.srt" ? "暂无英文字幕。请在字幕编辑器填入英文译文后再下载。" : "暂无字幕，请先完成口播文案。"
                     return
                 }
                 let panel = NSSavePanel()
@@ -1517,17 +1812,22 @@ private struct SubtitleDownloadMenu: View {
                 panel.title = "下载字幕"
                 panel.prompt = "保存"
                 panel.canCreateDirectories = true
-                panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-                panel.nameFieldStringValue = "\(stem.isEmpty ? job.region : String(stem.prefix(65)))_\(key)"
-                panel.allowedContentTypes = [UTType(filenameExtension: key.hasSuffix(".ass") ? "ass" : "srt") ?? .plainText]
+                let video = [job.outputPath, job.originalOutputPath].compactMap { $0 }
+                    .first(where: { FileManager.default.fileExists(atPath: $0) }).map { URL(fileURLWithPath: $0) }
+                panel.directoryURL = video?.deletingLastPathComponent()
+                    ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                let base = video?.deletingPathExtension().lastPathComponent ?? (stem.isEmpty ? job.region : String(stem.prefix(65)))
+                panel.nameFieldStringValue = "\(base)_\(key)"
+                panel.allowedContentTypes = [UTType(filenameExtension: "srt") ?? .plainText]
                 switch payload["timing"] as? String {
                 case "aligned": panel.message = "已按成片语音对齐时间轴。"
                 case "saved": panel.message = "沿用已有字幕文件的时间轴。"
                 default: panel.message = "按分镜或口播时长预估时间轴，成片后可重新对齐。"
                 }
-                if key == "subtitles.ass" {
-                    panel.message += " 文件已记录字体、描边和位置，剪映导入后请核对样式。"
-                }
+                panel.message += " 剪映中取消勾选「应用到全部字幕」，仅选本轨。"
+                panel.message += key == "en.srt"
+                    ? " 英文用系统字体 10 号，白字黑边，位置 Y 建议 −560。"
+                    : " 中文用兰亭黑-繁 中黑（Lantinghei TC Demibold）13 号，白字黑边，位置 Y 建议 −430。"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 let pair = vm.resolveCompanionSubtitlePaths(for: job.outputPath, job: job)
                 let sources = [pair.zh, pair.en, job.subtitleAssPath, job.outputPath, job.originalOutputPath].compactMap { $0 }
@@ -1584,7 +1884,7 @@ private struct VideoPostEditSheet: View {
                     }
                 }
                 Spacer()
-                if let batch = vm.currentBatch, let j = job {
+                if let batch = vm.currentBatch, let j = job, j.canDownloadSubtitles {
                     SubtitleDownloadMenu(vm: vm, runId: batch.id, job: j, editing: true)
                 }
                 if let j = job,
@@ -2045,7 +2345,7 @@ private struct VideoPostEditSheet: View {
 
             GroupBox(label: Label("配字幕（剪映 9:16 参数 · 实时预览 · 同步导出中/英 SRT）", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("中文优先新青年体，缺字回退系统字体。英文用系统字体。白字黑边，默认 13/11 号，中文 Y -430、英文 Y -560。下载 ASS 可保留样式。")
+                    Text("中文用兰亭黑-繁 中黑（Lantinghei TC Demibold），英文用系统字体。白字黑边。SRT 仅保存文字和时间轴，剪映中需分轨设置字体和字号。")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -2197,7 +2497,7 @@ private struct VideoPostEditSheet: View {
                                 )
                             }
                         }) {
-                            Label("生成中英 SRT", systemImage: "doc.text")
+                            Label("生成中英分轨 SRT", systemImage: "doc.text")
                                 .font(.caption.bold())
                         }
                         .controlSize(.small)
@@ -2206,7 +2506,7 @@ private struct VideoPostEditSheet: View {
                                 || vm.isPostEditing
                                 || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
-                        .help("在视频同目录生成 _zh.srt 和 _en.srt，点目录三个文件一起显示")
+                        .help("视频目录下分别保存 _zh.srt 和 _en.srt，两条字幕可独立编辑。")
 
                         Button(action: {
                             Task {
@@ -2648,25 +2948,6 @@ private struct ExpandedVideoPlayerSheet: View {
 
 // MARK: - Live Bilingual Subtitle Preview (Jianying 9:16 -430 / -560 Coordinates)
 
-private enum XinQingNianFontLoader {
-    static let registeredPostScriptName: String? = {
-        let candidates = [
-            "/Applications/VideoFusion-macOS.app/Contents/Resources/Font/新青年体.ttf",
-        ]
-        for path in candidates where FileManager.default.fileExists(atPath: path) {
-            let url = URL(fileURLWithPath: path)
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-            if let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
-               let first = descriptors.first,
-               let name = CTFontDescriptorCopyAttribute(first, kCTFontNameAttribute) as? String,
-               !name.isEmpty {
-                return name
-            }
-        }
-        return nil
-    }()
-}
-
 private struct SubtitlePreviewConfig: Equatable {
     var enabled: Bool
     var zhText: String
@@ -2759,7 +3040,7 @@ private enum SubtitlePreviewEngine {
 
     static func activeCue(in cues: [PreviewSubtitleCue], at sec: Double) -> PreviewSubtitleCue? {
         guard !cues.isEmpty else { return nil }
-        if let hit = cues.first(where: { sec >= $0.startSec && sec <= $0.endSec }) {
+        if let hit = cues.first(where: { sec >= $0.startSec && sec < $0.endSec }) {
             return hit
         }
         // When parked at 0s before playback starts, show the first cue so layout is immediately visible
@@ -2948,12 +3229,8 @@ private struct BilingualSubtitleOverlay: View {
             let zhY = max(20, min(h - 20, h * (960.0 - CGFloat(config.zhYPos)) / 1920.0))
             let enY = max(20, min(h - 20, h * (960.0 - CGFloat(config.enYPos)) / 1920.0))
 
-            let zhFont: Font = {
-                if let psName = XinQingNianFontLoader.registeredPostScriptName {
-                    return .custom(psName, size: zhPt)
-                }
-                return .system(size: zhPt, weight: .semibold)
-            }()
+            // The PostScript name selects Lantinghei TC Demibold (兰亭黑-繁 中黑) exactly.
+            let zhFont = Font.custom("FZLTZHB--B51-0", fixedSize: zhPt)
             let enFont: Font = .system(size: enPt)
 
             ZStack {
@@ -2971,7 +3248,7 @@ private struct BilingualSubtitleOverlay: View {
                         StrokedSubtitleText(
                             text: cue.zh,
                             font: zhFont,
-                            strokeWidth: max(1.0, 3.2 * scale)
+                            strokeWidth: max(1.0, 4.5 * scale)
                         )
                         .frame(width: maxTextW)
                         .position(x: w / 2, y: zhY)
@@ -2981,7 +3258,7 @@ private struct BilingualSubtitleOverlay: View {
                         StrokedSubtitleText(
                             text: cue.en,
                             font: enFont,
-                            strokeWidth: max(0.8, 2.3 * scale)
+                            strokeWidth: max(0.8, 3.5 * scale)
                         )
                         .frame(width: maxTextW)
                         .position(x: w / 2, y: enY)

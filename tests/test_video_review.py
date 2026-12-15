@@ -1,0 +1,174 @@
+"""Tests for independent multimodal video + audio + subtitle review ("审片") and outfit persistence."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kernel.guard import GuardedExecutor
+from kernel.models import CapabilityRequest, CapabilityResult
+from kernel.router import CapabilityRouter
+from kernel.store import StateStore
+from transports.base import BaseProvider
+from workflows.video_review import (
+    build_video_review_prompt,
+    review_generated_video,
+    select_video_reviewer,
+)
+
+
+class _MockVisionReviewer(BaseProvider):
+    def __init__(self, name: str, payload: dict[str, Any]) -> None:
+        self.name = name
+        self.payload = payload
+        self.requests: list[CapabilityRequest] = []
+
+    async def invoke(self, req: CapabilityRequest) -> CapabilityResult:
+        self.requests.append(req)
+        return CapabilityResult(status="completed", provider=self.name, data=dict(self.payload))
+
+
+def test_select_video_reviewer_pinned_independently_of_copy_model() -> None:
+    from workflows.shihuaji_assets import resolve_llm_route
+    assert resolve_llm_route()[:3] == ("codex.local", "gpt-6.3-astra", "high")
+    for copy in ("gpt-6.3-astra", "agy:gemini-4-neon", "grok:grok-4.6"):
+        assert select_video_reviewer(copy_llm_model=copy)[:2] == ("codex.local", "gpt-6.3-astra")
+    with pytest.raises(ValueError):
+        select_video_reviewer(override_model="agy:gemini-4-neon")
+    with pytest.raises(ValueError):
+        select_video_reviewer(reasoning_effort="high")
+
+
+@pytest.mark.asyncio
+async def test_review_generated_video_checks_visual_audio_and_subtitles(tmp_path: Path, monkeypatch) -> None:
+    async def fake_evidence(src, folder):
+        sheet = folder / "sheet.jpg"
+        sheet.write_bytes(b"sample")
+        return [str(sheet)], "本地语音转写，时间单位秒"
+
+    monkeypatch.setattr("workflows.video_review._review_evidence", fake_evidence)
+    video = tmp_path / "demo.mp4"
+    video.write_bytes(b"fake-mp4-bytes")
+    srt = tmp_path / "demo.zh.srt"
+    srt.write_text("1\n00:00:00,000 --> 00:00:04,500\n台灣姐姐逛完信義商圈挑翡翠手鐲。\n", encoding="utf-8")
+    outfit = tmp_path / "outfit.png"
+    outfit.write_bytes(b"fake-png")
+
+    prompt = build_video_review_prompt(
+        video_path=str(video),
+        region="台湾",
+        title="试戴手镯",
+        copywriting="台湾姐姐逛完信义商圈挑翡翠手镯。",
+        duration_sec=25,
+        enable_sound=True,
+        outfit_path=str(outfit),
+        outfit_name="暖象牙白礼服",
+        subtitle_files={"zh_srt": str(srt)},
+    )
+    assert "繁体中文" in prompt
+    assert "台灣姐姐逛完信義商圈挑翡翠手鐲" in prompt
+    assert "网状纹裂" in prompt and "货证不符" in prompt
+
+    reg = tmp_path / "registry.yaml"
+    reg.write_text(
+        json.dumps(
+            {
+                "providers": {
+                    "agy.neon4": {"type": "custom", "enabled": True},
+                    "codex.local": {"type": "custom", "enabled": True},
+                },
+                "routes": {"vision.analyze": ["agy.neon4", "codex.local"]},
+                "concurrency_limits": {"agy.neon4": 4, "codex.local": 4},
+            }
+        ),
+        encoding="utf-8",
+    )
+    store = StateStore(tmp_path / "review.db")
+    await store.init()
+    router = CapabilityRouter(reg)
+    mock = _MockVisionReviewer(
+        "codex.local",
+        {
+            "verdict": "warn",
+            "overall_score": 76,
+            "visual_score": 72,
+            "audio_score": 85,
+            "subtitle_score": 74,
+            "summary": "人声自然流畅，但 00:12 手镯微距略偏暗且第 2 句字幕晚了约 0.6 秒。",
+            "visual_issues": ["00:12 手镯微距光线偏暗"],
+            "audio_issues": [],
+            "subtitle_issues": ["00:05 第 2 句字幕起止时间延迟约 0.6 秒"],
+            "blocking_issues": [],
+            "highlights": ["花花脸部与穿搭稳定自然"],
+            "recommended_action": "minor_edit",
+        },
+    )
+    router.register_provider("codex.local", mock)
+    router.reload_from_yaml()
+    executor = GuardedExecutor(store, router)
+
+    report = await review_generated_video(
+        executor,
+        run_id="run_rev_1",
+        job={
+            "id": "job_1",
+            "region": "台湾",
+            "title": "试戴手镯",
+            "copywriting": "台湾姐姐逛完信义商圈挑翡翠手镯。",
+            "duration": 25,
+            "outfit_path": str(outfit),
+            "outfit_name": "暖象牙白礼服",
+            "subtitle_zh_path": str(srt),
+        },
+        video_path=str(video),
+        copy_llm_model="agy:gemini-4-neon",
+        enable_sound=True,
+    )
+    assert report["status"] == "done"
+    assert report["verdict"] == "warn"
+    assert report["overall_score"] == 76
+    assert report["visual_score"] == 72
+    assert report["audio_score"] == 85
+    assert report["subtitle_score"] == 74
+    assert report["reviewer_provider"] == "codex.local"
+    assert len(mock.requests) == 1
+    assert mock.requests[0].payload.get("read_only_media") is True
+    assert mock.requests[0].payload["model"] == "gpt-6.3-astra"
+    assert mock.requests[0].payload["reasoning_effort"] == "max"
+    assert mock.requests[0].allow_fallback is False
+    assert len(mock.requests[0].payload["image_inputs"]) == 2
+    assert str(video) in mock.requests[0].input_files
+    assert str(srt) in mock.requests[0].input_files
+    assert str(outfit) in mock.requests[0].input_files
+
+
+def test_auto_video_review_defaults_to_manual_and_checks_cross_shot_jade_consistency() -> None:
+    from server.studio_settings import default_studio_settings
+    from workflows.shihuaji_assets import ensure_pendant_continuity
+
+    assert default_studio_settings()["auto_video_review"] is False
+
+    prompt = build_video_review_prompt(
+        video_path="/tmp/demo.mp4",
+        region="台湾",
+        title="试戴翡翠佛公吊坠",
+        copywriting="刚在台湾展厅试戴这件翡翠吊坠。",
+        duration_sec=26,
+        enable_sound=True,
+    )
+    assert "跨镜头主角翡翠一致性" in prompt
+    assert "绿蛋面" in prompt and "白冰佛公" in prompt
+
+    raw_story = (
+        "参考绑定：@图片1为访客花花（全片严格锁定其长相、发型、穿搭与原有佩饰不变）。\n\n"
+        "【逐镜分镜】\n"
+        "镜头 1（0.0–5.0 秒）：花花在柜前试戴一件翡翠佛公吊坠，贴肤显白。\n"
+        "花花同步对白：「这件佛公吊坠很清透。」\n"
+    )
+    guarded = ensure_pendant_continuity(raw_story)
+    assert "【主角翡翠连续性】" in guarded
+    assert "原有佩饰不变" not in guarded
+    assert "不叠加原有绿蛋面项链" in guarded

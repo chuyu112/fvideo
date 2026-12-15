@@ -84,7 +84,8 @@ def test_segment_and_align_secondary_lines():
     assert "Look here" in aligned_para[0]
 
 
-def test_build_ass_single_tc_and_bilingual_non_overlapping():
+def test_build_ass_single_tc_and_bilingual_non_overlapping(monkeypatch):
+    monkeypatch.delenv('FVIDEO_SUBTITLE_FONT_PATH', raising=False)
     zh_text = "台湾的朋友大家好！今天带大家看一件传家级翡翠挂件。"
 
     # 1) Single-language Traditional Chinese
@@ -97,12 +98,10 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping():
         margin_v=110,
         zh_script="zh_hant",
     )
-    font_tc, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hant")
-    assert f"Style: Default,{font_tc},38," in ass_tc
+    assert "Style: Default,Lantinghei TC Demibold,38," in ass_tc
     assert "Style: Secondary," not in ass_tc
     assert "的朋友大家好" in ass_tc
-    assert "灣" in ass_tc
-    assert "傳家級翡翠掛件" in ass_tc
+    assert "灣" in ass_tc and "湾" not in ass_tc
 
     # 2) Bilingual: Simplified Chinese on top + English underneath with distinct MarginV
     ass_bi = MediaProcessPool._build_ass_from_copywriting(
@@ -119,9 +118,8 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping():
         ],
         en_font_size=24,
     )
-    font_sc, _ = MediaProcessPool._resolve_xinqingnian_font("zh_hans")
-    assert f"Style: Default,{font_sc},38," in ass_bi
-    assert "Style: Secondary,.AppleSystemUIFont,24," in ass_bi
+    assert "Style: Default,Lantinghei TC Demibold,38," in ass_bi
+    assert "Style: Secondary,Helvetica Neue,24," in ass_bi
     assert ass_bi.count("&H00FFFFFF,&H00FFFFFF,&H00000000,") == 2
     # Default MarginV must sit above Secondary MarginV so lines never collide
     default_line = next(ln for ln in ass_bi.splitlines() if ln.startswith("Style: Default,"))
@@ -534,24 +532,27 @@ async def test_post_edit_export_subtitles_srt_reuses_stage1_english(
     assert expected in transcript.json()["segments"][0]["text"]
 
 
-def test_traditional_chinese_uses_same_xinqingnian_family_if_available(tmp_path: Path, monkeypatch):
-    font = tmp_path / "新青年体.ttf"
-    font.touch()
-    monkeypatch.setenv("FVIDEO_SUBTITLE_FONT_PATH", str(font))
-    monkeypatch.setattr("transports.media_pool._ass_font_family", lambda path, _: "文悦新青年体 W8")
-    for script in ("original", "zh_hant", "zh_hans"):
-        assert MediaProcessPool._resolve_xinqingnian_font(script, "好幾萬塊") == ("文悦新青年体 W8", str(tmp_path))
+def test_lanting_tc_demibold_and_system_english_in_jianying_13_10(monkeypatch):
+    monkeypatch.delenv("FVIDEO_SUBTITLE_FONT_PATH", raising=False)
     files = MediaProcessPool.build_subtitle_files(
         region="香港", zh_text="你睇吓呢只手镯系咪几靓？", duration=4, ratio="9:16", en_text="Isn't it nice?"
     )
     ass = files["subtitles.ass"]
-    assert "Style: Default,文悦新青年体 W8,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
-    assert "Style: Secondary,.AppleSystemUIFont,52,&H00FFFFFF,&H00FFFFFF,&H00000000," in ass
+    assert "Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
+    system_font = "System Font" if Path("/System/Library/Fonts/SFNS.ttf").is_file() else "Helvetica Neue"
+    assert f"Style: Secondary,{system_font},47,&H00FFFFFF,&H00FFFFFF,&H00000000," in ass
     assert "你睇吓呢隻手鐲係咪幾靚？" in ass
     assert r"\pos(540,1390)" in ass and r"\pos(540,1520)" in ass
-    monkeypatch.setattr("transports.media_pool._ass_font_family", lambda *_: None)
-    assert MediaProcessPool._resolve_xinqingnian_font("zh_hant") == ("PingFang TC", None)
-    assert MediaProcessPool._resolve_xinqingnian_font("zh_hans") == ("PingFang SC", None)
+
+
+def test_explicit_font_file_remains_supported(tmp_path, monkeypatch):
+    font = tmp_path / "custom.ttf"
+    font.touch()
+    monkeypatch.setenv("FVIDEO_SUBTITLE_FONT_PATH", str(font))
+    monkeypatch.setattr("transports.media_pool._ass_font_family", lambda path, _: "Custom Face")
+    assert MediaProcessPool._subtitle_font() == ("Custom Face", font)
+    font.unlink()
+    assert MediaProcessPool._subtitle_font() == ("Lantinghei TC Demibold", None)
 
 
 def test_subtitle_download_uses_speech_windows_skips_silent_shots_and_keeps_positions():
@@ -666,3 +667,88 @@ async def test_post_edit_translate_subtitles_populates_english_without_reencodin
     # Only ran LLM translation; zero FFmpeg video re-encoding!
     assert len(rt.executor.calls) == 1
     assert rt.executor.calls[0].capability == CapabilityType.LLM_STRUCTURED
+
+
+def test_english_srt_stays_aligned_by_chinese_sentence_groups_without_drift():
+    zh_srt = "\n".join(
+        [
+            "1\n00:00:00,000 --> 00:00:02,726\n剛在臺灣展廳櫃前試戴這件翡翠吊墜\n",
+            "2\n00:00:02,726 --> 00:00:04,600\n一貼皮膚氣色馬上亮了！\n",
+            "3\n00:00:04,600 --> 00:00:05,933\n以前怕挑膚色顯老\n",
+            "4\n00:00:05,933 --> 00:00:08,100\n沒想到緬甸天然翡翠這麼清透\n",
+            "5\n00:00:08,100 --> 00:00:10,200\n搭素色衣服顯白又耐看。\n",
+            "6\n00:00:10,200 --> 00:00:12,600\n拾花集珠寶同款掛件放一起\n",
+            "7\n00:00:12,600 --> 00:00:14,074\n自然光下看底子和通透\n",
+            "8\n00:00:14,074 --> 00:00:15,400\n水頭差別一眼看清。\n",
+            "9\n00:00:15,400 --> 00:00:17,200\n件件帶權威證書\n",
+            "10\n00:00:17,200 --> 00:00:19,300\n駐場鑲嵌師傅也能現場微調。\n",
+            "11\n00:00:19,300 --> 00:00:21,074\n喜歡的姐妹底下留言六六六\n",
+            "12\n00:00:21,074 --> 00:00:22,700\n私訊發你最新翡翠圖冊。\n",
+            "13\n00:00:22,700 --> 00:00:23,585\n拾花集珠寶\n",
+            "14\n00:00:23,585 --> 00:00:24,292\n拾花集裡\n",
+            "15\n00:00:24,292 --> 00:00:25,000\n拾美好。\n",
+        ]
+    )
+    en_text = "\n".join(
+        [
+            "Just tried on this jade pendant at the Taiwan showroom counter, and my complexion brightened instantly!",
+            "I used to worry jade might look dated on my skin tone, yet natural Myanmar jade is so translucent—flattering and timeless with plain outfits.",
+            "With matching pendants side by side at Shihuaji Jewelry, checking the texture and translucency in natural light makes the clarity difference obvious at a glance.",
+            "Every piece comes with an authoritative certificate, and an on-site jeweler can fine-tune the setting.",
+            "Love this look? Comment 666 below to receive the latest jade catalog by DM.",
+            "Shihuaji Jewelry, gather beauty at Shihuaji.",
+        ]
+    )
+    files = MediaProcessPool.build_subtitle_files(
+        region="台湾",
+        zh_text="dummy",
+        en_text=en_text,
+        duration=26.0,
+        ratio="9:16",
+        zh_srt=zh_srt,
+    )
+    en_cues = MediaProcessPool._read_srt_segments(files["en.srt"])
+    assert en_cues
+    # Sentence 4 ("authoritative certificate") must start right at 15.400s, not drift to 19.3s!
+    cert_cue = next(c for c in en_cues if "certificate" in c[2])
+    assert abs(cert_cue[0] - 15.4) < 0.05
+    # Sentence 5 ("Comment 666") must fall within [19.3, 22.7], never crammed into 0.7s at 23.585s!
+    cta_cue = next(c for c in en_cues if "666" in c[2])
+    assert 19.3 <= cta_cue[0] < cta_cue[1] <= 22.701
+    assert (cta_cue[1] - cta_cue[0]) >= 1.5
+    # Closing slogan must span [22.7, 25.0]!
+    closing = en_cues[-1]
+    assert "Shihuaji" in closing[2]
+    assert abs(closing[1] - 25.0) < 0.05
+    # The whole closing sentence (3 Chinese cues) stays inside [22.7, 25.0].
+    tail = [c for c in en_cues if c[0] >= 22.69]
+    assert abs(tail[0][0] - 22.7) < 0.05 and " ".join(c[2] for c in tail).startswith("Shihuaji Jewelry")
+
+
+
+def test_tw_styled_export_and_srt_preserve_traditional_text_and_independent_languages():
+    text = "沒想到這隻翡翠鐲戴起來這麼顯白！"
+    en = "This bangle brightens my complexion."
+    files = MediaProcessPool.build_subtitle_files(region="台湾", zh_text=text, duration=4, ratio="9:16", en_text=en,
+        zh_srt="1\n00:00:00,000 --> 00:00:04,000\n" + text)
+    assert text in files["zh.srt"] and text in files["subtitles.ass"]
+    assert en in files["en.srt"] and text not in files["en.srt"] and en not in files["zh.srt"]
+
+
+async def test_short_word_and_quiet_outro_do_not_retime_speech(tmp_path, monkeypatch):
+    pool = MediaProcessPool()
+    async def pauses(*args, **kwargs):
+        return {"intervals": [{"start_sec": 2.0, "end_sec": 2.48}]}
+    monkeypatch.setattr(pool, "detect_silence", pauses)
+    cues, source = await pool._resolve_timed_segments_asr(
+        tmp_path / "test.mp4", text="台湾，翡翠，好！", dur=8, zh_script="zh_hant",
+        align_with_asr=True, asr_language="zh", has_audio=True, allow_fallback=False,
+        asr_result={"words": [
+            {"start": 0.5, "end": 2.0, "word": "台湾"},
+            {"start": 2.0, "end": 3.35, "word": "翡翠"},
+            {"start": 3.4, "end": 3.64, "word": "好"},
+        ]},
+    )
+    assert source == "asr_aligned"
+    assert cues[:2] == [(0.5, 2.0, "臺灣"), (2.48, 3.35, "翡翠")]
+    assert cues[-1][0] == 3.4 and cues[-1][1] < 4

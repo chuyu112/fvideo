@@ -681,15 +681,28 @@ class CliSubprocessProvider(BaseProvider):
         override_model = str(req.payload.get("model") or "").strip()
         override_effort = str(req.payload.get("reasoning_effort") or "").strip().lower()
 
-        if self.parser_name == "agy_print" and override_model:
-            if "--model" in out:
-                idx = out.index("--model")
-                if idx + 1 < len(out):
-                    out[idx + 1] = override_model
-            else:
-                out.extend(["--model", override_model])
+        if self.parser_name == "agy_print":
+            if req.payload.get("read_only_media") and "--mode" not in out:
+                out[1:1] = ["--mode", "plan"]
+            if override_model:
+                if "--model" in out:
+                    idx = out.index("--model")
+                    if idx + 1 < len(out):
+                        out[idx + 1] = override_model
+                else:
+                    out.extend(["--model", override_model])
 
         if self.parser_name == "codex_exec":
+            if req.payload.get("image_inputs"):
+                images = req.payload["image_inputs"]
+                if not isinstance(images, list) or not all(
+                    isinstance(p, str) and p in req.input_files and Path(p).suffix.lower() in {".jpg", ".jpeg", ".png"}
+                    and Path(p).is_file() for p in images
+                ):
+                    raise NonRetryableTransportError("输入的参考图片无效")
+                # Keep the stdin marker last. An option after --image terminates its file list.
+                idx = out.index("exec") + 1
+                out[idx:idx] = [v for p in images for v in ("--image", str(Path(p).resolve()))]
             if override_model:
                 if "-m" in out:
                     idx = out.index("-m")
@@ -782,7 +795,9 @@ class CliSubprocessProvider(BaseProvider):
 
         tmp_clean_cwd: Path | None = None
         effective_cwd = self.cwd
-        isolate_cwd = self.parser_name in {"agy_print", "codex_exec", "grok_print"} and not req.input_files
+        isolate_cwd = self.parser_name in {"agy_print", "codex_exec", "grok_print"} and (
+            not req.input_files or bool(req.payload.get("image_inputs"))
+        )
         if effective_cwd is None and isolate_cwd:
             # Pure-text structured generation: run in an empty scratch dir so `agy`/`codex`/`grok`
             # never ingest tens of KB of repo GEMINI.md/AGENTS.md architecture docs.

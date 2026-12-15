@@ -1,7 +1,6 @@
 """Local Studio delivery. Keep source footage, clean masters and captions independent."""
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
 from pathlib import Path
@@ -97,9 +96,12 @@ async def _captions(
         zh_path, en_path = scratch / "zh.srt", scratch / "en.srt"
         timing = "estimated"
         try:
+            en_lines_raw = [ln.strip() for ln in en.splitlines() if ln.strip()]
+            zh_seg_count = len(Media.segment_subtitle_text(zh))
             data = await _process(
                 ctx, f"auto_srt_{job['id']}_{index}", src, "export_bilingual_srt",
-                text=zh, zh_script=script, secondary_text=en, secondary_lines=en.splitlines() or None,
+                text=zh, zh_script=script, secondary_text=en,
+                secondary_lines=en_lines_raw if len(en_lines_raw) == zh_seg_count else None,
                 align_with_asr=True, asr_language="zh", asr_result=speech,
                 zh_srt_path=str(zh_path), en_srt_path=str(en_path),
             )
@@ -114,11 +116,10 @@ async def _captions(
         files = Media.build_subtitle_files(
             region=job.get("region", ""), zh_text=zh, en_text=en, zh_script=script,
             ratio=ctx.state.get("ratio") or "9:16", duration=float(job.get("duration") or ctx.state.get("duration") or 0),
-            video_prompt=job.get("video_prompt") or "", zh_srt=zh_srt, en_srt=en_srt,
+            video_prompt=job.get("video_prompt") or "", zh_srt=zh_srt, en_srt=en_srt, include_ass=False,
         )
         published = {"subtitle_timing_source": timing}
-        for name, field in (("zh.srt", "subtitle_zh_path"), ("en.srt", "subtitle_en_path"),
-                            ("subtitles.ass", "subtitle_ass_path")):
+        for name, field in (("zh.srt", "subtitle_zh_path"), ("en.srt", "subtitle_en_path")):
             if name in files:
                 target = src.with_name(f"{src.stem}_{name}")
                 staging = scratch / name
@@ -152,8 +153,10 @@ async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str]
                 track["subtitle_error"] = "字幕写入失败，可在任务中重新下载"
         job["subtitle_tracks"].append(track)
     note = ""
-    if job["subtitle_ass_path"]:
-        note += " · 已附 ASS 和中英 SRT" if job["subtitle_en_path"] else " · 已附 ASS 和中文 SRT"
+    if job["subtitle_zh_path"]:
+        note += " · 已附中英 SRT 分轨" if job["subtitle_en_path"] else " · 已附中文 SRT"
+        if job["subtitle_timing_source"] == "estimated":
+            note += "（时间轴为估算）"
     if any(t.get("subtitle_error") for t in job["subtitle_tracks"]):
         note += " · 字幕写入失败，可重新下载"
     return note
