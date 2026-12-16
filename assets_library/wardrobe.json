@@ -1,7 +1,7 @@
 {
   "basePortraitPath" : "assets_library\/refs\/wardrobe_base.png",
   "mode" : "sequential",
-  "nextSequentialIndex" : 6,
+  "nextSequentialIndex" : 16,
   "outfits" : [
     {
       "filename" : "01_protagonist.png",

@@ -2971,6 +2971,30 @@ private struct PreviewSubtitleCue: Equatable {
 }
 
 private enum SubtitlePreviewEngine {
+    // Apply after timing and bilingual alignment, just like MediaProcessPool.subtitle_display_text.
+    static func displayText(_ raw: String) -> String {
+        let chars = Array(raw)
+        var result = ""
+        for (i, ch) in chars.enumerated() {
+            if ch.isPunctuation || ch == "~" || ch == "～" {
+                let prev: Character = i > 0 ? chars[i - 1] : " "
+                let next: Character = i + 1 < chars.count ? chars[i + 1] : " "
+                let number = prev.isNumber && (("%％".contains(ch)) ||
+                    (next.isNumber && ".,:：/-–~～".contains(ch)))
+                let word = prev.isASCII && prev.isLetter && next.isASCII && next.isLetter
+                if !number && !(word && "'’-".contains(ch)) {
+                    if word { result.append(" ") }
+                    continue
+                }
+            }
+            result.append(ch)
+        }
+        return result.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
     static func cues(for cfg: SubtitlePreviewConfig, durationSec: Double) -> [PreviewSubtitleCue] {
         let dur = max(1.5, durationSec)
         // 1. Prefer exact ASR-aligned .srt on disk if it still matches current textbox copy
@@ -3062,15 +3086,18 @@ private enum SubtitlePreviewEngine {
 
     private static func segmentChinese(_ raw: String) -> [String] {
         let cleaned = raw
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return [] }
         let delims: Set<Character> = ["。", "！", "？", "?", "!", "，", ",", "；", ";"]
         var rawChunks: [String] = []
         var buf = ""
-        for ch in cleaned {
+        let characters = Array(cleaned)
+        for (i, ch) in characters.enumerated() {
             buf.append(ch)
-            if delims.contains(ch) {
+            if ch == ",", i > 0, i + 1 < characters.count,
+               characters[i - 1].isNumber, characters[i + 1].isNumber { continue }
+            if ch.isNewline || delims.contains(ch) {
                 let t = buf.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { rawChunks.append(t) }
                 buf = ""
@@ -3244,9 +3271,11 @@ private struct BilingualSubtitleOverlay: View {
                 }
 
                 if let cue = active {
-                    if !cue.zh.isEmpty {
+                    let zh = SubtitlePreviewEngine.displayText(cue.zh)
+                    let en = SubtitlePreviewEngine.displayText(cue.en)
+                    if !zh.isEmpty {
                         StrokedSubtitleText(
-                            text: cue.zh,
+                            text: zh,
                             font: zhFont,
                             strokeWidth: max(1.0, 4.5 * scale)
                         )
@@ -3254,9 +3283,9 @@ private struct BilingualSubtitleOverlay: View {
                         .position(x: w / 2, y: zhY)
                     }
 
-                    if config.bilingual && !cue.en.isEmpty {
+                    if config.bilingual && !en.isEmpty {
                         StrokedSubtitleText(
-                            text: cue.en,
+                            text: en,
                             font: enFont,
                             strokeWidth: max(0.8, 3.5 * scale)
                         )

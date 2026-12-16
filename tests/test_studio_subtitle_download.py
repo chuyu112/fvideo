@@ -84,6 +84,17 @@ def test_edited_download_honors_options_and_invalidates_stale_track(api, tmp_pat
     assert client.get(URL).json()["timing"] == "estimated"
 
 
+def test_rebuild_old_caption_cache_without_touching_copy_or_prompt(api):
+    client, job, rec = api
+    job["draft_subtitles"] = {"key": "old", "files": {"zh.srt": "保留了标点。"}}
+    before = deepcopy(rec)
+    files = client.get(URL).json()["files"]
+    assert files["zh.srt"].endswith("這隻手鐲很透亮\n")
+    assert files["en.srt"].endswith("This bangle is translucent\n")
+    assert "這隻手鐲很透亮\n" in files["subtitles.ass"]
+    assert rec == before
+
+
 def test_missing_or_invalid_subtitles(api, tmp_path):
     client, job, rec = api
     assert client.get(URL.replace("/job/", "/missing/")).status_code == 404
@@ -127,12 +138,12 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
         zh = Path(track["subtitle_zh_path"]).read_text()
         en = Path(track["subtitle_en_path"]).read_text()
         assert zh.splitlines()[1] == en.splitlines()[1] == f"00:00:0{sec},250 --> 00:00:06,500"
-        assert "手鐲" in zh and "A bright bangle." in en
+        assert zh.endswith("這隻手鐲很透亮\n") and en.endswith("A bright bangle\n")
         source = Path(track["video_path"])
         assert set(tmp_path.glob(f"{source.stem}*.srt")) == {
             tmp_path / f"{source.stem}_zh.srt", tmp_path / f"{source.stem}_en.srt",
         }
-        assert "A bright bangle." not in zh and "手鐲" not in en
+        assert "A bright bangle" not in zh and "手鐲" not in en
     assert "中英 SRT" in note and "ASS" not in note
     assert not job.get("subtitle_ass_path") and not list(tmp_path.glob("*.ass"))
     assert download_subtitles(job, ctx.state)["files"]["zh.srt"] == Path(job["subtitle_zh_path"]).read_text()
@@ -149,4 +160,4 @@ def test_reopening_manually_corrected_srt_keeps_its_own_timeline(api, tmp_path):
     data = client.post(URL, json={"subtitle_text": lines["zh"], "english_subtitle_text": lines["en"]}).json()
     assert data["timing"] == "saved"
     for lang, text in lines.items():
-        assert f"00:00:03,240 --> 00:00:04,840\n{text}" in data["files"][lang + ".srt"]
+        assert f"00:00:03,240 --> 00:00:04,840\n{text.rstrip('.')}\n" in data["files"][lang + ".srt"]

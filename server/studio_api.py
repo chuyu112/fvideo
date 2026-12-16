@@ -2889,8 +2889,6 @@ def build_studio_router() -> APIRouter:
                         _refresh_timeline(job)
                 if conflicts := studio_outfit.outfit_issues(job):
                     raise HTTPException(status_code=422, detail=conflicts[0])
-                if not unchanged_replay(state, job):
-                    job["video_prompt"] = studio_outfit.bind_outfit(job["video_prompt"], job)
                 if not unchanged_replay(state, job) and (
                     state.get("recreated_from") or job.get("skeleton_id") or job.get("copy_review_pending")
                     or SHOT_STORYBOARD_HEADING_RE.search(job["video_prompt"])
@@ -3415,8 +3413,6 @@ def build_studio_router() -> APIRouter:
                 _refresh_timeline(job)
             if job.get("video_prompt") and job.get("status") != "done":
                 job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], get_region_profile(job["region"]))
-            if job.get("status") != "done" and job.get("video_prompt"):
-                job["video_prompt"] = studio_outfit.bind_outfit(job["video_prompt"], job)
             issues = _review_script(job)
             job["copy_review_pending"] = bool(issues)
             job["quality_notes"] = ("待复核：" + "；".join(issues)) if issues else "当前文案与分镜复核通过"

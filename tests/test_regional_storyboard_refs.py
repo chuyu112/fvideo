@@ -9,6 +9,26 @@ from workflows import shihuaji_assets as assets
 from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
 
 
+def test_japan_prompt_names_the_protagonist_without_restyling_her():
+    profile = assets.get_region_profile("jp")
+    prompt = assets.build_stage2_storyboard_prompt(
+        profile=profile, skeleton={}, model_name="Seedance 2.5 Flash", ratio="9:16",
+        is_three_ref=False, showcase_refs=[], opening_shot=OPENING_SHOT_SKELETONS[0],
+        item={"duration": 15, "guest_copy": "在日本看手镯。", "pivot_line": "抬手试戴。",
+              "spokesperson_copy": "看看这只。"},
+    )
+    director = assets.build_shihuaji_director_prompt(
+        profile=profile, variants=1, duration=15, ratio="9:16", brand_brief="",
+        model_name="Seedance 2.5 Flash", revision_feedback="",
+    )
+    for text in (prompt, director):
+        assert assets.STORYBOARD_GUIDELINES in text
+        assert "@图片1=花花" in text
+        assert not any(term in text for term in ("【花花穿搭】", "针织", "垂感风衣", "真丝衬衫", "不做服装或饰品改动"))
+    assert "@图片1=花花、@图片2=" in prompt
+    assert "非腕部饰品" in prompt
+
+
 @pytest.mark.parametrize("with_front", [True, False])
 def test_storefront_replaces_incompatible_template_opening(with_front):
     formula = "0–3s 展厅内行家与本地客人认真端详满盘好料 → 3–14s 花花从黑绒托盘挑起高冰手镯"
@@ -25,7 +45,11 @@ def test_storefront_replaces_incompatible_template_opening(with_front):
     prompt = build(OPENING_SHOT_SKELETONS[2])
     lobby = "@图片3" if with_front else "@图片2"
     assert "满盘好料" not in prompt and "切入室内后" in prompt and "黑绒托盘" in prompt
-    assert "空手迎镜" in prompt and f"硬切到{lobby}展厅内部" in prompt
+    assert "空手迎镜" in prompt and f"下一镜从硬切后的{lobby}展厅内部开始" in prompt
+    assert "镜头一只有这一个门外机位" in prompt
+    assert "门头外景和展厅内景各用独立的 shots 元素" in prompt
+    assert "切镜指令写在新镜开头" in prompt
+    assert "全片设定和逐镜画面都不写服装名称" in prompt
     assert "平滑切入" not in prompt and "展厅门头入口" not in prompt
     assert ("未绑定门头图" in prompt) != with_front
     assert skeleton["visualBlueprint"]["shotFormula"] == formula
@@ -89,7 +113,7 @@ async def test_regional_storefront_numbering(monkeypatch, tmp_path, shared, regi
     monkeypatch.setattr(shihuaji, "get_region_agent", lambda rid: agent if rid == "tw" else None)
     prompts = []
 
-    async def stage(_key, _name, _schema, build_prompt, *_):
+    async def stage(_key, _name, _schema, build_prompt, *_, **_options):
         prompts.append(build_prompt(""))
         return {"video_prompt": "测试"}
 

@@ -16,6 +16,31 @@ from server.studio_api import build_studio_router
 from transports.media_pool import MediaProcessPool
 
 
+@pytest.mark.parametrize(("source", "shown"), [
+    ("「手镯」：试试这只，怎么样？！", "手镯试试这只怎么样"),
+    ("『這隻』…\n很襯妳。", "這隻\n很襯妳"),
+    ("“It's a one-of-a-kind piece,” she said.", "It's a one-of-a-kind piece she said"),
+    ("圈口 56.5 毫米，价格 1,280 元！", "圈口 56.5 毫米价格 1,280 元"),
+    ("……？！", ""),
+])
+def test_display_punctuation_is_removed_only_from_visible_text(source, shown):
+    assert MediaProcessPool.subtitle_display_text(source) == shown
+    assert MediaProcessPool.subtitle_display_text(shown) == shown
+
+
+@pytest.mark.asyncio
+async def test_cleaned_srt_reuses_the_original_speech_times(tmp_path):
+    pool = MediaProcessPool()
+    assert pool.segment_subtitle_text("价格1,280元，试戴。") == ["价格1,280元", "试戴。"]
+    cues, timing = await pool._resolve_timed_segments_asr(
+        tmp_path / "test.mp4", text="这只手镯，真漂亮！", dur=6, zh_script="zh_hant",
+        align_with_asr=False, asr_language="zh", has_audio=False,
+        saved_srt="1\n00:00:00,640 --> 00:00:02,450\n這隻手鐲\n\n2\n00:00:03,230 --> 00:00:04,970\n真漂亮\n",
+    )
+    assert timing == "saved"
+    assert cues == [(0.64, 2.45, "這隻手鐲"), (3.23, 4.97, "真漂亮")]
+
+
 @pytest.mark.parametrize("region", [
     "TW", "zh-TW", "台湾", "台灣", "臺灣", "中國臺灣", "Taiwan",
     "hk", "zh_HK", "香港", "Hong Kong", "HongKong", "hong-kong",
@@ -137,7 +162,7 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping(monkeypatch):
     assert zh0_parts[1:3] == en0_parts[1:3]
     assert zh0_parts[3] == "Default"
     assert en0_parts[3] == "Secondary"
-    assert "Hello friends in Taiwan!" in dialogues[1]
+    assert dialogues[1].endswith("Hello friends in Taiwan")
 
 
 @pytest.mark.asyncio
@@ -197,7 +222,7 @@ async def test_real_ffmpeg_burn_bilingual_subtitles(tmp_path: Path):
     ass_txt = ass_file.read_text(encoding="utf-8")
     assert "姐妹看過來" in ass_txt
     assert "這條冰綠手鐲" in ass_txt
-    assert "Look here, ladies in Taiwan!" in ass_txt
+    assert "Look here ladies in Taiwan\n" in ass_txt
     assert "Style: Secondary," in ass_txt
 
 
@@ -375,7 +400,7 @@ async def test_upscale_480p_and_720p_to_1080p_30fps_and_export_paired_srt(tmp_pa
     assert zh_srt.name == "clip_480p_norm_zh.srt"
     assert en_srt.name == "clip_480p_norm_en.srt"
     assert zh_srt.is_file() and "新加坡的姐姐看过来" in zh_srt.read_text(encoding="utf-8")
-    assert en_srt.is_file() and "Look here, ladies in Singapore!" in en_srt.read_text(encoding="utf-8")
+    assert en_srt.is_file() and "Look here ladies in Singapore\n" in en_srt.read_text(encoding="utf-8")
 
 
 @pytest.mark.asyncio
@@ -541,7 +566,8 @@ def test_lanting_tc_demibold_and_system_english_in_jianying_13_10(monkeypatch):
     assert "Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
     system_font = "System Font" if Path("/System/Library/Fonts/SFNS.ttf").is_file() else "Helvetica Neue"
     assert f"Style: Secondary,{system_font},47,&H00FFFFFF,&H00FFFFFF,&H00000000," in ass
-    assert "你睇吓呢隻手鐲係咪幾靚？" in ass
+    assert "你睇吓呢隻手鐲係咪幾靚\n" in ass
+    assert "Isn't it nice\n" in ass
     assert r"\pos(540,1390)" in ass and r"\pos(540,1520)" in ass
 
 
@@ -575,9 +601,9 @@ def test_subtitle_download_uses_speech_windows_skips_silent_shots_and_keeps_posi
         assert files[name].count("-->") == 2
         assert "00:00:02,000 --> 00:00:05,000" in files[name]
         assert "00:00:05,500 --> 00:00:09,000" in files[name]
-    assert "臺灣的朋友看這裡。" in files["zh.srt"]
-    assert "這隻手鐲透亮。" in files["zh.srt"]
-    assert "What a bangle!" in files["en.srt"]
+    assert "臺灣的朋友看這裡\n" in files["zh.srt"]
+    assert "這隻手鐲透亮\n" in files["zh.srt"]
+    assert "What a bangle\n" in files["en.srt"]
     ass = files["subtitles.ass"]
     assert "PlayResX: 1920\nPlayResY: 1080" in ass
     assert r"\pos(960,720)" in ass and r"\pos(960,900)" in ass
@@ -587,7 +613,7 @@ def test_subtitle_download_uses_speech_windows_skips_silent_shots_and_keeps_posi
         region="新加坡", zh_text="换一个手镯。", duration=10, ratio="1:1", video_prompt=prompt, zh_srt="bad data"
     )
     assert set(edited) == {"zh.srt", "subtitles.ass"}
-    assert "换一个手镯。" in edited["zh.srt"] and "台湾" not in edited["zh.srt"]
+    assert "换一个手镯\n" in edited["zh.srt"] and "台湾" not in edited["zh.srt"]
     assert "Style: Secondary," not in edited["subtitles.ass"]
 
 
@@ -597,11 +623,11 @@ def test_subtitle_download_preserves_independently_aligned_srt_and_multiline_tex
         zh_srt="\ufeff1\r\n00:00:02,035 --> 00:00:02,205\r\n这只手镯\r\n很显白。\r\n",
         en_srt="1\n00:00:01,600 --> 00:00:03,300\nVery bright!\n",
     )
-    assert "00:00:02,035 --> 00:00:02,205\n這隻手鐲\n很顯白。" in files["zh.srt"]
-    assert "00:00:01,600 --> 00:00:03,300\nVery bright!" in files["en.srt"]
+    assert "00:00:02,035 --> 00:00:02,205\n這隻手鐲\n很顯白\n" in files["zh.srt"]
+    assert "00:00:01,600 --> 00:00:03,300\nVery bright\n" in files["en.srt"]
     ass = files["subtitles.ass"]
     assert ass.count("Dialogue:") == 2
-    assert r"這隻手鐲\N很顯白。" in ass
+    assert r"這隻手鐲\N很顯白" + "\n" in ass
     assert "0:00:01.60,0:00:03.30,Secondary" in ass
     assert "unused" not in ass
     with pytest.raises(ValueError):
@@ -731,8 +757,8 @@ def test_tw_styled_export_and_srt_preserve_traditional_text_and_independent_lang
     en = "This bangle brightens my complexion."
     files = MediaProcessPool.build_subtitle_files(region="台湾", zh_text=text, duration=4, ratio="9:16", en_text=en,
         zh_srt="1\n00:00:00,000 --> 00:00:04,000\n" + text)
-    assert text in files["zh.srt"] and text in files["subtitles.ass"]
-    assert en in files["en.srt"] and text not in files["en.srt"] and en not in files["zh.srt"]
+    assert text.rstrip("！") + "\n" in files["zh.srt"] and text.rstrip("！") + "\n" in files["subtitles.ass"]
+    assert en.rstrip(".") + "\n" in files["en.srt"] and "翡翠鐲" not in files["en.srt"] and "bangle" not in files["zh.srt"]
 
 
 async def test_short_word_and_quiet_outro_do_not_retime_speech(tmp_path, monkeypatch):

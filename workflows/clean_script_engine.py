@@ -21,9 +21,12 @@ from showroom_copy.wording import (
     BANGLE_COPY_GUIDE,
     BANGLE_DEMO,
     OPENING_LINE_RULE,
+    PRIVATE_SHOW_GUIDE,
+    SHOWROOM_VALUE_GUIDE,
     SHOWROOM_WORDING,
     SPEECH_SCRIPT,
     STOREFRONT_SPACE,
+    STORYBOARD_GUIDELINES,
     TAIWAN_VOICE_RULE,
     simplified_speech,
     wording_issue,
@@ -158,7 +161,7 @@ REGIONAL_CORPUS_CLUSTERS: dict[str, dict[str, Any]] = {
     "anglo_diaspora": {
         "name": "澳新美加华人池",
         "members": ("au", "nz", "ca", "us"),
-        "tone_hint": "澳大利亚、新西兰、加拿大、美国共享国语爆款节奏池（不含粤语），学开场钩子与真人聊天节奏，重自然光实拍与权威证书。",
+        "tone_hint": "澳大利亚、新西兰、加拿大、美国共享国语节奏。按目标市场选当地生活细节，像真人聊天一样讲明顾客能得到什么。",
     },
     "europe_continental": {
         "name": "英德瑞欧洲华人池",
@@ -515,7 +518,7 @@ OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
         "id": "storefront_direct",
         "name": "花花直接迎镜开口·背后是门头",
-        "guide": "花花在门头外空手迎镜开口，背景只见外立面和招牌。硬切到展厅内再拍选货，首句连贯说完。",
+        "guide": "镜头一在室外，花花在门头前空手迎镜说完首句，背景只见外立面和招牌。镜头二硬切到室内展厅拍选货。",
     },
 )
 
@@ -940,9 +943,12 @@ def build_clean_stage1_prompt(
             }
         active_archetype = {**active_archetype, "roleMode": role_mode, "subThemeId": f"showroom.{role_mode}"}
     theme_id, _, _, _ = _resolve_theme_labels(active_archetype, library_meta)
+    private_show = bool(
+        active_archetype and active_archetype.get("id") == "S10" and not active_archetype.get("jadeReference")
+    )
 
     drawn_elements: list[dict[str, str]] = []
-    if theme_id == "showroom":
+    if theme_id == "showroom" and not private_show:
         el_seed = sum(ord(c) for c in f"{profile.id}:{(active_archetype or {}).get('id', '')}:{suggested_cta}:{role_mode}")
         if isinstance(showroom_elements, list) and showroom_elements:
             drawn_elements = [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
@@ -956,7 +962,7 @@ def build_clean_stage1_prompt(
         role_line = "视角：花花作为来看货的访客，分享亲身挑货与看种水的体验。口播不必每条都写展厅，不要自称老板。"
 
     showroom_pool_block = ""
-    if theme_id == "showroom" and drawn_elements and not single_sentence:
+    if drawn_elements and not single_sentence:
         has_tea = any(el.get("id") == "tea_table" for el in drawn_elements)
         el_lines = "\n".join(
             f"- {idx}. {_template_guidance(el['name'])}：{_template_guidance(el.get('copy_hint', ''))}"
@@ -973,6 +979,8 @@ def build_clean_stage1_prompt(
             f"{el_lines}\n"
             f"- 融入方式：需要写逛展时，自然带出上述要素{tea_note}。"
         )
+    if private_show:
+        role_line = "视角：花花以拾花集珠宝主理人的身份，帮顾客挑适合正式场合的翡翠。" if is_host else "视角：花花作为访客分享挑选宴会款翡翠的理由。"
 
     # Saved regional profiles may still name the subtitle script here.
     script_type = "简体中文" if profile.id in {"tw", "hk"} else profile.script_type
@@ -1018,6 +1026,8 @@ def build_clean_stage1_prompt(
         opening_rule = opening_rule.replace("建议 24 到 36 个发声字，", "建议 20 到 22 个发声字，")
     if single_sentence:
         rule1 = f"1. 首句即整篇，至少 20 个发声字，直接说出在{profile.name}挑翡翠的具体看点，不寒暄，不单喊地名。"
+    elif private_show and (target_seconds is None or target_seconds > 8):
+        rule1 = f"1. {opening_rule}{PRIVATE_SHOW_GUIDE}"
     elif compact:
         rule1 = f"1. 模板只取一个选款角度，按短版的总字数写。{opening_rule}"
     elif theme_id == "tvc":
@@ -1032,6 +1042,11 @@ def build_clean_stage1_prompt(
         closing = "品牌自然提一次，不加品牌口号或留言引导。cta_keyword 字段填「无」。"
     elif target_seconds is not None and target_seconds <= 8:
         closing = f"只在结尾提一次品牌「{slogan}」，不另加留言引导。cta_keyword 字段填「无」。"
+    elif private_show:
+        closing = (
+            "用本条的场合或款式做简短留言口令，写入 cta_keyword。"
+            f"说清画册里能继续比较哪些款，结尾用「{slogan}」。"
+        )
     elif compact:
         closing = f"结尾用「{slogan}」，收口留口令「{suggested_cta}」发画册。"
     else:
@@ -1051,10 +1066,13 @@ def build_clean_stage1_prompt(
             and (follow_reference or (opening_shot or {}).get("id") == "street_landmark")):
         rule1 += _REFERENCE_OPENING if follow_reference else f"本条从{profile.name}当地街景开场。"
         rule1 += (
-            "地域开场前3–5秒是当地人的生活现场。首句把地区、日常动作和挑翡翠的反差连成一句，"
-            "前三秒先点出看点，进展厅用实物回答。"
+            "街景由画面交代。口播直接讲当地顾客为什么挑这件翡翠，进展厅用实物回答。"
             "避免重复场景和比喻，不报行程、不写运镜，不编造新闻、排队、开店或地址。"
         )
+    if theme_id == "showroom" and not single_sentence and not (active_archetype or {}).get("jadeReference"):
+        rule1 += f"\n{SHOWROOM_VALUE_GUIDE}"
+        if not private_show:
+            rule1 += "当地的习惯、预算或场合要影响选择，不能只把地名换成目标市场。"
     region_scope = TAIWAN_VOICE_RULE if profile.id == "tw" else "不要用具体城市名、商圈名或地标名。"
     prompt = f"""{hdr}{prefix_section}
 
@@ -1073,7 +1091,7 @@ def build_clean_stage1_prompt(
 2. {SHOWROOM_WORDING}
 {BANGLE_COPY_GUIDE}
 原料为缅甸天然翡翠。模板和地区示例只提供讲法。{closing}
-价格、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据，否则写现场可见的选款细节。
+除上述品牌事实外，具体售价、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据。缺少数字就用可比较的实物说明优势。
 3. 输出 JSON。中文标题、口播和文案统一用简体字。先写 title 和整篇 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
 三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）。
 english_copywriting 为逐句对应的精简英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry。"""
@@ -1129,11 +1147,11 @@ def build_clean_stage2_prompt(
             if pendant
             else ""
         )
-        portrait = f"花花（锁定长相、发型、穿搭与非{parts_str}饰品，{parts_str}按试戴镜头{pendant_override}）"
+        jewelry_rule = f"非{parts_str}饰品保持原样，{parts_str}按试戴镜头呈现{pendant_override}。"
     else:
-        portrait = "花花（严格锁定长相、发型、穿搭与饰品）"
-    base_img_labels = [portrait, "展厅"] if is_three_ref else [
-        portrait,
+        jewelry_rule = "原有饰品保持不变。"
+    base_img_labels = ["花花", "展厅"] if is_three_ref else [
+        "花花",
         "门头（仅用外立面，室内不使用）",
         "展厅（仅室内机位）",
     ]
@@ -1187,9 +1205,9 @@ def build_clean_stage2_prompt(
             if storefront_tag else "未绑定门头图，取花花近景，背景仅为虚化的建筑外墙，不虚构招牌。"
         )
         opening_line = (
-            f"开场画面骨架【{opening_name}】：0–3 秒 @图片1 花花在门外空手迎镜开口，{facade}"
-            f"约第3秒明确写出硬切到{lobby_tag}展厅内部的新机位。"
-            "首句若未说完，切后仍拍花花迎镜说完，声音连续，整句仍只写一行。"
+            f"开场画面骨架【{opening_name}】：镜头一，@图片1 花花在门外空手迎镜开口，{facade}"
+            "按自然语速把第一句完整说完，镜头一只有这一个门外机位。"
+            f"下一镜从硬切后的{lobby_tag}展厅内部开始，再拍陈列、挑货和试戴。"
         )
     elif theme_id == "showroom" and duration > 8:
         opening_line = f"开场画面骨架【{opening_name}】：{_LOCAL_SCENE}"
@@ -1288,6 +1306,7 @@ def build_clean_stage2_prompt(
     )
 
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
+    region_rules = "\n".join(line for line in region_rules.splitlines() if "妆造穿搭**" not in line)
     # A market's styling guide is not evidence of a store address.
     region_rules = re.sub(r"(锁定场地氛围\*\*：)坐落于[^，。\n]*?的", r"\1", region_rules)
     region_rules = region_rules.replace("平滑切入", "硬切到")
@@ -1324,6 +1343,7 @@ def build_clean_stage2_prompt(
 - 除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默。口播进行中，配角的嘴部必须在画外，互动用手部、托盘、背影或肩后构图。同步对白拍花花正脸和正在演示的动作，口型只跟随 @图片1 花花，禁止按画面左右位置分配声音。
 
 【画面与场景编排】
+{STORYBOARD_GUIDELINES}
 - {opening_line}
 - 如果分镜涉及门头，{STOREFRONT_SPACE}不跟拍穿门，不在门口透拍展厅或把室内布景延伸到门外。
 - 街景和门头镜头不用{lobby_tag}展厅图或货品图。陈列和互动只在室内拍。素材按需使用，室内开场不加门头。
@@ -1331,7 +1351,7 @@ def build_clean_stage2_prompt(
 - {scene_guide}
 - {interaction_line}{template_visual_block}
 - {showcase_guide}
-- 人物与环境贴合{profile.name}当地高端珠宝客群的讲究审美与自然光影：{profile.hairstyle_guide}；{profile.wardrobe_guide}。进店挑翡翠的客人群像须体面讲究、低调贵气、务实稳重（香港客群更偏富婆名媛贵气奢华感；轻薄高档挺括面料、有剪裁腰线、配精致耳饰/皮质手袋与低跟鞋或乐福鞋，严禁宽松皱感棉麻/亚麻套装、家居睡衣感或平底凉拖）；展厅珠宝顾问着挺括合身的高端珠宝职业套装（@图片1 花花本人严格保持参考图原貌穿搭不变）。
+- {jewelry_rule}
 - 地标只交代受众熟悉的生活环境。展厅与门头按绑定素材呈现，保持开阔精致，未经确认不把地标当店址，不虚构从街景走进店门的路线。
 
 【画面底线】
@@ -1344,11 +1364,12 @@ def build_clean_stage2_prompt(
 
 {duration_header}
 【逐镜写法】
-- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。前三秒可以在这一镜内切换画面，花花的口播一气说完。
+- 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。
 - video_prompt 请返回含 setup 和 shots 的 JSON 对象。setup 用自然语言概括内容、参考用途和全片画面与声音设定。shots 是按播放顺序排列的镜头数组。FVideo 会自动写入【逐镜分镜】、镜头编号、时间范围和台词标签，不要自己排版。
 - 以下是最终成片的格式要求，编号、起止时间和引号由 FVideo 自动排版。{model_notes}
 - 每镜只填 end_sec、visual、voice、speech。end_sec 是从视频开始算起的结束秒数，逐镜递增，起点由上一镜结束时间确定。倒数第二镜在 {speak_end:.1f} 秒结束，末镜在 {duration} 秒结束。
-- visual 只写画面、动作、运镜和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
+- 门头外景和展厅内景各用独立的 shots 元素。
+- visual 只写本镜画面、动作、运镜和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
 - 有配角入画且花花口播时写清「配角嘴部在画外」。介绍顾问服务时只拍顾问的手和托盘，由花花画外音转述。
 - 只在各镜头写一遍台词，speech 填定稿原文，不加说话人或外层引号。无台词时 speech 填空字符串。末镜闭唇定格一秒，无台词。
 - 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，给每句留足自然说完的时间。

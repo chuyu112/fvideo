@@ -61,6 +61,12 @@ BANGLE_DEMO = (
     "连续镜头保持同一只镯子、同一侧手腕。顾客试戴仍拍顾客的手，由花花画外音讲述。"
 )
 
+# Instructions for the storyboard writer only. Never append these to a finished video prompt.
+STORYBOARD_GUIDELINES = (
+    "- 花花的穿搭由任务绑定的人物参考图确定。全片设定和逐镜画面都不写服装名称、款式、颜色或材质，也不编排依赖特定衣物的动作。\n"
+    "- 门头只拍室外，展厅只拍室内。两处都出现时，分别编号、分镜拍摄。每镜只引用本镜的场景图，切镜指令写在新镜开头。"
+)
+
 STOREFRONT_SPACE = (
     "门头外景只取建筑外立面、招牌和门前通道，玻璃弱反光，门内虚化。"
     "花花若在门外出镜则空手，原有佩饰照旧。硬切到独立的展厅内景后，才出现展柜、工作台、货盘和挑货试戴。"
@@ -143,14 +149,27 @@ def draft_wording_issue(item):
 
 MIN_OPENING_CHARS = 20
 OPENING_LINE_RULE = (
-    "首句先抓住注意力。前三秒就让人听到一个意外动作、看得见的反差、选错的代价或具体好处，"
-    "后半句点出顾客为什么值得继续看，后面用实物兑现。国家或地区自然融进这一个长句，"
+    "首句先抓住注意力。前三秒就让顾客听到与自己选翡翠有关的反差、难得的选择或具体好处。"
+    "前半句先给最想听的消息，后半句把为什么值得听下去讲明白，后面用实物兑现。国家或地区自然融进这一个长句，"
     f"建议 24 到 36 个发声字，至少 {MIN_OPENING_CHARS} 字。一口气说完，不在前三秒断句。"
-    "人物称呼可作主语，连着动作和出人意料的具体要求往下讲。用一个有因果或反差的完整长句，"
+    "有人物就让她的需求影响选款。用一个有因果或反差的完整长句，"
     "不把称呼、笼统痛点、找人帮忙拼成几截，不靠逗号堆字数。"
-    "写完只听前半句，若还不知道发生了什么或为何想看，就把最有意思的动作提到前面。"
+    "只写出门、赶路、佩戴小麻烦或看货动作留不住人。去掉这些铺垫，直接讲选什么、为什么。"
     "可以直接讲结果，不必每条都问问题。"
     "提到几件事就要在全文逐件兑现。展厅开业可接顾客能挑到什么，不虚构日期、活动、价格。"
+)
+
+SHOWROOM_VALUE_GUIDE = (
+    "拾花集可用的品牌事实有大展厅、几万件翡翠现货、近千款可选、缅甸源头直营、价格划算。"
+    "选与本条顾客需求最有关的一项讲透，让人听懂能多挑什么、同样预算能怎么选，别逐项报数。"
+    "数量指整体货品，不推成某家门店或某个品类、圈口的数量。本批另有限定时以本批为准。"
+)
+
+PRIVATE_SHOW_GUIDE = (
+    "私享压场借鉴第077条的思路：先挑战一个常见的珠宝选择，再揭开翡翠的独特之处。不要照抄原话、价格或促销承诺。"
+    "开头让人想知道正式场合哪件珠宝更出彩，紧接着用私享展厅的现货对比、按预算帮挑或源头优势回答。"
+    "让当地习惯改变选款的理由。去掉国家名还能原封不动套用，就换个更具体的场合或需求。"
+    "删掉品牌和片尾后，听众仍应知道为什么值得来选。讲完只有穿戴技巧就重写。"
 )
 
 _STOP = re.compile(r"[。！？!?…；;\n\r]|(?<![0-9])\.(?![0-9])")
@@ -175,6 +194,54 @@ def first_sentence(text):
     text = text.strip()
     stop = _STOP.search(text)
     return text[:stop.end()].strip() if stop else text
+
+
+_PRIVATE_OCCASION = re.compile(
+    r"宴|酒会|舞会|庆典|婚礼|婚庆|结婚|典礼|颁奖|红毯|筹款|慈善|年会|商会|晚会|"
+    r"派对|聚会|见客户|商务|正式场合|重要场合|盛装|礼服|压场|私享|私展|gala|black.?tie", re.I
+)
+_PRIVATE_CHOICE = re.compile(
+    r"哪[个种款件只一颗样对]|选谁|挑谁|怎么[选挑]|[选挑]什么|值不值|预算|同价|划算|不必|不一定|谁说|非得|"
+    r"别[只急忙戴选]|更[衬适抢显亮有出]|抢眼|出彩|出挑|压[得住场]|辨识度|撞款|抢镜|"
+    r"比.{1,8}更|反而|却|都戴|为什么|凭什么|源头|[万千][件款]|一[桌排盘柜]|最[贵小亮大]|记住|被问|不靠"
+)
+_PRIVATE_PROOF = re.compile(
+    r"源头|直营|直供|少[了去掉].{0,5}加价|[万千][件款]|一[排盘柜].{0,6}(?:挑|选|比|试)|"
+    r"一对一|专人|按.{1,8}(?:挑|选|配)|并排|摆在一起|放在一起|摆开|排开|横比|对比|比一比|"
+    r"同(?:一|样的?|等)?(?:预算|价|圈口).{0,10}(?:选|挑|比|试)|现货.{0,10}(?:选|挑|比|试)|"
+    r"(?:选|挑|比|试).{0,10}现货|[两三几数多][款件只颗种].{0,8}(?:选|挑|比|试)"
+)
+_PRIVATE_FINISH = re.compile(r"满绿|阳绿|帝王绿|高冰|冰种|玻璃种|白冰|紫罗兰|飘花|墨翠|起光")
+_GENERIC_US_EVENT = re.compile(
+    r"^(?:在|去)?美国(?:的|参加|赴|赶|出席|去参加)?(?:一场)?(?:高端|高级|顶级)?(?:晚宴|宴会)[上时，,。]"
+)
+_GENERIC_ALBUM = re.compile(
+    r"留言[「『“\"]?(?:翡翠|图册|画册|加一|六六六|八八八)[」』”\"]?[，,]?"
+    r"(?:我|就)?(?:发|给|传|送|领|拿)(?:你|妳|您)?(?:最新)?[画图]册[。！!，,]?$"
+)
+
+
+def private_show_issues(copy: str, *, market: str, duration: int | None) -> list[str]:
+    """S10 only. Inspect the spoken pitch, not the title, cached hook, visual notes or slogan."""
+    if duration and duration < 12:
+        return []  # The shortest formats cannot fit a full pitch and invitation.
+    text = simplified_speech(copy).strip()
+    text = re.split(r"拾花集珠宝[，,]?拾花集里", text, maxsplit=1)[0].strip()
+    pitch = re.split(r"留言|评论区|底下打", text, maxsplit=1)[0]
+    opening = first_sentence(pitch)
+    body = pitch[len(opening):]
+    issues = []
+    if not _PRIVATE_CHOICE.search(opening) and len(set(_PRIVATE_FINISH.findall(opening))) < 2:
+        issues.append("S10 首句要让人想知道正式场合该选哪件翡翠。直接给选款反差或好处，去掉无关的动作。")
+    if market == "us" and _GENERIC_US_EVENT.search(opening):
+        issues.append("S10 美国开头只有地名和泛泛的宴会。写清当地场合带来什么选款需求，例如筹款晚宴上怎样戴得出彩。")
+    elif not _PRIVATE_OCCASION.search(pitch):
+        issues.append("S10 私享压场缺少具体场合。用当地正式社交或私享选款的需求解释为什么挑这件翡翠。")
+    if not _PRIVATE_PROOF.search(pitch) and len(set(_PRIVATE_FINISH.findall(body))) < 2:
+        issues.append("S10 还没说清为什么来拾花集挑。用实物对比、按预算帮挑或源头直营优势回答首句。")
+    if _GENERIC_ALBUM.search(_SPACING.sub("", text)):
+        issues.append("S10 画册要接住首句，讲明可以继续看哪些场合、预算或款式的实物。")
+    return issues
 
 
 TAIWAN_VOICE_RULE = (

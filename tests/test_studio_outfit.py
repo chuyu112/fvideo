@@ -5,7 +5,7 @@ import pytest
 from kernel.models import CapabilityRequest, CapabilityType
 from plugins.custom import libtv_cli
 from transports.cli_runner import CliSubprocessProvider
-from workflows.studio_outfit import bind_outfit, outfit_issues, plan_outfits
+from workflows.studio_outfit import outfit_instruction, outfit_issues, plan_outfits
 
 NAVY = "深墨蓝折纸领无袖收腰中长连衣裙"
 
@@ -22,14 +22,17 @@ def test_wardrobe_conflict(field, line):
     assert outfit_issues({"outfit_name": NAVY, field: line})
 
 
-def test_wardrobe_change_keeps_shots_and_respects_other_characters():
+def test_wardrobe_names_are_not_writer_instructions():
+    first = outfit_instruction({"outfit_name": "米色衬衫", "outfit_path": "a.png"})
+    second = outfit_instruction({"outfit_name": NAVY, "outfit_path": "b.png"})
+    assert first == second and "不写服装名称" in first
+    assert NAVY not in second and "米色衬衫" not in first
+    assert outfit_instruction({}) == ""
+
+
+def test_wardrobe_review_respects_other_characters():
     original = "顾客穿白衬衫。花花举起右腕，只有一只浅绿色手镯。"
-    old = bind_outfit(original, {"outfit_name": "米色衬衫"})
-    new = bind_outfit(old, {"outfit_name": NAVY})
-    assert new.endswith(original) and new.count(NAVY) == 1 and "米色" not in new
-    assert not outfit_issues({"outfit_name": NAVY, "copywriting": "配我这条深蓝连衣裙。", "video_prompt": new})
-    assert bind_outfit(new, {"outfit_name": NAVY}) == new
-    assert bind_outfit(new, {}) == original
+    assert not outfit_issues({"outfit_name": NAVY, "copywriting": "配我这条深蓝连衣裙。", "video_prompt": original})
 
 
 def test_selected_portrait_is_checkpointed_and_passed_to_codex(tmp_path: Path):

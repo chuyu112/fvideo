@@ -376,7 +376,7 @@ class NarrativeEngine:
                 if self.provider == "codex.local" and path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
                     input_files = [str(path)]
                     payload["image_inputs"] = input_files
-                    payload["prompt"] += "附图是本条花花定妆图，按图核对服装。"
+                    payload["prompt"] += "\n附图是花花。"
             if self.runtime_model:
                 payload["model"] = self.runtime_model
             if self.effort:
@@ -495,7 +495,9 @@ class NarrativeEngine:
                 candidate.update(merged)
                 if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
                     return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
-                issues = copy_issues(merged, profile, role_mode=role, max_duration=cap)
+                # The template is assigned by Studio, not supplied by the writer's JSON.
+                review = {**merged, "skeleton_id": skeleton["id"], "skeleton_snapshot": skeleton}
+                issues = copy_issues(review, profile, role_mode=role, max_duration=cap)
                 issues.extend(studio_outfit.outfit_issues({**merged, **{k: draft.get(k) for k in studio_outfit.FIELDS}}))
                 if skeleton.get("jadeReference"):
                     from workflows import jade_remix
@@ -615,7 +617,7 @@ class NarrativeEngine:
             saved_prompt = simplify_prompt_speech(normalize_storyboard(str(saved.get("video_prompt") or "")))
             if conflicts := studio_outfit.outfit_issues({**draft, "video_prompt": saved_prompt}):
                 raise NarrativeDraftError(conflicts[0])
-            saved["video_prompt"] = studio_outfit.bind_outfit(ensure_mandarin_voice(saved_prompt, profile), draft)
+            saved["video_prompt"] = ensure_mandarin_voice(saved_prompt, profile)
             return draft["storyboard"]
         skeleton = dict(draft["skeleton"])
         if draft.get("role_mode"):
@@ -707,7 +709,7 @@ class NarrativeEngine:
         )
         _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {
-            "video_prompt": studio_outfit.bind_outfit(sync_prompt_duration_spec(result["video_prompt"], item["duration"]), draft),
+            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
             "storyboard_timeline": calculate_stage2_timeline(item),
             "showcase_refs": showcase_refs,
             "opening_shot": opening_shot,

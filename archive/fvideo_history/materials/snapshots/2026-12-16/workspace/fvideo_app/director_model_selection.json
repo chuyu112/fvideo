@@ -1,0 +1,10 @@
+{
+  "badge": "Codex · gpt-6.3-astra (high)",
+  "model_id": "gpt-6.3-astra",
+  "model_name": "GPT-6.3-Astra (Codex)",
+  "panel": "right",
+  "provider": "codex",
+  "provider_name": "Codex",
+  "reasoning_effort": "high",
+  "role": "director"
+}

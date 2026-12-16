@@ -432,8 +432,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
             for v, item in enumerate(items, 1):
                 if not item.get("outfit_path"):
                     item.update(outfits.get(f"r{i}_v{v}", {}))
-                if item.get("video_prompt"):
-                    item["video_prompt"] = studio_outfit.bind_outfit(item["video_prompt"], item)
         ctx.state["drafted_regions"] = [
             {"region": rname, "items": items, "quality_notes": qnote}
             for rname, items, qnote in results
@@ -1107,7 +1105,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         job.update(status="failed", error="；".join(issues), detail="穿搭与文案或分镜不符")
                         await checkpoint()
                         return
-                    final_prompt = job["video_prompt"] = studio_outfit.bind_outfit(final_prompt, job)
                 if not has_cloud_ckpt and not replay:
                     if job.get("skeleton_id") or job.get("copy_review_pending"):
                         issues = ready_copy_issues(job)

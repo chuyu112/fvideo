@@ -606,7 +606,15 @@ def _mock_narrative(
         prompt = str(req.payload["prompt"])
         if prompt.startswith("第 1 步 选题与口播"):
             item = _copy({}, copy_calls)
-            if "极速快节奏版" in prompt:
+            if "批量内容模板：S10 ·" in prompt:
+                hook = "新加坡的慈善晚宴上，朋友递来两只翡翠手镯，哪只更出彩？"
+                item.update(
+                    hook=hook, guest_copy=hook,
+                    pivot_line="拾花集私享展厅，同预算并排比，满绿醒目，高冰清透。",
+                    spokesperson_copy="留言加一看晚宴款画册。拾花集珠宝，拾花集里，拾美好。",
+                )
+                item["copywriting"] = assets.combine_skeleton_copy(item)
+            elif "极速快节奏版" in prompt:
                 item.update(
                     guest_copy=item["hook"],
                     pivot_line="拾花集珠宝把同圈口的两只放在一起比。",
@@ -693,11 +701,11 @@ async def test_queue_shows_copy_before_prompt_and_keeps_the_same_card(tmp_path: 
         [finished] = (await client.get(url)).json()["batch"]["jobs"]
         assert finished["id"] == written["id"] and finished["title"] == written["title"]
         assert finished["outfit_name"] == written["outfit_name"] == name
-        assert name in finished["video_prompt"]
+        assert name not in finished["video_prompt"] and "【花花穿搭】" not in finished["video_prompt"]
         assert len(mock.calls) == 2
         for call in mock.calls:
             assert call.input_files == [str(portrait)] == call.payload["image_inputs"]
-            assert name in call.payload["prompt"]
+            assert name not in call.payload["prompt"]
         assert finished["status"] == "planned" and finished["video_prompt"]
         traces = await rt.store.get_traces(run_id)
         assert sum(event["event_type"] == "plan_progress" for event in traces) >= 2

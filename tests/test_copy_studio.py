@@ -60,6 +60,40 @@ def short_copy():
     return dict(_copy({}), guest_copy=g, pivot_line=p, spokesperson_copy=s, copywriting=g+p+s, hook=g, duration=15)
 
 
+@pytest.mark.parametrize("repair", [True, False])
+def test_private_show_checks_the_copy_before_spending_a_storyboard_call(desktop, repair):
+    client, _, provider = desktop
+    weak = (
+        "在美国赴晚宴，刚下车就得从领口里捞翡翠吊坠，多尴尬呀！",
+        "在展厅试戴，我把链子调短一点，让这颗满绿蛋面刚好落在锁骨下方。",
+        "留言「翡翠」，发你画册。拾花集珠宝，拾花集里，拾美好。",
+    )
+    good = (
+        "在美国参加慈善晚宴，翡翠要压得住场，非得挑大的吗？",
+        "拾花集私享展厅，同预算两颗蛋面并排比，小的那颗满绿更抢眼。",
+        "留言翡翠看晚宴款画册。拾花集珠宝，拾花集里，拾美好。",
+    )
+
+    def respond(instructions):
+        parts = good if repair and "修正意见" in instructions else weak
+        return dict(short_copy(), guest_copy=parts[0], pivot_line=parts[1], spokesperson_copy=parts[2],
+                    hook=parts[0], copywriting="".join(parts), title="美国晚宴怎么选翡翠")
+
+    provider.response_factory = writer(respond)
+    [(job, url)] = submit(client, regions=["美国"], duration=15, skeleton_pool=["S10"])
+    assert job["skeleton_id"] == "S10"
+    assert "修正意见：S10" in provider.calls[1].payload["prompt"]
+    assert [c.node_name.split("_")[0] for c in provider.calls] == ["copy", "copy"] + (["prompt"] if repair else [])
+    if repair:
+        assert job["status"] == "planned", job.get("error")
+        assert job["copywriting"] == "".join(good) and "捞翡翠" not in job["video_prompt"]
+        edited = client.post(url + "/regenerate-copy", json={"only_stage2": True, "copywriting": "".join(weak)})
+        assert edited.status_code == 422 and "S10" in edited.text and provider.call_count == 3
+    else:
+        assert job["status"] == "failed" and "S10" in job["error"]
+        assert not job.get("video_prompt")
+
+
 @pytest.mark.parametrize(("template", "street"), [("S15", True), ("S17", True), ("S18", False)])
 def test_place_led_opening_reaches_copy_and_shots(desktop, monkeypatch, template, street):
     from workflows.clean_script_engine import OPENING_SHOT_SKELETONS

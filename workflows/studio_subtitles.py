@@ -26,7 +26,7 @@ def _inputs(job: dict, state: dict) -> dict[str, Any]:
 
 def _key(values: dict) -> str:
     # Bump when the styled subtitle defaults change. Existing video sidecars stay untouched.
-    inputs = {"style": "lanting-tc-demibold-13-10", **values}
+    inputs = {"style": "lanting-tc-demibold-13-10-no-punctuation", **values}
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -73,7 +73,7 @@ def download_subtitles(job: dict, state: dict, options: dict | None = None) -> d
             return {"ok": True, "files": {k: v for k, v in draft["files"].items() if k != "bilingual.srt"}, "timing": "estimated"}
 
     def comparable(text: str) -> str:
-        return re.sub(r"\s+", "", Media.convert_chinese_script(text, "zh_hans"))
+        return re.sub(r"\s+", "", Media.subtitle_display_text(Media.convert_chinese_script(text, "zh_hans")))
 
     zh = options.pop("subtitle_text", None)
     en = options.pop("english_subtitle_text", None)

@@ -60,24 +60,9 @@ def writing_profile(profile: RegionProfile, job: dict) -> RegionProfile:
 
 
 def outfit_instruction(job: dict) -> str:
-    name = outfit_name(job)
-    if not name and not job.get("outfit_path"):
+    if not job.get("outfit_path") and not job.get("outfit_name"):
         return ""
-    return (
-        f"\n【本条已选服装】花花从首镜到尾镜只穿{('「' + name + '」') if name else '本条人物参考图中的服装'}。"
-        "先核对这套衣服。标题、口播、中英文、画面动作都要相符，不必刻意讲衣服。"
-        "没有衣袖就不写袖口或挽袖。不得借用案例或其他角色的服装。配角略写，不列备选服装。"
-        "镜头里主角只用这一套，避免在提示词中提到其他服装，即使是否定句。"
-    )
-
-
-def bind_outfit(prompt: str, job: dict) -> str:
-    """Replace only our own direction, never dialogue or user-authored shot content."""
-    prompt = _LOCK.sub("", prompt)
-    name = outfit_name(job)
-    if not name or not prompt.strip():
-        return prompt
-    return f"【花花穿搭】花花从首镜到尾镜始终穿{name}，颜色、领型、袖型和剪裁与人物参考图完全一致。\n{prompt}"
+    return "\n花花以已绑定的人物参考图为准，不写服装名称或描述。"
 
 
 def outfit_issues(job: dict[str, Any]) -> list[str]:

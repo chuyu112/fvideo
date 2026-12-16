@@ -1,0 +1,12 @@
+{
+  "badge": "anti-gravity · gemini-4-neon (high)",
+  "model_id": "agy:gemini-4-neon",
+  "model_name": "anti-gravity · Gemini 4 Neon（推荐）",
+  "not_the_director_model": true,
+  "panel": "left",
+  "provider": "agy",
+  "provider_name": "anti-gravity",
+  "reasoning_effort": "high",
+  "role": "copy_storyboard",
+  "this_file_is": "left_panel_copy_model_at_launch"
+}

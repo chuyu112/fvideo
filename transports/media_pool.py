@@ -8,6 +8,7 @@ import re
 import shutil
 import signal
 import struct
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -2864,7 +2865,9 @@ class MediaProcessPool:
             raise NonRetryableTransportError("字幕文案不能为空")
 
         # A line break from an edited SRT is a deliberate cue boundary.
-        raw_chunks = [c.strip() for c in re.split(r"[\r\n]+|(?<=[。！？?!，,；;])", cleaned) if c.strip()]
+        raw_chunks = [
+            c.strip() for c in re.split(r"[\r\n]+|(?<=[。！？?!，,；;])(?!(?<=\d,)\d)", cleaned) if c.strip()
+        ]
         chunks: list[str] = []
         for seg in raw_chunks:
             seg = seg.rstrip("，,；;")
@@ -3219,11 +3222,28 @@ class MediaProcessPool:
         return entries
 
     @staticmethod
+    def subtitle_display_text(text: str) -> str:
+        """Remove punctuation only after cue timing and translation. Keep numbers and English words intact."""
+        result = []
+        for index, char in enumerate(text):
+            if unicodedata.category(char).startswith("P") or char in "~～":
+                prev = text[index - 1] if index else " "
+                after = text[index + 1] if index + 1 < len(text) else " "
+                number = prev.isnumeric() and (char in "%％" or (after.isnumeric() and char in ".,:：/-–~～"))
+                word = prev.isascii() and prev.isalpha() and after.isascii() and after.isalpha()
+                if not number and not (word and char in "'’-"):
+                    if word:
+                        result.append(" ")
+                    continue
+            result.append(char)
+        return "\n".join(line.strip() for line in "".join(result).splitlines() if line.strip())
+
+    @staticmethod
     def _render_srt_entries(entries: list[dict[str, Any]], *, field: str = "zh") -> str:
         blocks: list[str] = []
         seq = 1
         for item in entries:
-            body = str(item.get(field) or "").strip()
+            body = MediaProcessPool.subtitle_display_text(str(item.get(field) or ""))
             if not body:
                 continue
             t0 = MediaProcessPool._format_srt_time(float(item["start_sec"]))
@@ -3499,8 +3519,7 @@ class MediaProcessPool:
                 ("zh", "Default", zh_position, "（", "）"),
                 ("en", "Secondary", en_position, "(", ")"),
             ):
-                if item.get(field):
-                    body = str(item[field])
+                if body := MediaProcessPool.subtitle_display_text(str(item.get(field) or "")):
                     safe = body.replace("\\", "\\\\").replace("{", left).replace("}", right)
                     safe = r"\N".join(safe.splitlines())
                     lines.append(f"Dialogue: 0,{t0_s},{t1_s},{style},,0,0,0,,{pos}{safe}\n")
@@ -3559,9 +3578,14 @@ class MediaProcessPool:
         saved_srt: str = "",
     ) -> tuple[list[tuple[float, float, str]] | None, str]:
         saved = self._read_srt_segments(saved_srt) if saved_srt else []
+
+        def comparable(value: str) -> str:
+            display = self.subtitle_display_text(self.convert_chinese_script(value, zh_script))
+            return "".join(display.split())
+
         if (saved and saved[-1][1] <= dur + 0.01
                 and all(b <= c for (_, b, _), (c, _, _) in zip(saved, saved[1:]))
-                and "".join(text.split()) == "".join("".join(s.split()) for _, _, s in saved)):
+                and comparable(text) == "".join(comparable(s) for _, _, s in saved)):
             return ([(a, b, self.convert_chinese_script(s, zh_script)) for a, b, s in saved], "saved")
         if not align_with_asr or not has_audio:
             return (None, "proportional")

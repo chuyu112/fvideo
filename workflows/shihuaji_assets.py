@@ -25,12 +25,16 @@ from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_la
 from showroom_copy.wording import (
     BANGLE_DEMO,
     OPENING_LINE_RULE,
+    PRIVATE_SHOW_GUIDE,
+    SHOWROOM_VALUE_GUIDE,
     SHOWROOM_WORDING,
     SPEECH_SCRIPT,
     STOREFRONT_SPACE,
+    STORYBOARD_GUIDELINES,
     draft_wording_issue,
     first_sentence,
     opening_issue,
+    private_show_issues,
     role_issue,
     simplified_speech,
     simplify_prompt_speech,
@@ -108,12 +112,16 @@ class RegionProfile:
     def showroom_area(self) -> str:
         return self.showroom_area_text
 
-    def localization_block(self) -> str:
+    def localization_block(self, *, include_wardrobe: bool = True) -> str:
         """Render the region-driven 6-pillar localization contract (copy -> prompt -> video)."""
+        wardrobe = (
+            f"- 地区气候与服饰穿搭：{self.wardrobe_guide or '贴合当地气候季节与高端珠宝客群审美的轻奢、低调贵气、务实稳重穿搭（轻薄高档面料、剪裁挺括，严禁宽松棉麻睡衣感与拖鞋；绑定@图片1主讲人时遵循原貌，同框客人/顾问须严格贴合本规范）'}\n"
+            if include_wardrobe else ""
+        )
         return (
             f"- 对白与旁白语言：{self.dialogue_language or self.tone_guide}\n"
             f"- 地区人物发型审美：{self.hairstyle_guide or '自然清爽、贴合当地日常审美的发型（绑定@图片1主讲人时严格保持参考图原貌，此规范作用于同框客人/路人/氛围群像）'}\n"
-            f"- 地区气候与服饰穿搭：{self.wardrobe_guide or '贴合当地气候季节与高端珠宝客群审美的轻奢、低调贵气、务实稳重穿搭（轻薄高档面料、剪裁挺括，严禁宽松棉麻睡衣感与拖鞋；绑定@图片1主讲人时遵循原貌，同框客人/顾问须严格贴合本规范）'}\n"
+            f"{wardrobe}"
             f"- 城市标志性地标：{self.landmarks or self.name}\n"
             f"- 微观街景与高频生活场景：{self.street_and_scenes or self.local_cues}"
         )
@@ -1508,6 +1516,9 @@ def copy_issues(
         issues.append(issue)
     if max_duration is None and isinstance(item.get("duration"), int):
         max_duration = item["duration"]
+    snapshot = item.get("skeleton_snapshot") or {}
+    if (item.get("skeleton_id") or snapshot.get("id")) == "S10" and not snapshot.get("jadeReference"):
+        issues.extend(private_show_issues(copy, market=profile.id, duration=max_duration))
     if max_duration is not None:
         # The one-second end hold is silent. Allow two additional syllables for rounding.
         capacity = (max_duration - 1) * 6 + 2
@@ -1837,13 +1848,14 @@ def build_shihuaji_director_prompt(
 - {SHOWROOM_WORDING}
 - 品牌与供货来源：{SHIHUAJI_BRAND_ORIGIN}
 - 创作总心法：**写文案要带脑子，懂常识，懂人性，不浮夸！** 叙事结构必须多元化随机（绝不是每条都写成“访客去逛展厅”），说人话、讲真细节、让人听着舒服放心。
-- 主角人设：**花花**，大陆专业做翡翠二十年的珠宝团队真诚分享者（说话大方舒服、绝不刻意硬装台湾人或新加坡人、不堆砌夸张口癖）；来客在玻璃柜台外侧自然逛展，主理人推荐时展示实拍货盘；绝不写死花花具体衣服款式（统一写「完全遵循 @图片1 原貌，不做服装或饰品改动」）。
+- 主角人设：**花花**，大陆专业做翡翠二十年的珠宝团队真诚分享者（说话大方舒服、绝不刻意硬装台湾人或新加坡人、不堆砌夸张口癖）；来客在玻璃柜台外侧自然逛展，主理人推荐时展示实拍货盘。
+{STORYBOARD_GUIDELINES}
 - {_HUAHUA_SPEAKER_LOCK} 配角的提问与反应由花花转述。
 {ref_section}
 
 ================ 二、目标地区【{profile.name}】全域本土化契约（⚠️地区决定文案、决定提示词、决定生成视频内容！） ================
 - 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
-{profile.localization_block()}
+{profile.localization_block(include_wardrobe=False)}
 {copy_language_rule(profile.id)}
 - 货币与预算锚点：{profile.currency}
 - 展厅规模与常识原则：本地区用「{profile.area_unit}」。{profile.showroom_scale_note or f"展厅面积只有一个事实：展厅{SHIHUAJI_SHOWROOM_AREA}。"} 仅当「来客/顾客到店逛展」视角确需体现空间感时才偶尔提及（同批最多一条，绝不条条硬报）；**绝对禁止「面积超过XXXX的展厅/拾花集」「去超过XXXX的展厅」这类前置定语腔（太假！）**，提面积必须拆成自然短句（{_area_speech_example(profile)}）；主理人直接推荐时聚焦翡翠和品牌。
@@ -2859,6 +2871,9 @@ def build_narrative_topic_prompt(
         from workflows import jade_remix
         ref = jade_remix.checked(skeleton)
         mode_hint = ("主理人花花" if skeleton.get("role_mode") == "host" else "访客花花") + "。" + jade_remix.instruction(ref)
+    elif skeleton.get("id") == "S10":
+        from workflows.region_agents import get_region_agent
+        mode_hint += f"\n{PRIVATE_SHOW_GUIDE}\n{SHOWROOM_VALUE_GUIDE}\n{get_region_agent(profile.id).copy_rules()}"
     prompt = f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
 市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
 本地线索：{profile.local_cues}｜语气：{profile.tone_guide}
@@ -3183,7 +3198,7 @@ def build_stage1_copywriter_prompt(
         structure = (
             "全篇只写一句完整短句，其中自然提一次拾花集，按短语拆成三段。"
             if target_hi < 7 else
-            "从模板提取一个看点，首句交代地区和选择，中段讲一个细节，收尾简短。"
+            "从模板提取一个选购理由，首句给反差或好处，中段拿实物或展厅优势回答，收尾接住这个选择。"
         )
         word_target = f"{lo_chars}–{hi_chars}" if lo_chars < hi_chars else str(hi_chars)
         duration_rule = f"【{target_hi} 秒极速快节奏版】{length}，含品牌共约 {word_target} 字。{structure}"
