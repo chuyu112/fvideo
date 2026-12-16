@@ -20,6 +20,7 @@ from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
 from showroom_copy.wording import (
     BANGLE_COPY_GUIDE,
     BANGLE_DEMO,
+    CERTIFICATE_REF,
     OPENING_LINE_RULE,
     PRIVATE_SHOW_GUIDE,
     SHOWROOM_VALUE_GUIDE,
@@ -29,7 +30,14 @@ from showroom_copy.wording import (
     STORYBOARD_GUIDELINES,
     TAIWAN_VOICE_RULE,
     simplified_speech,
+    visual_guidance,
     wording_issue,
+)
+from workflows.product_showcase_library import (
+    has_certificate_reference,
+    load_showcase_prompt_library,
+    matches_high_ice_bangle,
+    needs_high_ice_bangle,
 )
 
 DEFAULT_HOST_SHARE_TENTHS = 5
@@ -513,7 +521,7 @@ OPENING_SHOT_SKELETONS: tuple[dict[str, str], ...] = (
     {
         "id": "showroom_crowd",
         "name": "展厅热闹人气·花花在人群中",
-        "guide": "开场 0–3 秒先带出展厅挑货人气，再切花花单人近景开口。顾客安静选货。",
+        "guide": "开场 0–3 秒先带出展厅挑货人气，再切花花单人近景开口。华人顾客安静选货，华人销售递盘。",
     },
     {
         "id": "storefront_direct",
@@ -583,7 +591,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "browsing_customers",
         "name": "挑货顾客群像",
         "copy_hint": "顺口带出展厅里不少本地爱翠顾客在展柜前挑货选款的热闹人气与口碑氛围。",
-        "visual_guide": "大厅里多位体面优雅的本地素人顾客在展柜前认真挑翡翠（群像全程静音不出声），营造真实人气。",
+        "visual_guide": "大厅里多位体面优雅的华人顾客在展柜前认真挑翡翠（群像全程静音不出声），营造真实人气。",
     },
     {
         "id": "bulk_trays",
@@ -595,13 +603,13 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "hero_piece_closeup",
         "name": "单独大货特写",
         "copy_hint": "重点夸一两件单拎出来细看的高冰、满绿或精品大货，呈现压得住场子的顶级成色。",
-        "visual_guide": "单独大货精品特写：近景慢移展示单件高冰或满绿大货的通透起光与厚实工艺（静止摆放不自转不发光）。",
+        "visual_guide": "单件近景慢移，展示定稿所说的同一件翡翠，拍清厚度与透光层次（静止摆放不自转不发光）。",
     },
     {
         "id": "sales_advisor",
         "name": "服务销售顾问",
         "copy_hint": "自然提到展厅销售顾问一对一耐心拿货盘、按手围和预算帮忙挑选的贴心服务。",
-        "visual_guide": "柜台手部特写：顾问稳托黑绒托盘轻放在花花面前，用手势指给花花看，顾问下半张脸始终在画外。",
+        "visual_guide": "柜台手部特写：华人顾问稳托黑绒托盘轻放在花花面前，用手势指给花花看，顾问下半张脸始终在画外。",
     },
     {
         "id": "tea_table",
@@ -625,7 +633,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "appraiser_eval",
         "name": "鉴定师鉴定评估",
         "copy_hint": "自然带出展厅有专业鉴定师现场看货鉴定评估，每件配权威鉴定证书，一物一证安心踏实。",
-        "visual_guide": "展厅专业鉴定师在工作台用放大镜安静看货评估、并呈现一物一证权威鉴定证书细节（鉴定师全程闭嘴不出声；证书上印的实物照必须与台面上的这件翡翠完全同一件，器型、底色与颜色分布完全一致，严禁货证不符，小字自然虚化）。",
+        "visual_guide": "工作台面只放检视垫和刚才试戴的同一件翡翠。鉴定师用放大镜观察，近拍手部和实物，配角嘴部在画外。",
     },
     {
         "id": "inlay_master_custom",
@@ -714,19 +722,19 @@ SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
         "id": "tray_and_window_light",
         "name": "展柜挑货，自然光下看底子和通透",
         "copy_hint": "画面重点围绕展柜满盘挑翡翠、自然光下看底子和通透、大厅选货氛围，无需提喝茶。",
-        "guide": "重点穿插展柜满盘挑翡翠、自然光下看底子和通透、大厅本地素人选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
+        "guide": "重点穿插展柜满盘挑翡翠、自然光下看底子和通透、大厅华人顾客选货等活人画面；本条不要安排倒茶、端茶或喝茶动作。",
     },
     {
         "id": "tryon_and_cert",
-        "name": "上手试戴与证书细节",
+        "name": "上手试戴与实物查验",
         "copy_hint": "画面重点围绕当面上手试戴手镯/吊坠、看显白效果与一物一证安心体验，无需提喝茶。",
-        "guide": "重点穿插花花或当地素人近景上手试戴手镯/吊坠、自然光下看佩戴效果与核对鉴定证书细节（拍到证书时须写明证书实物照与当前翡翠完全同一件、器型颜色分布完全一致）；本条不要安排倒茶、端茶或喝茶动作。",
+        "guide": "先拍试戴效果，再轻转同一件翡翠看底色与飘花。特写保留完整轮廓，台面只见检视垫和实物。本条不安排茶席。",
     },
     {
         "id": "advisor_and_catalog",
         "name": "顾问静音展托盘与翻图册",
         "copy_hint": "画面重点围绕展厅顾问一对一耐心展示现货、对比水头与翻看高清翡翠图册，无需提喝茶。",
-        "guide": "重点穿插销售/顾问（全程闭嘴不出声）稳托黑绒托盘展示翡翠、花花自然对比选款及翻看实体翡翠图册；本条不要安排倒茶、端茶或喝茶动作。",
+        "guide": "重点穿插华人销售顾问（全程闭嘴不出声）稳托黑绒托盘展示翡翠、花花自然对比选款，侧后方拍翻页，图册内页只见无字翡翠大图；本条不要安排倒茶、端茶或喝茶动作。",
     },
     {
         "id": "tea_lounge_brief",
@@ -853,15 +861,27 @@ def select_showcase_ref_images_200(
     *,
     copywriting: str = "",
     title: str = "",
+    focus_category: str = "",
     seed: int = 0,
     ref_dir: Path | None = None,
 ) -> list[dict[str, str]]:
-    """Pick 2–3 real PNG reference images from the 200-image library, preferring copy-matched jade types."""
-    items = load_showcase_reference_200(ref_dir)
+    """Pick up to three compatible images. Do not pad a high-ice bangle request with arbitrary jade."""
+    text = f"{title} {copywriting} {focus_category}"
+    high_ice_bangle = needs_high_ice_bangle(text)
+    # Titles alone miss e.g. a certificate on the table behind the bracelet.
+    notes = load_showcase_prompt_library((ref_dir or _REF200_DIR) / "storyboard_prompts.json")
+    by_id = {row["id"]: row for row in notes["prompts"] if isinstance(row, dict) and row.get("id")}
+    items = []
+    for row in load_showcase_reference_200(ref_dir):
+        details = {**by_id.get(row["id"], {}), **row}
+        if has_certificate_reference(details):
+            continue
+        if high_ice_bangle and not matches_high_ice_bangle(details, text):
+            continue
+        items.append(row)
     if not items:
         return []
     target = max(1, min(3, int(count)))
-    text = f"{title} {copywriting}"
     matched_tokens: list[str] = []
     for key, kws in _CATEGORY_KEYWORDS:
         if any(k in text for k in kws):
@@ -1163,7 +1183,7 @@ def build_clean_stage2_prompt(
     for offset, sref in enumerate(showcase_refs):
         tag = f"@图片{start_idx + offset}"
         label = sref.get("title") or sref.get("id") or "翡翠"
-        if _retired_example(label):
+        if _retired_example(label) or CERTIFICATE_REF.search(label):
             label = "翡翠"
         ref_parts.append(f"{tag}=货品参考图「{label}」")
         showcase_tags.append(f"{tag}（{label}）")
@@ -1180,8 +1200,8 @@ def build_clean_stage2_prompt(
     pendant_guide = (
         "\n- 吊坠/挂件试戴防穿帮（极其重要）：@图片1 花花原有颈间绿蛋面项链严禁抢镜或替换本片主角货品！"
         "必须在 setup 明确写死本片唯一主角吊坠的【具体器型 + 具体底色/色带 + 扣头/镶嵌样式】"
-        "（例如「白冰素扣笑佛吊坠」或「白底飘阳绿佛公吊坠」），从托盘拿起、贴肤/颈间试戴、自然光特写到鉴定证书同框，"
-        "每一镜都必须写明并保持这同一件吊坠的器型与配色不变，严禁盘里拿白冰佛公、戴上脖子变回绿蛋面、证书旁又变成飘绿佛公。"
+        "（例如「白冰素扣笑佛吊坠」或「白底飘阳绿佛公吊坠」），从托盘拿起、贴肤/颈间试戴到自然光特写，"
+        "保持同一件吊坠的器型与配色不变，严禁盘里拿白冰佛公、戴上脖子变回绿蛋面。"
         if pendant else ""
     )
 
@@ -1197,7 +1217,7 @@ def build_clean_stage2_prompt(
     if opening_id == "showroom_crowd":
         opening_line = (
             f"开场画面骨架【{opening_name}】：首帧机位已在{lobby_tag}展厅内部，背景只见室内。"
-            "0–3 秒拍大厅本地素人买家在展柜前安静挑翡翠，切 @图片1 花花单人近景开口。"
+            "0–3 秒拍大厅华人买家在展柜前挑翡翠，华人销售安静递盘，切 @图片1 花花单人近景开口。"
         )
     elif opening_id == "storefront_direct":
         facade = (
@@ -1240,11 +1260,13 @@ def build_clean_stage2_prompt(
             f"高端 TVC 电影级视觉：在{lobby_tag}静谧高级的展厅自然光影空间内，用舒缓慢推镜头、浅景深微距光晕与优雅留白构图展现翡翠与 @图片1 花花气质，全程克制高级不嘈杂。"
         )
     elif is_host:
-        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝及展厅（{lobby_tag}），穿插顾客静默挑货、服务员用托盘和手势展示翡翠、花花单人迎镜介绍。"
+        scene_guide = f"主理人花花视角：花花介绍拾花集珠宝及展厅（{lobby_tag}），穿插华人顾客静默挑货、华人服务员用托盘和手势展示翡翠、花花单人迎镜介绍。"
     else:
-        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、销售给花花展示翡翠、大厅素人选货等活人画面。"
+        scene_guide = f"访客花花视角：花花作为访客逛展厅（{lobby_tag}），也可介绍展厅；自然穿插花花亲自挑翡翠、花花欣赏翡翠、华人销售给花花展示翡翠、大厅华人顾客选货等活人画面。"
 
-    interaction_line = f"展厅互动重心【{_template_guidance(beat_name)}】：{_template_guidance(beat_guide)}"
+    if CERTIFICATE_REF.search(beat_name):
+        beat_name = "试戴与实物查验"
+    interaction_line = f"展厅互动重心【{_template_guidance(beat_name)}】：{visual_guidance(_template_guidance(beat_guide))}"
     active_elements = (
         [dict(el) for el in showroom_elements if isinstance(el, dict) and el.get("name")]
         if isinstance(showroom_elements, list) and showroom_elements
@@ -1255,9 +1277,12 @@ def build_clean_stage2_prompt(
         )
     )
     active_elements = [el for el in active_elements if not _retired_example(el)]
+    for el in active_elements:
+        if CERTIFICATE_REF.search(el["name"]):
+            el["name"] = "实物查验"
     if active_elements:
         el_summary = "；".join(
-            f"【{el['name']}】{el.get('visual_guide') or el.get('copy_hint') or ''}"
+            f"【{el['name']}】{visual_guidance(el.get('visual_guide') or el.get('copy_hint') or '')}"
             for el in active_elements
         )
         has_tea_el = any(el.get("id") == "tea_table" for el in active_elements) or ("茶" in copy_text)
@@ -1278,12 +1303,13 @@ def build_clean_stage2_prompt(
             # Never ask for a second, incompatible scene at the same opening time.
             shots = shots[1:]
         if shots:
-            formula = " → ".join(_template_guidance(shot) for shot in shots)
+            formula = " → ".join(visual_guidance(_template_guidance(shot)) for shot in shots)
             name = _template_guidance(sk_meta.get("name") or "")
             scope = "切入室内后，" if opening_id == "storefront_direct" else ""
             template_visual_lines.append(f"- {scope}模板配套镜头公式（{sk_meta.get('id', '')}·{name}）：{formula}")
     if visual_bp.get("productFocus"):
-        template_visual_lines.append(f"- 模板货品展示重点：{_template_guidance(visual_bp['productFocus'])}")
+        focus = visual_guidance(_template_guidance(visual_bp["productFocus"]))
+        template_visual_lines.append(f"- 模板货品展示重点：{focus}")
     template_visual_block = ("\n" + "\n".join(template_visual_lines)) if template_visual_lines else ""
     if sk_meta.get("jadeReference"):
         from workflows import jade_remix
@@ -1291,7 +1317,7 @@ def build_clean_stage2_prompt(
         if {"hook", "pace"}.intersection(ref["axes"]):
             guide = _REFERENCE_OPENING + _LOCAL_SCENE if duration > 8 else "前3秒用与首句相符的实物和动作引出问题。"
             opening_line = f"参考 {ref['id']} 的开场，@图片1 花花为唯一主讲。{guide}"
-        interaction_line = "让顾客或花花用一次可拍的选货动作兑现开头的问题，保持物件、光线和手部连续。"
+        interaction_line = "让华人顾客或花花用一次可拍的选货动作兑现开头的问题，保持物件、光线和手部连续。"
         template_visual_block = "\n" + jade_remix.instruction(ref, visual=True)
     if duration < 7:
         opening_line = f"前 {duration - 1} 秒只用一个清楚的选款动作承接整句口播，留最后一秒无台词定格。"
@@ -1304,6 +1330,11 @@ def build_clean_stage2_prompt(
         if showcase_tags
         else f"货品与展厅（{lobby_tag}）可以同时出现，全片保持统一的真实自然滤镜与纪实美术风格。"
     )
+    if needs_high_ice_bangle(subject):
+        showcase_guide += (
+            "本条讲高冰手镯。货盘和其他款只作环境参考，讲到这只时近拍同一只镯子的完整镯圈和透光层次，"
+            "不从满盘或多只手镯的画面推断种水。没有对应的实物素材时，不把其他款当作该件现货展示。"
+        )
 
     region_rules = load_region_agent_profile(profile.id, section="visual").strip()
     region_rules = "\n".join(line for line in region_rules.splitlines() if "妆造穿搭**" not in line)
@@ -1358,8 +1389,8 @@ def build_clean_stage2_prompt(
 1. 满屏无黑边、无字幕、无水印；
 2. 单手腕只戴唯一一只手镯，不和手表叠戴。{wrist_guide}{pendant_guide}
 3. 翡翠静止摆放，不自转、不发光；描写翡翠质感与飘花时严禁使用「纹理 / 纹路 / 内部纹理 / 丝状 / 丝络 / 脉络 / 纹裂 / 裂纹 / 石纹」等字眼（极易让视频模型生成满身纹裂），改用「水头清透、玉质纯净细腻、底子干净匀净、表面光洁如镜、色韵如云雾柔和晕开」；
-4. 唯一主角翡翠跨镜头强一致：必须在 setup 明确锁定本片唯一主角翡翠的外貌规格（具体器型如佛公/手镯/平安扣/蛋面 + 具体底色与飘色分布 + 镶嵌扣头），并在「盘中拿起 → 颈间/腕间试戴 → 自然光特写 → 鉴定证书同框 → 镶嵌微调 → 尾镜展示」所有相关镜头中严格复述同一件货品，绝不中途变器型、变色系或退回 @图片1 原有绿蛋面项链；
-5. 一物一证强一致：凡镜头中出现鉴定证书与翡翠实物同框，必须在画面描述中强制锁定「证书上印的实物照片与台面/手中的这件主角翡翠完全是同一件（器型、白底/绿色占比与色带分布完全一致，且与前镜试戴/拿起的是同一件）」，证书文字自然柔焦虚化，严禁货证不符或前后换货；
+4. 在 setup 锁定主角翡翠的器型、底色、飘花分布和镶嵌。拿起、试戴、鉴定和收尾都保持同一件。手镯保留大圈口和条宽比例，白底局部飘绿不能变成通体满绿；
+5. 模板或参考片中的证面特写改为同一件实物的检视镜头。画面描述只写要拍的实物与动作，不把禁令或后期说明抄进分镜；
 6. 末尾留 1 秒微笑定格（无台词）。
 
 {duration_header}

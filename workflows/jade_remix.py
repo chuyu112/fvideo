@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any
 
-from showroom_copy.wording import wording_issue
+from showroom_copy.wording import visual_guidance, wording_issue
 
 INTENTS = {"评论": "category", "询价": "quote", "到店": "location"}
 ACTIONS = {
@@ -73,6 +73,9 @@ def instruction(ref: dict[str, Any], *, visual: bool = False) -> str:
         selected["转化引导"] = str(ref["conversion"])[:200]
     # Filter retired directions only in the writing prompt, never in the reference archive.
     for key, value in selected.items():
+        if visual:
+            value = visual_guidance(value)
+            selected[key] = value
         if wording_issue(value):
             selected[key] = "，".join(part for part in value.split("，") if not wording_issue(part))
     purpose = "用动作和构图表现所选维度，严格匹配定稿台词，不能另写口令。" if visual else (

@@ -635,8 +635,9 @@ class NarrativeEngine:
         else:
             showcase_refs = select_showcase_ref_images_200(
                 count=2 if seed % 2 == 0 else 3,
-                copywriting=str(item.get("copywriting") or ""),
+                copywriting=str(item.get("copywriting") or combine_skeleton_copy(item)),
                 title=str(item.get("title") or ""),
+                focus_category=str(item.get("focus_category") or ""),
                 seed=seed,
             )
         opening_shot = (

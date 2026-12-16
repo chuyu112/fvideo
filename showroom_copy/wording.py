@@ -61,11 +61,57 @@ BANGLE_DEMO = (
     "连续镜头保持同一只镯子、同一侧手腕。顾客试戴仍拍顾客的手，由花花画外音讲述。"
 )
 
+SHOWROOM_CAST = (
+    "所有地区的翡翠买家和卖家都设定为华人。柜前挑货、试戴、陪选的顾客及背景看货人群都是华人，"
+    "递盘、介绍、接待的销售和顾问也都是华人。人物初次出场时在画面里写清角色，如华人顾客、华人销售。"
+    "当地特色通过街景、建筑和展厅环境表现，街头路人和店内交易角色分开安排。"
+)
+
 # Instructions for the storyboard writer only. Never append these to a finished video prompt.
 STORYBOARD_GUIDELINES = (
     "- 花花的穿搭由任务绑定的人物参考图确定。全片设定和逐镜画面都不写服装名称、款式、颜色或材质，也不编排依赖特定衣物的动作。\n"
-    "- 门头只拍室外，展厅只拍室内。两处都出现时，分别编号、分镜拍摄。每镜只引用本镜的场景图，切镜指令写在新镜开头。"
+    "- 门头只拍室外，展厅只拍室内。两处都出现时，分别编号、分镜拍摄。每镜只引用本镜的场景图，切镜指令写在新镜开头。\n"
+    f"- {SHOWROOM_CAST}\n"
+    "- 口播明确介绍某件为高冰时，同步拍该件近景。用柔和侧光和正常曝光交代厚处的透光层次，"
+    "手镯让内外弧和镯身厚处同时清晰，轻转后仍能看清底子。表面亮斑、绿色浓淡都不能代替通透感。"
+    "不靠过曝、磨皮、光晕或自发光夸大种水，不凭模板或图库标题给实物定级。\n"
+    "- 口播提到一物一证时照读原话，画面只拍鉴定师检查同一件翡翠或展示实物细节。"
+    "生成镜头不拍证书正面，不生成证书照片、编号、印章或鉴定结论。证面仅限后期插入已核对的同件实拍素材。\n"
+    "- 领画册是口播内容。需要画册时，从侧后方拍翻页，内页只有满版翡翠照片，合上时只露纯色无字封底。"
+    "画册、礼盒和手提袋不生成品牌字、标题、英文或小字。门头和展厅已有的招牌按绑定的场景图保留。"
 )
+
+# Old saved templates and reference notes may still ask for a document close-up.
+# Use this only on visual suggestions, never on dialogue or saved job text.
+CERTIFICATE_REF = re.compile(r"[证證][书書]|(?<!保)[证證]面|[鉴鑑鑒]定[卡书書]|[检檢][测測][报報]告|[凭憑][证證]|一物一[证證]")
+PRODUCT_INSPECTION = "近拍同一件翡翠的正反面，清楚交代器型、底色和色带分布"
+_CATALOGUE = re.compile(r"[画畫图圖][册冊]|[册冊]子")
+_PRINTED_COVER = re.compile(r"封面|品牌字|[书書]名|印[着著有]|拾花集|[题題]字")
+_VISUAL_CUE = re.compile(
+    r"([ \t]*(?:\d+(?:\.\d+)?\s*[–—~至-]\s*\d+(?:\.\d+)?[ \t]*(?:s|秒)[ \t]*)?)([^→\n；;]+)"
+)
+
+
+def visual_guidance(direction: str) -> str:
+    """Adapt only the affected cues in a saved visual blueprint, never the dialogue."""
+    direction = re.sub(
+        r"(?:本地|[当當]地)(?:素人)?(?=买家|買家|卖家|賣家|顾客|顧客|客人|销售|銷售|顾问|顧問|导购|導購)",
+        "华人", direction,
+    )
+    direction = direction.replace("本地素人挑货", "华人顾客挑货").replace("本地素人选货", "华人顾客选货")
+
+    def replace_cue(match: re.Match[str]) -> str:
+        timing, cue = match.groups()
+        if CERTIFICATE_REF.search(cue):
+            action = PRODUCT_INSPECTION
+        elif _CATALOGUE.search(cue) and _PRINTED_COVER.search(cue):
+            action = "侧后方拍花花翻过一页画册，只露无字的满版翡翠照片"
+        else:
+            return match[0]
+        return timing + action
+
+    return _VISUAL_CUE.sub(replace_cue, direction)
+
 
 STOREFRONT_SPACE = (
     "门头外景只取建筑外立面、招牌和门前通道，玻璃弱反光，门内虚化。"

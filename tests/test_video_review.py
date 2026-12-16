@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -71,6 +72,14 @@ async def test_review_generated_video_checks_visual_audio_and_subtitles(tmp_path
     assert "繁体中文" in prompt
     assert "台灣姐姐逛完信義商圈挑翡翠手鐲" in prompt
     assert "网状纹裂" in prompt and "货证不符" in prompt
+    assert "同帧实物和前后镜" in prompt and "右侧辅助轮廓" in prompt
+    assert "中心孔与外径的比例" in prompt and "大孔手镯对小孔圆片" in prompt
+    assert "白底局部飘绿手镯对通体满绿手镯" in prompt
+    assert "证面未入镜不判货证问题" in prompt and "不推断一致或不符" in prompt
+    assert "约略时间" in prompt and "【货证不符】" in prompt
+    assert "「拾花集珠宝」或「拾花集珠寶」" in prompt and "「拾花集宝」漏了「珠」" in prompt
+    assert "【品牌字错误】" in prompt and "看不清时不得猜字" in prompt
+    assert "高冰" in prompt and "镯身厚处的透光层次" in prompt and "不凭抽帧鉴定实物等级" in prompt
 
     reg = tmp_path / "registry.yaml"
     reg.write_text(
@@ -145,6 +154,47 @@ async def test_review_generated_video_checks_visual_audio_and_subtitles(tmp_path
     assert str(outfit) in mock.requests[0].input_files
 
 
+@pytest.mark.parametrize(("visual", "blocking", "expected"), [
+    ("", "【货证不符】约 00:05 腕上白底局部飘绿，证书主照通体满绿", "fail"),
+    ("【货证不符】约 00:08 实物大孔手镯，证书主照是小孔圆片", "", "fail"),
+    ("【证面待核】约 00:07 证书主照模糊，无法确定是否货证不符", "", "warn"),
+    ("证书背面朝向镜头，没有看到证面", "", "pass"),
+    ("【品牌字错误】约 00:13 画册封面为拾花集宝，缺珠字", "", "fail"),
+    ("", "【品牌字错误】约 00:13 画册标题下有明显乱码", "fail"),
+    ("门头是拾花集珠寶，画册封底无字，未见品牌字错误", "", "pass"),
+    ("【种水画面不符】约 00:09 口播说高冰，连续近景中镯身发白，仅表面反光", "", "fail"),
+    ("【种水待核】约 00:08 仅见远景，无法判断通透感", "", "warn"),
+])
+@pytest.mark.asyncio
+async def test_prop_review_checks_override_conflicting_high_score(
+    tmp_path: Path, monkeypatch, visual: str, blocking: str, expected: str,
+) -> None:
+    async def evidence(*args):
+        return [], "本地模拟抽帧"
+
+    monkeypatch.setattr("workflows.video_review._review_evidence", evidence)
+    video = tmp_path / "demo.mp4"
+    video.write_bytes(b"mock")
+    executor = AsyncMock(spec=GuardedExecutor)
+    executor.execute.return_value = CapabilityResult(status="completed", provider="codex.local", data={
+        "verdict": "pass", "overall_score": 96, "recommended_action": "accept",
+        "summary": "可投放", "blocking_issues": [blocking] if blocking else [],
+        "visual_issues": [visual] if visual else [],
+    })
+
+    report = await review_generated_video(executor, run_id="test", job={}, video_path=str(video))
+    executor.execute.assert_awaited_once()
+    assert report["verdict"] == expected
+    if expected == "fail":
+        assert report["blocking_issues"] == [blocking or visual]
+        assert report["summary"] == (blocking or visual)
+        assert report["recommended_action"] != "accept"
+    else:
+        assert not report["blocking_issues"]
+    if expected == "warn":
+        assert report["summary"] == visual and report["recommended_action"] == "minor_edit"
+
+
 def test_auto_video_review_defaults_to_manual_and_checks_cross_shot_jade_consistency() -> None:
     from server.studio_settings import default_studio_settings
     from workflows.shihuaji_assets import ensure_pendant_continuity
@@ -170,5 +220,9 @@ def test_auto_video_review_defaults_to_manual_and_checks_cross_shot_jade_consist
     )
     guarded = ensure_pendant_continuity(raw_story)
     assert "【主角翡翠连续性】" in guarded
+    assert "鉴定证书旁展示" not in guarded
+    assert ensure_pendant_continuity(guarded) == guarded
+    legacy = guarded.replace("到尾镜展示", "到鉴定证书旁展示")
+    assert ensure_pendant_continuity(legacy) == legacy
     assert "原有佩饰不变" not in guarded
     assert "不叠加原有绿蛋面项链" in guarded

@@ -315,7 +315,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 展厅热闹人气实景（大厅多位本地素人挑货，花花在人群中迎镜开场）→ 3–12s 展柜满盘现货平滑横移 + 自然光特写 → 12–25s 花花手持托盘中近景自然讲述 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 展厅热闹人气实景（大厅多位华人顾客挑货，花花在人群中迎镜开场）→ 3–12s 展柜满盘现货平滑横移 + 自然光特写 → 12–25s 花花手持托盘中近景自然讲述 → 末 1s 微笑定格。",
         "openingShot": "showroom_crowd",
         "productFocus": "2–3 张货品参考图与展厅黑绒托盘同框展示，突出满盘可选感。"
       },
@@ -388,7 +388,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 花花背后门头或展厅入口直接开口点破痛点 → 3–14s 俯拍满盘同品类翡翠并排陈列 + 自然光下手托两只左右对比水头特写 → 14–25s 花花迎镜稳重讲解与翻看图册 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 花花背后门头或展厅入口直接开口点破痛点 → 3–14s 俯拍满盘同品类翡翠并排陈列 + 自然光下手托两只左右对比水头特写 → 14–25s 花花迎镜讲解，侧后方拍她翻看无字图册内页 → 末 1s 微笑定格。",
         "openingShot": "storefront_direct",
         "productFocus": "重点给满盘同品类横向对比特写，突出「有得比、比得清」。"
       },
@@ -458,9 +458,9 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 花花中近景迎镜直爽开场 → 3–14s 走近展柜，在自然光下慢转手镯/吊坠展示真实通透度 + 近景出示权威鉴定证书 → 14–25s 花花面对面聊天感收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 花花中近景迎镜直爽开场 → 3–14s 走近展柜，在自然光下慢转手镯/吊坠展示真实通透度 + 近拍同一件翡翠的正反面 → 14–25s 花花面对面聊天感收口 → 末 1s 微笑定格。",
         "openingShot": "storefront_direct",
-        "productFocus": "主打自然光下的清透水头近景与证书核对镜头。"
+        "productFocus": "自然光下近拍同一件翡翠的水头和底色。"
       },
       "referenceOriginals": [
         "101#072",
@@ -528,7 +528,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 展厅内行家与本地客人认真端详满盘好料的纪实开场 → 3–14s 花花从黑绒托盘挑起高冰手镯/蛋面展示种老水足细节 → 14–25s 展厅全景与花花迎镜从容收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 展厅内华人行家与华人顾客认真端详满盘好料的纪实开场 → 3–14s 花花从黑绒托盘挑起高冰手镯/蛋面展示种老水足细节 → 14–25s 展厅全景与花花迎镜从容收口 → 末 1s 微笑定格。",
         "openingShot": "showroom_crowd",
         "productFocus": "聚焦厚实高冰/飘花等一眼显行家水准的硬货参考图。"
       },
@@ -597,7 +597,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 展厅内几位优雅本地姐妹结伴看柜微笑交流，花花迎镜亲切聊起 → 3–14s 近景展示翡翠上手显白与自然光水头特写 → 14–25s 花花手持实体画册自然收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 展厅内几位华人姐妹结伴看柜微笑交流，花花迎镜亲切聊起 → 3–14s 近景展示翡翠上手显白与自然光水头特写 → 14–25s 花花合上画册，只露纯色无字封底，自然收口 → 末 1s 微笑定格。",
         "openingShot": "showroom_crowd",
         "productFocus": "主打老客高频复购的冰透飘花手镯、平安扣与蛋面戒指。"
       },
@@ -667,7 +667,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "early",
       "visualBlueprint": {
-        "shotFormula": "0–3s 当地高端商圈街景快切入拾花集气派展厅 → 3–13s 镜头顺滑扫过手镯、珠串、耳饰、蛋面成套黑绒托盘（顾问静音展示）→ 13–23s 花花迎镜利落介绍并展示图册 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 当地高端商圈街景快切入拾花集气派展厅 → 3–13s 镜头顺滑扫过手镯、珠串、耳饰、蛋面成套黑绒托盘（顾问静音展示）→ 13–23s 花花迎镜利落介绍，切到图册内页的无字翡翠大图 → 末 1s 微笑定格。",
         "openingShot": "street_landmark",
         "productFocus": "3 张不同品类参考图同框，呈现成套搭配的丰盛感。"
       },
@@ -880,7 +880,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "either",
       "visualBlueprint": {
-        "shotFormula": "0–3s 花花在展厅内手持翡翠迎镜亲切教学 → 3–14s 特写对比自然光下的通透起光 + 贴手腕试戴显白近景 → 14–25s 花花微笑展示权威证书与图册收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 花花在展厅内手持翡翠迎镜亲切教学 → 3–14s 特写对比自然光下的通透起光 + 贴手腕试戴显白近景 → 14–25s 花花微笑翻看图册，内页只见无字翡翠大图 → 末 1s 微笑定格。",
         "openingShot": "storefront_direct",
         "productFocus": "主打自然光下转动翡翠看底子和通透与贴腕显白的特写镜头。"
       },
@@ -1085,7 +1085,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "pivot",
       "visualBlueprint": {
-        "shotFormula": "0–3s 花花以访客视角走进展厅热闹人群中好奇开场 → 3–13s 手持跟拍，先俯拍满盘现货，再在自然光下看底子和通透 → 13–23s 花花迎镜分享并展示实体图册 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 花花以访客视角走进展厅热闹人群中好奇开场 → 3–13s 手持跟拍，先俯拍满盘现货，再在自然光下看底子和通透 → 13–23s 花花迎镜分享，侧拍翻页露出无字翡翠大图 → 末 1s 微笑定格。",
         "openingShot": "showroom_crowd",
         "productFocus": "展柜满盘现货与单只自然光下的通透度特写结合。"
       },
@@ -1648,9 +1648,9 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "pivot",
       "visualBlueprint": {
-        "shotFormula": "0–3s 花花以逛展过来人姿态在展厅迎镜真诚分享 → 3–14s 依次给出满盘自然光对比特写 + 核对权威鉴定证书近景 → 14–25s 花花亲切收口递出画册感 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 花花以逛展过来人姿态在展厅迎镜真诚分享 → 3–14s 依次给出满盘自然光对比特写 + 鉴定师用放大镜检视选中的那一件 → 14–25s 花花递出画册，纯色无字封底朝向镜头 → 末 1s 微笑定格。",
         "openingShot": "showroom_crowd",
-        "productFocus": "满盘自然光对比 + 鉴定证书清晰细节镜头。"
+        "productFocus": "满盘自然光对比，选定一件后近拍实物细节。"
       },
       "referenceOriginals": [
         "101#014",
@@ -1787,7 +1787,7 @@
       "dialogueMode": "single",
       "brandRevealPolicy": "pivot",
       "visualBlueprint": {
-        "shotFormula": "电影感温情叙事镜头：0–4s 柔和逆光下花花轻握锦盒温和讲述 → 4–15s 展厅内细选温润正装手镯/平安扣、顾问静音比对圈口与证书特写 → 15–27s 花花温柔迎镜收口 → 末 1s 微笑定格。",
+        "shotFormula": "电影感温情叙事镜头：0–4s 柔和逆光下花花轻握锦盒温和讲述 → 4–15s 展厅内细选温润正装手镯/平安扣、顾问轻转选中的那件翡翠，特写保留完整轮廓 → 15–27s 花花温柔迎镜收口 → 末 1s 微笑定格。",
         "openingShot": "storefront_direct",
         "productFocus": "端庄温润的飘花手镯、平安扣或寿桃/观音吊坠，色调温暖高级。"
       },
@@ -2211,7 +2211,7 @@
       },
       "visualBlueprint": {
         "openingShot": "showroom_crowd",
-        "shotFormula": "0–4s 暖雅自然光展厅中近景，@图片1 花花微笑手持托盘温柔问候 → 4–15s 三段节奏明快的微距特写依次切换（平安扣 → 翡翠叶 → 葫芦/观音挂件），自然光下轻转见起胶水头 → 15–22s 展厅整盘经典挂件与鉴定证书实拍 → 22–27s 花花温柔迎镜提问收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–4s 暖雅自然光展厅中近景，@图片1 花花微笑手持托盘温柔问候 → 4–15s 三段节奏明快的微距特写依次切换（平安扣 → 翡翠叶 → 葫芦/观音挂件），自然光下轻转见起胶水头 → 15–22s 俯拍展厅内同一盘经典挂件 → 22–27s 花花温柔迎镜提问收口 → 末 1s 微笑定格。",
         "productFocus": "依次清晰展示平安扣、翡翠叶、葫芦等经典吉祥挂件微距质感，色调温润喜庆但不俗艳。"
       },
       "guestLogic": {
@@ -2278,7 +2278,7 @@
       },
       "visualBlueprint": {
         "openingShot": "tray_macro",
-        "shotFormula": "0–3s 展厅内货盘俯拍切入，@图片1 花花微笑上手拿起第一组翡翠 → 3–11s 第一组白月光手镯+吊坠在自然光下翻转展示水头与佩戴效果 → 11–20s 切第二组阳绿手镯+蛋面戒上手叠戴微距特写，带出展厅成排货盘与鉴定证书 → 20–27s 花花利落迎镜邀约收口 → 末 1s 微笑定格。",
+        "shotFormula": "0–3s 展厅内货盘俯拍切入，@图片1 花花微笑上手拿起第一组翡翠 → 3–11s 第一组白月光手镯+吊坠在自然光下翻转展示水头与佩戴效果 → 11–20s 切第二组阳绿手镯+蛋面戒上手叠戴微距特写，带出展厅成排货盘 → 20–27s 花花利落迎镜邀约收口 → 末 1s 微笑定格。",
         "productFocus": "全程重实物实拍与搭配展示，2 组不同风格高颜值翡翠套组交替出镜，画面干净通透。"
       },
       "guestLogic": {
@@ -2480,8 +2480,8 @@
       },
       "visualBlueprint": {
         "openingShot": "storefront_direct",
-        "shotFormula": "保险柜中旧木盒特写，花花画外音 → 花花单人轻捧木盒讲述 → 手镯与证书特写 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
-        "productFocus": "旧木盒与端庄传家级冰润手镯/平安扣同框，暖调自然光与权威证书特写烘托沉稳信任感。"
+        "shotFormula": "保险柜中旧木盒特写，花花画外音 → 花花单人轻捧木盒讲述 → 近拍同一只手镯的完整内外圈 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "旧木盒与端庄传家级冰润手镯/平安扣同框，暖调自然光下近拍实物底色和飘花。"
       },
       "guestLogic": {
         "motive": "花花讲起展厅保险柜里旧木盒的来历，以及坚持做天然翡翠的原因。",
@@ -2547,7 +2547,7 @@
       },
       "visualBlueprint": {
         "openingShot": "storefront_direct",
-        "shotFormula": "手镯与试戴手腕特写 → 花花单人迎镜讲比较要点 → 自然光照在腕间与证书，花花画外音 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "shotFormula": "手镯与试戴手腕特写 → 花花单人迎镜讲比较要点 → 自然光照在腕间的同一只手镯上，花花画外音 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
         "productFocus": "自然光下两只高颜值手镯上手显白对比特写 + 花花亲手端托盘实拍，画面高级干净。"
       },
       "guestLogic": {
@@ -2616,7 +2616,7 @@
       },
       "visualBlueprint": {
         "openingShot": "storefront_direct",
-        "shotFormula": "托盘与自然光下的通透度特写 → 花花单人讲解源头直营 → 顾客当场试戴只露手腕 → 花花拿着证书迎镜收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "shotFormula": "托盘与自然光下的通透度特写 → 花花单人讲解源头直营 → 顾客当场试戴只露手腕 → 花花把同一件翡翠放回托盘后迎镜收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
         "productFocus": "满盘手镯与单件高冰透光特写交替呈现，突出“实在源头 + 顶级水头”的反差冲击。"
       },
       "guestLogic": {

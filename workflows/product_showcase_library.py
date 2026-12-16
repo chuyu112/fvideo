@@ -4,10 +4,13 @@ import fcntl
 import json
 import os
 import random
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+
+from showroom_copy.wording import CERTIFICATE_REF
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SHOWCASE_PROMPTS_PATH = _REPO_ROOT / "assets_library" / "product_showcase_prompts.json"
@@ -175,6 +178,34 @@ def load_showcase_prompt_library(
     return {"version": "0", "total_approved": 0, "prompts": []}
 
 
+def has_certificate_reference(item: dict[str, Any]) -> bool:
+    """Only used for automatic picks. Some documents are mentioned just in the shot notes."""
+    return any(CERTIFICATE_REF.search(str(item.get(k) or "")) for k in ("title", "title_zh", "t2v_prompt_zh"))
+
+
+_HIGH_ICE_BANGLE = re.compile(
+    r"高冰(?:[种種]|[飘飄][花绿綠]|[满滿][绿綠]|蓝水|晴水|正圈|白|翡翠|的){0,5}手?[镯鐲]"
+    r"|[镯鐲](?:是|属于|屬於|为|為|的)?高冰"
+)
+
+
+def needs_high_ice_bangle(text: str) -> bool:
+    """Only narrow single-category requests. A mixed display may also need other products."""
+    text = re.sub(r"(?:不是|并非|並非|不算|唔係|不到)高冰", "", text)
+    return "高冰" in text and extract_copy_categories(text) == ["手镯"]
+
+
+def matches_high_ice_bangle(item: dict[str, Any], brief: str) -> bool:
+    """A compatible visual cue only. Neither a catalogue title nor a shot note certifies grade."""
+    notes = " ".join(str(item.get(k) or "") for k in ("title", "title_zh", "t2v_prompt_zh"))
+    if not _HIGH_ICE_BANGLE.search(notes):
+        return False
+    for pattern in (r"[飘飄][花绿綠]", r"[满滿][绿綠]"):
+        if re.search(pattern, brief) and not re.search(pattern, notes):
+            return False
+    return True
+
+
 def load_active_showcase_prompt_library(
     path: str | Path = DEFAULT_SHOWCASE_PROMPTS_PATH,
 ) -> dict[str, Any]:
@@ -293,8 +324,12 @@ def select_showcase_shots(
     target_count = count if count is not None else recommended_showcase_count(duration_sec)
     lib = load_active_showcase_prompt_library(library_path)
     all_prompts: list[dict[str, Any]] = [
-        p for p in (lib.get("prompts") or []) if isinstance(p, dict) and p.get("t2v_prompt_zh")
+        p for p in (lib.get("prompts") or [])
+        if isinstance(p, dict) and p.get("t2v_prompt_zh") and not has_certificate_reference(p)
     ]
+    brief = f"{title} {copywriting} {focus_category}"
+    if needs_high_ice_bangle(brief):
+        all_prompts = [p for p in all_prompts if matches_high_ice_bangle(p, brief)]
     if not all_prompts or target_count <= 0:
         return []
 

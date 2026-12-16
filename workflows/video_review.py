@@ -17,6 +17,12 @@ from transports.media_pool import MediaProcessPool, resolve_media_binary
 
 logger = logging.getLogger(__name__)
 
+_CERT_MISMATCH = "【货证不符】"
+_CERT_UNCLEAR = "【证面待核】"
+_BRAND_ERROR = "【品牌字错误】"
+_CLARITY_MISMATCH = "【种水画面不符】"
+_CLARITY_UNCLEAR = "【种水待核】"
+
 VIDEO_REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -170,11 +176,29 @@ def build_video_review_prompt(
         f"{subtitle_context}\n\n"
         "【一、画面审片清单（visual_score 0-100 & visual_issues）】\n"
         "1. 人物与服装：花花五官人脸是否自然一致（有无崩脸/换脸/明显变形）；衣服版型与颜色是否与参考穿搭一致、有无明显胸腰褶皱/穿模。\n"
-        "2. 翡翠实物品质：手镯/吊坠/蛋面是否水头清透、玉质干净温润；重点排查是否出现满身网状纹裂/石纹/廉价塑料感/自行旋转/发光。\n"
+        "2. 翡翠实物品质：手镯/吊坠/蛋面是否水头清透、玉质干净温润；重点排查是否出现满身网状纹裂/石纹/廉价塑料感/自行旋转/发光。"
+        "口播或字幕明确说某件是高冰时，按时间找对应实物，区分示例、否定和对比中的另一件。"
+        "手镯要看镯身厚处的透光层次，不能把表面反光、飘绿或柔光滤镜当作通透。"
+        f"若清晰近景持续呈现大片乳白雾感、厚处发闷而仅表面有亮斑，在 blocking_issues 中以「{_CLARITY_MISMATCH}」"
+        "开头，列明时间、原话和所见差异，判 fail，建议核对同件实拍。"
+        f"只有远景、单帧反光或曝光异常等证据不足时，在 visual_issues 标「{_CLARITY_UNCLEAR}」并判 warn。"
+        "只评价画面能否支持该句，不凭抽帧鉴定实物等级。\n"
         "3. 跨镜头主角翡翠一致性（极其重要，逐镜严查）：追踪本片核心翡翠从「托盘拿起 → 上手/上颈试戴 → 自然光特写 → 鉴定证书旁展示 → 尾镜佩戴」全程是否为同一件货品！严查器型突变（例如盘里拿的是佛公吊坠，戴在脖子上却变成绿蛋面项链）或颜色/底子突变（例如前镜拿白冰佛公，到了证书旁却变成飘绿/满绿佛公）；一旦主角翡翠跨镜头变身穿帮，必须判为 blocking_issues 与 fail！\n"
         "4. 佩戴与手部物理：花花展示手镯时是否单腕只戴一只、有无手表与手镯叠戴、有无手指畸形或手镯穿模。\n"
-        "5. 鉴定证书一致性：若画面中出现鉴定证书，证书上印的照片是否与台面/手中的实物翡翠、以及前镜试戴的那件主角翡翠完全同一件（严查货证不符或前后换货）。\n"
-        "6. 画面洁净度：有无黑边、灰片残留、乱码文字、意外水印、明显画面撕裂/闪跳。\n\n"
+        "5. 鉴定证书一致性：证面入镜时，先辨认证书主照片。右侧辅助轮廓、印章、配图不能代替主照。"
+        "对照同帧实物和前后镜试戴的主角翡翠，排除旁边的戒指、其他货品。"
+        "先比器型、中心孔与外径的比例和镶嵌，再比底色、绿色覆盖范围和色带分布。"
+        "大孔手镯对小孔圆片（形似平安扣），或白底局部飘绿手镯对通体满绿手镯，都属于明显不一致。"
+        f"有明确画面证据时，在 blocking_issues 中以「{_CERT_MISMATCH}」开头，写出对应抽帧的约略时间、实物与主照各自的特征。"
+        "无论分数高低都判 fail，建议剪掉证面或换用同件实拍。"
+        "证面未入镜不判货证问题。仅有光线或角度差异、主照模糊或缺少可对照的实物时，不推断一致或不符。"
+        f"证面入镜但无法可靠比对时，在 visual_issues 中以「{_CERT_UNCLEAR}」开头，标明时间和疑点，"
+        "提示人工复核，判 warn（如有其他硬伤则 fail），不使用货证不符标记。\n"
+        "6. 画面洁净度：有无黑边、灰片残留、乱码文字、意外水印、明显画面撕裂/闪跳。\n"
+        "7. 道具和招牌上的品牌字单独检查，与字幕分开。画册封面、内页、包装、门头或展厅招牌上如有完整中文品牌名，"
+        "逐字核对「拾花集珠宝」或「拾花集珠寶」，两种字形均可。注意「拾花集宝」漏了「珠」。"
+        f"清楚可见的错字、漏字、多字或前景画册上的明显乱码，写入 blocking_issues 并以「{_BRAND_ERROR}」开头，"
+        "标明抽帧时间、位置和实际可辨的字，判 fail。无字、仅有图标、被遮挡或看不清时不得猜字或推断漏字。\n\n"
         "【二、声音审片清单（audio_score 0-100 & audio_issues）】\n"
         "对照转写、预期台词、响度、峰值和静音检测。转写可能误识人名、品牌、同音词和数字，"
         "不能据此判定念错。可疑漏句标出时间供复听。声音评分只计可验证的指标，不能判断音色、口音、底噪和精确口型。\n\n"
@@ -327,6 +351,26 @@ async def review_generated_video(
     if recommended not in {"accept", "minor_edit", "regenerate"}:
         recommended = "accept" if verdict == "pass" else "regenerate"
 
+    summary = str(data.get("summary") or "").strip()
+    visual_issues = [str(x).strip() for x in (data.get("visual_issues") or []) if str(x).strip()]
+    blockers = [str(x).strip() for x in (data.get("blocking_issues") or []) if str(x).strip()]
+    # A reviewer may put a blocking marker under visuals. Never infer from free text.
+    for issue in visual_issues:
+        if issue.startswith((_CERT_MISMATCH, _BRAND_ERROR, _CLARITY_MISMATCH)) and issue not in blockers:
+            blockers.append(issue)
+    unclear = next((v for v in visual_issues if v.startswith((_CERT_UNCLEAR, _CLARITY_UNCLEAR))), None)
+    if blockers:
+        if verdict != "fail":
+            verdict = "fail"
+            summary = blockers[0]
+        if recommended == "accept":
+            recommended = "regenerate"
+    elif verdict != "fail" and unclear:
+        if verdict == "pass":
+            verdict, summary = "warn", unclear
+        if recommended == "accept":
+            recommended = "minor_edit"
+
     return {
         "status": "done",
         "verdict": verdict,
@@ -334,11 +378,11 @@ async def review_generated_video(
         "visual_score": visual,
         "audio_score": audio,
         "subtitle_score": subtitle,
-        "summary": str(data.get("summary") or "").strip(),
-        "visual_issues": [str(x).strip() for x in (data.get("visual_issues") or []) if str(x).strip()],
+        "summary": summary,
+        "visual_issues": visual_issues,
         "audio_issues": [str(x).strip() for x in (data.get("audio_issues") or []) if str(x).strip()],
         "subtitle_issues": [str(x).strip() for x in (data.get("subtitle_issues") or []) if str(x).strip()],
-        "blocking_issues": [str(x).strip() for x in (data.get("blocking_issues") or []) if str(x).strip()],
+        "blocking_issues": blockers,
         "highlights": [str(x).strip() for x in (data.get("highlights") or []) if str(x).strip()],
         "recommended_action": recommended,
         "reviewer_provider": res.provider or provider,
