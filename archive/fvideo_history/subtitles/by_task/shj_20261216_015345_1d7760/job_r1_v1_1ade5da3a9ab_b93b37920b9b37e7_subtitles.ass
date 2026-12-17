@@ -1,0 +1,54 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.16,Secondary,,0,0,0,,{\an5\pos(540,1520)}Taiwan really has
+Dialogue: 0,0:00:00.00,0:00:01.16,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣居然真有間
+Dialogue: 0,0:00:01.16,0:00:02.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}a Costco for jade
+Dialogue: 0,0:00:01.16,0:00:02.36,Default,,0,0,0,,{\an5\pos(540,1390)}翡翠界好市多
+Dialogue: 0,0:00:02.52,0:00:03.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}Right off the MRT
+Dialogue: 0,0:00:02.52,0:00:03.52,Default,,0,0,0,,{\an5\pos(540,1390)}害我剛出捷運
+Dialogue: 0,0:00:03.52,0:00:05.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}I rushed over tea in hand
+Dialogue: 0,0:00:03.52,0:00:05.25,Default,,0,0,0,,{\an5\pos(540,1390)}拎著奶茶就專程奔來了
+Dialogue: 0,0:00:05.49,0:00:06.65,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji Jewelry
+Dialogue: 0,0:00:05.49,0:00:06.65,Default,,0,0,0,,{\an5\pos(540,1390)}一進拾花集珠寶
+Dialogue: 0,0:00:06.80,0:00:07.69,Secondary,,0,0,0,,{\an5\pos(540,1520)}almost 300 ping
+Dialogue: 0,0:00:06.80,0:00:07.69,Default,,0,0,0,,{\an5\pos(540,1390)}近三百坪
+Dialogue: 0,0:00:07.69,0:00:09.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}of natural Burmese jade
+Dialogue: 0,0:00:07.69,0:00:09.48,Default,,0,0,0,,{\an5\pos(540,1390)}全是緬甸天然翡翠現貨
+Dialogue: 0,0:00:09.72,0:00:10.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Bangles disc pendants
+Dialogue: 0,0:00:09.72,0:00:10.92,Default,,0,0,0,,{\an5\pos(540,1390)}手鐲平安扣
+Dialogue: 0,0:00:10.92,0:00:12.07,Secondary,,0,0,0,,{\an5\pos(540,1520)}and endless cabochons
+Dialogue: 0,0:00:10.92,0:00:12.07,Default,,0,0,0,,{\an5\pos(540,1390)}蛋面挑不完
+Dialogue: 0,0:00:12.42,0:00:13.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}I tried them on
+Dialogue: 0,0:00:12.42,0:00:13.46,Default,,0,0,0,,{\an5\pos(540,1390)}櫃前上手試戴
+Dialogue: 0,0:00:13.46,0:00:15.41,Secondary,,0,0,0,,{\an5\pos(540,1520)}So flattering and comfy
+Dialogue: 0,0:00:13.46,0:00:15.41,Default,,0,0,0,,{\an5\pos(540,1390)}貼膚顯氣色圈口很舒服
+Dialogue: 0,0:00:15.60,0:00:16.47,Secondary,,0,0,0,,{\an5\pos(540,1520)}In daylight
+Dialogue: 0,0:00:15.60,0:00:16.47,Default,,0,0,0,,{\an5\pos(540,1390)}還能自然光下
+Dialogue: 0,0:00:16.47,0:00:17.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}check texture and clarity
+Dialogue: 0,0:00:16.47,0:00:17.64,Default,,0,0,0,,{\an5\pos(540,1390)}看底子和通透
+Dialogue: 0,0:00:17.86,0:00:19.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}Experts check each piece
+Dialogue: 0,0:00:17.86,0:00:19.14,Default,,0,0,0,,{\an5\pos(540,1390)}現場有鑑定師評估
+Dialogue: 0,0:00:19.24,0:00:20.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each has a certificate
+Dialogue: 0,0:00:19.24,0:00:20.56,Default,,0,0,0,,{\an5\pos(540,1390)}配權威證書一物一證
+Dialogue: 0,0:00:20.65,0:00:21.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}Worth it
+Dialogue: 0,0:00:20.65,0:00:21.22,Default,,0,0,0,,{\an5\pos(540,1390)}太值了
+Dialogue: 0,0:00:21.22,0:00:22.35,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment Catalog
+Dialogue: 0,0:00:21.22,0:00:22.35,Default,,0,0,0,,{\an5\pos(540,1390)}想看底下留言畫冊
+Dialogue: 0,0:00:22.35,0:00:23.55,Secondary,,0,0,0,,{\an5\pos(540,1520)}Get the catalog by DM
+Dialogue: 0,0:00:22.35,0:00:23.55,Default,,0,0,0,,{\an5\pos(540,1390)}私訊最新翡翠圖冊
+Dialogue: 0,0:00:23.55,0:00:24.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.55,0:00:24.42,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.42,0:00:25.87,Secondary,,0,0,0,,{\an5\pos(540,1520)}Find beauty at Shihuaji
+Dialogue: 0,0:00:24.42,0:00:25.87,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡拾美好

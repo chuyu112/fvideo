@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.37,Secondary,,0,0,0,,{\an5\pos(540,1520)}Getting coffee here in the States
+Dialogue: 0,0:00:00.00,0:00:01.37,Default,,0,0,0,,{\an5\pos(540,1390)}在美国街边买咖啡
+Dialogue: 0,0:00:01.37,0:00:02.57,Secondary,,0,0,0,,{\an5\pos(540,1520)}my friend suggested iced coffee
+Dialogue: 0,0:00:01.37,0:00:02.57,Default,,0,0,0,,{\an5\pos(540,1390)}闺蜜劝我点冰的
+Dialogue: 0,0:00:02.57,0:00:03.77,Secondary,,0,0,0,,{\an5\pos(540,1520)}She knew a hot one would go
+Dialogue: 0,0:00:02.57,0:00:03.77,Default,,0,0,0,,{\an5\pos(540,1390)}说等我挑完翡翠
+Dialogue: 0,0:00:03.77,0:00:04.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}cold before I finished picking out my jade
+Dialogue: 0,0:00:03.77,0:00:04.80,Default,,0,0,0,,{\an5\pos(540,1390)}热的也凉了
+Dialogue: 0,0:00:04.80,0:00:06.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}She took me to Shihuaji Jewelry
+Dialogue: 0,0:00:04.80,0:00:06.42,Default,,0,0,0,,{\an5\pos(540,1390)}她带我进了拾花集珠宝
+Dialogue: 0,0:00:06.42,0:00:07.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}What a spacious showroom
+Dialogue: 0,0:00:06.42,0:00:07.40,Default,,0,0,0,,{\an5\pos(540,1390)}好大的展厅
+Dialogue: 0,0:00:07.40,0:00:09.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}Several ladies were browsing jade ring stones alone
+Dialogue: 0,0:00:07.40,0:00:09.30,Default,,0,0,0,,{\an5\pos(540,1390)}光挑戒面的就好几位姐姐
+Dialogue: 0,0:00:09.30,0:00:10.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}I usually feel rushed at jewelry counters
+Dialogue: 0,0:00:09.30,0:00:10.60,Default,,0,0,0,,{\an5\pos(540,1390)}逛专柜我怕人催
+Dialogue: 0,0:00:10.60,0:00:12.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}but here the consultant took time to show
+Dialogue: 0,0:00:10.60,0:00:12.38,Default,,0,0,0,,{\an5\pos(540,1390)}这儿顾问陪我在自然光下
+Dialogue: 0,0:00:12.38,0:00:14.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}me the texture and translucency in natural light
+Dialogue: 0,0:00:12.38,0:00:14.00,Default,,0,0,0,,{\an5\pos(540,1390)}慢慢看底子和通透度
+Dialogue: 0,0:00:14.00,0:00:15.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}I fell for this icy green stone
+Dialogue: 0,0:00:14.00,0:00:15.40,Default,,0,0,0,,{\an5\pos(540,1390)}我相中这颗冰绿的
+Dialogue: 0,0:00:15.40,0:00:17.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}and the jeweler can set it into a ring made to fit me
+Dialogue: 0,0:00:15.40,0:00:17.50,Default,,0,0,0,,{\an5\pos(540,1390)}师傅能按我的指围镶成戒指
+Dialogue: 0,0:00:17.50,0:00:19.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every jade piece comes with a certificate from a recognized gemological authority
+Dialogue: 0,0:00:17.50,0:00:19.50,Default,,0,0,0,,{\an5\pos(540,1390)}翡翠件件都有权威鉴定证书
+Dialogue: 0,0:00:19.50,0:00:20.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 翡翠 for
+Dialogue: 0,0:00:19.50,0:00:20.36,Default,,0,0,0,,{\an5\pos(540,1390)}留言翡翠
+Dialogue: 0,0:00:20.36,0:00:21.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}the latest jade catalog
+Dialogue: 0,0:00:20.36,0:00:21.80,Default,,0,0,0,,{\an5\pos(540,1390)}我发你最新翡翠图册
+Dialogue: 0,0:00:21.80,0:00:22.65,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:21.80,0:00:22.65,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:22.65,0:00:23.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}Discover beauty
+Dialogue: 0,0:00:22.65,0:00:23.32,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:23.32,0:00:24.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}at Shihuaji
+Dialogue: 0,0:00:23.32,0:00:24.00,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

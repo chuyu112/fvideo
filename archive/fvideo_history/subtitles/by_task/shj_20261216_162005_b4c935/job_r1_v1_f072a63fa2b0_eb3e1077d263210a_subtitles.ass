@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}At a bus stop in Singapore
+Dialogue: 0,0:00:00.00,0:00:01.90,Default,,0,0,0,,{\an5\pos(540,1390)}我在新加坡等巴士时光顾着
+Dialogue: 0,0:00:01.90,0:00:03.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}I nearly missed my bus admiring a
+Dialogue: 0,0:00:01.90,0:00:03.58,Default,,0,0,0,,{\an5\pos(540,1390)}看阿姐手上的飘花翡翠镯
+Dialogue: 0,0:00:03.85,0:00:04.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}lady’s jade bangle with delicate green wisps
+Dialogue: 0,0:00:03.85,0:00:04.86,Default,,0,0,0,,{\an5\pos(540,1390)}差点忘了上车
+Dialogue: 0,0:00:05.48,0:00:06.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}I always thought jade would age me
+Dialogue: 0,0:00:05.48,0:00:06.82,Default,,0,0,0,,{\an5\pos(540,1390)}我一直怕戴翡翠显老
+Dialogue: 0,0:00:07.30,0:00:09.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}but I tried this one
+Dialogue: 0,0:00:07.30,0:00:09.26,Default,,0,0,0,,{\an5\pos(540,1390)}今天在拾花集珠宝试了这只
+Dialogue: 0,0:00:09.26,0:00:09.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}at Shihuaji Jewelry and those
+Dialogue: 0,0:00:09.26,0:00:09.72,Default,,0,0,0,,{\an5\pos(540,1390)}哎
+Dialogue: 0,0:00:10.06,0:00:11.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}touches of green made my hand look so much brighter
+Dialogue: 0,0:00:10.06,0:00:11.36,Default,,0,0,0,,{\an5\pos(540,1390)}这几丝绿衬得手好白
+Dialogue: 0,0:00:11.36,0:00:12.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}It fits just
+Dialogue: 0,0:00:11.36,0:00:12.28,Default,,0,0,0,,{\an5\pos(540,1390)}圈口刚好
+Dialogue: 0,0:00:12.59,0:00:13.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}right and feels comfortable
+Dialogue: 0,0:00:12.59,0:00:13.30,Default,,0,0,0,,{\an5\pos(540,1390)}戴着也舒服
+Dialogue: 0,0:00:13.30,0:00:15.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}I checked its texture and translucency in natural light
+Dialogue: 0,0:00:13.30,0:00:15.46,Default,,0,0,0,,{\an5\pos(540,1390)}我特地在自然光下看底子和通透
+Dialogue: 0,0:00:15.46,0:00:17.06,Secondary,,0,0,0,,{\an5\pos(540,1520)}then verified the certificate for
+Dialogue: 0,0:00:15.46,0:00:17.06,Default,,0,0,0,,{\an5\pos(540,1390)}还核对了这只缅甸天然
+Dialogue: 0,0:00:17.06,0:00:18.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}this natural Burmese jadeite bangle
+Dialogue: 0,0:00:17.06,0:00:18.42,Default,,0,0,0,,{\an5\pos(540,1390)}翡翠镯的鉴定证书
+Dialogue: 0,0:00:18.50,0:00:19.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}Love these delicate green patterns
+Dialogue: 0,0:00:18.50,0:00:19.48,Default,,0,0,0,,{\an5\pos(540,1390)}喜欢飘花的姐妹
+Dialogue: 0,0:00:19.48,0:00:20.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 666 and I’ll send
+Dialogue: 0,0:00:19.48,0:00:20.34,Default,,0,0,0,,{\an5\pos(540,1390)}留言六六六
+Dialogue: 0,0:00:20.59,0:00:22.16,Secondary,,0,0,0,,{\an5\pos(540,1520)}you the latest jade catalogue
+Dialogue: 0,0:00:20.59,0:00:22.16,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册
+Dialogue: 0,0:00:22.23,0:00:23.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:22.23,0:00:23.10,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:23.36,0:00:24.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}Discover beauty
+Dialogue: 0,0:00:23.36,0:00:24.14,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:24.21,0:00:24.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}at Shihuaji
+Dialogue: 0,0:00:24.21,0:00:24.82,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

@@ -1,0 +1,36 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}Singapore regulars glow in
+Dialogue: 0,0:00:00.00,0:00:01.64,Default,,0,0,0,,{\an5\pos(540,1390)}新加坡老客戴缅甸天
+Dialogue: 0,0:00:01.64,0:00:03.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}natural Burmese jade at gatherings
+Dialogue: 0,0:00:01.64,0:00:03.12,Default,,0,0,0,,{\an5\pos(540,1390)}然翡翠聚会显气色
+Dialogue: 0,0:00:03.44,0:00:04.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}bringing friends straight
+Dialogue: 0,0:00:03.44,0:00:04.96,Default,,0,0,0,,{\an5\pos(540,1390)}闺蜜近看全来展厅
+Dialogue: 0,0:00:05.28,0:00:06.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}to our showroom
+Dialogue: 0,0:00:05.28,0:00:06.30,Default,,0,0,0,,{\an5\pos(540,1390)}坐茶台喝杯茶
+Dialogue: 0,0:00:06.50,0:00:08.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}Sip tea at
+Dialogue: 0,0:00:06.50,0:00:08.14,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:08.43,0:00:09.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}our tea table and
+Dialogue: 0,0:00:08.43,0:00:09.64,Default,,0,0,0,,{\an5\pos(540,1390)}源头直营价格实在
+Dialogue: 0,0:00:09.86,0:00:10.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}inspect the texture and
+Dialogue: 0,0:00:09.86,0:00:10.82,Default,,0,0,0,,{\an5\pos(540,1390)}附权威证书
+Dialogue: 0,0:00:10.82,0:00:11.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}translucency in natural light
+Dialogue: 0,0:00:10.82,0:00:11.96,Default,,0,0,0,,{\an5\pos(540,1390)}留言加一发画册
+Dialogue: 0,0:00:11.96,0:00:13.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}Direct-from-source honest pricing with authoritative certificates
+Dialogue: 0,0:00:11.96,0:00:13.10,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:13.29,0:00:14.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment +1 for our lookbook
+Dialogue: 0,0:00:13.29,0:00:14.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:14.04,0:00:14.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry gather beauty at Shihuaji
+Dialogue: 0,0:00:14.04,0:00:14.66,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

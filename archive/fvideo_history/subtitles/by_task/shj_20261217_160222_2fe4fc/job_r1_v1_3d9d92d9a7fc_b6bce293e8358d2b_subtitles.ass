@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}Treating yourself to lifelong jadeite in
+Dialogue: 0,0:00:00.00,0:00:02.62,Default,,0,0,0,,{\an5\pos(540,1390)}在日本犒劳自己挑件戴一辈子的翡翠
+Dialogue: 0,0:00:02.88,0:00:04.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}Japan beats buying a counter bag
+Dialogue: 0,0:00:02.88,0:00:04.34,Default,,0,0,0,,{\an5\pos(540,1390)}比去专柜买包实在多了
+Dialogue: 0,0:00:04.78,0:00:05.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}Bags go out of style
+Dialogue: 0,0:00:04.78,0:00:05.52,Default,,0,0,0,,{\an5\pos(540,1390)}包包会过季
+Dialogue: 0,0:00:05.52,0:00:07.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}while natural Burmese jadeite grows brighter
+Dialogue: 0,0:00:05.52,0:00:07.54,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠越戴越亮
+Dialogue: 0,0:00:08.03,0:00:09.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}and feels calm for daily commutes
+Dialogue: 0,0:00:08.03,0:00:09.38,Default,,0,0,0,,{\an5\pos(540,1390)}通勤戴着温润安稳
+Dialogue: 0,0:00:09.86,0:00:11.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}At the Shihuaji Jewelry showroom
+Dialogue: 0,0:00:09.86,0:00:11.18,Default,,0,0,0,,{\an5\pos(540,1390)}来拾花集珠宝展厅
+Dialogue: 0,0:00:11.43,0:00:13.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}consultants bring trays for your
+Dialogue: 0,0:00:11.43,0:00:13.66,Default,,0,0,0,,{\an5\pos(540,1390)}顾问按手围预算一对一拿货盘
+Dialogue: 0,0:00:13.90,0:00:15.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}size and budget with direct-source variety
+Dialogue: 0,0:00:13.90,0:00:15.14,Default,,0,0,0,,{\an5\pos(540,1390)}源头直营能多挑
+Dialogue: 0,0:00:15.14,0:00:17.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}Trying same-size bangles shows which brightens your skin
+Dialogue: 0,0:00:15.14,0:00:17.58,Default,,0,0,0,,{\an5\pos(540,1390)}同圈口手镯一试就看出哪只显白
+Dialogue: 0,0:00:17.92,0:00:19.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}natural light reveals the clarity
+Dialogue: 0,0:00:17.92,0:00:19.38,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:19.60,0:00:20.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}on-site artisans customize settings
+Dialogue: 0,0:00:19.60,0:00:20.82,Default,,0,0,0,,{\an5\pos(540,1390)}镶嵌师傅能现场定制
+Dialogue: 0,0:00:20.82,0:00:21.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}and every piece is certified
+Dialogue: 0,0:00:20.82,0:00:21.84,Default,,0,0,0,,{\an5\pos(540,1390)}一物一证很踏实
+Dialogue: 0,0:00:21.84,0:00:22.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment +1 for
+Dialogue: 0,0:00:21.84,0:00:22.80,Default,,0,0,0,,{\an5\pos(540,1390)}评论区留加一
+Dialogue: 0,0:00:22.80,0:00:24.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest jadeite catalog
+Dialogue: 0,0:00:22.80,0:00:24.08,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠画册
+Dialogue: 0,0:00:24.38,0:00:25.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:24.38,0:00:25.14,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:25.14,0:00:25.71,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather
+Dialogue: 0,0:00:25.14,0:00:25.71,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:25.71,0:00:25.99,Secondary,,0,0,0,,{\an5\pos(540,1520)}beauty here
+Dialogue: 0,0:00:25.71,0:00:25.99,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

@@ -1,0 +1,36 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:00.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}At a flower market in Taiwan
+Dialogue: 0,0:00:00.00,0:00:00.94,Default,,0,0,0,,{\an5\pos(540,1390)}在臺灣逛花市
+Dialogue: 0,0:00:01.14,0:00:02.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}my best friend took me into
+Dialogue: 0,0:00:01.14,0:00:02.60,Default,,0,0,0,,{\an5\pos(540,1390)}閨蜜居然帶我進了一間翡翠展
+Dialogue: 0,0:00:02.60,0:00:03.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}a jade showroom
+Dialogue: 0,0:00:02.60,0:00:03.08,Default,,0,0,0,,{\an5\pos(540,1390)}廳賞花
+Dialogue: 0,0:00:03.58,0:00:04.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}to admire the blossoms
+Dialogue: 0,0:00:03.58,0:00:04.76,Default,,0,0,0,,{\an5\pos(540,1390)}同圈口的兩只手鐲
+Dialogue: 0,0:00:04.78,0:00:06.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}Of these two same-sized bangles
+Dialogue: 0,0:00:04.78,0:00:06.20,Default,,0,0,0,,{\an5\pos(540,1390)}這只戴起來更透
+Dialogue: 0,0:00:06.44,0:00:08.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}this one looks
+Dialogue: 0,0:00:06.44,0:00:08.20,Default,,0,0,0,,{\an5\pos(540,1390)}細細的藍色飄花好秀氣
+Dialogue: 0,0:00:09.10,0:00:10.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}more translucent on me
+Dialogue: 0,0:00:09.10,0:00:10.00,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言翡翠
+Dialogue: 0,0:00:10.18,0:00:11.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}Those delicate blue wisps are so elegant
+Dialogue: 0,0:00:10.18,0:00:11.10,Default,,0,0,0,,{\an5\pos(540,1390)}我把畫冊傳給妳
+Dialogue: 0,0:00:11.66,0:00:12.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 翡翠 and I’ll
+Dialogue: 0,0:00:11.66,0:00:12.56,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:12.56,0:00:13.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}send you the catalog
+Dialogue: 0,0:00:12.56,0:00:13.50,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:13.64,0:00:13.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry Discover beauty at Shihuaji
+Dialogue: 0,0:00:13.64,0:00:13.92,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

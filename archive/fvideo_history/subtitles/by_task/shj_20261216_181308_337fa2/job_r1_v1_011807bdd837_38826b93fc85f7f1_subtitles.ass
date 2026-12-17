@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.16,0:00:01.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Trying on jadeite bangles in Taiwan
+Dialogue: 0,0:00:00.16,0:00:01.24,Default,,0,0,0,,{\an5\pos(540,1390)}在臺灣試翡翠鐲
+Dialogue: 0,0:00:01.24,0:00:03.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}I almost put back the one that made my hand look the fairest
+Dialogue: 0,0:00:01.24,0:00:03.76,Default,,0,0,0,,{\an5\pos(540,1390)}我差點把最顯手白的這隻放回去
+Dialogue: 0,0:00:03.76,0:00:05.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}I thought it was too
+Dialogue: 0,0:00:03.76,0:00:05.10,Default,,0,0,0,,{\an5\pos(540,1390)}我嫌它顏色淡
+Dialogue: 0,0:00:05.32,0:00:06.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}pale and might age me
+Dialogue: 0,0:00:05.32,0:00:06.26,Default,,0,0,0,,{\an5\pos(540,1390)}又怕戴着顯老
+Dialogue: 0,0:00:06.57,0:00:07.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}but it looks so
+Dialogue: 0,0:00:06.57,0:00:07.44,Default,,0,0,0,,{\an5\pos(540,1390)}結果配這身黑
+Dialogue: 0,0:00:07.44,0:00:08.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}elegant with my black dress
+Dialogue: 0,0:00:07.44,0:00:08.70,Default,,0,0,0,,{\an5\pos(540,1390)}好秀氣喔
+Dialogue: 0,0:00:08.87,0:00:10.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}The consultant at Shihuaji Jewelry picked
+Dialogue: 0,0:00:08.87,0:00:10.44,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶的顧問幫我
+Dialogue: 0,0:00:10.44,0:00:11.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}out several bangles in my size
+Dialogue: 0,0:00:10.44,0:00:11.80,Default,,0,0,0,,{\an5\pos(540,1390)}挑了幾隻同圈口的
+Dialogue: 0,0:00:12.06,0:00:13.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}In natural light
+Dialogue: 0,0:00:12.06,0:00:13.76,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:14.03,0:00:15.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}this one had the best translucency
+Dialogue: 0,0:00:14.03,0:00:15.12,Default,,0,0,0,,{\an5\pos(540,1390)}就這隻水頭最好
+Dialogue: 0,0:00:15.45,0:00:16.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}They're all natural Myanmar jadeite
+Dialogue: 0,0:00:15.45,0:00:16.68,Default,,0,0,0,,{\an5\pos(540,1390)}都是緬甸天然翡翠
+Dialogue: 0,0:00:16.68,0:00:18.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}each with an authoritative gemological certificate
+Dialogue: 0,0:00:16.68,0:00:18.30,Default,,0,0,0,,{\an5\pos(540,1390)}每隻都有權威鑑定證書
+Dialogue: 0,0:00:18.30,0:00:18.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}Like this style
+Dialogue: 0,0:00:18.30,0:00:18.78,Default,,0,0,0,,{\an5\pos(540,1390)}喜歡這款
+Dialogue: 0,0:00:18.78,0:00:19.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment +1 and I'll send you
+Dialogue: 0,0:00:18.78,0:00:19.44,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言加一
+Dialogue: 0,0:00:19.44,0:00:21.06,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest jadeite catalog by DM
+Dialogue: 0,0:00:19.44,0:00:21.06,Default,,0,0,0,,{\an5\pos(540,1390)}私訊發你最新翡翠圖冊
+Dialogue: 0,0:00:21.30,0:00:22.16,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:21.30,0:00:22.16,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:22.31,0:00:23.17,Secondary,,0,0,0,,{\an5\pos(540,1520)}Discover beauty
+Dialogue: 0,0:00:22.31,0:00:23.17,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:23.24,0:00:23.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}at Shihuaji
+Dialogue: 0,0:00:23.24,0:00:23.82,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

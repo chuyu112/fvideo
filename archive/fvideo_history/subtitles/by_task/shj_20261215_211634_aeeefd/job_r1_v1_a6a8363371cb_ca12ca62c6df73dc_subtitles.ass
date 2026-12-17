@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}Here in Thailand
+Dialogue: 0,0:00:00.00,0:00:02.44,Default,,0,0,0,,{\an5\pos(540,1390)}在泰国买杯泰奶还能顺路挑镯子
+Dialogue: 0,0:00:02.86,0:00:04.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}I can grab a Thai milk tea
+Dialogue: 0,0:00:02.86,0:00:04.82,Default,,0,0,0,,{\an5\pos(540,1390)}光这盘飘花就够外地姐妹羡慕了
+Dialogue: 0,0:00:05.26,0:00:06.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}and browse jade bangles along the way
+Dialogue: 0,0:00:05.26,0:00:06.96,Default,,0,0,0,,{\an5\pos(540,1390)}我还以为水头好的镯子得托人
+Dialogue: 0,0:00:06.96,0:00:07.74,Secondary,,0,0,0,,{\an5\pos(540,1520)}This tray alone would
+Dialogue: 0,0:00:06.96,0:00:07.74,Default,,0,0,0,,{\an5\pos(540,1390)}从缅甸带呢
+Dialogue: 0,0:00:08.28,0:00:09.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}make my friends abroad jealous
+Dialogue: 0,0:00:08.28,0:00:09.60,Default,,0,0,0,,{\an5\pos(540,1390)}一进拾花集珠宝的展厅
+Dialogue: 0,0:00:09.80,0:00:10.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}I thought I'd have
+Dialogue: 0,0:00:09.80,0:00:10.94,Default,,0,0,0,,{\an5\pos(540,1390)}晴水飘花阳绿
+Dialogue: 0,0:00:11.10,0:00:11.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}to ask someone to
+Dialogue: 0,0:00:11.10,0:00:11.78,Default,,0,0,0,,{\an5\pos(540,1390)}一盘挨一盘
+Dialogue: 0,0:00:22.28,0:00:22.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}bring me a beautifully translucent bangle from Myanmar
+Dialogue: 0,0:00:22.28,0:00:22.56,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:22.56,0:00:22.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}Inside the Shihuaji Jewelry showroom
+Dialogue: 0,0:00:22.56,0:00:22.84,Default,,0,0,0,,{\an5\pos(540,1390)}我就相中这只高冰了
+Dialogue: 0,0:00:22.84,0:00:23.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}there are trays of pale blue-green
+Dialogue: 0,0:00:22.84,0:00:23.12,Default,,0,0,0,,{\an5\pos(540,1390)}瞧这几缕绿花
+Dialogue: 0,0:00:23.12,0:00:23.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}patterned and vivid green jade
+Dialogue: 0,0:00:23.12,0:00:23.40,Default,,0,0,0,,{\an5\pos(540,1390)}像浮在水里一样
+Dialogue: 0,0:00:23.40,0:00:23.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}Checking the texture and translucency in natural light
+Dialogue: 0,0:00:23.40,0:00:23.68,Default,,0,0,0,,{\an5\pos(540,1390)}件件都配权威证书
+Dialogue: 0,0:00:23.68,0:00:23.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}I fell for this icy jade bangle
+Dialogue: 0,0:00:23.68,0:00:23.96,Default,,0,0,0,,{\an5\pos(540,1390)}姐妹们
+Dialogue: 0,0:00:23.96,0:00:24.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Look at those wisps of green
+Dialogue: 0,0:00:23.96,0:00:24.24,Default,,0,0,0,,{\an5\pos(540,1390)}留言图册
+Dialogue: 0,0:00:24.24,0:00:24.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}almost floating in water
+Dialogue: 0,0:00:24.24,0:00:24.52,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册
+Dialogue: 0,0:00:24.52,0:00:24.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece comes with an authoritative certificate
+Dialogue: 0,0:00:24.52,0:00:24.80,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:24.79,0:00:25.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry Discover beauty at Shihuaji
+Dialogue: 0,0:00:24.79,0:00:25.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好
+Dialogue: 0,0:00:24.80,0:00:25.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Ladies comment 图册 for the latest jade catalog
+Dialogue: 0,0:00:24.80,0:00:25.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里

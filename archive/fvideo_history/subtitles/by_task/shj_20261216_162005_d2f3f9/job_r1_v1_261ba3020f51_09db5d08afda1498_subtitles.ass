@@ -1,0 +1,46 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.25,0:00:01.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Ladies in Taiwan heading to a wedding after work
+Dialogue: 0,0:00:00.25,0:00:01.92,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣的姐妹下班趕喜宴
+Dialogue: 0,0:00:02.24,0:00:04.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}A change of jade can brighten up this black suit
+Dialogue: 0,0:00:02.24,0:00:04.70,Default,,0,0,0,,{\an5\pos(540,1390)}換組翡翠就能讓這身黑西裝亮起來
+Dialogue: 0,0:00:05.02,0:00:06.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}For work
+Dialogue: 0,0:00:05.02,0:00:06.32,Default,,0,0,0,,{\an5\pos(540,1390)}上班我戴白月光手鐲
+Dialogue: 0,0:00:06.32,0:00:07.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}I wear a moonlight-white jade bangle with
+Dialogue: 0,0:00:06.32,0:00:07.54,Default,,0,0,0,,{\an5\pos(540,1390)}配同料小吊墜
+Dialogue: 0,0:00:07.89,0:00:08.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}a pendant cut from the same stone
+Dialogue: 0,0:00:07.89,0:00:08.62,Default,,0,0,0,,{\an5\pos(540,1390)}清清透透的
+Dialogue: 0,0:00:08.62,0:00:09.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}So translucent and delicate
+Dialogue: 0,0:00:08.62,0:00:09.32,Default,,0,0,0,,{\an5\pos(540,1390)}很秀氣
+Dialogue: 0,0:00:09.65,0:00:11.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}Switch to this beautifully rounded vivid-green
+Dialogue: 0,0:00:09.65,0:00:11.66,Default,,0,0,0,,{\an5\pos(540,1390)}換上這隻圓潤飽滿的陽綠手鐲
+Dialogue: 0,0:00:11.88,0:00:13.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}bangle and a matching cabochon ring
+Dialogue: 0,0:00:11.88,0:00:13.20,Default,,0,0,0,,{\an5\pos(540,1390)}配枚同色蛋面戒指
+Dialogue: 0,0:00:13.53,0:00:14.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Even holding a teacup looks elegant
+Dialogue: 0,0:00:13.53,0:00:14.92,Default,,0,0,0,,{\an5\pos(540,1390)}連端杯茶都顯貴氣
+Dialogue: 0,0:00:15.12,0:00:16.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}Every piece of natural Burmese jadeite from Shihuaji Jewelry
+Dialogue: 0,0:00:15.12,0:00:16.80,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶的緬甸天然翡翠
+Dialogue: 0,0:00:16.80,0:00:18.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}comes with a certificate from a recognized gemological authority
+Dialogue: 0,0:00:16.80,0:00:18.36,Default,,0,0,0,,{\an5\pos(540,1390)}每件都附權威鑑定證書
+Dialogue: 0,0:00:18.50,0:00:19.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 888 below
+Dialogue: 0,0:00:18.50,0:00:19.26,Default,,0,0,0,,{\an5\pos(540,1390)}底下打八八八
+Dialogue: 0,0:00:19.26,0:00:21.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}and I’ll message you our latest jade collection catalog
+Dialogue: 0,0:00:19.26,0:00:21.18,Default,,0,0,0,,{\an5\pos(540,1390)}我把最新翡翠圖冊私訊給你
+Dialogue: 0,0:00:21.41,0:00:22.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:21.41,0:00:22.20,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:22.20,0:00:23.01,Secondary,,0,0,0,,{\an5\pos(540,1520)}Discover beauty
+Dialogue: 0,0:00:22.20,0:00:23.01,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:23.01,0:00:23.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}at Shihuaji
+Dialogue: 0,0:00:23.01,0:00:23.62,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

@@ -1,0 +1,40 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.16,0:00:02.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}Picking natural jadeite in the US Don't let spotlights fool you
+Dialogue: 0,0:00:00.16,0:00:02.40,Default,,0,0,0,,{\an5\pos(540,1390)}在美国挑天然翡翠别被射灯带偏
+Dialogue: 0,0:00:02.74,0:00:05.10,Secondary,,0,0,0,,{\an5\pos(540,1520)}check two details so it shines at outdoor gatherings
+Dialogue: 0,0:00:02.74,0:00:05.10,Default,,0,0,0,,{\an5\pos(540,1390)}盯牢两处细节户外聚会才显高级
+Dialogue: 0,0:00:05.54,0:00:07.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}First check base and translucency in natural light
+Dialogue: 0,0:00:05.54,0:00:07.48,Default,,0,0,0,,{\an5\pos(540,1390)}第一自然光下看底子和通透
+Dialogue: 0,0:00:07.87,0:00:10.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}second test wrist tone and bangle fit
+Dialogue: 0,0:00:07.87,0:00:10.26,Default,,0,0,0,,{\an5\pos(540,1390)}第二贴手腕看显白试圈口松紧
+Dialogue: 0,0:00:10.67,0:00:12.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji Jewelry's spacious showroom
+Dialogue: 0,0:00:10.67,0:00:12.28,Default,,0,0,0,,{\an5\pos(540,1390)}来拾花集珠宝大展厅
+Dialogue: 0,0:00:12.28,0:00:15.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}local ladies browse the counters and enjoy tea at the tea table
+Dialogue: 0,0:00:12.28,0:00:15.22,Default,,0,0,0,,{\an5\pos(540,1390)}本地姐妹在柜前细挑坐茶台喝茶
+Dialogue: 0,0:00:15.53,0:00:17.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}Burma-direct in-stock pieces come with authoritative certificates
+Dialogue: 0,0:00:15.53,0:00:17.54,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸源头直营现货配权威鉴定证书
+Dialogue: 0,0:00:17.54,0:00:18.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}giving your USD budget finer translucency
+Dialogue: 0,0:00:17.54,0:00:18.94,Default,,0,0,0,,{\an5\pos(540,1390)}同样美金预算能挑更透的料
+Dialogue: 0,0:00:19.15,0:00:19.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 新款 below for
+Dialogue: 0,0:00:19.15,0:00:19.94,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言新款
+Dialogue: 0,0:00:19.94,0:00:21.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest jadeite catalog
+Dialogue: 0,0:00:19.94,0:00:21.14,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠图册
+Dialogue: 0,0:00:21.14,0:00:22.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:21.14,0:00:22.24,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:22.45,0:00:23.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}gathering beauty
+Dialogue: 0,0:00:22.45,0:00:23.18,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:23.25,0:00:23.76,Secondary,,0,0,0,,{\an5\pos(540,1520)}in every piece
+Dialogue: 0,0:00:23.25,0:00:23.76,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好
