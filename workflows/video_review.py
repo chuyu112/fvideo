@@ -22,6 +22,18 @@ _CERT_UNCLEAR = "【证面待核】"
 _BRAND_ERROR = "【品牌字错误】"
 _CLARITY_MISMATCH = "【种水画面不符】"
 _CLARITY_UNCLEAR = "【种水待核】"
+_WATCH_FUSION = "【表镯融合】"
+_SAME_WRIST = "【表镯同腕】"
+_BANGLE_SHAPE = "【手镯残缺变形】"
+_EMPTY_CATALOGUE = "【图册内页缺图】"
+_CATALOGUE_LAYOUT = "【图册版面错误】"
+_PROP_UNCLEAR = "【实物画面待核】"
+
+_BLOCKING_MARKERS = (
+    _CERT_MISMATCH, _BRAND_ERROR, _CLARITY_MISMATCH, _WATCH_FUSION, _SAME_WRIST, _BANGLE_SHAPE,
+    _EMPTY_CATALOGUE, _CATALOGUE_LAYOUT,
+)
+_UNCLEAR_MARKERS = (_CERT_UNCLEAR, _CLARITY_UNCLEAR, _PROP_UNCLEAR)
 
 VIDEO_REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -184,7 +196,10 @@ def build_video_review_prompt(
         f"只有远景、单帧反光或曝光异常等证据不足时，在 visual_issues 标「{_CLARITY_UNCLEAR}」并判 warn。"
         "只评价画面能否支持该句，不凭抽帧鉴定实物等级。\n"
         "3. 跨镜头主角翡翠一致性（极其重要，逐镜严查）：追踪本片核心翡翠从「托盘拿起 → 上手/上颈试戴 → 自然光特写 → 鉴定证书旁展示 → 尾镜佩戴」全程是否为同一件货品！严查器型突变（例如盘里拿的是佛公吊坠，戴在脖子上却变成绿蛋面项链）或颜色/底子突变（例如前镜拿白冰佛公，到了证书旁却变成飘绿/满绿佛公）；一旦主角翡翠跨镜头变身穿帮，必须判为 blocking_issues 与 fail！\n"
-        "4. 佩戴与手部物理：花花展示手镯时是否单腕只戴一只、有无手表与手镯叠戴、有无手指畸形或手镯穿模。\n"
+        "4. 佩戴与手部物理：检查手指畸形、手镯穿模和同腕叠戴。街景、试戴和配角也逐腕看。以花花本人左右为准，右腕戴表、左腕戴镯，或摘表后右腕单戴手镯，均属正常。"
+        f"只要确认手表和手镯同时戴在同一只手腕上，标「{_SAME_WRIST}」，即使两件各自完整、互不接触，也判 fail。"
+        f"若清楚看到镯身变成表带、嵌入表盘或与手表共用表扣，标「{_WATCH_FUSION}」。"
+        "手里拿着未戴的镯子、双手交叉、金属反光或手腕遮挡都不能单独证明同腕或融合。\n"
         "5. 鉴定证书一致性：证面入镜时，先辨认证书主照片。右侧辅助轮廓、印章、配图不能代替主照。"
         "对照同帧实物和前后镜试戴的主角翡翠，排除旁边的戒指、其他货品。"
         "先比器型、中心孔与外径的比例和镶嵌，再比底色、绿色覆盖范围和色带分布。"
@@ -198,7 +213,17 @@ def build_video_review_prompt(
         "7. 道具和招牌上的品牌字单独检查，与字幕分开。画册封面、内页、包装、门头或展厅招牌上如有完整中文品牌名，"
         "逐字核对「拾花集珠宝」或「拾花集珠寶」，两种字形均可。注意「拾花集宝」漏了「珠」。"
         f"清楚可见的错字、漏字、多字或前景画册上的明显乱码，写入 blocking_issues 并以「{_BRAND_ERROR}」开头，"
-        "标明抽帧时间、位置和实际可辨的字，判 fail。无字、仅有图标、被遮挡或看不清时不得猜字或推断漏字。\n\n"
+        "标明抽帧时间、位置和实际可辨的字，判 fail。无字、仅有图标、被遮挡或看不清时不得猜字或推断漏字。\n"
+        "8. 允许近景展示整盘手镯，不能因数量多、排列密集或未分格而扣分。按前中后排逐只检查可辨的内外圈。"
+        f"明确可见断圈、缺口、镯身扭曲或相邻镯子粘连成一体，标「{_BANGLE_SHAPE}」。"
+        "斜拍的透视椭圆、画面裁边、手指或托架遮挡、前后镯子重叠均不能单独判为残缺变形。\n"
+        "9. 展示翡翠图册时，分别看清左页和右页。每页都应是一张铺满整页的完整翡翠实物照。"
+        f"任一页缺实物照、是空白页或只拍了局部细节（如左页空白、右页全是文字），标「{_EMPTY_CATALOGUE}」。"
+        f"即使有实物照，任一页印有文字、页码、乱码或明显留白也标「{_CATALOGUE_LAYOUT}」。"
+        "分清纸面与另加的视频字幕。仅口播提到画册、手指遮挡或翻页瞬间不判缺图。\n"
+        "第 4、8、9 项证据明确时写入 blocking_issues，每条以对应标记开头，注明约略时间、位置和可见异常，无论分数高低都判 fail。"
+        f"有具体疑点但对照相邻抽帧仍看不清时，仅在 visual_issues 标「{_PROP_UNCLEAR}」提示人工复核，"
+        "无其他硬伤时判 warn。正常构图和未出镜的道具不单独扣分。\n\n"
         "【二、声音审片清单（audio_score 0-100 & audio_issues）】\n"
         "对照转写、预期台词、响度、峰值和静音检测。转写可能误识人名、品牌、同音词和数字，"
         "不能据此判定念错。可疑漏句标出时间供复听。声音评分只计可验证的指标，不能判断音色、口音、底噪和精确口型。\n\n"
@@ -210,7 +235,7 @@ def build_video_review_prompt(
         "- pass（overall_score >= 80，且无致命硬伤 blocking_issues）：画面、声音、字幕均合格，可直接投放。\n"
         "- warn（60 <= overall_score < 80，或有轻中度瑕疵如个别字幕轻微偏移/轻微画面小瑕疵）：可微调后使用。\n"
         "- fail（overall_score < 60，或存在致命硬伤如主角翡翠跨镜头变身穿帮、崩脸、严重网裂、货证严重不符、台词大段错漏/截断、严重声画/字幕不同步、画面大面积乱码字幕）：建议重做或修复。\n"
-        "- summary 只写最影响成片的一处、时间点和改法，最多 75 字。各类问题最多两条，缺乏证据就留空数组。\n"
+        "- summary 只写最影响成片的一处、时间点和改法，最多 75 字。各类问题最多两条，blocking_issues 保留每类明确硬伤，缺乏证据就留空数组。\n"
         "请严格按给定 JSON Schema 返回审片结果。"
     )
 
@@ -356,9 +381,9 @@ async def review_generated_video(
     blockers = [str(x).strip() for x in (data.get("blocking_issues") or []) if str(x).strip()]
     # A reviewer may put a blocking marker under visuals. Never infer from free text.
     for issue in visual_issues:
-        if issue.startswith((_CERT_MISMATCH, _BRAND_ERROR, _CLARITY_MISMATCH)) and issue not in blockers:
+        if issue.startswith(_BLOCKING_MARKERS) and issue not in blockers:
             blockers.append(issue)
-    unclear = next((v for v in visual_issues if v.startswith((_CERT_UNCLEAR, _CLARITY_UNCLEAR))), None)
+    unclear = next((v for v in visual_issues if v.startswith(_UNCLEAR_MARKERS)), None)
     if blockers:
         if verdict != "fail":
             verdict = "fail"

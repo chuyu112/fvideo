@@ -80,6 +80,16 @@ async def test_review_generated_video_checks_visual_audio_and_subtitles(tmp_path
     assert "「拾花集珠宝」或「拾花集珠寶」" in prompt and "「拾花集宝」漏了「珠」" in prompt
     assert "【品牌字错误】" in prompt and "看不清时不得猜字" in prompt
     assert "高冰" in prompt and "镯身厚处的透光层次" in prompt and "不凭抽帧鉴定实物等级" in prompt
+    assert "右腕戴表、左腕戴镯，或摘表后右腕单戴手镯，均属正常" in prompt
+    assert "【表镯融合】" in prompt and "与手表共用表扣" in prompt and "手腕遮挡" in prompt
+    assert "【表镯同腕】" in prompt and "即使两件各自完整、互不接触" in prompt
+    assert "允许近景展示整盘手镯" in prompt
+    assert "【手镯残缺变形】" in prompt and "断圈" in prompt and "粘连" in prompt
+    assert "透视椭圆" in prompt and "画面裁边" in prompt and "托架遮挡" in prompt
+    assert "【图册内页缺图】" in prompt and "左页空白、右页全是文字" in prompt
+    assert "【图册版面错误】" in prompt and "任一页印有文字、页码、乱码或明显留白" in prompt
+    assert "仅口播提到画册、手指遮挡或翻页瞬间不判缺图" in prompt
+    assert "【实物画面待核】" in prompt
 
     reg = tmp_path / "registry.yaml"
     reg.write_text(
@@ -164,6 +174,22 @@ async def test_review_generated_video_checks_visual_audio_and_subtitles(tmp_path
     ("门头是拾花集珠寶，画册封底无字，未见品牌字错误", "", "pass"),
     ("【种水画面不符】约 00:09 口播说高冰，连续近景中镯身发白，仅表面反光", "", "fail"),
     ("【种水待核】约 00:08 仅见远景，无法判断通透感", "", "warn"),
+    ("【表镯融合】约 00:02 街头花花腕上镯身接入手表的表扣", "", "fail"),
+    ("【表镯同腕】约 00:04 同一右腕上同时戴表和手镯，两个独立物件间有空隙", "", "fail"),
+    ("", "【表镯同腕】约 00:12 顾客左手腕上同时佩戴手表和翡翠手镯", "fail"),
+    ("整盘手镯近景，十多只自然排列，内外轮廓清晰", "", "pass"),
+    ("【手镯残缺变形】约 00:08 前排左侧手镯明显断圈，露出两个断面", "", "fail"),
+    ("", "【手镯残缺变形】约 00:09 中排两只手镯扭曲粘连", "fail"),
+    ("【图册内页缺图】约 00:15 摊开停稳的左页空白，右页密集正文，无翡翠大图", "", "fail"),
+    ("【实物画面待核】约 00:06 后排疑有缺口，但抽帧无法看清", "", "warn"),
+    ("花花右腕戴表、左腕戴镯，未见表镯融合", "", "pass"),
+    ("摘表后右腕单戴手镯，未见表镯融合", "", "pass"),
+    ("斜拍透视椭圆，左下角裁边，后排部分被托架遮挡，未见断圈", "", "pass"),
+    ("仅口播提到翡翠图册，画面未出现图册", "", "pass"),
+    ("翻页瞬间短暂留白，停稳后两页都是完整翡翠实物照", "", "pass"),
+    ("【图册内页缺图】右页只有镯身局部，左页完整", "", "fail"),
+    ("【图册版面错误】右页翡翠照片有一行小字", "", "fail"),
+    ("", "【图册版面错误】左页上半段有明显留白，右页有乱码", "fail"),
 ])
 @pytest.mark.asyncio
 async def test_prop_review_checks_override_conflicting_high_score(

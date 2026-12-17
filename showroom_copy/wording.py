@@ -54,11 +54,66 @@ BANGLE_COPY_GUIDE = (
     "比较两只手镯时，先说试戴后能看出的差别，动作留给画面。"
     "只有同一只镯子换个角度能看见具体色带变化时，才口头解释这个变化。"
 )
-BANGLE_DEMO = (
-    "花花本人演示翡翠手镯时，展示腕只戴一只本镜所讲的翡翠手镯，镜前先摘掉该腕的手表和手链。"
-    "以花花本人左右手为准。默认右腕戴镯，左手若戴表就自然放低在画外。明确展示左手时，先摘表再用左腕戴镯。"
-    "说到显白、衬手或佩戴感时，花花已经戴好这只镯子，举起戴镯的手腕迎镜说话，脸、嘴和完整镯圈同时清楚可见。"
-    "连续镜头保持同一只镯子、同一侧手腕。顾客试戴仍拍顾客的手，由花花画外音讲述。"
+BANGLE_FORM = (
+    "每只手镯都是一整块翡翠磨成的独立闭环，内圈和外圈各自连续一周，镯身圆润，条宽均匀。"
+)
+BANGLE_TRAY = (
+    "整盘手镯占据画面主体，镜头从托盘正上方俯拍，四周留出窄边，最外排的镯圈也完整入画。"
+    "每只镯子的中心都能看到盘底，相邻镯子之间露出一线绒面，内外轮廓清晰可辨。"
+    "托盘和手镯静止，镜头保持高度和焦距，沿盘面缓慢平移一小段。"
+    "从第一帧到最后一帧，每只镯子的形状、位置、色带和彼此间距保持不变。"
+)
+BANGLE_WRISTS = (
+    "左右以佩戴者本人为准。每人最多一只纯玉手镯，戴镯的手腕只戴手镯。"
+    "花花和配角都不能把手表和手镯戴在同一只手腕上，即使两者有间隔也不行。"
+    "表带、表盘、表扣与镯身始终独立，绝不连接或融合。街景中手臂自然放松。"
+)
+_LEFT_BANGLE = "花花右腕保留手表，左腕只戴一只完整的纯玉手镯。"
+_RIGHT_BANGLE = "花花已在镜外摘下右腕的手表，右腕只戴一只完整的纯玉手镯，左腕光腕。手表不再入镜。"
+_BANGLE_ACTION = (
+    "连续镜头保持同一只手镯、同一侧手腕。"
+    "演示上手效果时直接切到花花已戴好手镯的近景。她抬腕迎镜说话，正脸和镯身前弧清晰，后弧由手腕自然遮挡。"
+    "顾客试戴由花花画外音讲述。"
+)
+_BANGLE_SIDE = re.compile(
+    r"(?:[镯鐲]|我|花花)[^表錶]{0,12}(?:戴|套|换|換)(?:在|到|上)?([左右])(?:手|腕)"
+    r"|([左右])(?:手腕?|腕)(?:上|已[经經]?|只|正|[试試]){0,3}(?:佩?戴|套|[换換][上成]?)[^表錶]{0,12}[镯鐲]"
+)
+_REPLACE_WATCH = re.compile(
+    r"(?:摘|取|拿)[下掉走去]?(?:右手腕?|右腕)?的?(?:手|腕)?[表錶]"
+    r"|[表錶](?:摘|取|拿)[下掉走去了]"
+)
+
+
+def bangle_wrist(*sources: str) -> str:
+    """A stated wearing side takes precedence over an incidental watch or hand gesture."""
+    for text in sources:
+        removed = False
+        for clause in re.split(r"[，,。；;！？!?\n]", text):
+            if re.search(r"[顾顧]客|客人|女客|她的?[左右]|[给給]她", clause):
+                continue
+            if side := _BANGLE_SIDE.search(clause):
+                return side[1] or side[2]
+            removed |= bool(_REPLACE_WATCH.search(clause))
+        if removed:
+            return "右"
+    return "左"
+
+
+def bangle_demo_for(hand: str) -> str:
+    """Send a single consistent layout to the video model."""
+    return BANGLE_WRISTS + (_RIGHT_BANGLE if hand == "右" else _LEFT_BANGLE) + _BANGLE_ACTION
+
+
+BANGLE_DEMO = bangle_demo_for("左")
+WATCH_GESTURE = re.compile(
+    r"(?:低[头頭])?(?:[抬举舉]起?|伸出)(?:戴[着著]?(?:手|腕)?[表錶]的)?[左右]?(?:手腕?|腕)"
+    r"(?:低[头頭])?(?:看了看|查看|看|瞄)(?:一眼)?(?:手[表錶]|腕[表錶]|[表錶](?![情面現现])|[时時][间間])"
+    r"|低[头頭](?:看了看|查看|看|瞄)(?:一眼)?(?:手|腕)?[表錶](?![情面現现])"
+)
+CATALOG_SPREAD = (
+    "翡翠摄影图册已摊平，俯拍停稳。左页一张完整翡翠实物照，右页也一张完整翡翠实物照。"
+    "每张照片独占一页，整件翡翠轮廓清晰，彩照铺满到四边。两页都无文字、无留白、无乱码。"
 )
 
 SHOWROOM_CAST = (
@@ -78,12 +133,16 @@ STORYBOARD_GUIDELINES = (
     "- 门头只拍室外，展厅只拍室内。两处都出现时，分别编号、分镜拍摄。每镜只引用本镜的场景图，切镜指令写在新镜开头。\n"
     f"- {SHOWROOM_CAST}\n"
     f"- 全片只有花花说话。{HUAHUA_INTERACTION}\n"
+    f"- 凡画面有手镯，{BANGLE_WRISTS}默认{_LEFT_BANGLE}若指定右腕戴镯或摘表换镯，{_RIGHT_BANGLE}"
+    f"全片只写选定的一种戴法，不在镜头里变换腕饰。{BANGLE_FORM}\n"
+    f"- 近景可以拍整盘手镯，数量按实物陈列。{BANGLE_TRAY}拿起试戴另切一镜，避免断圈、粘连或扭曲。\n"
     "- 口播明确介绍某件为高冰时，同步拍该件近景。用柔和侧光和正常曝光交代厚处的透光层次，"
     "手镯让内外弧和镯身厚处同时清晰，轻转后仍能看清底子。表面亮斑、绿色浓淡都不能代替通透感。"
     "不靠过曝、磨皮、光晕或自发光夸大种水，不凭模板或图库标题给实物定级。\n"
     "- 口播提到一物一证时照读原话，画面只拍鉴定师检查同一件翡翠或展示实物细节。"
     "生成镜头不拍证书正面，不生成证书照片、编号、印章或鉴定结论。证面仅限后期插入已核对的同件实拍素材。\n"
-    "- 领画册是口播内容。需要画册时，从侧后方拍翻页，内页只有满版翡翠照片，合上时只露纯色无字封底。"
+    "- 口播说领画册时，可以继续拍实物。若拍实体画册，直接从打开的跨页开始，保持静止，不翻页，不拍封面、封底、空白页或正文页。"
+    f"{CATALOG_SPREAD}"
     "画册、礼盒和手提袋不生成品牌字、标题、英文或小字。门头和展厅已有的招牌按绑定的场景图保留。"
 )
 
@@ -92,7 +151,7 @@ STORYBOARD_GUIDELINES = (
 CERTIFICATE_REF = re.compile(r"[证證][书書]|(?<!保)[证證]面|[鉴鑑鑒]定[卡书書]|[检檢][测測][报報]告|[凭憑][证證]|一物一[证證]")
 PRODUCT_INSPECTION = "近拍同一件翡翠的正反面，清楚交代器型、底色和色带分布"
 _CATALOGUE = re.compile(r"[画畫图圖][册冊]|[册冊]子")
-_PRINTED_COVER = re.compile(r"封面|品牌字|[书書]名|印[着著有]|拾花集|[题題]字")
+_CATALOGUE_CUE = re.compile(r"封[面底]|品牌字|[书書]名|印[着著有]|拾花集|[题題]字|翻|合上|[无無]字|空白|正文|[细細][节節]|局部")
 _VISUAL_CUE = re.compile(
     r"([ \t]*(?:\d+(?:\.\d+)?\s*[–—~至-]\s*\d+(?:\.\d+)?[ \t]*(?:s|秒)[ \t]*)?)([^→\n；;]+)"
 )
@@ -105,6 +164,7 @@ def visual_guidance(direction: str) -> str:
         "华人", direction,
     )
     direction = direction.replace("本地素人挑货", "华人顾客挑货").replace("本地素人选货", "华人顾客选货")
+    direction = WATCH_GESTURE.sub("手臂自然放松", direction)
     # Old scene presets may still contain the former camera restriction.
     direction = direction.replace("顾问下半张脸始终在画外", "顾问微笑示意，不说话")
     direction = direction.replace("配角嘴部在画外", "配角自然互动，不说话")
@@ -113,8 +173,11 @@ def visual_guidance(direction: str) -> str:
         timing, cue = match.groups()
         if CERTIFICATE_REF.search(cue):
             action = PRODUCT_INSPECTION
-        elif _CATALOGUE.search(cue) and _PRINTED_COVER.search(cue):
-            action = "侧后方拍花花翻过一页画册，只露无字的满版翡翠照片"
+        elif (
+            _CATALOGUE.search(cue) and _CATALOGUE_CUE.search(cue)
+            and not re.search(r"[电電]子|平板|手[机機]|右页也一张完整翡翠实物照", cue)
+        ):
+            action = CATALOG_SPREAD
         else:
             return match[0]
         return timing + action

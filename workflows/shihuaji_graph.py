@@ -75,6 +75,7 @@ from workflows.shihuaji_assets import (
     studio_script_text,
     sync_prompt_duration_spec,
     validate_sop_item,
+    wrist_accessory_issue,
 )
 from workflows.studio_delivery import export_deliverables
 from workflows.studio_subtitles import prepare_subtitles
@@ -1110,7 +1111,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         issues = ready_copy_issues(job)
                     else:
                         issue = huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)
-                        issue = issue or storefront_scene_issue(final_prompt)
+                        issue = issue or storefront_scene_issue(final_prompt) or wrist_accessory_issue(final_prompt)
                         issues = [issue] if issue else []
                     if issues:
                         job.update(status="failed", error="；".join(issues), detail="请先更新口播与分镜")

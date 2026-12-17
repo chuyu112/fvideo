@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from showroom_copy.wording import CERTIFICATE_REF
+from showroom_copy.wording import CERTIFICATE_REF, bangle_wrist
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SHOWCASE_PROMPTS_PATH = _REPO_ROOT / "assets_library" / "product_showcase_prompts.json"
@@ -183,6 +183,29 @@ def has_certificate_reference(item: dict[str, Any]) -> bool:
     return any(CERTIFICATE_REF.search(str(item.get(k) or "")) for k in ("title", "title_zh", "t2v_prompt_zh"))
 
 
+_STACKED_ON_WRIST = re.compile(
+    r"[叠疊]戴[\u4e00-\u9fff]{0,8}[镯鐲]|[镯鐲][\u4e00-\u9fff]{0,5}[叠疊]戴"
+)
+
+
+def skip_automatic_reference(item: dict[str, Any], *, bangle_hand: str = "左") -> bool:
+    """Distinguish wearing bracelets together from displaying a full tray."""
+    if has_certificate_reference(item):
+        return True
+    text = " ".join(str(item.get(k) or "") for k in ("title", "title_zh", "t2v_prompt_zh"))
+    text = re.sub(r"(?:无|無|不戴|未戴|摘下|摘掉)(?:手|腕)?[表錶]|不[叠疊][放戴]", "", text)
+    if _STACKED_ON_WRIST.search(text):
+        return True
+    if not re.search(r"[手腕][表錶]|[表錶][带帶盘盤]|[戴看][表錶]", text):
+        return False
+    # A clearly separated watch and bangle are compatible only with the left-wrist demo.
+    return not (
+        bangle_hand == "左"
+        and re.search(r"右(?:手腕?|腕)(?:保留|佩?戴[着著]?)?(?:手|腕)?[表錶]", text)
+        and re.search(r"左(?:手腕?|腕)[^，。；表錶]{0,10}[镯鐲]", text)
+    )
+
+
 _HIGH_ICE_BANGLE = re.compile(
     r"高冰(?:[种種]|[飘飄][花绿綠]|[满滿][绿綠]|蓝水|晴水|正圈|白|翡翠|的){0,5}手?[镯鐲]"
     r"|[镯鐲](?:是|属于|屬於|为|為|的)?高冰"
@@ -323,9 +346,10 @@ def select_showcase_shots(
     """
     target_count = count if count is not None else recommended_showcase_count(duration_sec)
     lib = load_active_showcase_prompt_library(library_path)
+    hand = bangle_wrist(copywriting)
     all_prompts: list[dict[str, Any]] = [
         p for p in (lib.get("prompts") or [])
-        if isinstance(p, dict) and p.get("t2v_prompt_zh") and not has_certificate_reference(p)
+        if isinstance(p, dict) and p.get("t2v_prompt_zh") and not skip_automatic_reference(p, bangle_hand=hand)
     ]
     brief = f"{title} {copywriting} {focus_category}"
     if needs_high_ice_bangle(brief):

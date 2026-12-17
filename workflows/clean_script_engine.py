@@ -19,7 +19,8 @@ from typing import Any
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
 from showroom_copy.wording import (
     BANGLE_COPY_GUIDE,
-    BANGLE_DEMO,
+    BANGLE_TRAY,
+    CATALOG_SPREAD,
     CERTIFICATE_REF,
     OPENING_LINE_RULE,
     PRIVATE_SHOW_GUIDE,
@@ -29,15 +30,17 @@ from showroom_copy.wording import (
     STOREFRONT_SPACE,
     STORYBOARD_GUIDELINES,
     TAIWAN_VOICE_RULE,
+    bangle_demo_for,
+    bangle_wrist,
     simplified_speech,
     visual_guidance,
     wording_issue,
 )
 from workflows.product_showcase_library import (
-    has_certificate_reference,
     load_showcase_prompt_library,
     matches_high_ice_bangle,
     needs_high_ice_bangle,
+    skip_automatic_reference,
 )
 
 DEFAULT_HOST_SHARE_TENTHS = 5
@@ -597,7 +600,7 @@ SHOWROOM_SCENE_ELEMENTS: tuple[dict[str, str], ...] = (
         "id": "bulk_trays",
         "name": "批量现货横比",
         "copy_hint": "说清把同圈口手镯或同款挂件放在一起后，能看出哪些差别。",
-        "visual_guide": "满盘批量货盘实拍：成排黑绒托盘整齐码放几十只同品类手镯/挂件，方便一眼横向对比种水。",
+        "visual_guide": f"近景拍整盘翡翠，按实物数量自然陈列。拍手镯时，{BANGLE_TRAY}",
     },
     {
         "id": "hero_piece_closeup",
@@ -732,9 +735,9 @@ SHOWROOM_INTERACTION_BEATS: tuple[dict[str, str], ...] = (
     },
     {
         "id": "advisor_and_catalog",
-        "name": "顾问静音展托盘与翻图册",
+        "name": "顾问递盘与图册跨页",
         "copy_hint": "画面重点围绕展厅顾问一对一耐心展示现货、对比水头与翻看高清翡翠图册，无需提喝茶。",
-        "guide": "重点穿插华人销售顾问（全程闭嘴不出声）稳托黑绒托盘展示翡翠、花花自然对比选款，侧后方拍翻页，图册内页只见无字翡翠大图；本条不要安排倒茶、端茶或喝茶动作。",
+        "guide": f"华人销售顾问安静递盘，花花对比选款。{CATALOG_SPREAD}本条不安排茶席。",
     },
     {
         "id": "tea_lounge_brief",
@@ -868,13 +871,14 @@ def select_showcase_ref_images_200(
     """Pick up to three compatible images. Do not pad a high-ice bangle request with arbitrary jade."""
     text = f"{title} {copywriting} {focus_category}"
     high_ice_bangle = needs_high_ice_bangle(text)
+    hand = bangle_wrist(copywriting)
     # Titles alone miss e.g. a certificate on the table behind the bracelet.
     notes = load_showcase_prompt_library((ref_dir or _REF200_DIR) / "storyboard_prompts.json")
     by_id = {row["id"]: row for row in notes["prompts"] if isinstance(row, dict) and row.get("id")}
     items = []
     for row in load_showcase_reference_200(ref_dir):
         details = {**by_id.get(row["id"], {}), **row}
-        if has_certificate_reference(details):
+        if skip_automatic_reference(details, bangle_hand=hand):
             continue
         if high_ice_bangle and not matches_high_ice_bangle(details, text):
             continue
@@ -1169,7 +1173,7 @@ def build_clean_stage2_prompt(
         )
         jewelry_rule = f"非{parts_str}饰品保持原样，{parts_str}按试戴镜头呈现{pendant_override}。"
     else:
-        jewelry_rule = "原有饰品保持不变。"
+        jewelry_rule = "未参与试戴的部位保持原样，试戴部位只展示本镜货品。"
     base_img_labels = ["花花", "展厅"] if is_three_ref else [
         "花花",
         "门头（仅用外立面，室内不使用）",
@@ -1193,7 +1197,7 @@ def build_clean_stage2_prompt(
     visual_bp = sk_meta.get("visualBlueprint") if isinstance(sk_meta.get("visualBlueprint"), dict) else {}
     theme_id = str(sk_meta.get("themeId") or "showroom").strip()
     wrist_guide = (
-        f"\n- {BANGLE_DEMO}在对应的 visual 里明确写出戴镯手腕及举腕动作。"
+        f"\n- 本条采用以下戴法。{bangle_demo_for(bangle_wrist(copy_text))}在试戴镜头的 visual 中写明花花本人左右腕分别佩戴什么。街景不安排举腕动作。"
         "花花本人讲上手效果的镜头用花花同步对白。掌心托镯只用于展示货品细节。换款用切镜，先后试戴。"
         if bangle else ""
     )
@@ -1387,10 +1391,10 @@ def build_clean_stage2_prompt(
 
 【画面底线】
 1. 满屏无黑边、无字幕、无水印；
-2. 单手腕只戴唯一一只手镯，不和手表叠戴。{wrist_guide}{pendant_guide}
+2. 手镯镜头的腕部设定优先于人物参考图，腕部动作只服务于展示手镯。{wrist_guide}{pendant_guide}
 3. 翡翠静止摆放，不自转、不发光；描写翡翠质感与飘花时严禁使用「纹理 / 纹路 / 内部纹理 / 丝状 / 丝络 / 脉络 / 纹裂 / 裂纹 / 石纹」等字眼（极易让视频模型生成满身纹裂），改用「水头清透、玉质纯净细腻、底子干净匀净、表面光洁如镜、色韵如云雾柔和晕开」；
-4. 在 setup 锁定主角翡翠的器型、底色、飘花分布和镶嵌。拿起、试戴、鉴定和收尾都保持同一件。手镯保留大圈口和条宽比例，白底局部飘绿不能变成通体满绿；
-5. 模板或参考片中的证面特写改为同一件实物的检视镜头。画面描述只写要拍的实物与动作，不把禁令或后期说明抄进分镜；
+4. 在 setup 锁定主角翡翠的器型、底色、飘花分布和镶嵌。拿起、试戴、鉴定和收尾都保持同一件。手镯保留原有圈口和条宽比例，白底局部飘绿不能变成通体满绿；
+5. 模板或参考片中的证面特写改为同一件实物的检视镜头。整盘手镯近景写清每只手镯完整闭环、边界分明，实体画册镜头写清左右两页各一整张翡翠实物全貌照，画面铺满到页边。画面描述只写要拍的实物与动作，不把禁令或后期说明抄进分镜；
 6. 末尾留 1 秒微笑定格（无台词）。
 
 {duration_header}

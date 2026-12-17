@@ -142,21 +142,30 @@ def test_malformed_shot_is_not_silently_filled(change):
 
 
 @pytest.mark.parametrize(("words", "visual", "hand"), [
-    ("我挑的这只翡翠手镯更透，还显白耶！", "花花抬起戴表的左手，画面内只有花花的脸。", "右"),
-    ("我的左腕戴着手表，右手试戴翡翠手镯后非常显白。", "花花轻轻举起手腕。", "右"),
+    ("我挑的这只翡翠手镯更透，还显白耶！", "花花抬起戴表的右手，画面内只有花花的脸。", "左"),
+    ("右手试戴翡翠手镯后非常显白。", "花花轻轻举起手腕。", "右"),
+    ("我把手表拿掉，换成这只翡翠手镯后真显白。", "花花抬腕看向镜头。", "右"),
+    ("我把這只翡翠手鐲戴在右手，妳看是不是更顯白？", "花花迎鏡。", "右"),
+    ("这只手镯很显白。", "花花右腕已戴好一只完整的纯玉手镯。", "右"),
+    ("右手戴着手表，左手这只手镯真衬手。", "花花抬起左手。", "左"),
     ("我把这只翡翠手镯戴在左手上，戴起来特别显白。", "花花左腕已经戴好手镯。", "左"),
     ("我把這只翡翠手鐲戴在左手，妳看是不是更顯白？", "花花迎鏡。", "左"),
-    ("台湾的姐姐问我戴上这只翡翠手镯到底有多显白。", "花花在展厅迎镜。", "右"),
+    ("台湾的姐姐问我戴上这只翡翠手镯到底有多显白。", "花花在展厅迎镜。", "左"),
 ])
 def test_gesture_matches_the_spoken_effect(words, visual, hand):
     value = staged()
     value["shots"][0].update(visual=visual, voice="花花画外音", speech=words)
     prompt = assets.bind_bangle_demo(render_storyboard(value), words)
     shots = prompt.partition("【逐镜分镜】")[2]
-    assert ("本人左腕已摘表" if hand == "左" else "本人右腕只戴这只翡翠手镯") in shots
+    if hand == "左":
+        assert "本人左腕只戴一只纯玉手镯，右腕保留手表" in shots
+        assert "摘下右腕的手表" not in prompt
+    else:
+        assert "本人右腕已摘表，只戴一只纯玉手镯，左腕光腕" in shots
+        assert "右腕保留手表" not in prompt
     assert f"抬{hand}腕至脸侧" in shots
     assert "抬起戴表" not in shots and "只有花花的脸" not in shots
-    assert "嘴部和完整镯圈同时清晰入镜" in shots and f"花花同步对白：「{words}」" in shots
+    assert "镯身前弧清晰入镜，后弧被手腕自然遮挡" in shots and f"花花同步对白：「{words}」" in shots
     assert not assets.validate_shot_dialogue(prompt, words, keep_opening=True)
     assert not assets.storyboard_time_issue(prompt, 6)
     assert assets.bind_bangle_demo(prompt, words) == prompt
@@ -183,7 +192,7 @@ def test_visible_bangle_with_pronoun_only_in_presenters_line():
         dict(end_sec=5, visual="花花对着镜头抬起戴着手表的左手。", voice="花花同步对白", speech="还显白耶！"),
     ]
     prompt = assets.bind_bangle_demo(render_storyboard(value), "我边喝茶边试，挑了这只更透，还显白耶！")
-    assert "戴着手表的左手" not in prompt and "抬右腕至脸侧" in prompt
+    assert "戴着手表的左手" not in prompt and "抬左腕至脸侧" in prompt
     assert "花花同步对白：「还显白耶！」" in prompt
     profile = assets.get_region_profile("台湾")
     final = assets.complete_stage2_storyboard_voice(prompt, profile, is_three_ref=False)

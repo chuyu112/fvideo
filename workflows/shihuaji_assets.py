@@ -23,7 +23,10 @@ from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_language_issue
 from showroom_copy.wording import (
-    BANGLE_DEMO,
+    BANGLE_FORM,
+    BANGLE_TRAY,
+    BANGLE_WRISTS,
+    CATALOG_SPREAD,
     HUAHUA_INTERACTION,
     OPENING_LINE_RULE,
     PRIVATE_SHOW_GUIDE,
@@ -32,6 +35,9 @@ from showroom_copy.wording import (
     SPEECH_SCRIPT,
     STOREFRONT_SPACE,
     STORYBOARD_GUIDELINES,
+    WATCH_GESTURE,
+    bangle_demo_for,
+    bangle_wrist,
     draft_wording_issue,
     first_sentence,
     opening_issue,
@@ -1160,12 +1166,12 @@ OPENING_VISUAL_STYLES: tuple[str, ...] = (
     "当地豪华商业大道/顶级商圈轻快步行回眸→瞬切展厅",
     "展厅花花近景高速后拉铺开宏伟拱顶纵深",
     "干脆掀开黑绒布亮整盘冰透飘花手镯神开场",
-    "展厅VIP鉴赏区低头翻画册，镜头只见无字封底，花花突然抬头微笑",
+    "展厅VIP鉴赏区图册摊平，左右两页各一张满版无字翡翠实物全貌照，花花抬头微笑",
     "拱顶大展厅高位广角滑轨俯冲+微雨/晚霞都市转场",
 )
 
 TRUST_ACTION_STYLES: tuple[str, ...] = (
-    "花花柜台外净手单腕展示或试戴唯一一只（仅限1只）飘花手镯（戴镯手腕光腕无手表无金属手链，严禁手表与手镯同腕、严禁两只或多只手镯叠戴在一起防磕碰伤玉；若拍套镯过程，五指必须先并拢收窄从翡翠手镯中空圆心沿轴线平稳穿过滑入手腕，绝不横向穿模，更推荐直接拍已戴好唯一1只在净腕上轻转端详）",
+    "花花在柜台外轻转戴好一只纯玉飘花手镯的左腕，右腕保留手表",
     "花花与几位当地姐妹同排举手机俯拍满盘翡翠（从众热销）",
     "俯拍花花白皙双手缓缓打开无字深绿丝绒礼盒盖露出冰润手镯",
     "过肩侧后视角专业鉴定师白手套单手强光小手电动态打灯验货（安静示意）",
@@ -1467,7 +1473,8 @@ def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | N
         return issue
     if issue := spoken_issue(item, profile):
         return issue
-    if issue := storefront_scene_issue(str(item.get("video_prompt") or "")):
+    prompt = str(item.get("video_prompt") or "")
+    if issue := storefront_scene_issue(prompt) or wrist_accessory_issue(prompt):
         return issue
     text = "\n".join(str(item.get(field) or "") for field in ("copywriting", "hook", "title", "video_prompt"))
     location_text = re.sub(r"(?<=\d)[,，](?=\d{3}(?!\d))", "", text)
@@ -1703,7 +1710,7 @@ def build_shot_timeline_guide(duration: int) -> str:
         return (
             f"总时长 {duration} 秒（超短抓停版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态开场 + 前3秒带地区标识强钩子；\n"
-            f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅满盘飘花手镯快扫 + 花花拎无字莲花袋指向下方留言区闭唇定格。"
+            f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅俯拍满盘飘花手镯，沿盘面缓慢平移 + 花花拎无字莲花袋指向下方留言区闭唇定格。"
         )
     if duration <= 13:
         t1 = 2.8
@@ -1713,8 +1720,8 @@ def build_shot_timeline_guide(duration: int) -> str:
             f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
             f"- 镜头2（{t1}–{t2}秒）：切入拱顶大展厅快推与人群融合赏翡翠；\n"
-            f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 2连满盘快切（有真实圈口大小区分的冰透飘花手镯长阵[最小50mm圈口，涵盖50–53mm小圈口/54–58mm常规款/59–62mm大圈口] + 有大有小按20–38mm真实梯次排布的光滑无凹槽高冰平安扣/各具适配真实尺寸的无隔断纯黑丝绒扁平观音笑佛与多色天然蛋面，全部物理静止绝不自转）；\n"
-            f"- 镜头4（{t3}–{duration}秒）：尾镜融合（侧拍翻页，画册内页只见无字翡翠大图 → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
+            f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 展柜远景切近景（近景俯拍整盘冰透飘花手镯，每只镯圈完整[最小50mm圈口，涵盖50–53mm小圈口/54–58mm常规款/59–62mm大圈口] + 有大有小按20–38mm真实梯次排布的光滑无凹槽高冰平安扣/各具适配真实尺寸的无隔断纯黑丝绒扁平观音笑佛与多色天然蛋面，全部物理静止绝不自转）；\n"
+            f"- 镜头4（{t3}–{duration}秒）：尾镜融合（{CATALOG_SPREAD} → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
         )
     t1 = round(min(3.0, max(2.5, duration * 0.13)), 1)
     t2 = round(min(6.5, t1 + max(2.8, duration * 0.15)), 1)
@@ -1729,9 +1736,9 @@ def build_shot_timeline_guide(duration: int) -> str:
         f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1 秒无台词闭唇微笑定格）：\n"
         f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：{OPENING_LINE_RULE}\n"
         f"- 镜头2（{t1}–{t2}秒｜源头大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
-        f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 3连起量满盘高能微距快切，每件货各具真实适配尺寸、所有翡翠完全静止绝不自转）：① 冰透白底飘花手镯长阵（**主打灵动飘蓝花与飘绿花/阳绿花**，搭配白冰、晴水、淡春彩、紫罗兰、粉紫、黄翡，绝无黑沉手镯，**必须有真实圈口大小区分，最小 50mm 圈口**：涵盖 50–53mm 秀气小圈口、54–58mm 常规女款圈口、59–62mm 大圈口，条形粗细与每只飘蓝花/飘绿花走向各不相同）；② 浅米绒展盘光滑无凹槽高冰平安扣（**可含灵动飘蓝花与飘绿花**，搭配白冰、晴水、满绿、黄翡、紫罗兰、粉紫，**必须按 20–38mm 真实规格有大有小梯次陈列**：20–24mm 秀气款、25–30mm 经典女款、32–38mm 大气厚庄款，尺寸对比自然清晰，绝不全盘一般大）；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公等雕刻件（白冰/晴水/满绿/黄翡/紫罗兰，**亦可少量点缀黑亮起胶的高档墨翠雕刻件**，精致挂件 25–35mm 与经典大气件 38–52mm 错落排布）与五六十枚高鼓纯色天然翡翠蛋面钻戒（**蛋面必须高度纯净无瑕、匀净纯色绝不飘花**，按 7–10mm 精致款与 11–16mm 饱满大蛋面错落陈列，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色，绝不出现黑沉或过艳失真杂色）；\n"
-        f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角可正面同框，花花画外音，画面中无人开口）：① 单腕净手展示或试戴唯一一只（仅限1只）飘花手镯（**护玉与零穿模铁律**：戴手镯的手腕必须光腕完全无手表、无金属手链，**严禁手表与翡翠手镯同腕，也严禁两只或多只手镯叠戴在一起防磕碰伤玉**，另一只手腕自然不戴镯；若拍戴手镯过程，必须先将五指并拢收窄、大拇指内扣，让手从翡翠手镯中空圆环正中央沿轴线平稳穿过滑至手腕，严禁实心手镯侧向穿模穿过手背或手腕；更推荐直接切镜拍唯一1只手镯已妥帖戴在干净无表的单腕上轻抬翻转欣赏水头）或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
-        f"- 镜头5（{t4}–{t5}秒｜尾镜A · 从花花肩后拍画册翻页，内页只有满版翡翠照片，合上时只露纯色无字封底）；\n"
+        f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 展柜全景切到货盘近景，每件货各具真实适配尺寸、所有翡翠完全静止绝不自转）：① 近景俯拍整盘冰透白底飘花手镯，每只镯圈完整，彼此轮廓分明（**主打灵动飘蓝花与飘绿花/阳绿花**，搭配白冰、晴水、淡春彩、紫罗兰、粉紫、黄翡，绝无黑沉手镯，**必须有真实圈口大小区分，最小 50mm 圈口**：涵盖 50–53mm 秀气小圈口、54–58mm 常规女款圈口、59–62mm 大圈口，条形粗细与每只飘蓝花/飘绿花走向各不相同）；② 浅米绒展盘光滑无凹槽高冰平安扣（**可含灵动飘蓝花与飘绿花**，搭配白冰、晴水、满绿、黄翡、紫罗兰、粉紫，**必须按 20–38mm 真实规格有大有小梯次陈列**：20–24mm 秀气款、25–30mm 经典女款、32–38mm 大气厚庄款，尺寸对比自然清晰，绝不全盘一般大）；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公等雕刻件（白冰/晴水/满绿/黄翡/紫罗兰，**亦可少量点缀黑亮起胶的高档墨翠雕刻件**，精致挂件 25–35mm 与经典大气件 38–52mm 错落排布）与五六十枚高鼓纯色天然翡翠蛋面钻戒（**蛋面必须高度纯净无瑕、匀净纯色绝不飘花**，按 7–10mm 精致款与 11–16mm 饱满大蛋面错落陈列，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色，绝不出现黑沉或过艳失真杂色）；\n"
+        f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角可正面同框，花花画外音，画面中无人开口）：① 花花右腕保留手表，左腕已戴好一只完整纯玉手镯，手腕自然轻转，或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
+        f"- 镜头5（{t4}–{t5}秒｜尾镜A · {CATALOG_SPREAD}）；\n"
         f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，最后 1 秒闭唇微笑点头定格）。"
     )
 
@@ -1882,7 +1889,7 @@ def build_shihuaji_director_prompt(
 5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。面积用完整单位，唯一事实是展厅近千平米。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」）。品牌收尾必须带「{slogan_target}」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**护玉与手镯零穿模铁律：严禁戴手表的手腕同时佩戴翡翠手镯、严禁两只或多只手镯叠戴在一起，且绝不允许手镯穿模**（全身全程仅单只干净无表无金属的手腕单独佩戴唯一1只手镯，另一只手腕不戴镯，绝不双镯同腕磕碰；若拍套戴手镯动作，手掌必须五指并拢收窄、拇指内扣，从翡翠手镯中空圆环正中央沿轴线平稳穿过滑到手腕，绝不出现手镯实体直接横向穿过手背/手腕穿模；或直接展示唯一1只手镯已妥帖戴在干净无表的单腕上轻转端详）、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**手镯直接拍已戴好的一只纯玉闭环，手表与手镯不戴在同一腕，后弧被腕部自然遮住**、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
 {simplified_speech(voiceover_line_guide)}
 {SPEECH_SCRIPT} 对照原稿时忽略繁简字形差异。
@@ -1996,15 +2003,15 @@ def build_fallback_sop_items(
             f"@图片2 严格锁定{showroom_scene}的空间格局与浅米白香槟金展柜；"
             f"{voice_ctrl}"
             f"【主题角度：{angle_name}｜展厅纪实与 2.1 快切零穿帮规范】\n"
-            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以{speaker_scene}，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞；试戴或展示翡翠手镯时必须遵守护玉与零穿模物理常识——戴手镯的那只手腕完全光腕干干净净、绝不同腕佩戴手表或任何金属手链，且**全程仅单腕单独佩戴唯一1只手镯，严禁两只或多只手镯叠戴在一起防磕碰伤玉**（另一只手腕不戴镯；若 @图片1 左手腕有腕表，改戴在干净无表的右手腕或摘去手表）；若出现戴手镯动作，手掌必须先五指并拢收窄、拇指内扣，顺着翡翠手镯中空圆环正中央沿轴线平稳穿过手镯空心滑至手腕，绝不出现手镯侧向穿模穿过手背或手腕，或直接自然呈现唯一1只飘花手镯已妥帖戴在干净无表单腕上轻转欣赏；所有翡翠起量密集铺满托盘且完全静止稳放绝不自行旋转，每类货品皆按真实佩戴尺寸有大有小绝不千篇一律一般大：手镯长阵有清晰圈口梯次（最小50mm圈口，涵盖50–53mm小圈口、54–58mm常规女款、59–62mm大圈口）；平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，且按20–38mm真实规格有大有小分排陈列（20–24mm秀气款、25–30mm经典女款、32–38mm大气厚庄款）；观音佛公25–52mm大小错落、均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
+            f"高端便携微单 35mm-50mm 真实手持随拍纪实质感，{ratio} 满屏构图无黑边、无字幕、无花字、无水印。花花全程以{speaker_scene}，与人群同画质同光影融为一体绝无贴图感；男顾客不背双肩包、室内不打伞；{BANGLE_WRISTS}{BANGLE_FORM}{BANGLE_TRAY}翡翠静止稳放，每类货品皆按真实佩戴尺寸有大有小绝不千篇一律一般大：手镯长阵有清晰圈口梯次（最小50mm圈口，涵盖50–53mm小圈口、54–58mm常规女款、59–62mm大圈口）；平安扣表面绝对光滑如镜无同心凹槽、正中极小针孔，且按20–38mm真实规格有大有小分排陈列（20–24mm秀气款、25–30mm经典女款、32–38mm大气厚庄款）；观音佛公25–52mm大小错落、均为背面平整扁平浅浮雕平躺于无隔断纯黑丝绒盘；手提袋仅印极简金色莲花徽标绝无英文字母。\n\n"
             f"{SHOT_STORYBOARD_HEADING}\n"
             f"镜头1（0-{t1}秒）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
             f"花花画外音：「{s1}」\n\n"
             f"镜头2（{t1}-{t2}秒）：广角快推 @图片2 拱顶大展厅，花花与华人顾客在长柜外欣赏天然翡翠，华人销售在柜内递盘，顾客微笑点头，花花画外音，画面中无人开口。\n"
             f"花花画外音：「{s2}」\n\n"
-            f"镜头3（{t2}-{t3}秒）：满盘微距快切与净腕单镯。有真实圈口大小区分的冰透白底飘花手镯长阵（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；花花在干净无手表、无金属饰品的单只手腕上自然展示已妥帖戴好的唯一一只（仅限1只）冰透飘蓝花或飘绿花手镯，轻抬手腕缓缓翻转欣赏水头光泽（或五指并拢收窄从手镯空心圆环正中央沿轴线平稳穿套至干净无表的手腕，严禁手表与翡翠手镯同腕、严禁两只或多只手镯叠戴在一起、严禁手镯穿模）。\n"
+            f"镜头3（{t2}-{t3}秒）：展柜远景切近景。近景俯拍整盘冰透白底飘花手镯，每只镯圈完整，彼此轮廓分明（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；切到花花左腕已戴好一只纯玉飘花手镯，右腕保留手表。花花轻转左腕，镯身前弧清晰连续。\n"
             f"花花画外音：「{s3}」\n\n"
-            f"镜头4（{t3}-{speak_end}秒）：从花花肩后拍画册翻页，内页只有无字翡翠大图，切回 @图片2 纯净虚化展厅背景。\n"
+            f"镜头4（{t3}-{speak_end}秒）：{CATALOG_SPREAD}切回 @图片2 纯净虚化展厅背景。\n"
             f"花花画外音：「{s4}」\n\n"
             f"镜头5（{speak_end}-{item_dur}秒）：花花闭唇浅笑定格。\n无台词"
         )
@@ -2928,7 +2935,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "当地城市地标或展厅人气开场快切花花迎镜干脆官宣，穿插大厅众多素人围在展柜前挑翡翠的热闹实景。",
             "交错快切满盘冰透高货微距、服务员给素人/花花讲解翡翠、花花亲自挑货欣赏水头的活人镜头。",
-            "稳定中近景正面交代源头保障与领画册口令，可带花花展厅赏翠或手持无字封底朝外的画册或无字莲花袋指向留言区。",
+            "稳定中近景正面交代源头保障与领画册口令，可带花花展厅赏翠或手提无字莲花袋指向留言区。",
         ),
     },
     "warning_compare": {
@@ -2940,7 +2947,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "当地繁华街景或展厅选货场景快切花花直视镜头真诚提醒，穿插展厅内素人挑选翡翠与导购讲解画面。",
             "自然光实拍满盘高货水头特写、净腕单镯上手欣赏，交错销售一对一讲解翡翠与花花亲自挑货细看。",
-            "稳定中近景正面收口，近拍同一件翡翠，翻过一页无字画册后指向留言区。",
+            "稳定中近景正面收口，近拍同一件翡翠，切到摊开的图册，左右两页各一张满版无字翡翠实物全貌照。",
         ),
     },
     "product_spotlight": {
@@ -2952,7 +2959,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "柔和自然光下聚焦主打翡翠单品近景特写，切花花在展厅温和迎镜与姐妹聊天。",
             "交错单品自然光微距轻转、花花在展柜前挑翡翠与迎光欣赏水头，搭配销售轻声讲解或茶台赏翠镜头。",
-            "花花稳定中近景轻松收口，递出无字封底朝外的画册或无字精美礼盒，指向下方留言区。",
+            "花花稳定中近景轻松收口，递出无字精美礼盒，指向下方留言区。",
         ),
     },
     "short_punch": {
@@ -2964,7 +2971,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "当地地标或展厅满厅素人选货热闹画面一秒快切花花干脆开口，紧接满盘冰透高货展露。",
             "高能快切满盘翡翠水头特写、服务员给素人讲解挑货、花花亲自上手试戴欣赏翡翠的鲜活镜头。",
-            "花花稳定正面利落报口令、翻看无字画册内页或提无字莲花袋指向留言区，干净收尾。",
+            "花花稳定正面利落报口令、展示摊开的图册，左右两页各一张满版无字翡翠实物全貌照或提无字莲花袋指向留言区，干净收尾。",
         ),
     },
     "guest_story": {
@@ -2976,7 +2983,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "微单手持纪实感开场：当地街景或步入展厅快切花花迎镜亲历分享，身后大厅多位素人正在展柜前挑翡翠。",
             "自然穿插花花在展厅满盘挑翡翠、迎光细看欣赏水头、销售耐心给花花讲解翡翠、花花开心赏翠品茶，配合高清货品实拍特写。",
-            "花花在展厅茶台或展柜旁稳定中近景正面收口，翻看无字画册内页或打开精美礼盒，指向下方留言区自然收尾。",
+            "花花在展厅茶台或展柜旁稳定中近景正面收口，展示摊开的图册，左右两页各一张满版无字翡翠实物全貌照或打开精美礼盒，指向下方留言区自然收尾。",
         ),
     },
     "light_qa": {
@@ -2988,7 +2995,7 @@ AD_FORMAT_SPECS: dict[str, dict[str, Any]] = {
         "stage2_visual": (
             "展厅自然光茶台或展柜旁，花花像和熟人聊天一样正面开口，自然带出展厅内众多素人选货与服务员讲解氛围。",
             "花花在自然光下看底子和通透，销售用托盘展示翡翠，花花轻松赏翠品茶。",
-            "花花正面轻松讲解，侧拍她翻过一页无字翡翠大图，指向留言区自然收口。",
+            "花花正面轻松讲解，俯拍摊开的图册，左右两页各一张满版无字翡翠实物全貌照，指向留言区自然收口。",
         ),
     },
 }
@@ -3624,7 +3631,7 @@ _STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物�
 - 访客花花模式：可大方展现展厅实景，穿插「花花亲自在展厅满盘翡翠前俯身挑翡翠的镜头」「花花迎着自然光细看、真心欣赏翡翠水头的镜头」「华人销售站在身旁给花花一对一讲解翡翠的镜头」「花花坐在展厅雅致茶台边开心赏翠、轻抿品茶的镜头」，也可自然带过背景里其他华人顾客挑货的人气氛围。
 翡翠可用满盘快切，物件静止摆放、不自转，宏观与微距比例真实。手镯圈口 50–62mm（50–53mm 小圈口、54–58mm 常规款、59–62mm 大圈口），无凹槽平安扣 20–38mm（20–24mm、25–30mm、32–38mm 梯次），扁平观音佛公在无隔断黑绒盘按 25–52mm 陈列，蛋面钻戒 7–16mm。
 色系只写正向描写。手镯与平安扣选飘蓝花、飘绿花、白冰、晴水、淡春彩、满绿、紫罗兰、粉紫或黄翡，手镯以浅亮透润为主。雕刻件可用白冰、晴水、满绿、黄翡、紫罗兰或少量黑亮墨翠。蛋面纯净起荧、纯色匀净，只用白冰、晴水、满绿、黄翡、紫罗兰、粉紫。
-净腕单镯：干净无表无金属的单侧手腕只戴唯一一只，另一腕不戴镯。优先拍已妥帖佩戴后轻转端详。若拍套戴，五指并拢、拇指内扣，沿中空圆环轴线缓慢穿入，保证零穿模。代言/收口段可侧拍翻页，画册只露无字翡翠内页，末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
+花花右腕保留手表，左腕戴一只完整纯玉手镯。如要改用右腕戴镯，先在镜外摘下手表。代言/收口段可俯拍图册，左右两页各一张满版无字翡翠实物全貌照。末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
 _CANTONESE_VOICE_LOCK = (
     "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
     "用地道香港粤语（广东话）自然口播，台词用简体字。"
@@ -3665,10 +3672,6 @@ _TRY_ON_EFFECT = re.compile(
     r"[显顯]白|[衬襯](?:手|我|肤色|膚色)|我(?:一戴|戴上|戴起|[试試]戴)|戴[起上][来來]|上手效果"
 )
 _OTHER_JEWELRY = re.compile(r"耳[钉釘环環饰飾]|戒指|[项項][链鍊]|吊[坠墜]|手[串链鏈]")
-_BANGLE_WRIST = re.compile(
-    r"(?:我|花花)[^，。！？表錶]{0,12}(?:戴|套)(?:在|到)([左右])(?:手|腕)"
-    r"|(?:我|花花)的?([左右])(?:手腕?|腕)[^，。！？表錶]{0,8}[镯鐲]"
-)
 
 
 def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
@@ -3680,28 +3683,34 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
         return prompt
     # Wardrobe selection can happen later. Keep the same wrist even when the outfit has a watch.
     pictures = prompt[heading.end():]
+    visuals = _SHOT_SPEECH_RE.sub("", pictures)
     if not re.search(r"[镯鐲]|圈口", copy + subject):
         # The presenter can simply say “这只” while the picture identifies the bangle.
-        if _OTHER_JEWELRY.search(copy) or not re.search(r"手[镯鐲]|[镯鐲]子", pictures):
+        if _OTHER_JEWELRY.search(copy) or not re.search(r"手[镯鐲]|[镯鐲]子", visuals):
             return prompt
-    side = _BANGLE_WRIST.search(copy) or _BANGLE_WRIST.search(pictures)
-    hand, other = ("左", "右") if side and (side[1] or side[2]) == "左" else ("右", "左")
-    wrist = "本人左腕已摘表，只戴这只翡翠手镯。" if hand == "左" else "本人右腕只戴这只翡翠手镯。"
+    hand = bangle_wrist(copy, visuals)
+    other = "右" if hand == "左" else "左"
+    wrist = "本人左腕只戴一只纯玉手镯，右腕保留手表。" if hand == "左" else "本人右腕已摘表，只戴一只纯玉手镯，左腕光腕。"
     direction = (
         f"说到上手效果时取花花胸上近景。{wrist}"
-        f"抬{hand}腕至脸侧迎镜说话，嘴部和完整镯圈同时清晰入镜，{other}手放低在画外。"
+        f"抬{hand}腕至脸侧迎镜说话，嘴部和镯身前弧清晰入镜，后弧被手腕自然遮挡，{other}手放低在画外。"
     )
     blocks = list(_SHOT_HEADING_RE.finditer(pictures))
-    edits = []
+    edits: dict[int, tuple[int, str]] = {}
     guest = False
     for i, block in enumerate(blocks):
         start = block.end()
         end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
         voice = _SHOT_SPEECH_RE.search(pictures, start, end)
+        # Do not turn a street cut into a try-on or change the words "看表" in speech.
+        picture_end = voice.start() if voice else end
+        original = pictures[start:picture_end]
+        visual = WATCH_GESTURE.sub("手臂自然放松", original)
+        if visual != original:
+            edits[start] = (picture_end, visual)
         if not voice or voice["speaker"] != "花花":
             continue
         words = voice["text"]
-        visual = pictures[start:voice.start()]
         if _TRY_ON_SELF.search(words) and not _TRY_ON_GUEST.search(visual):
             guest = False
         elif _TRY_ON_GUEST.search(words + visual):
@@ -3710,7 +3719,7 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
             guest = False
         if guest or _OTHER_JEWELRY.search(words):
             continue
-        if _FACADE.search(visual) or re.search(r"街景|街[头頭]|地[标標]|[户戶]外", visual):
+        if _FACADE.search(visual) or re.search(r"街景|街[头頭]|街道|地[标標]|[户戶]外|室外|台北101|人行道", visual):
             continue
         if _FRONT_REF.search(prompt[:heading.start()]) and re.search(r"@[图圖]片2(?!\d)", visual):
             continue
@@ -3724,10 +3733,13 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
             f"抬起戴着翡翠手镯的{hand}腕", visual,
         )
         visual = re.sub(r"[画畫]面[内內]?只(?:有|拍|露出?)花花的?[脸臉](?:部)?", "画面保留花花正脸和手腕", visual)
-        edits.append((start, voice.end(), f"{visual.rstrip()} {direction}\n花花同步对白：「{words}」"))
-    for start, end, change in reversed(edits):
+        edits[start] = (voice.end(), f"{visual.rstrip()} {direction}\n花花同步对白：「{words}」")
+    for start, (end, change) in reversed(edits.items()):
         pictures = pictures[:start] + change + pictures[end:]
-    return prompt[:heading.start()] + f"【试戴连续性】{BANGLE_DEMO}\n\n" + heading[0] + pictures
+    guide = f"【试戴连续性】{bangle_demo_for(hand)}{BANGLE_FORM}"
+    if re.search(r"[盘盤]|[绒絨]格|成排|[陈陳]列|[阵陣]列", visuals) and BANGLE_TRAY not in prompt:
+        guide += f"\n【整盘手镯近景】{BANGLE_TRAY}"
+    return prompt[:heading.start()] + guide + "\n\n" + heading[0] + pictures
 
 
 _PENDANT_TRYON_RE = re.compile(r"吊[坠墜]|[项項][链鏈]|[挂掛]件|佛公|[观觀]音|平安扣|如意|福瓜|[叶葉]子|[无無]事牌")
@@ -3761,6 +3773,20 @@ def ensure_pendant_continuity(prompt: str) -> str:
     return f"{setup.rstrip()}\n\n{_PENDANT_CONTINUITY_LOCK}"
 
 
+def _shows_paper_catalogue(prompt: str) -> bool:
+    """Read shot directions only. Offering a catalogue in speech need not put one on screen."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return False
+    for line in _SHOT_SPEECH_RE.sub("", prompt[heading.end():]).splitlines():
+        if re.search(r"[电電]子|手机|手機|平板|屏幕|螢幕", line):
+            continue
+        picture = re.sub(r"(?:不拍|不出[现現]|不展示|不[带帶]入)[^，。；]*", "", line)
+        if re.search(r"[图圖画畫][册冊]", picture):
+            return True
+    return False
+
+
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
 ) -> str:
@@ -3773,6 +3799,8 @@ def complete_stage2_storyboard_voice(
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
         voice_notes.append(_HUAHUA_SPEAKER_LOCK)
+    if CATALOG_SPREAD not in video_prompt and _shows_paper_catalogue(video_prompt):
+        voice_notes.append(f"【画册内页】{CATALOG_SPREAD}")
     if is_cantonese_profile(profile) and not _has_cantonese_voice_lock(video_prompt):
         audio = _storyboard_ref_tags(is_three_ref, model_id)[-1]
         voice_notes.append(f"声音总控与各段画外音只锁定 {audio}。{_CANTONESE_VOICE_LOCK}")
@@ -3951,6 +3979,49 @@ def storefront_scene_issue(prompt: str) -> str | None:
                         f"镜头 {index} 把门头和「{match.group()}」写在同一画面。"
                         "门外只拍外立面和空手迎镜的花花，硬切到展厅内再拍陈列和选货，首句口播保持连贯。"
                     )
+    return None
+
+
+_WRIST_CONFLICT = re.compile(
+    r"同一?(?:只|个|侧)?(?:手?腕|只手)|叠戴|[混融戴]在一起|一起佩?戴|融合|融为一体|共用表扣|连成一体|嵌入表盘"
+    r"|戴(?:着)?(?:手|腕)?表的[左右]?手?腕上?(?:又|再|还)?[戴套].{0,8}镯"
+)
+_WRIST_PAIR = re.compile(
+    r"(?:(?:手表|腕表|表)(?:和|与|跟|及|、|并|又|还|加上)(?:一只)?(?:翡翠|玉)?手?镯"
+    r"|(?:手镯|玉镯|镯子|镯)(?:和|与|跟|及|、|并|又|还|加上)(?:一块)?(?:手表|腕表|表))"
+)
+_WRIST_PLACEMENT = re.compile(
+    r"(?:[左右]手腕?|[左右]腕|手腕)上?(?:同时|还|又)?佩?戴|佩?戴(?:在|到)[左右](?:手|腕)"
+)
+_SAME_SIDE = re.compile(
+    r"([左右])(?:手腕?|腕)(?:上|已|正)?佩?戴着?(?:一块)?(?:手|腕)?表[，,]\s*"
+    r"\1(?:手腕?|腕)上?(?:又|再|还)?[戴套][^，,。；;]{0,8}镯"
+)
+
+
+def wrist_accessory_issue(prompt: str) -> str | None:
+    """Block explicit same-wrist or fused props, not two objects sharing a frame or spoken words."""
+    if not re.search(r"[镯鐲]", prompt) or not re.search(r"[表錶]", prompt):
+        return None
+    pictures = _SHOT_SPEECH_RE.sub("", storyboard_format.normalize_storyboard(prompt))
+    number = ""
+    for line in pictures.splitlines():
+        if shot := _SHOT_HEADING_RE.match(line):
+            number = f"镜头 {shot['number']} "
+        # Legacy inline speech is not a visual instruction.
+        line = re.split(r'逐字口播|(?:口播|旁白|[画畫]外音|[对對]白|[台臺][词詞])\s*[：:]|[「“"]', line, 1)[0]
+        line = simplified_speech(line)
+        conflict = bool(_SAME_SIDE.search(line))
+        for clause in re.split(r"[，,。；;！？]", line):
+            if "镯" not in clause or not re.search(r"表(?!现|情|面|示|达|演)", clause):
+                continue
+            if re.search(r"严禁|禁止|避免|切勿|不[能可得许戴要与跟叠同融共]|绝不|分腕|分别|不同|摘|取下|拿掉|换成", clause):
+                continue
+            if _WRIST_CONFLICT.search(clause) or (_WRIST_PAIR.search(clause) and _WRIST_PLACEMENT.search(clause)):
+                conflict = True
+                break
+        if conflict:
+            return f"{number}手表和手镯不能同腕或融合。右腕戴表、左腕戴镯，或先摘表再在右腕戴镯。"
     return None
 
 

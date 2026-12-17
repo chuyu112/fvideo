@@ -253,7 +253,8 @@ def test_storefront_shot_formats_on_studio_and_retry(desktop, monkeypatch, regio
             return result
         instructions = req.payload["prompt"]
         assert "end_sec" in instructions and "非腕部饰品" in instructions
-        assert "左手若戴表" in instructions
+        assert "右腕保留手表，左腕只戴一只完整的纯玉手镯" in instructions
+        assert "全片双腕均不戴手表" not in instructions
         prompt = result.data["video_prompt"]
         if mode == "text":
             prompt = prompt.replace("镜头 1（", "**鏡頭一（", 1).replace("）：展厅纪实", "）**\n畫面：花花迎镜。", 1)

@@ -7,7 +7,17 @@ from collections import Counter
 from .catalog import VISUAL, choose
 from .language import MANDARIN_VOICE, speech_language_issue
 from .styles import SIMPLIFY
-from .wording import BANGLE_DEMO, HUAHUA_INTERACTION, check_capacity, check_wording, first_sentence, simplified_speech
+from .wording import (
+    BANGLE_FORM,
+    BANGLE_TRAY,
+    HUAHUA_INTERACTION,
+    bangle_demo_for,
+    bangle_wrist,
+    check_capacity,
+    check_wording,
+    first_sentence,
+    simplified_speech,
+)
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -118,8 +128,10 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         f"全片仅花花发声。{audio}{HUAHUA_INTERACTION}",
         chosen["guard"] + (f"出现试戴时，{notes}。" if notes else ""),
     ]
-    if re.search(r"[镯鐲]|圈口", copy):
-        intro.append(BANGLE_DEMO)
+    if re.search(r"[镯鐲]|圈口", copy + "、".join(products)):
+        intro.append(bangle_demo_for(bangle_wrist(copy)) + BANGLE_FORM)
+        if re.search(r"[盘盤]|成排|[陈陳]列", "".join(shots)):
+            intro.append(BANGLE_TRAY)
     # Use fewer dialogue groups for very short copy without discarding any shot directions.
     lines = _lines(copy, min(len(shots), max(1, (seconds - 1) // 2)))
     ends = [round(len(shots) * i / len(lines)) for i in range(len(lines) + 1)]
