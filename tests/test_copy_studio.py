@@ -150,6 +150,44 @@ def test_failed_card_can_retry_and_keep_identity(desktop, failure):
     assert fresh["video_prompt"] and fresh["duration"] == 15
 
 
+@pytest.mark.parametrize("voice", ["花花同步对白", "花花画外音"])
+def test_tw_s13_visible_co_stars_keep_huahua_as_only_speaker(desktop, monkeypatch, voice):
+    from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
+    from workflows.shihuaji import ready_copy_issues
+
+    client, _, provider = desktop
+    monkeypatch.setattr("server.studio_api.assign_opening_shots", lambda n: [OPENING_SHOT_SKELETONS[0]] * n)
+    parts = (
+        "在台湾挑翡翠手镯，朋友带我去逛了一间能现场定制的展厅。",
+        "拾花集珠宝把同圈口的手镯排在一起。",
+        "顾问递来托盘，我试戴了这只。留言加一，发你画册。拾花集珠宝，拾花集里，拾美好。",
+    )
+    sample = dict(_copy({}), guest_copy=parts[0], pivot_line=parts[1], spokesperson_copy=parts[2],
+                  copywriting="".join(parts), hook=parts[0], title="台湾熟人带路挑手镯", duration=27)
+    base = writer(lambda _: sample)
+    cast = "花花与华人顾问、顾客同框，三人正面露脸，顾问递盘，顾客微笑点头。"
+
+    async def respond(req):
+        result = await base(req)
+        if req.node_name.startswith("prompt_"):
+            raw = result.data["video_prompt"]
+            idx = raw.index("展厅纪实", raw.index("镜头 3（"))
+            result.data["video_prompt"] = raw[:idx] + raw[idx:].replace("展厅纪实", cast, 1).replace("花花画外音", voice, 1)
+        return result
+
+    provider.response_factory = respond
+    [(job, _)] = submit(client, regions=["台湾"], duration=27, skeleton_pool=["S13"])
+    assert job["status"] == "planned" and job["skeleton_id"] == "S13", job.get("error")
+    assert provider.call_count == 2
+    final = job["video_prompt"]
+    assert cast in final and "配角嘴部" not in final
+    assert "花花是唯一说话人" in final and "同步对白只有花花开口" in final
+    assert "画外音也由花花说，画面中所有人都不对口型" in final
+    assert f"{voice}：「{parts[2]}」" in final
+    assert job["copywriting"] == "".join(parts)
+    assert not ready_copy_issues(job)
+
+
 def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, monkeypatch):
     from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
 

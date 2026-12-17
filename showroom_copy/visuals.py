@@ -7,7 +7,7 @@ from collections import Counter
 from .catalog import VISUAL, choose
 from .language import MANDARIN_VOICE, speech_language_issue
 from .styles import SIMPLIFY
-from .wording import BANGLE_DEMO, check_capacity, check_wording, first_sentence, simplified_speech
+from .wording import BANGLE_DEMO, HUAHUA_INTERACTION, check_capacity, check_wording, first_sentence, simplified_speech
 
 # The actual platform supplies attachment indices when it binds files.
 NORMALIZE = str.maketrans(
@@ -115,7 +115,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         "本条展示"
         + "、".join(products)
         + "。依定稿提及顺序展示，优先匹配本次货品图，保持实物比例、颜色和前后连续。",
-        f"全片仅花花发声。{audio}迎镜说话时口型同步，切货品、背影或手部时用同一人画外音接续。配角保持静默。",
+        f"全片仅花花发声。{audio}{HUAHUA_INTERACTION}",
         chosen["guard"] + (f"出现试戴时，{notes}。" if notes else ""),
     ]
     if re.search(r"[镯鐲]|圈口", copy):

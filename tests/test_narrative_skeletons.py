@@ -472,7 +472,8 @@ def test_shot_dialogue_checks_lines_and_speakers_without_changing_the_shots() ->
         f"【逐镜分镜】\n镜头 1（0–3 秒）：双人侧面中近景。顾问端盘给花花。\n"
         f"花花画外音：「{advisor_copy}」\n镜头 2（3–4 秒）：花花闭唇。\n无台词"
     )
-    assert "镜头 1" in assets.huahua_speaker_issue(advisor_copy, advisor_prompt)
+    assert assets.huahua_speaker_issue(advisor_copy, advisor_prompt) is None
+    assert "镜头 1" in assets.huahua_speaker_issue(advisor_copy, advisor_prompt.replace("顾问端盘给花花", "顾问开口介绍"))
     fixed_advisor_prompt = advisor_prompt.replace(
         "双人侧面中近景。顾问端盘给花花。", "托盘手部特写。顾问递盘，配角嘴部在画外。",
     )

@@ -106,7 +106,29 @@ def test_no_hidden_or_misordered_shots_or_voices():
     assert assets.storyboard_time_issue(gap, 6)
     facade = prompt.replace("镜头 1（0.0–5.0 秒）：", "**镜头 1（0.0–5.0 秒）**\n画面：")
     assert assets.storefront_scene_issue(facade.replace(VISUAL, "花花站在门头前，身边摆好展柜。"))
-    assert assets.huahua_speaker_issue(FIRST, facade.replace(VISUAL, "顾问和花花一起出镜。"))
+    assert assets.huahua_speaker_issue(FIRST, facade.replace(VISUAL, "顾问和花花一起出镜。")) is None
+
+
+@pytest.mark.parametrize("visual", [
+    "华人销售开口介绍，花花在旁边听。",
+    "三人同框，顧問跟讀花花的台詞。",
+    "花花递盘，顾客同步对白：「这一只。」",
+])
+def test_visible_co_stars_cannot_take_over_huahuas_voice(visual):
+    data = staged()
+    data["shots"][0]["visual"] = visual
+    assert "镜头 1" in assets.huahua_speaker_issue(FIRST, render_storyboard(data))
+    assert assets.huahua_speaker_issue("华人销售：您试试这只。")
+
+
+def test_retelling_and_silent_reactions_do_not_add_another_speaker():
+    data = staged()
+    spoken = "我问销售：能再试试旁边那只吗？"
+    data["shots"][0].update(
+        visual="花花和华人销售正面同框。销售微笑点头，顾客不说话，禁止配角跟读。",
+        speech=spoken,
+    )
+    assert not assets.huahua_speaker_issue(spoken, render_storyboard(data))
 
 
 @pytest.mark.parametrize("change", [

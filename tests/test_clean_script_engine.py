@@ -6,7 +6,7 @@ import itertools
 import random
 from pathlib import Path
 
-from showroom_copy.wording import simplified_speech
+from showroom_copy.wording import HUAHUA_INTERACTION, simplified_speech
 from workflows.clean_script_engine import (
     OPENING_SHOT_SKELETONS,
     SHOWROOM_INTERACTION_BEATS,
@@ -154,8 +154,8 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert "@音频1=花花纯净干声" in prompt
     assert "不要 BGM" in prompt
     assert "花花是全片唯一说话人" in prompt
-    assert "除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默" in prompt
-    assert "配角的嘴部必须在画外" in prompt
+    assert HUAHUA_INTERACTION in prompt
+    assert "配角的嘴部必须在画外" not in prompt
     assert "不自转、不发光" in prompt
     assert "末尾留 1 秒微笑定格" in prompt
     assert "展厅互动重心" in prompt
@@ -442,11 +442,11 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
         showcase_refs=[],
     )
     assert "@图片1 花花是全片唯一说话人" in p_s11_s2
-    assert "配角的嘴部必须在画外" in p_s11_s2
-    assert "拍顾问的手和托盘" in p_s11_s2
+    assert "配角的嘴部必须在画外" not in p_s11_s2
+    assert "花花开口讲解，配角只做无声反应" in p_s11_s2 and "花花画外音，画面中无人开口" in p_s11_s2
     assert "模板配套镜头公式" in p_s11_s2
 
-    # The advisor shot keeps the customer's copy but frames the hands and tray.
+    # The advisor can share the frame without taking over the dialogue.
     from workflows.clean_script_engine import SHOWROOM_SCENE_ELEMENTS, assign_fast_15s_flags
     third_person_els = [
         e for e in SHOWROOM_SCENE_ELEMENTS
@@ -461,7 +461,8 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
         profile=sg, item=item, skeleton=s33, model_name="HappyWan", ratio="9:16",
         is_three_ref=False, model_id="happywan", showcase_refs=[], showroom_elements=third_person_els,
     )
-    assert "顾问下半张脸始终在画外" in p_s33_s2
+    assert "顾问下半张脸始终在画外" not in p_s33_s2 and "配角嘴部在画外" not in p_s33_s2
+    assert "顾问与花花同框" in p_s33_s2 and "顾问不说话，由花花讲解" in p_s33_s2
     assert item["pivot_line"] in p_s33_s2
 
     # Universal 15s ultra-fast mode works on ANY template (60–75 chars) & random roll applies to single-speaker batches (n >= 3)
@@ -649,8 +650,8 @@ def test_showroom_mandatory_wording_and_10_element_random_pool() -> None:
     assert "批量现货横比 + 鉴定师鉴定评估 + 镶嵌师傅定制" in p_s2
     assert "不要安排倒茶、端茶或喝茶动作" in p_s2
     assert "花花是全片唯一说话人" in p_s2
-    assert "除花花外，销售、顾客、访客、鉴定师、镶嵌师傅等配角全程闭唇静默" in p_s2
-    assert "配角的嘴部必须在画外" in p_s2
+    assert HUAHUA_INTERACTION in p_s2
+    assert "配角的嘴部必须在画外" not in p_s2
 
 
 def test_libtv_primary_backup_model_order_magi2_and_settings_credit_calc(tmp_path: Path) -> None:

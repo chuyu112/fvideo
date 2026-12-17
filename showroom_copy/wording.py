@@ -67,11 +67,17 @@ SHOWROOM_CAST = (
     "当地特色通过街景、建筑和展厅环境表现，街头路人和店内交易角色分开安排。"
 )
 
+HUAHUA_INTERACTION = (
+    "配角可以与花花同框、正面露脸。顾客和顾问可以自然微笑、点头、递盘或试戴，全程不说话、不跟读。"
+    "同步对白只有花花开口，口型只跟随花花。画外音也由花花说，画面中所有人都不对口型。"
+)
+
 # Instructions for the storyboard writer only. Never append these to a finished video prompt.
 STORYBOARD_GUIDELINES = (
     "- 花花的穿搭由任务绑定的人物参考图确定。全片设定和逐镜画面都不写服装名称、款式、颜色或材质，也不编排依赖特定衣物的动作。\n"
     "- 门头只拍室外，展厅只拍室内。两处都出现时，分别编号、分镜拍摄。每镜只引用本镜的场景图，切镜指令写在新镜开头。\n"
     f"- {SHOWROOM_CAST}\n"
+    f"- 全片只有花花说话。{HUAHUA_INTERACTION}\n"
     "- 口播明确介绍某件为高冰时，同步拍该件近景。用柔和侧光和正常曝光交代厚处的透光层次，"
     "手镯让内外弧和镯身厚处同时清晰，轻转后仍能看清底子。表面亮斑、绿色浓淡都不能代替通透感。"
     "不靠过曝、磨皮、光晕或自发光夸大种水，不凭模板或图库标题给实物定级。\n"
@@ -99,6 +105,9 @@ def visual_guidance(direction: str) -> str:
         "华人", direction,
     )
     direction = direction.replace("本地素人挑货", "华人顾客挑货").replace("本地素人选货", "华人顾客选货")
+    # Old scene presets may still contain the former camera restriction.
+    direction = direction.replace("顾问下半张脸始终在画外", "顾问微笑示意，不说话")
+    direction = direction.replace("配角嘴部在画外", "配角自然互动，不说话")
 
     def replace_cue(match: re.Match[str]) -> str:
         timing, cue = match.groups()
