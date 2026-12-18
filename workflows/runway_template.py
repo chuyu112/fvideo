@@ -148,14 +148,14 @@ class VerseStyle:
 # The sizes compensate for each typeface's ink coverage on a 1080-unit short edge.
 # Allocate the full set even for a partial selection so manual reordering keeps the style.
 _VERSE_STYLES = (
-    VerseStyle("Xingkai SC", "清秀行楷", 101),
-    VerseStyle("Kaiti SC", "端正楷书", 88),
-    VerseStyle("LingWai SC", "凌慧细笔", 126),
-    VerseStyle("Weibei SC", "北魏碑体", 96),
-    VerseStyle("Libian SC", "隶变体", 82),
-    VerseStyle("HanziPen SC", "翩翩硬笔", 112),
-    VerseStyle("Baoli SC", "报隶体", 74),
-    VerseStyle("Hannotate SC", "手札体", 105),
+    VerseStyle("Xingkai SC", "清秀行楷", 114),
+    VerseStyle("Kaiti SC", "端正楷书", 104),
+    VerseStyle("LingWai SC", "凌慧细笔", 146),
+    VerseStyle("Weibei SC", "北魏碑体", 110),
+    VerseStyle("Libian SC", "隶变体", 100),
+    VerseStyle("HanziPen SC", "翩翩硬笔", 133),
+    VerseStyle("Baoli SC", "报隶体", 98),
+    VerseStyle("Hannotate SC", "手札体", 120),
 )
 
 
@@ -164,16 +164,39 @@ def verse_styles(seed: int) -> dict[int, VerseStyle]:
     return dict(enumerate(shuffled, 1))
 
 
-# Typography follows the editorial sequence. The words and ink follow the selected jade.
+# Keep the print spelling separate from the numeric shot IDs used by task recovery.
+_NUMBER_FORMS = (
+    ("01", "02", "03", "04", "05", "06", "07", "08"),
+    ("ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT"),
+    tuple("一二三四五六七八"),
+    tuple("壹贰叁肆伍陆柒捌"),
+)
+
+
+def issue_labels(seed: int) -> tuple[str, ...]:
+    # Choose a balanced spread once per edition, not once per frame. Long English
+    # words need an open margin, so keep them out of the narrow cover and finale.
+    forms = [0, 0, 2, 3, 3, 1, 0, 3]
+    if seed:
+        rng = random.Random(f"issue:{seed}")
+        positions = (1, 2, 4, 5, 6)
+        inside = [forms[i] for i in positions]
+        rng.shuffle(inside)
+        for i, form in zip(positions, inside, strict=True):
+            forms[i] = form
+        forms[7] = rng.choice((0, 2, 3))
+    return tuple(_NUMBER_FORMS[form][i] for i, form in enumerate(forms))
+
+
 _PAGE_TYPE = (
-    ("首字在左，余字在右", "小号贴刊头右侧"),
-    ("大字靠侧边竖排", "中号横排在另一侧上缘"),
-    ("紧凑横题", "小号白色衬线紧随主字，深底留白"),
-    ("大字横向分列于人物两侧", "居中置于两侧大字之间，上行小号衬线字「LOOK」，下行较大宋体「肆」"),
-    ("横题靠上，留出发冠", "小号错落在题尾"),
-    ("大字分列两侧", "居中细排在两侧大字之间"),
-    ("放大玉名分列两侧", "大号横排，数字显著放大，落在右侧题下"),
-    ("压轴玉名靠左", "在题边短暂亮相，随即撤去"),
+    ("首字在左，余字在右", "在刊头右侧分两行，数字居中放大"),
+    ("大字靠侧边竖排", "在对侧上角横排，编号高出英文"),
+    ("紧凑横题", "题侧紧排，近景在玉名上方单独留一行"),
+    ("大字横向分列于人物两侧", "两侧大字之间居中分行，上行 LOOK，下行放大编号"),
+    ("横题靠上，留出发冠", "在玉名对侧横排，斜体 LOOK 配醒目大号字，中文编号用行楷"),
+    ("大字分列两侧", "疏排在两字之间，近景沿外侧空白旋转九十度排印"),
+    ("放大玉名分列两侧", "大号横排，放大末尾编号，落在右侧题下"),
+    ("压轴玉名靠左", "在玉名上方分两行短暂亮相，随即撤去"),
 )
 
 
@@ -592,6 +615,7 @@ def runway_prompt(
         parts[4] = parts[4].split("墨迹、")[0] + "仅中场三格，其余使用单幅画面。"
     if model_titles:
         typography = verse_styles(verse_seed)
+        labels = issue_labels(verse_seed)
         parts[4] = (
             "【五、原生动态杂志字版】\n文字是画面设计的一部分，直接在视频中呈现。"
             "开场如竖版高定杂志封面，细灰四角框，人物从刊头下方的留白向前走。顶部居中黑色粗宋体「东方霓裳」，"
@@ -601,8 +625,8 @@ def runway_prompt(
             "开场首帧同时呈现刊头、竖诗和金莲花角标，保持清晰至首套近景再收起。"
             "玉名是画面最大的字，高对比粗宋体，单字宽约画面短边的四分之一，取本套玉色与背景拉开明暗。"
             "竖诗按各套指定字体与字号排印，字号以画面短边1080为基准，字间留白，独立成行，避开玉名，不加粗、不描边。"
-            "编号用高对比 Didot 细衬线，大写 LOOK 拉开字距。第四套上下分行，其余编号与两位数字共用基线。"
-            "字号与位置随每套构图变化。"
+            "编号中 LOOK 用清晰醒目的 Didot 衬线，中文配宋体或行楷。各套只印指定的一种写法，分镜序号不上屏。"
+            "按手机观看距离排字，LOOK 字高至少占短边百分之四，编号更大，留出独立空间。"
             "衣名约为玉名字号的三分之一。近景将横题收至侧边净空，珠宝特写收净文字，避开脸、耳饰和吊坠。"
             "每套第一帧同时出现指定玉名与衣名，到实际换色同帧整组硬切，组内字形稳定，不变字。"
             "只印指定文字，不印时码、字样说明或乘号。三格只留中央金色小圆印，压轴定格只留小品牌角标。"
@@ -615,7 +639,7 @@ def runway_prompt(
         parts.append(_scene(look, index+1, start, INTERLUDE_START if middle else end, quick=quick, design=design))
         if model_titles:
             placement, lettering = _PAGE_TYPE[index]
-            folio = "LOOK 肆" if index == 3 else f"LOOK {index+1:02d}"
+            folio = f"LOOK {labels[index]}"
             style = typography[order[index]]
             position = "右下" if index == 0 else "玉名下方"
             parts[-1] += (f"\n本套印字｜玉名「{look.jade}」，{placement}，"

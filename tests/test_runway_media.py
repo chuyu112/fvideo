@@ -7,7 +7,7 @@ import pytest
 
 from transports.media_pool import MediaProcessPool, resolve_media_binary
 from workflows.runway_media import _dimensions, _titles, finish
-from workflows.runway_template import COVER_VERSE, LOOKS, VERSES, beat_frames, runway_prompt, verse_styles
+from workflows.runway_template import COVER_VERSE, LOOKS, VERSES, beat_frames, issue_labels, runway_prompt, verse_styles
 from workflows.runway_timing import _align, _scores, planned
 
 
@@ -85,8 +85,25 @@ def test_type_follows_selection_and_beat_windows(order):
             for role, text in active:
                 if role == "issue":
                     number = order.index(look) + 1
-                    expected = r"LOOK\N肆" if number == 4 else f"LOOK {number:02d}"
-                    assert re.sub(r"\{[^}]*}", "", text) == expected
+                    expected = "LOOK " + issue_labels(0)[number-1]
+                    assert re.sub(r"\{[^}]*}", "", text).replace(r"\N", " ") == expected
+
+
+def test_printed_issue_numbers_match_the_slot_in_both_modes():
+    order = [4, 3, 1, 5, 2, 6, 7, 8]
+    forms = list(zip("01 02 03 04 05 06 07 08".split(), "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT".split(),
+                     "一二三四五六七八", "壹贰叁肆伍陆柒捌", strict=True))
+    variations = set()
+    for seed in range(24):
+        events = _events(order, verse_seed=seed)
+        issues = [re.sub(r"\{[^}]*}", "", text).replace(r"\N", " ") for role, _, _, text in events if role == "issue"]
+        prompt = runway_prompt(order, model_titles=True, verse_seed=seed)
+        assert re.findall("编号「([^」]+)」", prompt) == issues
+        for issue, choices in zip(issues, forms, strict=True):
+            assert issue.startswith("LOOK ") and issue[5:] in choices
+        variations.add(issues[4])
+        assert issues[3] == "LOOK 肆"
+    assert len(variations) >= 3
 
 
 @pytest.mark.parametrize(("width", "height"), [(480, 854), (854, 480), (1080, 1080)])
@@ -99,13 +116,14 @@ def test_editorial_folios_change_scale_and_layout_by_slot(width, height):
     figures = []
     for i, (a, b, t) in enumerate(folios):
         assert round(a * 24) == beat_frames(8)[i]
-        expected = r"LOOK\N肆" if i == 3 else f"LOOK {i+1:02d}"
+        prefix = r"LOOK\N" if i in (0, 3, 7) else "LOOK "
+        expected = prefix + ("01", "02", "三", "肆", "伍", "SIX", "07", "捌")[i]
         assert re.sub(r"\{[^}]*}", "", t) == expected
         if i == 3:
             assert r"\an8" in t and t.count(r"\fn") == 2
         assert re.search(r"\\fn(Didot|Bodoni MT|Liberation Serif)\\fsp[1-9]", t)
         caps, number = map(int, re.findall(r"\\fs(\d+)", t))
-        assert number > caps
+        assert number > caps >= (52 if i == 3 else 66)
         positions.append(re.search(r"\\pos\((\d+,\d+)\)", t)[1])
         figures.append(number)
     assert len(set(positions)) >= 4
@@ -329,7 +347,7 @@ def test_every_inside_page_has_matching_verse_in_both_modes(first):
     events = list(_events(order))
     for i, (look_id, group) in enumerate(zip(order, groups, strict=True)):
         expected = VERSES[LOOKS[look_id-1].jade] if i else COVER_VERSE
-        folio = "LOOK 肆" if i == 3 else f"LOOK {i+1:02d}"
+        folio = f"LOOK {issue_labels(0)[i]}"
         assert f"编号「{folio}」" in group
         style = verse_styles(0)[look_id]
         assert f"竖诗用{style.label}，字号{style.size}。" in group

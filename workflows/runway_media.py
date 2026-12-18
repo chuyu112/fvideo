@@ -110,30 +110,42 @@ def _titles(
         size = style.size
         margin = size // 2 + 14
         x = max(margin, min(w - margin, x))
-        spacing = min(round(size * 1.12), (h - y - margin - 70) // (len(text) - 1))
+        spacing = min(round(size * 1.02), (h - y - margin - 70) // (len(text) - 1))
         for i, char in enumerate(text):
             place("verse", a, b, x, y + i * spacing, size, ink, char, rf"\fn{style.family}\b400")
 
     def rule(a: float, b: float, x: int, y: int, length: int, colour: str) -> None:
         place("rule", a, b, x, y, 1, colour, f"m 0 0 l {length} 0 {length} 3 0 3", r"\an7\p1")
 
+    labels = timeline.issue_labels(verse_seed)
+
     def folio(number: int, a: float, b: float, x: int, y: int, ink: str,
               *, align: int = 5) -> None:
         family = {"darwin": "Didot", "win32": "Bodoni MT"}.get(sys.platform, "Liberation Serif")
         letters, digits, tracking = (
-            (49, 62, 2), (72, 91, 4), (46, 58, 2), (52, 88, 2),
-            (43, 61, 2), (52, 72, 4), (76, 123, 3), (47, 66, 4),
+            (68, 96, 2), (80, 134, 3), (69, 92, 2), (52, 88, 2),
+            (78, 155, 2), (73, 100, 4), (82, 158, 3), (66, 98, 2),
         )[number-1]
+        label = labels[number-1]
         if number == 8:
             b = min(b, a + 1.2 * scale)
         edge = r"\bord1.6\3c&H251A11&\3a&H64&" if ink == "F9FCFF" else ""
-        if number == 4:
-            # Keep both lines in one event and switch to a CJK face for 肆.
-            place("issue", a, b, x, y, letters, ink, rf"LOOK\N{{\fn{font}\fsp0\fs{digits}}}肆",
-                  rf"\an8\fn{family}\fsp{tracking}{edge}")
-            return
-        place("issue", a, b, x, y, letters, ink, rf"LOOK{{\fsp0\fs{digits}}} {number:02d}",
-              rf"\an{align}\fn{family}\fsp{tracking}{edge}")
+        stacked = number in (1, 4, 8)
+        if stacked:
+            align = 8
+        narrow = r"\fscx82" if number == 8 and x < 100 else ""
+        numeral = family
+        if not label.isascii():
+            numeral = "Xingkai SC" if number == 5 and sys.platform == "darwin" else font
+        elif label.isalpha():
+            # English words take up to five times the width of one Chinese numeral.
+            digits = min(digits, letters+9)
+        slant = r"\i1" if number == 5 else ""
+        turn = r"\frz-90" if number == 6 and portrait and x != cx else ""
+        separator = r"\N" if stacked else " "
+        caption = rf"LOOK{separator}{{\i0\fn{numeral}\fsp0\fs{digits}}}{label}"
+        place("issue", a, b, x, y, letters, ink, caption,
+              rf"\an{align}\fn{family}\fsp{tracking}{slant}{turn}{narrow}{edge}")
 
     def corners(end: float) -> None:
         # Fine open corners, inset independently from all four edges.
@@ -170,7 +182,7 @@ def _titles(
               r"\an7\p1\1a&HFF&\bord2.4\3a&H00&\3c&H68ACCE&")
         place("brand", 0, jade_end, 125, 242, 32, "FAE4AE", "拾花集珠宝",
               r"\an4\b700\fsp1\bord1.4\3c&H273744&\3a&H55&")
-        folio(1, 0, jade_end, cx+467, 145, paper, align=6)
+        folio(1, 0, jade_end, cx+382, 48, paper)
         place("footer", 0, jade_end, cx, h-70, 37, paper, "BEYOND ORDINARY", r"\fnTimes New Roman\fsp8")
         rule(0, jade_end, cx-415, h-70, 126, paper)
         rule(0, jade_end, cx+289, h-70, 126, paper)
@@ -221,7 +233,7 @@ def _titles(
         side = 136 if busy else 170
         wide_crown = look_id == 8 and busy and left+right < 150
         if wide_crown:
-            size, side = 146, 91
+            size, side = (128 if index == 7 else 146), 91
         x = w-side if mirror else side
         top = 197 if portrait else 183
         number = index + 1
@@ -244,27 +256,45 @@ def _titles(
             size = 135 if len(jade) == 3 else 150
             heading = "F9FCFF" if number == 3 and right < 150 else ink
             place("jade", start, end, cx, 108, size, heading, jade, r"\b900")
-            folio(number, start, end, cx+size*len(jade)//2+14, 145, heading, align=4)
-            column("dress", costume, start, end, 108, 249, 74, ink)
+            separate_line = number == 5 or labels[number-1].isalpha()
+            if separate_line:
+                folio(number, start, end, 54, 271, heading, align=4)
+            else:
+                folio(number, start, end, cx+size*len(jade)//2+14, 123, heading, align=4)
+            column("dress", costume, start, end, 108, 407 if separate_line else 249, 74, ink)
             verse_column(verse, start, end, w-111, 343, look_id, ink)
         else:
             if look_id == 4 and busy and portrait:
                 top = h-705
-            if number == 2:
+            if number == 1:
+                folio(number, start, end, side if mirror else w-side, 42, ink)
+            elif number == 2:
                 folio(number, start, end, 69 if mirror else w-69, 96, ink, align=4 if mirror else 6)
-            elif number == 8 and x < 115:
-                folio(number, start, end, 22, top-size//2-47, ink, align=4)
-            elif number in (3, 5, 8):
-                folio(number, start, end, x, top-size//2-40, "F9FCFF" if number == 3 and left < 155 else ink)
+            elif number == 8:
+                folio(number, start, end, x, 24, ink)
+                top = max(top, 200+size//2)
+            elif number == 3:
+                heading = "F9FCFF" if left < 155 else ink
+                folio(number, start, end, w-52 if mirror else 52, 78, heading, align=6 if mirror else 4)
+                top = max(top, 144+size//2)
+            elif number == 5:
+                folio(number, start, end, 52 if mirror else w-52, 89, ink, align=4 if mirror else 6)
             elif number == 7:
                 folio(number, start, end, 58 if mirror else w-58, top-35, ink, align=4 if mirror else 6)
             elif number == 4:
                 folio(number, start, end, side if mirror else w-side, 36, ink)
+            elif portrait:
+                folio(number, start, end, 89 if mirror else w-89, 54, ink, align=4)
             else:
-                folio(number, start, end, side if mirror else w-side, 93, ink)
+                folio(number, start, end, 60 if mirror else w-60, 93, ink, align=4 if mirror else 6)
+            # Keep both costume characters above the footer on square and landscape frames.
+            if not portrait and len(jade) == 3:
+                size = min(size, (h-top-200)//len(jade))
             column("jade", jade, start, end, x, top, size, ink, gap=-3)
             column("dress", costume, start, end, x, top+size*len(jade)+10, 76, ink, gap=4)
             verse_top = min(top+146, h-390)
+            if number == 6 and portrait:
+                verse_top = 688
             if mirror and portrait:
                 verse_top = h-652
             if portrait and number == 8 and wide_crown:
