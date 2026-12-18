@@ -30,6 +30,7 @@ async def store(offline_studio, tmp_path, monkeypatch):
     await db.init()
     monkeypatch.setattr(studio_api, "sync_studio_history_if_changed", AsyncMock())
     monkeypatch.setattr(runway_api, "_find", lambda paths, digest: str(paths[0]))
+    monkeypatch.setattr(runway_api, "verify_soundtrack", Mock())
     monkeypatch.setattr(runway_api, "generate", AsyncMock(return_value=tmp_path / "clip.mp4"))
     monkeypatch.setattr(runway_api, "finish", Mock(side_effect=lambda src, dest, **kw: dest.write_bytes(b"done")))
     return db

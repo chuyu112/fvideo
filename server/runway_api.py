@@ -18,17 +18,19 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 
 from plugins.custom.libtv_cli import LIBTV_MODELS, normalize_ratio, normalize_resolution
 from server.runway_tasks import INTERRUPTED, RunwayTasks
+from server.runway_writer import InvalidDraft, write_directions
 from workflows import libtv_reference
 from workflows.runway_libtv import PendingLibTV, generate, recover_libtv
-from workflows.runway_media import finish
+from workflows.runway_media import finish, verify_soundtrack
 from workflows.runway_template import (
     IDENTITY_SHA256,
-    LOOKS,
     MUSIC_SHA256,
     NAME,
     ORIGINAL_STYLE,
+    PALETTE,
     STYLE_KEYWORDS,
     beat_frames,
+    color_look,
     dress_design,
     runway_prompt,
     scoring_prompt,
@@ -40,7 +42,7 @@ log = logging.getLogger(__name__)
 
 class Selection(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    order: list[Annotated[StrictInt, Field(ge=1, le=8)]] = Field(min_length=1, max_length=8)
+    order: list[Annotated[StrictInt, Field(ge=1)]] = Field(min_length=1, max_length=8)
 
     @field_validator("order")
     @classmethod
@@ -62,6 +64,7 @@ class VideoSettings(BaseModel):
     resolution: str = "480p"
     duration: StrictInt = 26
     native_audio: StrictBool = False
+    silent_audio: StrictBool = False
     model_titles: StrictBool = False
 
     @field_validator("model")
@@ -72,8 +75,11 @@ class VideoSettings(BaseModel):
         return model
 
     def compatible(self) -> dict:
+        if self.native_audio and self.silent_audio:
+            raise HTTPException(422, "静音与模型原声不能同时选择。")
         spec = LIBTV_MODELS[self.model]
         return {
+            "silent_audio": self.silent_audio,
             "model_titles": self.model_titles,
             "model": self.model, "native_audio": self.native_audio, "ratio": normalize_ratio(self.model, self.ratio),
             "resolution": normalize_resolution(self.model, self.resolution),
@@ -95,16 +101,32 @@ class StyleChange(BaseModel):
         if not 1 <= len(names) <= 20 or len(set(names)) != len(names):
             raise ValueError("请选择或输入 1–20 个不重复的服装风格。")
         for name in names:
-            if (not 1 <= len(name) <= 24 or not name.isprintable() or not any(c.isalnum() for c in name)
+            if (not 1 <= len(name) <= 120 or not name.isprintable() or not any(c.isalnum() for c in name)
                     or any(c in name for c in "@{}【】|")):
-                raise ValueError("风格关键词限 1–24 字，请去掉素材引用和分镜符号。")
+                raise ValueError("风格关键词限 1–120 字，请去掉素材引用和分镜符号。")
         if ORIGINAL_STYLE in names and len(names) != 1:
             raise ValueError("原版汉服是独立模板，请单独选择。")
         presets = [name for name in STYLE_KEYWORDS if name in names]
         return presets + [name for name in names if name not in STYLE_KEYWORDS]
 
 
+class ColorChange(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    jade: str = Field(pattern=r"^[一-鿿]{1,5}$")
+    costume: str = Field(default="", pattern=r"^[一-鿿]{0,3}$")
+    color: str = Field(default="", pattern=r"^[一-鿿，、, ]{0,32}$")
+    replace_id: StrictInt | None = None
+    prompt_revision: Annotated[StrictInt, Field(ge=0)]
+
+
+class WriteRequest(Selection):
+    writer: str
+    style_revision: StrictInt
+    prompt_revision: StrictInt
+
+
 class Approval(Selection, VideoSettings):
+    prompt_revision: StrictInt | None = None
     style_revision: Annotated[StrictInt, Field(ge=0)]
     titles: StrictBool
     confirmed: StrictBool
@@ -165,6 +187,24 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
     state: dict = {}
     task: asyncio.Task | None = None
 
+    writing = False
+    checking_audio = False
+
+    def palette() -> tuple:
+        return PALETTE + tuple(color_look(**c) for c in state["custom_colors"])
+
+    def render_options() -> dict:
+        options = {"palette": palette()} if max(state["order"]) > 8 else {}
+        if state["silent_audio"]:
+            options["silent_audio"] = True
+        return options
+
+    def update_preview(*, clear_drafts: bool = False) -> None:
+        if clear_drafts:
+            state.update(writer="", drafts={})
+        state.pop("writer_rejections", None)
+        state.update(prompt_revision=state["prompt_revision"] + 1, status="idle", error="", final_path="")
+
     @asynccontextmanager
     async def lifespan(_app):
         if manifest.is_file():
@@ -188,13 +228,13 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         dest = tasks.destination(key, row["titles"], row.get("model_titles", False))
         try:
             source = await recover_libtv(work, prompt, key)
-            bgm = None if row["native_audio"] else _find(music, MUSIC_SHA256)
+            bgm = None if row["native_audio"] or row.get("silent_audio") else _find(music, MUSIC_SHA256)
             if bgm == "":
                 raise RuntimeError("已保留原片，请检查原始 look2_音轨.wav。")
             await asyncio.to_thread(
                 finish, source, dest, bgm=Path(bgm) if bgm else None, titles=row["titles"], order=state["order"],
                 ratio=row["ratio"], resolution=row["resolution"], duration=row["duration"],
-                verse_seed=state["verse_seed"],
+                verse_seed=state["verse_seed"], **render_options(),
             )
             state["failures"].pop(key, None)
             state.update(status="ready", final_path=str(dest), error="")
@@ -229,7 +269,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                 continue
             prompt = (work / "prompt.txt").read_text(encoding="utf-8")
             order = re.findall(r"｜LOOK [0-9]+｜[^｜]+ × ([^｜]+)｜", prompt)
-            if order != [LOOKS[i - 1].jade for i in state["order"]]:
+            if order != [palette()[i - 1].jade for i in state["order"]]:
                 continue
             rows.append((row, prompt))
         if len(rows) == 1:
@@ -273,6 +313,10 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             state["titles"] = False
         state.setdefault("pin_green", False)
         state.setdefault("style_revision", 0)
+        state.setdefault("writer", "")
+        state.setdefault("prompt_revision", 0)
+        state.setdefault("custom_colors", [])
+        state.setdefault("drafts", {})
         if "verse_seed" not in state:
             state["verse_seed"] = secrets.randbits(32)
         state.setdefault("styles", list(STYLE_KEYWORDS))
@@ -294,9 +338,9 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         response.headers["Cache-Control"] = "no-store"
         load()
         reference = _find(references, IDENTITY_SHA256)
-        bgm = "" if state["native_audio"] else _find(music, MUSIC_SHA256)
+        bgm = "" if state["native_audio"] or state["silent_audio"] else _find(music, MUSIC_SHA256)
         problem = "" if reference else "未找到匹配的花花基准TVC.png。"
-        if not bgm and not state["native_audio"]:
+        if not bgm and not state["native_audio"] and not state["silent_audio"]:
             problem += "未找到原始 look2_音轨.wav。"
         settings = _settings(state)
         try:
@@ -311,7 +355,9 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         prompt = runway_prompt(
             state["order"], duration=settings["duration"], ratio=settings["ratio"], resolution=settings["resolution"],
             styles=styles, style_revision=revision, native_audio=state["native_audio"],
+            silent_audio=state["silent_audio"],
             model_titles=state["model_titles"], verse_seed=state["verse_seed"],
+            palette=palette(), drafts=state["drafts"],
         )
         prompt = libtv_reference.bind_reference(prompt, selected=gray is not None)
         if state["final_path"] and not Path(state["final_path"]).is_file():
@@ -338,10 +384,11 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             "name": NAME, "reference_path": reference, "music_path": bgm, "output_dir": str(output),
             "original_style": ORIGINAL_STYLE,
             "style_keywords": list(STYLE_KEYWORDS), "styles": styles, "style_revision": revision,
+            "writer": state["writer"], "prompt_revision": state["prompt_revision"],
             "shots": [
                 {"id": i, "costume": look.costume, "jade": look.jade, "color": look.color,
-                 "style": dress_design(i, styles, revision).label}
-                for i, look in enumerate(LOOKS, 1)
+                 "hex": look.hex or None, "style": dress_design(i, styles, revision).label.split(":", 1)[0]}
+                for i, look in enumerate(palette(), 1)
             ],
             "slot_timings": slot_timings(len(state["order"]), settings["duration"]),
             "prompt": prompt, "beat_frames": beat_frames(len(state["order"]), settings["duration"]),
@@ -350,6 +397,12 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
 
     def ensure_idle() -> None:
         load()
+        if checking_audio:
+            raise HTTPException(409, "正在核对原版音乐，请稍后再操作。")
+        if writing:
+            raise HTTPException(409, "正在撰写提示词，请稍后再调整。")
+        if state["status"] == "disconnected":
+            raise HTTPException(409, "原任务仍在等待连接，请先重新连接。")
         if task is not None and not task.done():
             raise HTTPException(409, "整片正在生成，请勿重复提交或调整顺序。")
 
@@ -374,7 +427,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         ensure_idle()
         new = req.compatible()
         if new != _settings(state):
-            state.update(new, status="idle", error="", final_path="")
+            update_preview()
+            state.update(new)
             if new["model_titles"]:
                 state["titles"] = False
             _save(manifest, state)
@@ -384,6 +438,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
     async def arrange(req: Arrangement, response: Response) -> dict:
         ensure_idle()
         pin = state["pin_green"] if req.pin_green is None else req.pin_green
+        if max(req.order) > len(palette()) or (pin and 8 not in req.order and len(req.order) >= 8):
+            raise HTTPException(422, "请选择最多八种已有玉色，压轴需给帝王绿预留一个位置。")
         # Pinning the whole look keeps the matching jewellery, titles and costume together.
         movable = [i for i in req.order if not (pin and i == 8)]
         previous = [i for i in state["order"] if not (pin and i == 8)]
@@ -393,7 +449,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if order != state["order"]:
             if req.shuffle:
                 state["verse_seed"] = secrets.randbits(32)
-            state.update(order=order, status="idle", error="", final_path="")
+            update_preview(clear_drafts=set(order) != set(state["order"]))
+            state["order"] = order
         state["pin_green"] = pin
         _save(manifest, state)
         return snapshot(response)
@@ -405,19 +462,69 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             raise HTTPException(409, "服装款式已更新，请刷新后再换款。")
         if state["styles"] == [ORIGINAL_STYLE] and req.styles in (None, [ORIGINAL_STYLE]):
             return snapshot(response)
+        update_preview(clear_drafts=True)
         state.update(styles=req.styles or state["styles"], style_revision=req.style_revision + 1,
-                     verse_seed=secrets.randbits(32), status="idle", error="", final_path="")
+                     verse_seed=secrets.randbits(32))
         _save(manifest, state)
         return snapshot(response)
 
+    @router.post("/color")
+    async def add_color(req: ColorChange, response: Response) -> dict:
+        ensure_idle()
+        if req.prompt_revision != state["prompt_revision"]:
+            raise HTTPException(409, "预览已改变，请刷新后再添加。")
+        catalog = palette()
+        if any(look.jade == req.jade for look in catalog):
+            raise HTTPException(422, "此玉色已经在列表里了。")
+        new_id = len(catalog) + 1
+        order = state["order"].copy()
+        if req.replace_id is not None:
+            if req.replace_id not in order or (state["pin_green"] and req.replace_id == 8):
+                raise HTTPException(422, "请选择当前没有锁定的出场玉色。")
+            order[order.index(req.replace_id)] = new_id
+        elif len(order) < 8:
+            order.insert(len(order) - int(state["pin_green"]), new_id)
+        else:
+            raise HTTPException(422, "已选满八套，请先指定替换哪一种玉色。")
+        state["custom_colors"].append(req.model_dump(include={"jade", "costume", "color"}))
+        state["order"] = order
+        update_preview(clear_drafts=True)
+        _save(manifest, state)
+        return snapshot(response)
+
+    @router.post("/write")
+    async def write(req: WriteRequest, request: Request, response: Response) -> dict:
+        nonlocal writing
+        ensure_idle()
+        if (req.style_revision != state["style_revision"] or req.order != state["order"]
+                or req.prompt_revision != state["prompt_revision"]):
+            raise HTTPException(409, "当前选色、风格或预览已改变，请刷新后再写稿。")
+        writing = True
+        try:
+            drafts = (await write_directions(request.app.state.runtime.executor, req.writer, state, palette())
+                      if req.writer else {})
+            state.update(writer=req.writer, drafts=drafts)
+            update_preview()
+            _save(manifest, state)
+            return snapshot(response)
+        except InvalidDraft:
+            # Retry only by explicit request, without replaying a rejected cached design.
+            counts = state.setdefault("writer_rejections", {})
+            counts[req.writer] = counts.get(req.writer, 0) + 1
+            _save(manifest, state)
+            raise
+        finally:
+            writing = False
+
     @router.post("/generate")
     async def submit(req: Approval, request: Request, response: Response) -> dict:
-        nonlocal task
+        nonlocal task, checking_audio
         if not req.confirmed:
             raise HTTPException(403, f"请确认本次付费生成一条 {req.duration} 秒视频。")
         ensure_idle()
-        if state["status"] == "disconnected":
-            raise HTTPException(409, "原任务仍在等待连接，请先重新连接。")
+        if ((req.prompt_revision is not None or state["writer"] or max(state["order"]) > 8)
+                and req.prompt_revision != state["prompt_revision"]):
+            raise HTTPException(409, "提示词已更新，请重新确认当前预览。")
         if req.style_revision != state["style_revision"]:
             raise HTTPException(409, "服装款式已改变，请刷新预览后再确认。")
         if req.order != state["order"]:
@@ -429,6 +536,9 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if req.model_titles and req.titles:
             raise HTTPException(422, "模型直出字幕时不能再叠加后期字幕。")
         data = snapshot(response, for_submit=True)
+        limit = LIBTV_MODELS[req.model]["prompt_limit"]
+        if len(data["prompt"]) > limit:
+            raise HTTPException(422, f"提示词超过模型上限 {limit} 字，请精简风格描述。")
         gray = data["_gray"]
         params = {"ratio": req.ratio, "resolution": req.resolution, "duration": req.duration}
         # Local titles do not change the paid video cache key.
@@ -441,6 +551,14 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         work = output / "jobs" / key
         dest = tasks.destination(key, req.titles, req.model_titles)
         if dest.is_file() and dest.stat().st_size:
+            if not (req.native_audio or req.silent_audio):
+                checking_audio = True
+                try:
+                    await asyncio.to_thread(verify_soundtrack, dest, Path(data["music_path"]), req.duration)
+                except ValueError as exc:
+                    raise HTTPException(409, f"原版音乐校验未通过，未重新提交。{exc}") from exc
+                finally:
+                    checking_audio = False
             state["run_id"] = tasks.start(key, data, req.titles, cached=True)
             state.update(model=req.model, titles=req.titles, status="ready", error="", final_path=str(dest))
             _save(manifest, state)
@@ -457,8 +575,9 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                     work_dir=work, cache_key=key, gray_video=gray, enable_sound=req.native_audio, **params,
                 )
                 await asyncio.to_thread(
-                    finish, source, dest, bgm=None if req.native_audio else Path(data["music_path"]),
-                    titles=req.titles, order=req.order, verse_seed=state["verse_seed"], **params,
+                    finish, source, dest,
+                    bgm=None if req.native_audio or req.silent_audio else Path(data["music_path"]),
+                    titles=req.titles, order=req.order, verse_seed=state["verse_seed"], **render_options(), **params,
                 )
                 failures.pop(key, None)
                 state.update(status="ready", final_path=str(dest))

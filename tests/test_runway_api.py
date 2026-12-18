@@ -3,7 +3,7 @@ import hashlib
 import re
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -46,7 +46,8 @@ async def wait_for_result(studio):
 
 
 def approval(snapshot):
-    fields = ("order", "model", "duration", "ratio", "resolution", "style_revision", "native_audio", "model_titles")
+    fields = ("order", "model", "duration", "ratio", "resolution", "style_revision",
+              "native_audio", "model_titles", "silent_audio")
     return {key: snapshot[key] for key in fields} | {
         "confirmed": True, "titles": not snapshot["model_titles"],
     }
@@ -56,7 +57,7 @@ async def test_shuffle_preserves_selection_and_saves_preview(studio, tmp_path):
     initial = (await studio.get(URL)).json()
     assert sorted(initial["order"]) == list(range(1, 9))
     assert initial["beat_frames"] == [0, 84, 149, 214, 314, 379, 444, 509, 624]
-    for ids in ([], [0], [9], [2, 2], [True], ["1"]):
+    for ids in ([], [0], [999], [2, 2], [True], ["1"]):
         assert (await studio.post(URL + "/order", json={"order": ids})).status_code == 422
     order = [6, 1]
     for _ in range(3):
@@ -129,8 +130,13 @@ async def test_one_paid_call_locked_order_and_cached_export(studio, monkeypatch,
     release.set()
     done = await wait_for_result(studio)
     assert done["status"] == "ready" and Path(done["final_path"]).read_bytes() == b"result"
+    check = Mock(side_effect=ValueError("音轨不匹配"))
+    monkeypatch.setattr(api, "verify_soundtrack", check)
     async with client(tmp_path) as reopened:
+        assert (await reopened.post(URL + "/generate", json=payload)).status_code == 409
+        check.side_effect = None
         assert (await reopened.post(URL + "/generate", json=payload)).json() == done
+        assert check.call_count == 2
     mock.assert_awaited_once()
 
 
@@ -316,7 +322,7 @@ async def test_free_style_preview_and_stale_approval(studio, monkeypatch, tmp_pa
     assert state["style_keywords"] == state["styles"] == [
         "新中式", "唐代", "宋代", "现代", "前卫", "潮牌", "复古", "高定西装", "民国复古风", "科幻风",
     ]
-    for invalid in [[], ["唐代", "唐代"], ["  "], ["@图片1"], ["一" * 25], ["风格\n另一组"]]:
+    for invalid in [[], ["唐代", "唐代"], ["  "], ["@图片1"], ["一" * 121], ["风格\n另一组"]]:
         r = await studio.post(URL + "/styles", json={"styles": invalid, "style_revision": 0})
         assert r.status_code == 422
     initial = (await studio.post(URL + "/order", json={"order": state["order"], "pin_green": True})).json()
@@ -573,3 +579,31 @@ def test_soft_lavender_jewellery_including_inset(styles):
         assert f"粉紫色紫罗兰{item}" in scene
     assert "带柔和粉调的淡紫色" in scene.split("服装主色｜")[1].splitlines()[0]
     assert "粉紫色紫罗兰手镯" in scene.split("右上格｜")[1]
+
+async def test_silent_render_without_music(studio, monkeypatch, tmp_path):
+    base = (await studio.get(URL)).json()
+    Path(base["music_path"]).unlink()
+    config = {"model": base["model"], "model_titles": True, "silent_audio": True}
+    assert (await studio.post(URL + "/settings", json=config | {"native_audio": True})).status_code == 422
+    shown = (await studio.post(URL + "/settings", json=config)).json()
+    assert not shown["music_path"] and not shown["error"] and "look2" not in shown["prompt"]
+    render = Mock(side_effect=lambda src, dest, **kw: dest.write_bytes(b"silent"))
+    submit = AsyncMock(return_value=tmp_path / "clip.mp4")
+    monkeypatch.setattr(api, "finish", render)
+    monkeypatch.setattr(api, "generate", submit)
+    assert (await studio.post(URL + "/generate", json=approval(shown))).status_code == 200
+    assert (await wait_for_result(studio))["status"] == "ready"
+    assert not submit.await_args.kwargs["enable_sound"]
+    assert render.call_args.kwargs["silent_audio"] and render.call_args.kwargs["bgm"] is None
+
+
+def test_native_headlines_separate_look_jade_and_costume():
+    for position in range(8):
+        ids = [1, 2, 3, 4, 5, 6, 8]
+        ids.insert(position, 7)
+        prompt = runway_prompt(ids, model_titles=True)
+        page = prompt.split("｜LOOK ")[position + 1]
+        assert "近黑的焦茶墨" in page and "独立竖排小字「杏黄」" in page
+        assert "玉名下方竖排" not in prompt and "取本套玉色" not in prompt
+        if position == 5:
+            assert "分列发髻两侧" in page and "左下独立两行" in page

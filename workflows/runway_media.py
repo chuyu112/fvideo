@@ -6,6 +6,8 @@ import math
 import os
 import subprocess
 import sys
+from array import array
+from operator import mul
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -55,6 +57,7 @@ def _dimensions(ratio: str, resolution: str, source: dict) -> tuple[int, int]:
 
 def _titles(
     order: list[int], duration: int = 26, width: int = 1080, height: int = 1920, *,
+    palette: tuple[timeline.Look, ...] = timeline.PALETTE,
     verse_seed: int = 0, cues: list[runway_timing.Cue] | None = None, layout: runway_timing.Layout | None = None,
 ) -> str:
     cues = cues or runway_timing.planned(order, duration)
@@ -103,7 +106,7 @@ def _titles(
             edge = r"\bord2.2\3c&HFAFFFF&\3a&H66&" if colour == "004D4A" else ""
             place(role, a, b, x, y + i * (size + gap), size, colour, char, rf"\b{weight}{edge}")
 
-    typography = timeline.verse_styles(verse_seed)
+    typography = timeline.selected_typography(verse_seed, order)
 
     def verse_column(text: str, a: float, b: float, x: int, y: int, look_id: int, ink: str) -> None:
         style = typography[look_id]
@@ -209,25 +212,32 @@ def _titles(
             end = min(end, max(23.8 * scale, start + 1 / _FPS))
         if layout:
             end = min(end, layout.title_stops.get(first, stop) / _FPS)
-        costume, jade = timeline.PAIRS[look_id - 1]
+        look = palette[look_id - 1]
+        costume, jade = look.costume, look.jade
         left, right, busy = layout.sides[first] if layout else (165, 165, False)
         pale = ("CEF5E4", "FFE6BE", "F4F8FF", "F7F2E7", "ECD7FF", "CEE9FF", "FFDB85", "FBE0A8")
         dark = ("004D4A", "750E12", "29374C", "100F11", "502053", "063C69", "502D0C", "004C34")
+        if look.hex:
+            rgb = bytes.fromhex(look.hex)
+            light_ink = "".join(f"{round(c*.32 + 173):02X}" for c in rgb)
+            dark_ink = "".join(f"{round(c*.44):02X}" for c in rgb)
+        else:
+            light_ink, dark_ink = pale[look_id-1], dark[look_id-1]
         if first == 0 and duration >= 13:
-            tone = pale[look_id-1] if order[0] in (2, 4, 5, 8) else dark[look_id-1]
-            size = 248 if len(jade) == 3 else 286
+            tone = light_ink if order[0] in (2, 4, 5, 8) else dark_ink
+            size = min(248, (h-500)//(len(jade)-1)) if len(jade) >= 3 else 286
             top = 396 if portrait else 361
             column("jade", jade[0], 0, jade_end, 295, top, size, tone)
-            column("jade", jade[1:], 0, jade_end, w-191 if len(jade) == 3 else w-225, top, size, tone, gap=-4)
-            column("dress", costume, 0, jade_end, w-122 if len(jade) == 3 else w-178,
+            column("jade", jade[1:], 0, jade_end, w-191 if len(jade) >= 3 else w-225, top, size, tone, gap=-4)
+            column("dress", costume, 0, jade_end, w-122 if len(jade) >= 3 else w-178,
                    top+size*(len(jade)-1)-23, 92, tone)
             # The cover cuts to a bare beauty close-up in the reference film.
             continue
 
-        ink = pale[look_id-1] if (left+right) / 2 < 112 or (look_id == 7 and left+right < 320) else dark[look_id-1]
+        ink = light_ink if (left+right) / 2 < 112 or (look_id == 7 and left+right < 320) else dark_ink
         size = 196 if busy else 232
-        if len(jade) == 3:
-            size = 184 if busy else 202
+        if len(jade) >= 3:
+            size = min(184 if busy else 202, (h-334)//len(jade))
         # Mirror the print columns when the model enters from the left.
         mirror = look_id == 2 and (busy or min(left, right) < 65)
         side = 136 if busy else 170
@@ -237,10 +247,10 @@ def _titles(
         x = w-side if mirror else side
         top = 197 if portrait else 183
         number = index + 1
-        verse = timeline.VERSES[jade]
+        verse = timeline.VERSES.get(jade, look.verse)
         # Wide, still portraits have room for a spread. In close-ups the same
         # type recedes to the sides, leaving the eyes and jewellery clear.
-        if (not busy or (number == 4 and left+right > 270)) and portrait and number in (4, 6, 7):
+        if (not busy or (number == 4 and left+right > 270)) and portrait and number in (4, 6, 7) and len(jade) <= 3:
             size = {4: 307, 6: 281, 7: 339}[number] if len(jade) == 2 else 248
             top = size // 2 + 39
             column("jade", jade[0], start, end, 201, top, size, ink)
@@ -253,7 +263,7 @@ def _titles(
                 folio(number, start, end, w-62, baseline+61, ink, align=6)
             verse_column(verse, start, end, w-108, baseline+177, look_id, ink)
         elif not busy and not mirror and portrait and number in (3, 5):
-            size = 135 if len(jade) == 3 else 150
+            size = min(150, 405//len(jade))
             heading = "F9FCFF" if number == 3 and right < 150 else ink
             place("jade", start, end, cx, 108, size, heading, jade, r"\b900")
             separate_line = number == 5 or labels[number-1].isalpha()
@@ -288,7 +298,7 @@ def _titles(
             else:
                 folio(number, start, end, 60 if mirror else w-60, 93, ink, align=4 if mirror else 6)
             # Keep both costume characters above the footer on square and landscape frames.
-            if not portrait and len(jade) == 3:
+            if not portrait and len(jade) >= 3:
                 size = min(size, (h-top-200)//len(jade))
             column("jade", jade, start, end, x, top, size, ink, gap=-3)
             column("dress", costume, start, end, x, top+size*len(jade)+10, 76, ink, gap=4)
@@ -346,6 +356,8 @@ def _audio_filter(duration: int) -> str:
     # seconds inside the main phrase, then play the original closing hits exactly once.
     # Only the first five seconds precede the downbeat. These cuts have 2.6 dB peak
     # headroom and can otherwise fall just below the -16 LUFS gate.
+    if duration == _BASE:
+        return "atrim=duration=26,asetpts=PTS-STARTPTS"
     prefix = "volume=1dB," if duration <= 5 else ""
     if duration > _BASE:
         repeat = duration - _BASE
@@ -356,6 +368,61 @@ def _audio_filter(duration: int) -> str:
         )
     fade = 0.06 if duration >= _BASE else 0.16
     return f"{prefix}atrim=duration={duration},asetpts=PTS-STARTPTS,afade=t=out:st={duration-fade:.3f}:d={fade}"
+
+
+def verify_soundtrack(movie: Path, bgm: Path, duration: int) -> None:
+    """Compare the exported track to the actual edit of the supplied WAV at playback time."""
+    if type(duration) is not int or not 2 <= duration <= 45:
+        raise ValueError("时长须为 2 至 45 秒的整数")
+    movie, bgm = Path(movie).resolve(), Path(bgm).resolve()
+    rate = 8000
+    count = duration * rate * 2
+
+    def decode(path: Path, filters: str) -> array:
+        # Stereo keeps a wrong channel visible. Resampling suppresses high-frequency
+        # AAC artifacts, first_pts also accounts for delays in the MP4 timeline.
+        data = subprocess.run([
+            resolve_media_binary("ffmpeg"), "-nostdin", "-v", "error", "-xerror",
+            "-protocol_whitelist", "file", "-i", str(path), "-map", "0:a:0",
+            "-af", f"{filters},aresample={rate}:first_pts=0", "-t", str(duration),
+            "-ac", "2", "-f", "s16le", "pipe:1",
+        ], check=True, capture_output=True, timeout=60).stdout
+        pcm = array("h", data)
+        if sys.byteorder != "little":
+            pcm.byteswap()
+        if len(pcm) < count - round(0.025 * rate * 2):
+            raise ValueError(f"{path.name} 解码后的音轨不足 {duration} 秒")
+        return pcm
+
+    try:
+        streams = json.loads(_run("ffprobe", [
+            "-protocol_whitelist", "file", "-select_streams", "a", "-show_entries", "stream=duration",
+            "-of", "json", str(movie),
+        ], movie.parent)).get("streams", [])
+        if len(streams) != 1:
+            raise ValueError("原版配乐成片必须恰好包含一条音轨")
+        if not abs(float(streams[0].get("duration") or 0) - duration) <= 0.025:
+            raise ValueError("原版配乐成片音轨时长不符")
+        expected = decode(bgm, _audio_filter(duration))
+        actual = decode(movie, "anull")
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise ValueError("无法解码或核对原版配乐") from exc
+
+    # Normalized correlation tolerates loudness correction. Check each half-second
+    # separately so a short substitution cannot hide in the rest of a long take.
+    def power(samples: array) -> int:
+        return sum(map(mul, samples, samples))
+
+    ref, out = power(expected), power(actual)
+    if not ref or not out:
+        raise ValueError("原版配乐或导出音轨为空或静音")
+    for start in range(0, count, rate):
+        x, y = expected[start:start+rate], actual[start:start+rate]
+        a, b = power(x), power(y)
+        if max(a / ref, b / out) < 1e-4 / (2 * duration):
+            continue  # Both windows are at least 40 dB below their respective mean.
+        if not a or not b or sum(map(mul, x, y)) < 0.94 * math.sqrt(a * b):
+            raise ValueError(f"成片在 {start / (2 * rate):.1f} 秒处的音轨与原版配乐不符")
 
 
 def _original_audio_filter(source: Path, audio: dict, video: dict, duration: int, workdir: Path) -> str:
@@ -381,15 +448,22 @@ def _original_audio_filter(source: Path, audio: dict, video: dict, duration: int
     return f"{align},volume={gain:.2f}dB"
 
 
-async def _check(staged: Path, duration: int, width: int, height: int) -> Path:
-    report = await MediaProcessPool().gate_check(staged, max_av_drift_sec=0.05, repair_loudness=True)
-    if not report["passed"]:
-        raise ValueError("成片音画检查失败，" + "、".join(report["blocking_issues"]))
-    meta = report["probe"]
+async def _check(staged: Path, duration: int, width: int, height: int, silent_audio: bool = False) -> Path:
+    pool = MediaProcessPool()
+    if silent_audio:
+        meta = await pool.probe(staged)
+        if meta["has_audio"] or not meta["has_video"] or not meta["size_bytes"]:
+            raise ValueError("无声成片必须包含有效画面且没有音轨")
+    else:
+        report = await pool.gate_check(staged, max_av_drift_sec=0.05, repair_loudness=True)
+        if not report["passed"]:
+            raise ValueError("成片音画检查失败，" + "、".join(report["blocking_issues"]))
+        meta = report["probe"]
     frames = duration * _FPS
     if (meta["width"], meta["height"], meta["fps"], meta["video_frames"]) != (width, height, _FPS, frames):
         raise ValueError(f"成片应为 {width}×{height}、24 帧每秒、共 {frames} 帧")
-    if abs(meta["video_duration_sec"] - duration) > 0.001 or abs(meta["audio_duration_sec"] - duration) > 0.025:
+    if (abs((meta["video_duration_sec"] or 0) - duration) > 0.001
+            or (not silent_audio and abs((meta["audio_duration_sec"] or 0) - duration) > 0.025)):
         raise ValueError(f"成片音画时长应为 {duration} 秒")
     return Path(meta["path"])
 
@@ -397,21 +471,26 @@ async def _check(staged: Path, duration: int, width: int, height: int) -> Path:
 def finish(
     source: Path, output: Path, *, bgm: Path | None, titles: bool, order: list[int],
     duration: int = 26, ratio: str = "9:16", resolution: str = "480p", verse_seed: int = 0,
+    palette: tuple[timeline.Look, ...] = timeline.PALETTE, silent_audio: bool = False,
 ) -> Path:
-    """Finish one take in a worker thread. With no BGM, only its first audio stream is used."""
-    if not order or any(type(i) is not int or not 1 <= i <= 8 for i in order) or len(set(order)) != len(order):
-        raise ValueError("造型须为 1 至 8 之间的不重复编号，至少选择一套")
+    """Finish one take with either no sound, the supplied BGM, or the model's first audio stream."""
+    if not 1 <= len(order) <= 8 or len(order) != len(set(order)) or any(
+        type(i) is not int or not 1 <= i <= len(palette) for i in order
+    ):
+        raise ValueError("请从色卡中选择一至八套不重复的造型")
     if type(duration) is not int or not 2 <= duration <= 45:
         raise ValueError("时长须为 2 至 45 秒的整数")
     if ratio not in _RATIOS or resolution.lower() not in _SHORT_EDGE:
         raise ValueError("不支持所选画幅或分辨率")
     source, output = Path(source).resolve(), Path(output)
     inputs = [source] if bgm is None else [source, Path(bgm).resolve()]
+    if output.suffix.lower() != ".mp4" or output.is_symlink() or output.resolve() in inputs:
+        raise ValueError("成片输出须为独立的 MP4 文件")
+    if silent_audio:
+        inputs = [source]
     for path in inputs:
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"本地素材不存在或为空，{path.name}")
-    if output.suffix.lower() != ".mp4" or output.is_symlink() or output.resolve() in inputs:
-        raise ValueError("成片输出须为独立的 MP4 文件")
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".runway-", dir=output.parent) as temporary:
         workdir = Path(temporary).resolve()
@@ -419,14 +498,17 @@ def finish(
         frames = duration * _FPS
         freeze = round(25 * _FPS * (duration / _BASE))
         meta = _check_length(source, "v:0", freeze / _FPS, workdir)
-        if bgm is None:
-            audio = _check_length(source, "a:0", freeze / _FPS - 0.05, workdir, original_audio=True)
-            audio_map = "0:a:0"
-            audio_filter = _original_audio_filter(source, audio, meta, duration, workdir)
-        else:
-            _check_length(inputs[1], "a:0", min(duration, _BASE), workdir)
-            audio_map = "1:a:0"
-            audio_filter = _audio_filter(duration)
+        audio_options = ["-an"]
+        if not silent_audio:
+            if bgm is None:
+                audio = _check_length(source, "a:0", freeze / _FPS - 0.05, workdir, original_audio=True)
+                audio_map = "0:a:0"
+                audio_filter = _original_audio_filter(source, audio, meta, duration, workdir)
+            else:
+                _check_length(inputs[1], "a:0", min(duration, _BASE), workdir)
+                audio_map = "1:a:0"
+                audio_filter = _audio_filter(duration)
+            audio_options = ["-map", audio_map, "-af", audio_filter, "-c:a", "aac", "-b:a", "160k"]
         width, height = _dimensions(ratio, resolution, meta)
         video = (
             "setpts=PTS-STARTPTS,fps=24:start_time=0,"
@@ -437,7 +519,8 @@ def finish(
         )
         if titles:
             cues, layout = runway_timing.analyse(source, order, duration, width > height)
-            script = _titles(order, duration, width, height, cues=cues, layout=layout, verse_seed=verse_seed)
+            script = _titles(order, duration, width, height, cues=cues, layout=layout, verse_seed=verse_seed,
+                             palette=palette)
             (workdir / "runway.ass").write_text(script, encoding="utf-8")
             video += ",ass=runway.ass"
         _run("ffmpeg", [
@@ -445,10 +528,11 @@ def finish(
             *(arg for path in inputs for arg in ("-protocol_whitelist", "file", "-i", str(path))),
             "-map", "0:v:0", "-vf", video,
             "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p",
-            "-map", audio_map, "-af", audio_filter,
-            "-c:a", "aac", "-b:a", "160k", "-map_metadata", "-1", "-map_chapters", "-1",
+            *audio_options, "-map_metadata", "-1", "-map_chapters", "-1",
             "-movflags", "+faststart", str(staged),
         ], workdir)
-        validated = asyncio.run(_check(staged, duration, width, height))
+        validated = asyncio.run(_check(staged, duration, width, height, silent_audio))
+        if not silent_audio and bgm is not None:
+            verify_soundtrack(validated, inputs[1], duration)
         os.replace(validated, output)
     return output

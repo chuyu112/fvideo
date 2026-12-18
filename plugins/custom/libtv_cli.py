@@ -316,7 +316,7 @@ LIBTV_MODELS: dict[str, dict[str, Any]] = {
         "supports_sound_toggle": True,
         "supports_portrait_check": False,
         "prompt_limit": 20000,
-        "credits_per_sec": {"480p": 10.0, "720p": 20.0, "1080p": 35.0},
+        "credits_per_sec": {"480p": 5.0, "720p": 20.0, "1080p": 35.0},
     },
     # ---------------- 即梦 (Dreamina) 平台 ----------------
     "dreamina_happywan": {

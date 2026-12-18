@@ -410,7 +410,7 @@ def test_model_switch_rechecks_offer_and_removes_stale_instruction(studio, tmp_p
     )
     assert result["model_id"] == target
     if target == "wan_3_0":
-        _assert_no_reference(result, provider, credits=250)
+        _assert_no_reference(result, provider, credits=125)
     else:
         _check_gray_intro(provider.recorded_prompts[0])
         assert result["jobs"][0]["credits_conditional"] == 84

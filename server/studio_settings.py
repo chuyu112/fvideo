@@ -31,6 +31,7 @@ def default_studio_settings() -> dict[str, Any]:
         "libtv_package_price_cny": 736.0,
         "libtv_package_credits": 92000.0,
         "model_credit_rates": default_model_credit_rates(),
+        "model_rate_revision": 1,
         "model_discounts": default_model_discounts(),
         "default_host_share_tenths": 5,
         "auto_export_subtitles": True,
@@ -119,7 +120,14 @@ def load_studio_settings(workspace_dir: Path | None = None) -> dict[str, Any]:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return default_studio_settings()
-    return _merge_settings(raw)
+    # Older installations persisted all defaults. Only migrate the exact old Wan
+    # row on read. Once saved with a revision, even an explicit 10 is retained.
+    settings = _merge_settings(raw)
+    if isinstance(raw, dict) and "model_rate_revision" not in raw:
+        rates = settings["model_credit_rates"]
+        if rates.get("wan_3_0") == {"480p": 10, "720p": 20, "1080p": 35}:
+            rates["wan_3_0"]["480p"] = default_model_credit_rates()["wan_3_0"]["480p"]
+    return settings
 
 
 def save_studio_settings(payload: dict[str, Any], workspace_dir: Path | None = None) -> dict[str, Any]:

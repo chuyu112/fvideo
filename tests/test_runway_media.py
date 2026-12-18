@@ -210,7 +210,7 @@ def test_shot_colours_override_planned_beats_including_delayed_interlude():
         assert "".join(t.split("}")[-1] for k, a, b, t in labels if k == "jade" and a <= frame/24 < b) == name
 
 
-@pytest.mark.parametrize("order", [[], [1, 1], [True], [9], [0]])
+@pytest.mark.parametrize("order", [[], [1, 1], [True], [999], [0]])
 def test_invalid_order_guard(tmp_path, order):
     with pytest.raises(ValueError, match="造型"):
         finish(tmp_path / "unused", tmp_path / "old.mp4", bgm=tmp_path / "none", titles=True, order=order)

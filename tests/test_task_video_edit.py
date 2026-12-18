@@ -166,6 +166,45 @@ async def test_import_voice_for_selected_interval_without_calling_tts(runtime, t
         assert edited["output_path"] != str(video) and video.read_bytes() == b"original"
 
 
+async def test_reframe_whole_task_then_selected_shot_and_restore(runtime):
+    rid, jid, video = _tvc()
+    url = _url(rid, jid)
+    async with _client(runtime) as http:
+        first = await _edit(http, url, "reframe", frame_scale=1.5, frame_x=-0.3, frame_y=0.2)
+        payload = runtime.executor.execute.await_args.args[0].payload
+        assert payload["operation"] == "reframe" and payload["file_path"] == str(video)
+        assert (payload["start_sec"], payload["end_sec"]) == (0, None)
+        assert (payload["frame_scale"], payload["frame_x"], payload["frame_y"]) == (1.5, -0.3, 0.2)
+        second = await _edit(http, url, "reframe", start_sec=1, end_sec=2, frame_scale=0.5)
+        payload = runtime.executor.execute.await_args.args[0].payload
+        assert payload["file_path"] == first["output_path"] != second["output_path"]
+        assert (payload["start_sec"], payload["end_sec"]) == (1, 2)
+        assert (payload["frame_scale"], payload["frame_x"], payload["frame_y"]) == (0.5, 0, 0)
+        assert second["job"]["original_output_path"] == str(video)
+        assert not second["keep_ranges"]
+    async with _client(runtime) as reopened:
+        restored = await _edit(reopened, url, "restore_original")
+        assert restored["output_path"] == str(video)
+    assert video.read_bytes() == b"original"
+
+
+async def test_selected_voice_and_background_are_forwarded_to_local_renderer(runtime, tmp_path):
+    rid, jid, video = _tvc()
+    voice, bed = tmp_path / "补录.wav", tmp_path / "环境音.wav"
+    voice.write_bytes(b"voice")
+    bed.write_bytes(b"bed")
+    options = dict(voice_in_sec=0.5, voice_out_sec=1.2, voice_offset_sec=0.3, voice_speed=1.4,
+                   voice_gain_db=-6, background_path=str(bed), background_in_sec=2.4)
+    async with _client(runtime) as http:
+        await _edit(http, _url(rid, jid), "replace_voice_range", start_sec=1.2, end_sec=2.6,
+                    audio_path=str(voice), **options)
+        runtime.executor.execute.assert_awaited_once()
+        request = runtime.executor.execute.await_args.args[0]
+        assert request.payload["operation"] == "patch_video_audio_segment"
+        assert request.input_files == [str(video), str(voice), str(bed)]
+        assert all(request.payload[key] == value for key, value in options.items())
+
+
 @pytest.mark.parametrize("source", ["tvc", "history"])
 async def test_local_edits_cannot_dispatch_remote_work(runtime, source):
     rid, jid, _ = _tvc() if source == "tvc" else await _batch(runtime, imported=True)
@@ -190,11 +229,22 @@ async def test_imported_entry_without_local_video_stays_read_only(runtime):
 
 async def test_reject_invalid_material_and_ranges_before_dispatch(runtime, tmp_path):
     rid, jid, video = _tvc()
+    voice = dict(operation="replace_voice_range", audio_path=str(video), start_sec=1, end_sec=2)
     async with _client(runtime) as http:
         for payload in (
             {"operation": "replace_audio", "audio_path": str(tmp_path / "missing.wav")},
             {"operation": "replace_video_range", "replacement_path": str(video), "start_sec": 2, "end_sec": 1},
             {"operation": "replace_voice_range", "audio_path": str(video), "start_sec": -1, "end_sec": 2},
+            {"operation": "reframe", "frame_scale": 0.09},
+            {"operation": "reframe", "frame_scale": 10.1},
+            {"operation": "reframe", "frame_scale": 0.25, "frame_x": 0.53},
+            {"operation": "reframe", "start_sec": 2, "end_sec": 1},
+            voice | {"voice_speed": 0.49},
+            voice | {"voice_gain_db": 13},
+            voice | {"voice_in_sec": 1, "voice_out_sec": 1},
+            voice | {"voice_offset_sec": 1},
+            voice | {"background_path": str(tmp_path / "missing.wav")},
+            voice | {"background_in_sec": 1},
         ):
             response = await http.post(_url(rid, jid), json=payload)
             assert response.status_code in (400, 422)

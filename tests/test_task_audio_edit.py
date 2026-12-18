@@ -151,3 +151,81 @@ async def test_frame_cut_preserves_single_frame_gap_and_original_audio(clips, tm
                         cut_ranges=[[1/24, 2/24], [3/24, 4/24]])
     assert probed["video_frames"] == 46
     assert probed["audio_duration_sec"] == pytest.approx(46/24, abs=0.025)
+
+
+def _samples(path):
+    return array("h", ff("-i", path, "-vn", "-ar", "48000", "-ac", "1", "-f", "s16le", "-"))
+
+
+def _correlation(a, b, start, stop, offset=0):
+    """Compare independently seeded noise patterns, allowing AAC's lossy re-encoding."""
+    left = a[round(48000 * start):round(48000 * stop)]
+    right = b[round(48000 * (start + offset)):round(48000 * (stop + offset))]
+    power = math.sqrt(sum(x*x for x in left) * sum(y*y for y in right))
+    return sum(x*y for x, y in zip(left, right, strict=True)) / max(1, power)
+
+
+async def test_trimmed_recording_can_be_delayed_sped_up_and_attenuated(clips, tmp_path):
+    src = clips / "原片.mp4"
+    voice = tmp_path / "带静音的补录.wav"
+    # Band-limited noise has negative correlation at a half period (9 samples).
+    # Speeding it up by resampling would double its pitch and flip that sign.
+    ff("-f", "lavfi", "-i", "anoisesrc=r=48000:a=0.5:d=2:seed=28,bandpass=f=2667:t=h:w=500,"
+       "volume='if(lt(t,0.4),0,1)':eval=frame", voice)
+    settings = dict(patch_audio_path=str(voice), start_sec=0.25, end_sec=1.75, replace_mode="patch_range",
+                    voice_in_sec=0.4, voice_out_sec=1.2, voice_offset_sec=0.25, voice_speed=2)
+    original = _samples(src)
+    levels = []
+    for gain in (0, -6):
+        out = tmp_path / f"补录{gain}.mp4"
+        probe = await edit("patch_video_audio_segment", src, out, **settings, voice_gain_db=gain)
+        assert stream_hash(out, "v") == stream_hash(src, "v")
+        assert probe["audio_duration_sec"] == pytest.approx(2, abs=0.025)
+        # The 0.8 s insert at 2x is audible only between 0.50 and 0.90.
+        assert rms(out, 0.32, 0.11) < 5
+        assert rms(out, 0.55, 0.10) > 350
+        assert rms(out, 0.98, 0.50) < 5
+        levels.append(rms(out, 0.65, 0.15))
+        decoded = _samples(out)
+        assert _correlation(decoded, decoded, 0.65, 0.80, offset=9/48000) < -0.5
+        for a, b in [(0.05, 0.18), (1.80, 1.95)]:
+            assert _correlation(decoded, original, a, b) > 0.75
+    assert levels[1] / levels[0] == pytest.approx(10 ** (-6/20), rel=0.1)
+
+
+async def test_separate_bed_replaces_old_mix_across_entire_voice_selection(clips, tmp_path):
+    src, out = clips / "原片.mp4", tmp_path / "保留背景.mp4"
+    bed = tmp_path / "背景.wav"
+    ff("-f", "lavfi", "-i", "anoisesrc=r=48000:a=0.2:d=3:seed=16", bed)
+    # A 0.2 s insert occupies 0.65-0.85 s. The bed must span the whole selection.
+    await edit("patch_video_audio_segment", src, out, patch_audio_path=str(clips / "short.wav"),
+               start_sec=0.25, end_sec=1.75, replace_mode="patch_range", voice_offset_sec=0.4,
+               background_path=str(bed), background_in_sec=0.75)
+    decoded, original, background = _samples(out), _samples(src), _samples(bed)
+    assert stream_hash(out, "v") == stream_hash(src, "v")
+    for a, b in [(0.05, 0.18), (1.8, 1.95)]:
+        assert _correlation(decoded, original, a, b) > 0.75
+    for a, b in [(0.3, 0.55), (1.05, 1.65)]:
+        assert _correlation(decoded, background, a, b, offset=0.5) > 0.75
+        assert abs(_correlation(decoded, original, a, b)) < 0.05
+    # During the correction both sources must be audible together.
+    assert _correlation(decoded, background, 0.69, 0.81, offset=0.5) > 0.15
+    assert _correlation(decoded, _samples(clips / "short.wav"), 0.69, 0.81, offset=-0.65) > 0.75
+
+
+async def test_voice_selection_rejects_invalid_clip_and_short_background(clips, tmp_path):
+    pool = MediaProcessPool()
+    src, dest = clips / "原片.mp4", tmp_path / "bad.mp4"
+    for options in [
+        {"voice_in_sec": 1.0, "voice_out_sec": 0.4},
+        {"voice_out_sec": 4},
+        {"voice_offset_sec": 1},
+        {"voice_speed": 0.4},
+        {"voice_speed": float("nan")},
+        {"voice_gain_db": 14},
+        {"background_path": clips / "short.wav"},
+        {"background_path": clips / "long.wav", "background_in_sec": 2.5},
+    ]:
+        with pytest.raises(NonRetryableTransportError):
+            await pool.patch_video_audio_segment(src, clips / "long.wav", dest, start_sec=0.5, end_sec=1.5, **options)
+    assert not dest.exists()

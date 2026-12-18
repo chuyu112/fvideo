@@ -29,7 +29,11 @@ _QUOTE_TIMEOUT = 30
 _CLIP_LENGTHS = {2: 2.0, 4: round(97 / 24, 6)}
 # LibTV canvas quotes checked 2026-12-15, 480P: 65/5 and 91/(5+2).
 # Only the base unit is recorded. The discount always comes from the active membership.
-_CANVAS_BASE_RATES = {("seedance_2_5_flash", "480p"): 13.0}
+_CANVAS_BASE_RATES = {
+    ("seedance_2_5_flash", "480p"): 13.0,
+    # Wan 3.0, 26 s without a video input: 130 before the account-specific discount.
+    ("wan_3_0", "480p"): LIBTV_MODELS["wan_3_0"]["credits_per_sec"]["480p"],
+}
 _MODELS = {
     "wan3.0": "wan_3_0",
     "wan3": "wan_3_0",
@@ -266,6 +270,7 @@ def effective_offer(pricing: dict, model: str, resolution: str, *, with_video: b
 
 
 async def _read_pricing(refresh: bool) -> dict[str, Any]:
+    reference_deadline = asyncio.get_running_loop().time() + _QUOTE_TIMEOUT - 2
     account = (await _account_info())["activeAccount"]
     info = account.get("memberAccount") or {}
     if not info.get("effective"):
@@ -282,7 +287,12 @@ async def _read_pricing(refresh: bool) -> dict[str, Any]:
     discounts, expires, scenario = match_benefits(rows, member, now)
     _catalogs[kind] = (fetched, rows)
     available = list(scenario)
-    lengths = await asyncio.gather(*(_input_length(model, refresh) for model in available))
+    # Never discard a verified ordinary discount if optional video schema probes stall.
+    try:
+        async with asyncio.timeout_at(reference_deadline):
+            lengths = await asyncio.gather(*(_input_length(model, refresh) for model in available))
+    except TimeoutError:
+        lengths = [None] * len(available)
     for model, length in zip(available, lengths, strict=True):
         if not length:
             scenario.pop(model)

@@ -82,6 +82,7 @@ from server.studio_master import save_clean_master
 from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
 from server.task_edits import edit_record, remember_captions, retime_captions, save_edit, selected_job, with_local_edits
+from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
@@ -92,7 +93,7 @@ from showroom_copy.wording import (
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
-from workflows import jade_remix, libtv_reference, region_agents, wardrobe_catalog
+from workflows import jade_remix, libtv_reference, region_agents, studio_outfit, wardrobe_catalog
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -103,8 +104,6 @@ from workflows.clean_script_engine import (
     assign_showroom_element_sets,
     clamp_host_share_tenths,
 )
-from workflows.studio_subtitles import download_subtitles, prepare_subtitles, read_subtitle_sidecar
-from workflows import studio_outfit
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -135,7 +134,6 @@ from workflows.shihuaji_assets import (
     ensure_mandarin_voice,
     estimate_copywriting_duration_sec,
     get_region_profile,
-    studio_script_text,
     list_llm_models,
     list_preset_regions,
     load_skeleton_library,
@@ -152,10 +150,12 @@ from workflows.shihuaji_assets import (
     skeleton_brief_summary,
     skeleton_workspace,
     spoken_issue,
+    studio_script_text,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
 from workflows.storyboard_format import normalize_storyboard
+from workflows.studio_subtitles import download_subtitles, prepare_subtitles, read_subtitle_sidecar
 from workflows.wardrobe_quality import (
     REVIEW_BATCH_SIZE,
     ReviewItem,
@@ -546,8 +546,21 @@ class SubtitleDownloadReq(BaseModel):
 class PostEditJobReq(BaseModel):
     # Local editing, caption tools and restore_original use a single task-bound endpoint.
     operation: str
-    start_sec: float = 0.0
-    end_sec: float | None = None
+    materials: list[Layer] = Field(default_factory=list, max_length=32)
+    mute_original: bool = Field(False, strict=True)
+    preview_only: bool = Field(False, strict=True)
+    start_sec: float = Field(0.0, allow_inf_nan=False)
+    end_sec: float | None = Field(None, allow_inf_nan=False)
+    frame_scale: float = Field(1.0, ge=0.1, le=10, strict=True, allow_inf_nan=False)
+    frame_x: float = Field(0.0, strict=True, allow_inf_nan=False)
+    frame_y: float = Field(0.0, strict=True, allow_inf_nan=False)
+    voice_in_sec: float = Field(0.0, ge=0, strict=True, allow_inf_nan=False)
+    voice_out_sec: float | None = Field(None, gt=0, strict=True, allow_inf_nan=False)
+    voice_offset_sec: float = Field(0.0, ge=0, strict=True, allow_inf_nan=False)
+    voice_speed: float = Field(1.0, ge=0.5, le=2, strict=True, allow_inf_nan=False)
+    voice_gain_db: float = Field(0.0, ge=-18, le=12, strict=True, allow_inf_nan=False)
+    background_path: str | None = None
+    background_in_sec: float = Field(0.0, ge=0, strict=True, allow_inf_nan=False)
     cut_ranges: list[list[float]] | None = None
     cut_ranges_text: str | None = None
     expected_output_path: str | None = None
@@ -3650,11 +3663,21 @@ def build_studio_router() -> APIRouter:
         src_video = str(job.get("output_path") or "").strip()
         if not src_video or not Path(src_video).is_file():
             raise HTTPException(status_code=400, detail="该条目尚未生成成片视频，请先生成视频后再做后期编辑")
+        if op == "voice_separator_status":
+            from server.task_stems import separator_status
+            return separator_status()
+        if op == "install_voice_separator":
+            from server.task_stems import install_separator
+            return await install_separator()
+        if op == "separate_voice":
+            from server.task_stems import separate_task_voice
+            return await separate_task_voice(Path(src_video), _outputs_dir())
         stamp = datetime.now().strftime("%H%M%S") + "_" + uuid.uuid4().hex[:8]
         src_path = Path(src_video)
         out_dir = _outputs_dir()
         base_stem = re.sub(
-            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao|audio|voice|shot)_\d{6}(?:_[0-9a-f]{8})?$",
+            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao|audio|voice|shot|reframe|layers)"
+            r"_\d{6}(?:_[0-9a-f]{8})?$",
             "", src_path.stem,
         )
         if op == "extract_audio":
@@ -3673,6 +3696,19 @@ def build_studio_router() -> APIRouter:
             job["original_output_path"] = src_video
 
         remember_captions(job)
+        if op == "compose_materials":
+            folder = out_dir / ".material_previews" if req.preview_only else out_dir
+            folder.mkdir(parents=True, exist_ok=True)
+            destination = folder / f"{base_stem}_layers_{stamp}.mp4"
+            shifts = await compose(rt.executor, run_id, src_path, destination, req.materials, req.mute_original)
+            if req.preview_only:
+                return {"ok": True, "preview_path": str(destination)}
+            if shifts:
+                shift_captions(job, state, destination, shifts)
+            job["output_path"] = str(destination)
+            job["detail"] = f"已合成 {len(req.materials)} 段素材"
+            job["post_history"] = [*(job.get("post_history") or []), job["detail"]][-10:]
+            return await result(insertions=shifts)
         if op in {"replace_audio", "replace_voice_range", "replace_video_range"}:
             shot = op == "replace_video_range"
             material = req.replacement_path if shot else req.audio_path
@@ -3685,6 +3721,7 @@ def build_studio_router() -> APIRouter:
             }[op]
             out_mp4 = out_dir / f"{base_stem}_{tag}_{stamp}.mp4"
             payload = {"operation": op, "file_path": src_video, "output_path": str(out_mp4)}
+            edit_inputs = [src_video, material]
             if op != "replace_audio":
                 if req.end_sec is None or not 0 <= req.start_sec < req.end_sec:
                     raise HTTPException(400, "请先设置有效的入点和出点")
@@ -3692,16 +3729,51 @@ def build_studio_router() -> APIRouter:
             if shot:
                 payload["replacement_path"] = material
             elif op == "replace_voice_range":
-                payload.update(operation="patch_video_audio_segment", patch_audio_path=material,
-                               replace_mode="patch_range")
+                if req.voice_out_sec is not None and req.voice_in_sec >= req.voice_out_sec:
+                    raise HTTPException(400, "录音出点应晚于入点")
+                if req.start_sec + req.voice_offset_sec >= req.end_sec:
+                    raise HTTPException(400, "录音插入时间须在视频选区内")
+                if req.background_path is not None:
+                    if not Path(req.background_path).is_file():
+                        raise HTTPException(400, "请选择有效的背景音文件")
+                    edit_inputs.append(req.background_path)
+                    payload.update(background_path=req.background_path, background_in_sec=req.background_in_sec)
+                    label = "选区语音覆盖，保留背景音"
+                elif req.background_in_sec:
+                    raise HTTPException(400, "请先选择背景音文件")
+                payload.update(
+                    operation="patch_video_audio_segment", patch_audio_path=material, replace_mode="patch_range",
+                    voice_in_sec=req.voice_in_sec, voice_out_sec=req.voice_out_sec,
+                    voice_offset_sec=req.voice_offset_sec, voice_speed=req.voice_speed, voice_gain_db=req.voice_gain_db,
+                )
             else:
                 payload["audio_path"] = material
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS, run_id=run_id, node_name=f"post.{tag}.{job_id}",
-                    payload=payload, input_files=[src_video, material], idempotent=False, timeout_sec=600,
+                    payload=payload, input_files=edit_inputs, idempotent=False, timeout_sec=600,
                 ), budget_state={},
             )
+        elif op == "reframe":
+            if req.start_sec < 0 or (req.end_sec is not None and req.start_sec >= req.end_sec):
+                raise HTTPException(400, "画面选区的出点应晚于入点")
+            limit = (1 + req.frame_scale) / 2 - min(0.1, req.frame_scale / 2)
+            if max(abs(req.frame_x), abs(req.frame_y)) > limit:
+                raise HTTPException(400, "画面偏移超出可视范围")
+            out_mp4 = out_dir / f"{base_stem}_reframe_{stamp}.mp4"
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS, run_id=run_id, node_name=f"post.reframe.{job_id}",
+                    payload={
+                        "operation": op, "file_path": src_video, "output_path": str(out_mp4),
+                        "frame_scale": req.frame_scale, "frame_x": req.frame_x, "frame_y": req.frame_y,
+                        "start_sec": req.start_sec, "end_sec": req.end_sec,
+                    },
+                    input_files=[src_video], idempotent=False, timeout_sec=600,
+                ), budget_state={},
+            )
+            scope = "选区" if req.start_sec or req.end_sec is not None else "整片"
+            label = f"{scope}画面调整（缩放 {req.frame_scale:.0%}）"
         elif op == "mute":
             out_mp4 = out_dir / f"{base_stem}_mute_{stamp}.mp4"
             res = await rt.executor.execute(

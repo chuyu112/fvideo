@@ -18,6 +18,12 @@ class Look:
     styling: str
     direction: str
     scene: str
+    hex: str = ""
+    verse: str = "玉润生辉"
+
+    @property
+    def stone(self) -> str:
+        return _STONE_NAMES.get(self.jade, f"通体{self.jade}")
 
     @property
     def garment_color(self) -> str:
@@ -29,7 +35,7 @@ class Look:
 
     @property
     def jewelry(self) -> str:
-        stone = _STONE_NAMES[self.jade]
+        stone = self.stone
         return (
             f"双耳围钻镶嵌耳饰｜左右耳各一枚{stone}蛋面耳坠，两颗主石均呈{self.color}。\n"
             f"锁骨短链｜一枚围钻镶嵌的{stone}蛋面吊坠，中央主石呈{self.color}。\n"
@@ -38,7 +44,7 @@ class Look:
         )
 
     def rings(self, cut: str = "") -> str:
-        stone = _STONE_NAMES[self.jade]
+        stone = self.stone
         hands = ("左", "右") if self.jade == "帝王绿" else ("右",)
         return "，".join(f"{side}手中指戴一枚{stone}{cut}戒指" for side in hands) + "。"
 
@@ -130,6 +136,28 @@ LOOKS = (
     ),
 )
 PAIRS = tuple((look.costume, look.jade) for look in LOOKS)
+def color_look(jade: str, costume: str = "", color: str = "", hex_code: str = "", verse: str = "玉润生辉") -> Look:
+    # A swatch is a UI hint only. The written colour, never the hex, describes the jade.
+    if not hex_code:
+        tones = {"粉": "EB9EBB", "紫": "AD85CD", "绿": "37A968", "蓝": "63ABDD", "黄": "E8AB31",
+                 "青": "539C95", "白": "F0F5F7", "红": "C73A40", "橙": "F78B42", "黑": "24242B"}
+        hex_code = next((tones[c] for c in jade + color if c in tones), "88969D")
+    return Look(costume or jade.removesuffix("色")[:2] or jade, jade, color or jade,
+                "柔光棚拍，发丝收至耳后，露出双耳与锁骨。", "台步向前，侧身回眸，镜头切近肩颈。",
+                "衣玉相映", hex_code, verse)
+
+
+EXTRA_LOOKS = (
+    color_look("粉紫色", "粉霞", "柔和透亮的浅粉紫色", "DCA4D7", "粉霞映玉"),
+    color_look("油青", "青岚", "沉静偏灰的深青绿色，细腻油润", "4A7269", "青岚入袖"),
+    color_look("苹果绿", "青果", "明快微偏黄的鲜嫩苹果绿", "95CB50", "新绿初匀"),
+    color_look("甜绿", "春芽", "清甜柔润、明度偏高的浅鲜绿色", "77DA9B", "春意盈盈"),
+    color_look("辣阳绿", "翠焰", "饱满浓艳、高饱和的鲜阳绿色", "00A448", "翠色灼灼"),
+    color_look("阳绿", "晴翠", "明亮鲜正、略带暖意的阳绿色", "34B960", "日照晴翠"),
+)
+PALETTE = LOOKS + EXTRA_LOOKS
+
+
 # The masthead verse belongs to the cover. Each inside page follows its jade, even after reordering.
 COVER_VERSE = "罗衣何飘飘"
 VERSES = {
@@ -164,6 +192,12 @@ def verse_styles(seed: int) -> dict[int, VerseStyle]:
     return dict(enumerate(shuffled, 1))
 
 
+def selected_typography(seed: int, order: list[int]) -> dict[int, VerseStyle]:
+    pool = verse_styles(seed)
+    free = iter(style for i, style in pool.items() if i not in order)
+    return {i: pool[i] if i in pool else next(free) for i in sorted(order)}
+
+
 # Keep the print spelling separate from the numeric shot IDs used by task recovery.
 _NUMBER_FORMS = (
     ("01", "02", "03", "04", "05", "06", "07", "08"),
@@ -188,16 +222,48 @@ def issue_labels(seed: int) -> tuple[str, ...]:
     return tuple(_NUMBER_FORMS[form][i] for i, form in enumerate(forms))
 
 
+# Native lettering is rendered by the video model. Describe a composition it can
+# see, not just a font name. Keep the ink tied to the jade and the grid to the shot.
+_TITLE_INK = {
+    "晴水": "深松烟墨", "红翡": "暖象牙白", "白冰": "深藏青墨", "墨翠": "象牙白",
+    "紫罗兰": "黑葡萄紫墨", "天空蓝": "深靛墨", "黄翡": "近黑的焦茶墨", "帝王绿": "暖象牙白",
+}
+
+# Each tuple specifies headline, wardrobe caption, issue number and verse.
 _PAGE_TYPE = (
-    ("首字在左，余字在右", "在刊头右侧分两行，数字居中放大"),
-    ("大字靠侧边竖排", "在对侧上角横排，编号高出英文"),
-    ("紧凑横题", "题侧紧排，近景在玉名上方单独留一行"),
-    ("大字横向分列于人物两侧", "两侧大字之间居中分行，上行 LOOK，下行放大编号"),
-    ("横题靠上，留出发冠", "在玉名对侧横排，斜体 LOOK 配醒目大号字，中文编号用行楷"),
-    ("大字分列两侧", "疏排在两字之间，近景沿外侧空白旋转九十度排印"),
-    ("放大玉名分列两侧", "大号横排，放大末尾编号，落在右侧题下"),
-    ("压轴玉名靠左", "在玉名上方分两行短暂亮相，随即撤去"),
+    ("刊头下方分列发髻两旁，宽扁重宋", "右侧腰线外", "刊头右端分两行，编号大一倍", ""),
+    ("右上沿页边纵排，窄长宋体，落笔尖锐", "左下裙摆外", "左上横排，字母疏排，编号与其齐底",
+     "左侧肩线外"),
+    ("横排居中，天头留白，秀长细宋，字距舒展", "左侧肩线外", "横题右端，基线对齐",
+     "右侧腰线外"),
+    ("大字分列头顶两侧，方正碑体，横平竖直", "左侧腰线外", "顶端正中分两行，上小下大",
+     "右侧肩线外"),
+    ("左上横排，瘦长宋体，撇捺舒展", "右侧肩线外", "左下斜体横排，放大尾字",
+     "左侧肩线外"),
+    ("分列发髻两侧，与眉线齐底，重宋横细竖粗", "右侧肩线外", "左下独立两行，疏排 LOOK，细横线下放大编号",
+     "左侧肩线外"),
+    ("横题右对齐，扁阔重宋，留足头顶空白", "左侧肩线外", "左上横排，窄体大号编号",
+     "右侧腰线外"),
+    ("左上纵排，端庄大宋，避让冠饰", "右侧腰线外", "右上分两行，字母在上，编号居中",
+     "左侧腰线外"),
 )
+
+
+def _native_lettering(look: Look, index: int, label: str, style: VerseStyle) -> str:
+    headline, costume, issue, verse = _PAGE_TYPE[index]
+    if len(look.jade) != 2 and index in (0, 3, 5):
+        headline = "完整横排在刊头下，窄长宋体" if not index else "整词在左上纵排，重宋横细竖粗，留出头顶空白"
+        costume, verse = ("左下裙摆外", "右侧肩线外") if index else ("右侧腰线外", "")
+        if index:
+            issue = "右上独立两行，编号放大"
+    if len(look.jade) > 3:
+        headline += "，长题整列缩小一档"
+    ink = _TITLE_INK.get(look.jade, "近黑墨色")
+    line = (f"本套印字｜玉名「{look.jade}」{headline}。本页文字统一用{ink}。"
+            f"衣名在{costume}独立竖排小字「{look.costume}」。编号「LOOK {label}」在{issue}。")
+    if index:
+        line += f"衣名另一侧竖排「{VERSES.get(look.jade, look.verse)}」，放在{verse}，错开高低。"
+    return line + f"竖诗用{style.label}，字号{style.size}。"
 
 
 @dataclass(frozen=True)
@@ -286,7 +352,9 @@ def dress_design(look_id: int, styles: tuple[str, ...], revision: int) -> Design
     """Stable for the approved preview, including after reorders, refreshes and retries."""
     slot = look_id - 1
     if styles == (ORIGINAL_STYLE,):
-        return Design(ORIGINAL_STYLE, _HANFU[slot], ORIGINAL_STYLE)
+        brief = (_HANFU[slot] if slot < len(_HANFU) else
+                 "同色暗花长褙子，低方领内搭与垂地百褶裙，宽袖自然垂落。")
+        return Design(ORIGINAL_STYLE, brief, ORIGINAL_STYLE)
     presets = tuple(name for name in styles if name in _FASHION)
     custom = tuple(name for name in styles if name not in _FASHION)
     if not presets:
@@ -469,7 +537,7 @@ _STONE_NAMES = {
 
 def _jewelry_action(look: Look) -> str:
     # Keep location, object and colour together, independent of the outfit or its position.
-    stone = _STONE_NAMES[look.jade]
+    stone = look.stone
     if look.jade == "墨翠":
         return (
             "正面柔顶光扫过漆黑墨翠耳坠、锁骨下的漆黑墨翠吊坠和右手中指的漆黑墨翠戒指。"
@@ -484,7 +552,7 @@ def _jewelry_action(look: Look) -> str:
 
 
 def _inset_hand(look: Look) -> str:
-    stone = _STONE_NAMES[look.jade]
+    stone = look.stone
     rings = "左手和右手的两枚满绿帝王绿戒指" if look.jade == "帝王绿" else f"右手中指的{stone}戒指"
     return (
         f"右上格｜右腕只戴一只{stone}手镯，整料素面圆条，整圈镯身从内缘到外弧均呈{look.color}。"
@@ -492,10 +560,16 @@ def _inset_hand(look: Look) -> str:
     )
 
 
-def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, design: Design) -> str:
+def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, design: Design,
+           written: dict | None = None) -> str:
     closing = end == 26
-    classic = design.main in _CLASSIC
-    if classic:
+    classic = design.main in _CLASSIC and not written
+    if written:
+        scene = look.scene if look.hex else f"{look.costume}造型"
+        styling = written["hair"]
+        direction = written["camera"]
+        design = Design(design.label, written["outfit"], design.main)
+    elif classic or look.hex:
         scene, styling, direction = look.scene, look.styling, look.direction
     else:
         scene, backdrop, direction = _EDITORIAL[look.jade]
@@ -528,6 +602,8 @@ def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, des
         parts.append("妆发雍容华贵，簪饰贴合单髻，耳垂与下颌之间留空。" if look.jade != "帝王绿"
                      else "凤冠霞帔雍容华贵，顶光只落在金凤冠、帝王绿和金绣上。")
     if quick:
+        if written:
+            parts.append(direction)
         parts.append("一个完整的半身秀场姿态，面向镜头，锁骨与耳侧清晰。组内不切景别。")
         if classic and look.jade == "墨翠":
             parts.append("右手反握剑柄，倒提长剑，剑尖低悬在裙摆外侧。")
@@ -555,7 +631,7 @@ def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, des
     if closing:
         parts.append(
             f"23.80—26.00秒｜压轴全景。保持{look.costume}与{look.jade}全套，"
-            f"锁骨下的{_STONE_NAMES[look.jade]}吊坠与两枚{_STONE_NAMES[look.jade]}耳坠颜色一致，硬切绝对对称的竖幅全身，"
+            f"锁骨下的{look.stone}吊坠与两枚{look.stone}耳坠颜色一致，硬切绝对对称的竖幅全身，"
             "从发顶至鞋面完整入画。24.42秒重击站定，衣摆余势自然落下。25.00—26.00秒保持本套定格。"
             "不淡出、不黑屏、不回放。"
         )
@@ -565,11 +641,12 @@ def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, des
 def runway_prompt(
     order: list[int], *, duration: int = 26, ratio: str = "9:16", resolution: str = "480p",
     styles: tuple[str, ...] = STYLE_KEYWORDS, style_revision: int = 0, native_audio: bool = False,
-    model_titles: bool = False, verse_seed: int = 0,
+    model_titles: bool = False, verse_seed: int = 0, silent_audio: bool = False,
+    palette: tuple[Look, ...] = PALETTE, drafts: dict[str, dict] | None = None,
 ) -> str:
-    if not 1 <= len(order) <= 8 or len(set(order)) != len(order) or any(i not in range(1, 9) for i in order):
+    if not 1 <= len(order) <= 8 or len(set(order)) != len(order) or any(not 1 <= i <= len(palette) for i in order):
         raise ValueError("请从八套造型中选择，不能重复。")
-    looks = [LOOKS[i - 1] for i in order]
+    looks = [palette[i - 1] for i in order]
     count = len(looks)
     layout, composition = _layout(ratio)
     ratio_label = ratio if ratio != "adaptive" else "按素材自适应"
@@ -614,40 +691,29 @@ def runway_prompt(
         parts[0] = parts[0].replace("正常速度走秀，局部节拍慢步，多镜头精准卡点", "每套保留一个姿态，卡点硬切")
         parts[4] = parts[4].split("墨迹、")[0] + "仅中场三格，其余使用单幅画面。"
     if model_titles:
-        typography = verse_styles(verse_seed)
+        typography = selected_typography(verse_seed, order)
         labels = issue_labels(verse_seed)
         parts[4] = (
-            "【五、原生动态杂志字版】\n文字是画面设计的一部分，直接在视频中呈现。"
-            "开场如竖版高定杂志封面，细灰四角框，人物从刊头下方的留白向前走。顶部居中黑色粗宋体「东方霓裳」，"
-            "带左右直角引号，刊头左侧朱红方印，"
-            f"左缘墨黑字自上而下竖排「{COVER_VERSE}」，底边英文 BEYOND ORDINARY。"
-            "左上角用一枚细线金莲花，下方单行小字「拾花集珠宝」，直接印在画面上，无底色、无边框。"
-            "开场首帧同时呈现刊头、竖诗和金莲花角标，保持清晰至首套近景再收起。"
-            "玉名是画面最大的字，高对比粗宋体，单字宽约画面短边的四分之一，取本套玉色与背景拉开明暗。"
-            "竖诗按各套指定字体与字号排印，字号以画面短边1080为基准，字间留白，独立成行，避开玉名，不加粗、不描边。"
-            "编号中 LOOK 用清晰醒目的 Didot 衬线，中文配宋体或行楷。各套只印指定的一种写法，分镜序号不上屏。"
-            "按手机观看距离排字，LOOK 字高至少占短边百分之四，编号更大，留出独立空间。"
-            "衣名约为玉名字号的三分之一。近景将横题收至侧边净空，珠宝特写收净文字，避开脸、耳饰和吊坠。"
-            "每套第一帧同时出现指定玉名与衣名，到实际换色同帧整组硬切，组内字形稳定，不变字。"
-            "只印指定文字，不印时码、字样说明或乘号。三格只留中央金色小圆印，压轴定格只留小品牌角标。"
+            "【五、原生动态杂志字版】\n每套首个全身或半身镜头像一页竖版高定时装杂志。先为大标题留出头顶与两肩外的空白。"
+            "开场顶部居中黑色粗宋体「东方霓裳」，左右直角引号，朱红方印、细灰四角框。"
+            f"左缘竖排「{COVER_VERSE}」，底边疏排 BEYOND ORDINARY。"
+            "左上金莲花配小字「拾花集珠宝」，无框无底。\n"
+            "每页只印本套指定文字。玉名最大，两字分列时左一右一，单字宽约画面短边四分之一。"
+            "衣名约为玉名三分之一大，单独成列，绝不接在玉名下面。竖诗如毛笔题款，字间留半字空白，字号以短边1080为基准。"
+            "LOOK 用 Didot 大写衬线，字母高度至少为短边的百分之五，编号更大，二者留空，独占一处留白。"
+            "印刷实色，浅底用深墨，深底用象牙白。禁用渐变烫金、浮雕、投影、描边和半透明小字。"
+            "字版避开脸、衣袖和珠宝，每套入点整页硬切，字形静止。切近景时整页撤字，三格仅中央圆印，压轴定格只留品牌角标。"
+            "不印分镜序号、时间、乘号或排版说明。"
             + (composition if ratio != "9:16" else "")
         )
     for index, look in enumerate(looks):
         start, end = starts[index:index + 2]
         middle = end == INTERLUDE_END or count == 1
         design = dress_design(order[index], styles, style_revision)
-        parts.append(_scene(look, index+1, start, INTERLUDE_START if middle else end, quick=quick, design=design))
+        parts.append(_scene(look, index+1, start, INTERLUDE_START if middle else end, quick=quick, design=design,
+                            written=(drafts or {}).get(str(order[index]))))
         if model_titles:
-            placement, lettering = _PAGE_TYPE[index]
-            folio = f"LOOK {labels[index]}"
-            style = typography[order[index]]
-            position = "右下" if index == 0 else "玉名下方"
-            parts[-1] += (f"\n本套印字｜玉名「{look.jade}」，{placement}，"
-                          f"{position}竖排小字「{look.costume}」。"
-                          f"编号「{folio}」{lettering}。玉名只印一组。")
-            if index:
-                parts[-1] += f"另一侧竖排「{VERSES[look.jade]}」，随本套同帧出现和退场。"
-            parts[-1] += f"竖诗用{style.label}，字号{style.size}。"
+            parts[-1] += "\n" + _native_lettering(look, index, labels[index], typography[order[index]])
         if middle and quick:
             parts.append("11.60—13.10秒｜中场三格，同组的眼部、耳饰与半身独立裁切，不换装。")
             if count == 1:
@@ -656,7 +722,7 @@ def runway_prompt(
             parts.append(
                 "11.60—13.10秒｜竖版中场三格动态分屏\n"
                 f"沿用刚才的{look.costume}造型。三格均取自当前组，不换装。"
-                f"左上为双耳与锁骨，{_STONE_NAMES[look.jade]}耳坠、{_STONE_NAMES[look.jade]}吊坠均呈{look.color}。"
+                f"左上为双耳与锁骨，{look.stone}耳坠、{look.stone}吊坠均呈{look.color}。"
                 f"\n{_inset_hand(look)}\n"
                 "下半幅为黑白眼部极近景，眼睛缓缓睁开。12.50秒格线收拢，12.71秒快门闪过。"
             )
@@ -678,7 +744,9 @@ def runway_prompt(
         "22.70秒压轴重击，24.42秒定身，保留尾音至片尾。",
         _NEGATIVE,
     ])
-    if native_audio:
+    if silent_audio:
+        parts[-2] = "【八、音乐与声音设计】\n只拍静音画面，按分镜入点换装。无音轨，无口播，无对白，不对口型。"
+    elif native_audio:
         parts[-2] = (
             "【八、音乐与声音设计】\n由本次视频模型随画面同步生成完整音频，声音与全片等长。"
             "按分镜时间配合台步、转身、衣料摆动与快门。全程无人声、无口播、无对白、无歌词。"

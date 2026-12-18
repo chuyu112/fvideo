@@ -609,7 +609,7 @@ struct StudioAppSettings: Codable, Equatable {
             "happywan_prime": ["480p": 8, "720p": 16, "1080p": 28],
             "seedance_2_5": ["480p": 20, "720p": 40, "1080p": 70, "4k": 120],
             "seedance_2_5_draft": ["480p": 6],
-            "wan_3_0": ["480p": 10, "720p": 20, "1080p": 35],
+            "wan_3_0": ["480p": 5, "720p": 20, "1080p": 35],
         ],
         modelDiscounts: [:],
         defaultHostShareTenths: 5,
@@ -1011,7 +1011,7 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
             counts: [1, 2, 4],
             supportsSoundToggle: true,
             supportsPortraitCheck: false,
-            creditsPerSec: ["480p": 10, "720p": 20, "1080p": 35]
+            creditsPerSec: StudioAppSettings.defaults.modelCreditRates["wan_3_0"]
         ),
         // 即梦 (Dreamina)
         VideoModelSpec(

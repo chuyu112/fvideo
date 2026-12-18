@@ -121,6 +121,7 @@ class RunwayTasks:
         if keep_time and previous.get("edit"):
             row["edit"] = previous["edit"]
         row.update(key=key, run_id=run_id, titles=titles, cached=cached, model_titles=data.get("model_titles", False),
+                   silent_audio=data.get("silent_audio", False),
                    status="done" if cached else "running",
                    created_at=previous["created_at"] if keep_time else utc_now())
         self._save(row)
@@ -176,7 +177,9 @@ class RunwayTasks:
         else:
             detail = error or ("已复用本地成片" if row.get("cached") else "生成完成")
         title = f"东方霓裳 · 翡翠共赏 · {_variant(row['titles'], row.get('model_titles', False))}"
-        audio = "模型原声" if row["native_audio"] else "原版音乐"
+        audio = "静音" if row.get("silent_audio") else "模型原声" if row["native_audio"] else "原版音乐"
+        if edit.get("output_path") and edit.get("output_path") != edit.get("original_output_path"):
+            audio = f"剪辑版 · 原片{audio}"
         shown = progress if status in ("running", "disconnected") and isinstance(progress, int) else 0
         job = dict(id=run_id, index=1, region="TVC", variant=1, title=title, duration=row["duration"],
                    hook="", copywriting="", video_prompt=prompt, status=status,
@@ -192,4 +195,5 @@ class RunwayTasks:
                     independent_task=False, model_id=row["model"], model_name=spec["name"],
                     video_provider=spec["provider"], ratio=row["ratio"], duration=row["duration"],
                     resolution=row["resolution"], concurrency=1, count=1, brand_brief="拾花集珠宝",
-                    adk_pipeline=f"TVC · {audio} · 无口播", enable_sound=True, jobs=[job], last_error=error or None)
+                    adk_pipeline=f"TVC · {audio} · 无口播", enable_sound=not row.get("silent_audio", False),
+                    jobs=[job], last_error=error or None)

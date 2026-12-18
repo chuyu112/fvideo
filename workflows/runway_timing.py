@@ -157,6 +157,10 @@ def analyse(source: Path, order: list[int], duration: int, wide: bool) -> tuple[
     if not frames:
         raise ValueError("无法读取走秀画面")
     frames.extend([frames[-1]] * (duration * 24 - len(frames)))
+    # The eight-class detector cannot reliably distinguish neighbouring green
+    # shades. Retain the authored frame boundaries rather than mislabelling them.
+    if any(i > len(timeline.LOOKS) for i in order):
+        return cues, _layout(cues, frames)
     scores = [_scores(frame, wide) for frame in frames]
     aligned = _align(cues, scores)
     # On the last two frames of a tinted split-screen dissolve, the monochrome

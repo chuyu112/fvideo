@@ -51,11 +51,32 @@ def test_exact_plan_model_reference_resolution_and_calendar():
     assert expires == NOW + 360
     assert set(rates) == {"seedance_2_5_flash", "happywan", "happywan_prime", "wan_3_0"}
     assert rates["wan_3_0"]["480p"] == {
-        "discount": 0.8, "ends_at": datetime(2027, 1, 5, tzinfo=p._CST).timestamp(),
+        "discount": 0.8, "base_credits_per_sec": 5, "ends_at": datetime(2027, 1, 5, tzinfo=p._CST).timestamp(),
     }
     assert rates["seedance_2_5_flash"]["720p"]["discount"] == 0.6
     assert len(rates["happywan_prime"]) == len(rates["happywan"]) == 3
     assert sum(map(len, rates.values())) == 11
+
+
+def test_wan_480p_26s_canvas_and_old_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(p.time, "time", lambda: NOW)
+    rates, expires, _ = p.match_benefits(catalog(row("Wan 3.0", 8)), MEMBER, NOW)
+    pricing = {"status": "synced", "checked_at": NOW, "expires_at": expires, "discounts": rates}
+    model = "wan_3_0"
+    old = {"480p": 10, "720p": 20, "1080p": 35}
+    path = tmp_path / "app_settings.json"
+    path.write_text(json.dumps({"model_credit_rates": {model: old}}))
+    settings = load_studio_settings(tmp_path)
+    assert settings["model_credit_rates"][model] == old | {"480p": 5}
+    assert p.video_estimate(model, "480P", 26, 1, settings, {})["credits_used"] == 130
+    quote = p.video_estimate(model, "480P", 26, 1, settings, pricing)
+    assert quote["credits_used"] == 104 and quote["credits_discount"] == 0.8
+    assert quote["credits_reference_seconds"] == 0 and quote["credits_source"] == "estimated"
+    assert p.video_estimate(model, "480p", 26, 2, settings, pricing)["credits_used"] == 208
+    path.write_text(json.dumps({"model_credit_rates": {model: old | {"480p": 7}}}))
+    assert load_studio_settings(tmp_path)["model_credit_rates"][model]["480p"] == 7
+    save_studio_settings({"model_credit_rates": {model: old}}, tmp_path)
+    assert load_studio_settings(tmp_path)["model_credit_rates"][model] == old
 
 
 def test_flash_480p_canvas_discounts_and_actual_reference_debit(monkeypatch):
@@ -216,7 +237,7 @@ def test_sync_endpoint_cache_account_change_and_offline_no_discount(monkeypatch,
         assert (tmp_path / "app_settings.json").read_bytes() == before
     saved = load_studio_settings(tmp_path)
     assert saved["model_discounts"]["wan_3_0"] == 0.55
-    assert p.video_estimate("wan_3_0", "480p", 15, 1, saved, failed.json())["credits_used"] == 150
+    assert p.video_estimate("wan_3_0", "480p", 15, 1, saved, failed.json())["credits_used"] == 75
 
 
 def _input_schema(video, count=5):

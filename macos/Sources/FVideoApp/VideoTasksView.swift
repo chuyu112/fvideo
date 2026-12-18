@@ -920,6 +920,7 @@ struct VideoTasksView: View {
                 NativeVideoPlayer(
                     url: vidURL,
                     playToken: vm.previewPlayToken,
+                    consumeRequest: vm.consumePreviewRequest,
                     replayFromStart: matchedRow?.run.isRunway == true,
                     stageWidth: stageW,
                     stageHeight: stageH,
@@ -1968,12 +1969,34 @@ private struct VideoPostEditSheet: View {
     @ObservedObject var vm: AppViewModel
     let jobId: String
 
-    @State private var newPicture: URL?
-    @State private var newAudio: URL?
+    @State private var materialPreview: URL?
+    @State private var discardLayers = false
+    @State private var pendingLayers = false
     @State private var confirmSave = false
     // Only EditFilmstrip observes playback ticks. Rebuilding the whole sheet
     // for every frame would synchronously reopen the media asset while scrubbing.
     @State private var playhead = EditPlayhead()
+    @State private var placement = PicturePlacement()
+    @State private var inspection = PicturePlacement()
+    @State private var selectedOnly = false
+    @State private var enlarged = false
+    @State private var discardFraming = false
+    @State private var aspect: CGFloat = 9.0 / 16.0
+
+    private var frameRange: Range<Double>? {
+        guard selectedOnly, hasRange else { return nil }
+        return vm.postCutStartSec..<vm.postCutEndSec
+    }
+
+    private func applyFraming(save: Bool) {
+        guard placement.changed, !selectedOnly || hasRange else { return }
+        let params = placement.payload(range: frameRange)
+        Task {
+            if await vm.postEditJob(jobId: jobId, operation: "reframe", extraParams: params), save {
+                vm.saveEditedMovie(jobId: jobId)
+            }
+        }
+    }
 
     private var isLocalEdit: Bool { vm.postEditBatch?.isScriptBatch != true }
     private var needsEnglish: Bool {
@@ -2024,10 +2047,31 @@ private struct VideoPostEditSheet: View {
                     }
                 }
                 Spacer()
-                if let batch = vm.postEditBatch, batch.isScriptBatch, let j = job, j.canDownloadSubtitles {
+                if enlarged {
+                    PictureZoomControls(placement: $inspection, inspecting: true).frame(maxWidth: 320)
+                    Text("仅预览").font(.caption).foregroundStyle(.secondary)
+                }
+                if hasVideo && !enlarged {
+                    Button {
+                        vm.postActiveTab = 3
+                        vm.materials.importFiles()
+                    } label: { Label("导入素材", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent).tint(.teal)
+                    .disabled(vm.isPostEditing || placement.changed || vm.postVoiceClip != nil)
+                }
+                if hasVideo {
+                    Button {
+                        enlarged.toggle()
+                        inspection = PicturePlacement()
+                    } label: {
+                        Label(enlarged ? "返回工具" : "大屏精剪",
+                              systemImage: enlarged ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    }.help("放大预览区域，保留时间轴和分割操作")
+                }
+                if !enlarged, let batch = vm.postEditBatch, batch.isScriptBatch, let j = job, j.canDownloadSubtitles {
                     SubtitleDownloadMenu(vm: vm, runId: batch.id, job: j, editing: true)
                 }
-                if let j = job,
+                if !enlarged, !pendingLayers, !placement.changed, let j = job,
                    let orig = j.originalOutputPath,
                    orig != j.outputPath,
                    FileManager.default.fileExists(atPath: orig) {
@@ -2045,7 +2089,7 @@ private struct VideoPostEditSheet: View {
                     .buttonStyle(.plain)
                     .disabled(vm.isPostEditing)
                 }
-                if let path = vm.savedMoviePath {
+                if !pendingLayers, !placement.changed, let path = vm.savedMoviePath {
                     ShareLink(item: URL(fileURLWithPath: path)) {
                         Label("传到手机", systemImage: "iphone")
                     }
@@ -2057,15 +2101,33 @@ private struct VideoPostEditSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)
-                .disabled(!hasVideo)
-                .alert("另存当前成片？", isPresented: $confirmSave) {
+                .disabled(!hasVideo || vm.isPostEditing || (placement.changed && selectedOnly && !hasRange))
+                .alert(pendingLayers ? "应用全部素材并另存成片？" : placement.changed ? "应用构图并另存成片？" : "另存当前成片？", isPresented: $confirmSave) {
                     Button("取消", role: .cancel) {}
-                    Button("保存成片") { vm.saveEditedMovie(jobId: jobId) }
+                    Button("保存成片") {
+                        if pendingLayers { composeMaterials(save: true) }
+                        else if placement.changed { applyFraming(save: true) } else { vm.saveEditedMovie(jobId: jobId) }
+                    }
                 } message: {
-                    Text("仅导出已经应用的修改。选区、未执行的替换和仅在预览中显示的字幕不会写入文件。")
+                    Text(pendingLayers ? "将时间轴上的素材合成到任务并保存，原片可以恢复。" : vm.postVoiceClip != nil ? "补录尚未应用，保存时不会包含这段录音。要使用补录，请取消并先在语音页应用覆盖。" : placement.changed
+                        ? "将当前构图应用到任务，再另存视频。预览字幕和大屏查看倍率不会写入文件。"
+                        : "仅导出已经应用的修改。选区、未执行的替换和仅在预览中显示的字幕不会写入文件。")
                 }
-                Button("关闭") { vm.closePostEditSheet() }
-                    .keyboardShortcut(.cancelAction)
+                Button(enlarged ? "收起" : "关闭") {
+                    if enlarged { enlarged = false; inspection = PicturePlacement() }
+                    else if pendingLayers { discardLayers = true }
+                    else if placement.changed { discardFraming = true }
+                    else { vm.closePostEditSheet() }
+                }
+                .keyboardShortcut(.cancelAction)
+                .alert("放弃时间轴上未应用的素材？", isPresented: $discardLayers) {
+                    Button("继续剪辑", role: .cancel) {}
+                    Button("放弃并关闭", role: .destructive) { vm.closePostEditSheet() }
+                }
+                .alert("放弃未应用的构图？", isPresented: $discardFraming) {
+                    Button("继续剪辑", role: .cancel) {}
+                    Button("放弃并关闭", role: .destructive) { vm.closePostEditSheet() }
+                }
             }
             .disabled(vm.isPostEditing)
 
@@ -2075,13 +2137,13 @@ private struct VideoPostEditSheet: View {
             HStack(alignment: .top, spacing: 18) {
                 if let path = job?.outputPath, FileManager.default.fileExists(atPath: path) {
                     let vidURL = URL(fileURLWithPath: path)
-                    let aspect = videoNaturalAspectRatio(for: vidURL)
                     let isPortrait = aspect < 0.95
-                    let stageW: CGFloat = isPortrait ? min(310, max(252, (sheetHeight - 360) * aspect)) : 340
-                    let stageH: CGFloat = min(sheetHeight - 360, stageW / aspect)
+                    let maxHeight = max(90, sheetHeight - (vm.postActiveTab == 3 ? 490 : vm.postActiveTab == 2 ? 465 : 390))
+                    let stageW: CGFloat = enlarged ? sheetWidth - 32 : isPortrait ? min(310, max(252, maxHeight * aspect)) : 340
+                    let stageH: CGFloat = enlarged ? maxHeight : min(maxHeight, stageW / aspect)
 
                     let companionSrt = vm.resolveCompanionSubtitlePaths(for: path, job: job)
-                    let showLiveSub = vm.postSubtitleLivePreview && vm.postActiveTab == 1
+                    let showLiveSub = vm.postSubtitleLivePreview && (vm.postActiveTab == 1 || vm.postActiveTab == 2)
                     let subPreviewCfg = SubtitlePreviewConfig(
                         enabled: showLiveSub,
                         zhText: previewSubtitleText,
@@ -2093,15 +2155,20 @@ private struct VideoPostEditSheet: View {
                         enFontSize: vm.postSubtitleEnFontSize,
                         zhYPos: vm.postSubtitleZhY,
                         enYPos: vm.postSubtitleEnY,
-                        maskBottom: vm.postSubtitleMaskBottom,
+                        maskBottom: vm.postActiveTab == 1 && vm.postSubtitleMaskBottom,
                         zhSrtPath: companionSrt.zh,
-                        enSrtPath: companionSrt.en
+                        enSrtPath: companionSrt.en,
+                        recognized: vm.postRecognizedCues, previewFirstCue: vm.postActiveTab == 1
                     )
 
                     VStack(spacing: 8) {
                         NativeVideoPlayer(url: vidURL, stageWidth: stageW, stageHeight: stageH,
                                           isPausedExternally: vm.isPostEditing || confirmSave,
-                                          subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead)
+                                          subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead,
+                                          placement: $placement, inspection: $inspection, inspecting: enlarged,
+                                          pictureAspect: aspect, frameRange: frameRange,
+                                          frameEnabled: !selectedOnly || hasRange)
+                            .onAppear { aspect = videoNaturalAspectRatio(for: vidURL) }
                             .id(vidURL.path)
                             .disabled(vm.isPostEditing)
 
@@ -2151,67 +2218,91 @@ private struct VideoPostEditSheet: View {
                 }
 
                 // Right Editing Column
-                VStack(alignment: .leading, spacing: 12) {
-                    if vm.isPostEditing {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text("正在处理当前视频…")
-                                .font(.caption)
-                                .foregroundColor(.accentColor)
-                            Spacer()
-                        }
-                        .padding(8)
-                        .background(Color.accentColor.opacity(0.1))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-
-                    if !vm.postEditError.isEmpty {
-                        Text(vm.postEditError)
-                            .font(.callout).foregroundStyle(.red).lineLimit(3)
-                            .textSelection(.enabled).help(vm.postEditError)
-                    }
-                    if vm.postEditBatch?.isHistory == true {
-                        Text("编辑本地副本，保留原始历史记录。").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Picker("工具", selection: $vm.postActiveTab) {
-                        Text("画面剪辑").tag(0)
-                        Text("语音覆盖").tag(2)
-                        Text("智能字幕").tag(1)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .disabled(vm.isPostEditing)
-
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            switch vm.postActiveTab {
-                            case 1: subtitlesPanel
-                            case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId)
-                            default: trimAndMutePanel
+                if !enlarged {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if vm.isPostEditing {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("正在处理当前视频…")
+                                    .font(.caption)
+                                    .foregroundColor(.accentColor)
+                                Spacer()
                             }
+                            .padding(8)
+                            .background(Color.accentColor.opacity(0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(3)
+
+                        if !vm.postEditError.isEmpty {
+                            Text(vm.postEditError)
+                                .font(.callout).foregroundStyle(.red).lineLimit(3)
+                                .textSelection(.enabled).help(vm.postEditError)
+                        }
+                        if vm.postEditBatch?.isHistory == true {
+                            Text("编辑本地副本，保留原始历史记录。").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Picker("工具", selection: $vm.postActiveTab) {
+                            Text("素材").tag(3)
+                            Text("画面剪辑").tag(0)
+                            Text("语音覆盖").tag(2)
+                            Text("智能字幕").tag(1)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .disabled(vm.isPostEditing || placement.changed || pendingLayers || vm.postVoiceClip != nil)
+
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) {
+                                switch vm.postActiveTab {
+                                case 3: TaskMaterialsPanel(vm: vm, playhead: playhead,
+                                    apply: { composeMaterials() }, preview: { composeMaterials(preview: true) })
+                                case 1: subtitlesPanel
+                                case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId, playhead: playhead)
+                                default: trimAndMutePanel
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(3)
+                        }
+                        .id(vm.postActiveTab)
+                        .disabled(!hasVideo || vm.isPostEditing)
                     }
-                    .id(vm.postActiveTab)
-                    .disabled(!hasVideo || vm.isPostEditing)
-                    .onChange(of: job?.outputPath) { _ in
-                        newPicture = nil
-                        newAudio = nil
-                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .onChange(of: job?.outputPath) { _ in
+                placement = PicturePlacement()
+                inspection = PicturePlacement()
+                selectedOnly = false
             }
             if let path = job?.outputPath, hasVideo {
                 EditFilmstrip(vm: vm, url: URL(fileURLWithPath: path), playhead: playhead)
                     .id(path)
-                    .frame(height: 134)
+                    .frame(height: vm.postActiveTab == 3 ? 264 : vm.postActiveTab == 2 ? 239 : 164)
                     .disabled(vm.isPostEditing)
             }
         }
         .padding(14)
-        .frame(width: min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 50), height: sheetHeight)
-        .interactiveDismissDisabled(vm.isPostEditing)
+        .frame(width: sheetWidth, height: sheetHeight)
+        .onReceive(vm.materials.$clips) { pendingLayers = !$0.isEmpty }
+        .interactiveDismissDisabled(vm.isPostEditing || placement.changed || pendingLayers)
+        .sheet(isPresented: Binding(get: { materialPreview != nil }, set: { if !$0 { clearMaterialPreview() } })) {
+            if let file = materialPreview {
+                VStack {
+                    HStack {
+                        Text("合成预览").font(.headline)
+                        Spacer()
+                        Button("返回剪辑") { clearMaterialPreview() }.keyboardShortcut(.cancelAction)
+                    }
+                    NativeVideoPlayer(url: file, playToken: 1, stageWidth: min(680, sheetWidth - 90),
+                                      stageHeight: min(580, sheetHeight - 140))
+                }.padding()
+            }
+        }
+    }
+
+    private var sheetWidth: CGFloat {
+        min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 50)
     }
 
     private var hasRange: Bool {
@@ -2220,14 +2311,39 @@ private struct VideoPostEditSheet: View {
 
     private var cutList: String { vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func pickReplacement(audio: Bool) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.allowedContentTypes = audio ? [.audio] : [.movie]
-        panel.message = audio ? "选择替换整条音轨的本地音频" : "选择替换所选区间画面的视频"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        if audio { newAudio = url } else { newPicture = url }
+    private func clearMaterialPreview() {
+        if let url = materialPreview, url.deletingLastPathComponent().lastPathComponent == ".material_previews" {
+            try? FileManager.default.removeItem(at: url)
+        }
+        materialPreview = nil
+    }
+
+    private func composeMaterials(preview: Bool = false, save: Bool = false) {
+        guard !vm.isPostEditing, let batch = vm.postEditBatch, let path = job?.outputPath,
+              !vm.materials.clips.isEmpty else { return }
+        let params: [String: Any] = ["materials": vm.materials.clips.map(\.params),
+                                     "mute_original": vm.materials.muteOriginal, "preview_only": preview]
+        PreviewPlayback.stop()
+        Task {
+            if !preview {
+                if await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params), save {
+                    vm.saveEditedMovie(jobId: jobId)
+                }
+                return
+            }
+            vm.isPostEditing = true
+            vm.postEditError = ""
+            defer { vm.isPostEditing = false }
+            do {
+                var body = params
+                body["operation"] = "compose_materials"
+                body["expected_output_path"] = path
+                let obj = try await vm.apiRequest(method: "POST",
+                    path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/post-edit", body: body, timeout: 900)
+                guard let name = obj["preview_path"] as? String else { throw URLError(.cannotParseResponse) }
+                materialPreview = URL(fileURLWithPath: name)
+            } catch { vm.postEditError = error.localizedDescription }
+        }
     }
 
     private func render(_ operation: String, _ params: [String: Any] = [:]) {
@@ -2264,34 +2380,14 @@ private struct VideoPostEditSheet: View {
                     } label: { Label("删除片段", systemImage: "trash") }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
-                    Button {
-                        pickReplacement(audio: false)
-                    } label: { Label("替换画面", systemImage: "film") }
-                    .buttonStyle(.borderedProminent)
                     Button { vm.postActiveTab = 2 } label: {
                         Label("语音覆盖", systemImage: "waveform")
                     }
                     Spacer()
                 }
                 .disabled(!hasRange)
-                Text("删除会移除该段画面和声音。替换画面保留原声，素材不足定格补齐，过长截断。")
+                Text("删除会移除选区画面和声音。要保留原声并叠加其他画面，请用「导入素材」。")
                     .font(.caption).foregroundStyle(.secondary)
-                if let newPicture {
-                    HStack {
-                        Text(newPicture.lastPathComponent)
-                            .lineLimit(1).truncationMode(.middle).help(newPicture.path)
-                        Spacer()
-                        Button("取消") { self.newPicture = nil }
-                        Button("应用替换") {
-                            render("replace_video_range", [
-                                "start_sec": vm.postCutStartSec, "end_sec": vm.postCutEndSec,
-                                "replacement_path": newPicture.path
-                            ])
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!hasRange)
-                    }
-                }
                 Divider()
                 HStack {
                     Button("加入待剪列表") {
@@ -2336,29 +2432,65 @@ private struct VideoPostEditSheet: View {
                     }
                     Spacer()
                     if let path = vm.postEditAudioPath {
-                        Button("试听") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                        Button(vm.seedVoicePlayingPath == path ? "停止" : "试听") {
+                            if vm.seedVoicePlayingPath == path { vm.stopSeedVoicePlayback() }
+                            else { vm.playGeneratedAudioPreview(path: path) }
+                        }
                         Button("显示音频文件") { vm.revealInFinder(path: path) }
                     }
                 }
-                HStack {
-                    Button("选择本地音频") { pickReplacement(audio: true) }
-                    Text(newAudio?.lastPathComponent ?? "尚未选择")
-                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
-                        .help(newAudio?.path ?? "")
-                    Spacer()
-                    Button("替换整条音轨") {
-                        guard let newAudio else { return }
-                        render("replace_audio", ["audio_path": newAudio.path])
-                    }
-                    .disabled(newAudio == nil)
-                }
-                Text("新音轨从片头开始，过长截断，过短用静音补齐。").font(.caption).foregroundStyle(.secondary)
+                Text("到「素材」添加音频，可保留或关闭原声、调整音量和起点。").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }
     }
 
+    private var framingPanel: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("画面位置与缩放", systemImage: "viewfinder").fontWeight(.semibold)
+                    Spacer()
+                    Picker("应用范围", selection: $selectedOnly) {
+                        Text("整片").tag(false)
+                        Text("仅选区").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 144)
+                    .onChange(of: selectedOnly) { enabled in
+                        if enabled && hasRange { playhead.seek.send(vm.postCutStartSec) }
+                    }
+                    Button("应用构图") { applyFraming(save: false) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!placement.changed || (selectedOnly && !hasRange))
+                }
+                PictureZoomControls(placement: $placement)
+                    .disabled(selectedOnly && !hasRange)
+                HStack {
+                    if selectedOnly && !hasRange {
+                        Text("先点击时间轴上的片段，或设置入点和出点。").foregroundStyle(.orange)
+                    } else {
+                        Text(placement.changed ? "构图待应用，空白处补黑。复位可取消修改。" : "在左侧拖动画面，双指捏合或拖动滑杆缩放。")
+                            .foregroundStyle(.secondary)
+                        if selectedOnly {
+                            Button("跳至选区") { playhead.seek.send(vm.postCutStartSec) }.buttonStyle(.link)
+                        }
+                    }
+                    Spacer()
+                    Button("居中") { placement.x = 0; placement.y = 0 }
+                        .buttonStyle(.link).disabled(placement.x == 0 && placement.y == 0)
+                }.font(.caption)
+            }.padding(6)
+        }
+    }
+
     private var trimAndMutePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            framingPanel
+            editOperations.disabled(placement.changed)
+        }
+    }
+
+    private var editOperations: some View {
         VStack(alignment: .leading, spacing: 12) {
             picturePanel
             audioPanel
@@ -2793,6 +2925,7 @@ private struct RawAVPlayerSurface: NSViewRepresentable {
 private struct NativeVideoPlayer: View {
     let url: URL
     var playToken: Int = 0
+    var consumeRequest: ((URL, Int) -> Bool)?
     var replayFromStart: Bool = false
     var stageWidth: CGFloat? = nil
     var stageHeight: CGFloat? = nil
@@ -2801,6 +2934,12 @@ private struct NativeVideoPlayer: View {
     var subtitleOverlay: SubtitlePreviewConfig? = nil
     var editor: AppViewModel? = nil
     var playhead: EditPlayhead? = nil
+    var placement: Binding<PicturePlacement>?
+    var inspection: Binding<PicturePlacement>?
+    var inspecting = false
+    var pictureAspect: CGFloat = 1
+    var frameRange: Range<Double>?
+    var frameEnabled = true
 
     @State private var player: AVPlayer = AVPlayer()
     @State private var loadedURL: URL? = nil
@@ -2817,7 +2956,7 @@ private struct NativeVideoPlayer: View {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
-    private func load(url newURL: URL, autoPlay: Bool = false) {
+    private func load(url newURL: URL) {
         let sameURL = (loadedURL?.standardizedFileURL.path == newURL.standardizedFileURL.path)
         if !sameURL {
             cleanupObserver()
@@ -2849,12 +2988,12 @@ private struct NativeVideoPlayer: View {
                 isPlaying = fresh.timeControlStatus == .playing
             }
         }
-        if autoPlay {
+        let requested = consumeRequest?(newURL, playToken) ?? (playToken > 0)
+        if requested && !isPausedExternally {
             if (sameURL && replayFromStart) || (durationSec > 0 && currentSec >= durationSec - 0.2) {
                 seek(to: 0)
             }
-            player.play()
-            isPlaying = true
+            resume()
         }
     }
 
@@ -2870,16 +3009,22 @@ private struct NativeVideoPlayer: View {
         isPlaying = false
     }
 
+    private func resume() {
+        guard !isPausedExternally else { return }
+        PreviewPlayback.play(player) { [playing = $isPlaying] in
+            playing.wrappedValue = false
+        }
+        isPlaying = true
+    }
+
     private func togglePlay() {
         if isPlaying {
-            player.pause()
-            isPlaying = false
+            pause()
         } else {
             if durationSec > 0 && currentSec >= durationSec - 0.15 {
                 seek(to: 0)
             }
-            player.play()
-            isPlaying = true
+            resume()
         }
     }
 
@@ -2893,7 +3038,14 @@ private struct NativeVideoPlayer: View {
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .topTrailing) {
-                RawAVPlayerSurface(player: player)
+                if let placement, let inspection, let editor {
+                    let active = frameEnabled && (frameRange?.contains(currentSec) ?? true)
+                    PictureCanvas(video: RawAVPlayerSurface(player: player), aspect: pictureAspect,
+                                  placement: placement, inspection: inspection, inspecting: inspecting,
+                                  active: active, interactive: editor.postActiveTab == 0,
+                                  pause: pause, togglePlay: togglePlay)
+                } else {
+                    RawAVPlayerSurface(player: player)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) {
                         if let onRequestZoom {
@@ -2903,6 +3055,7 @@ private struct NativeVideoPlayer: View {
                         }
                     }
                     .onTapGesture(count: 1) { togglePlay() }
+                }
 
                 if let subCfg = subtitleOverlay, subCfg.enabled {
                     BilingualSubtitleOverlay(
@@ -2910,6 +3063,9 @@ private struct NativeVideoPlayer: View {
                         currentSec: currentSec,
                         durationSec: max(1.0, durationSec)
                     )
+                    .frame(width: inspecting ? min(stageWidth ?? 0, (stageHeight ?? 0) * pictureAspect) : nil,
+                           height: inspecting ? min(stageHeight ?? 0, (stageWidth ?? 0) / pictureAspect) : nil)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
                 }
 
@@ -3029,7 +3185,7 @@ private struct NativeVideoPlayer: View {
             .padding(.horizontal, 4)
             .frame(width: stageWidth)
         }
-        .onAppear { load(url: url, autoPlay: playToken > 0 && !isPausedExternally) }
+        .onAppear { load(url: url) }
         .onChange(of: durationSec) { value in playhead?.duration = value }
         .onChange(of: currentSec) { value in playhead?.position = value }
         .onReceive(playhead?.seek.eraseToAnyPublisher() ?? Empty<Double, Never>().eraseToAnyPublisher()) { value in
@@ -3037,7 +3193,7 @@ private struct NativeVideoPlayer: View {
             seek(to: value)
         }
         .onChange(of: "\(url.standardizedFileURL.path)#\(playToken)") { _ in
-            load(url: url, autoPlay: !isPausedExternally)
+            load(url: url)
         }
         .onChange(of: isPausedExternally) { paused in
             if paused {
@@ -3128,7 +3284,7 @@ private struct ExpandedVideoPlayerSheet: View {
                         .tint(.indigo)
                         .controlSize(.small)
                 }
-                Button(action: { NSWorkspace.shared.open(url) }) {
+                Button(action: { PreviewPlayback.stop(); NSWorkspace.shared.open(url) }) {
                     Label("系统播放器", systemImage: "arrow.up.forward.square")
                         .font(.caption)
                 }
@@ -3159,7 +3315,7 @@ private struct ExpandedVideoPlayerSheet: View {
                 stageWidth: finalStageW,
                 stageHeight: finalStageH
             )
-            .id("zoom-\(url.path)-\(Int(zoomScale * 100))")
+            .id("zoom-\(url.path)")
             .padding(.bottom, 12)
         }
         .frame(
@@ -3186,9 +3342,11 @@ struct SubtitlePreviewConfig: Equatable {
     var maskBottom: Bool
     var zhSrtPath: String?
     var enSrtPath: String?
+    var recognized: [PreviewSubtitleCue] = []
+    var previewFirstCue = false
 }
 
-struct PreviewSubtitleCue: Equatable {
+struct PreviewSubtitleCue: Hashable {
     let startSec: Double
     let endSec: Double
     let zh: String
@@ -3222,6 +3380,20 @@ enum SubtitlePreviewEngine {
 
     static func cues(for cfg: SubtitlePreviewConfig, durationSec: Double) -> [PreviewSubtitleCue] {
         let dur = max(1.5, durationSec)
+        // Preserve the actual in/out times returned by speech recognition, including pauses.
+        if !cfg.recognized.isEmpty {
+            let recognized = cfg.recognized.map { SubtitleScript.preview($0.zh, script: cfg.zhScript) }
+            if normalizeForCompare(recognized.joined()) == normalizeForCompare(cfg.zhText) {
+                let en = alignSecondary(count: recognized.count, lines: cfg.enText.components(separatedBy: "\n"),
+                                        rawText: cfg.enText)
+                return cfg.recognized.enumerated().compactMap { i, cue in
+                    let end = min(durationSec, cue.endSec)
+                    guard cue.startSec < end else { return nil }
+                    return PreviewSubtitleCue(startSec: cue.startSec, endSec: end, zh: recognized[i],
+                                              en: cfg.bilingual && i < en.count ? en[i] : "")
+                }
+            }
+        }
         // 1. Prefer exact ASR-aligned .srt on disk if it still matches current textbox copy
         if let zhPath = cfg.zhSrtPath,
            let zhSrt = parseSrt(path: zhPath),
@@ -3287,13 +3459,13 @@ enum SubtitlePreviewEngine {
         return out
     }
 
-    static func activeCue(in cues: [PreviewSubtitleCue], at sec: Double) -> PreviewSubtitleCue? {
+    static func activeCue(in cues: [PreviewSubtitleCue], at sec: Double, previewFirstCue: Bool = false) -> PreviewSubtitleCue? {
         guard !cues.isEmpty else { return nil }
         if let hit = cues.first(where: { sec >= $0.startSec && sec < $0.endSec }) {
             return hit
         }
         // When parked at 0s before playback starts, show the first cue so layout is immediately visible
-        if sec <= 0.15 {
+        if previewFirstCue && sec <= 0.15 {
             return cues.first
         }
         return nil
@@ -3460,7 +3632,7 @@ private struct BilingualSubtitleOverlay: View {
 
     var body: some View {
         let cues = SubtitlePreviewEngine.cues(for: config, durationSec: durationSec)
-        let active = SubtitlePreviewEngine.activeCue(in: cues, at: currentSec)
+        let active = SubtitlePreviewEngine.activeCue(in: cues, at: currentSec, previewFirstCue: config.previewFirstCue)
 
         GeometryReader { geo in
             let w = geo.size.width

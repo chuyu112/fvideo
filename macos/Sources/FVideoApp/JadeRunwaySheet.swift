@@ -40,6 +40,7 @@ private enum RunwayTitleMode: String, CaseIterable {
 private struct RunwayProject: Decodable {
     let slotTimings: RunwayTimings
     let nativeAudio: Bool
+    let silentAudio: Bool
     let name, referencePath, musicPath, outputDir: String
     let order, beatFrames: [Int]
     let shots: [RunwayShot]
@@ -53,14 +54,17 @@ private struct RunwayProject: Decodable {
     let scoringPrompt, sourcePrompt: String?
     let pinGreen: Bool
     let styleRevision: Int
+    let writer: String
+    let promptRevision: Int
     let styleKeywords, styles: [String]
     let originalStyle: String?
 
     enum CodingKeys: String, CodingKey {
         case name, order, shots, prompt, status, error, model, titles, models, ratio, resolution, duration
         case referencePath = "reference_path", musicPath = "music_path", outputDir = "output_dir"
-        case nativeAudio = "native_audio", modelTitles = "model_titles"
+        case silentAudio = "silent_audio", nativeAudio = "native_audio", modelTitles = "model_titles"
         case pinGreen = "pin_green", styleRevision = "style_revision", slotTimings = "slot_timings"
+        case writer, promptRevision = "prompt_revision"
         case styles, styleKeywords = "style_keywords", originalStyle = "original_style"
         case scoringPrompt = "scoring_prompt", sourcePrompt = "source_prompt"
         case beatFrames = "beat_frames", finalPath = "final_path", grayVideoPath = "gray_video_path"
@@ -79,22 +83,22 @@ private struct RunwayProject: Decodable {
     var format: String { "\(duration) 秒  ·  \(runwayRatio(ratio))  ·  \(resolution)" }
     var parameters: [String: Any] {
         ["model": model, "ratio": ratio, "resolution": resolution, "duration": duration,
-         "native_audio": nativeAudio, "model_titles": modelTitles == true]
+         "native_audio": nativeAudio, "silent_audio": silentAudio, "model_titles": modelTitles == true]
     }
     var movableCount: Int { order.count - (pinGreen ? 1 : 0) }
     var running: Bool { status == "running" }
     var ready: Bool { status == "ready" && !finalPath.isEmpty }
     var isOriginal: Bool { originalStyle.map { styles == [$0] } ?? false }
     var customStyles: [String] { styles.filter { $0 != originalStyle && !styleKeywords.contains($0) } }
-    var defaultStyles: Bool { Set(styles) == Set(styleKeywords) }
     var styleLabel: String { isOriginal ? (originalStyle ?? "") : "款式 " + String(styleRevision + 1) }
     var ordered: [RunwayShot] { order.compactMap { id in shots.first { $0.id == id } } }
     var musicName: String {
+        if silentAudio { return "静音" }
         if nativeAudio { return "模型原声" }
         return musicPath.isEmpty ? "缺少 look2 音轨" : URL(fileURLWithPath: musicPath).lastPathComponent
     }
     var canGenerate: Bool {
-        !prompt.isEmpty && !running && (!needsGrayVideo || hasGrayVideo) && (nativeAudio ? [referencePath] : [referencePath, musicPath]).allSatisfy {
+        !prompt.isEmpty && !running && (!needsGrayVideo || hasGrayVideo) && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
             !$0.isEmpty && FileManager.default.isReadableFile(atPath: $0)
         }
     }
@@ -103,9 +107,14 @@ private struct RunwayProject: Decodable {
 private struct RunwayShot: Decodable, Identifiable {
     let id: Int
     let costume, jade, color, style: String
+    let hex: String?
 
     // The visual swatch follows the look ID, never the shuffled slot.
     var tint: Color {
+        if let hex, hex.count == 6, let rgb = UInt32(hex, radix: 16) {
+            return Color(.sRGB, red: Double(rgb >> 16) / 255,
+                         green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
+        }
         switch id {
         case 1: return Color(.sRGB, red: 128 / 255, green: 201 / 255, blue: 174 / 255)
         case 2: return Color(red: 0.82, green: 0.12, blue: 0.15)
@@ -114,7 +123,8 @@ private struct RunwayShot: Decodable, Identifiable {
         case 5: return Color(red: 0.65, green: 0.46, blue: 0.83)
         case 6: return Color(.sRGB, red: 121 / 255, green: 178 / 255, blue: 202 / 255)
         case 7: return Color(red: 0.98, green: 0.72, blue: 0.15)
-        default: return Color(red: 0.02, green: 0.53, blue: 0.31)
+        case 8: return Color(red: 0.02, green: 0.53, blue: 0.31)
+        default: return .gray
         }
     }
 }
@@ -129,9 +139,141 @@ private struct RunwayApproval: Identifiable {
         var payload = project.parameters
         payload["order"] = project.order
         payload["style_revision"] = project.styleRevision
+        payload["prompt_revision"] = project.promptRevision
         payload["titles"] = titleMode == .post
         payload["confirmed"] = true
         return payload
+    }
+}
+
+private struct RunwayStyle: Codable, Identifiable {
+    var id = UUID()
+    var name = ""
+    var detail = ""
+    var keyword: String { detail.isEmpty ? name : "\(name)：\(detail)" }
+}
+
+private struct RunwayStyleEditor: View {
+    let library: [RunwayStyle]
+    @State var style: RunwayStyle
+    let save: (RunwayStyle, Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var cleaned: RunwayStyle {
+        RunwayStyle(id: style.id, name: style.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                     detail: style.detail.split(whereSeparator: { $0.isNewline }).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private var warning: String? {
+        if library.contains(where: { $0.id != style.id && $0.name == cleaned.name }) { return "此名称已保存，请换个名字。" }
+        if cleaned.keyword.unicodeScalars.count > 120 { return "名称和描述合计最多 120 字。" }
+        if !cleaned.name.isEmpty && (cleaned.name.rangeOfCharacter(from: .alphanumerics) == nil ||
+            cleaned.keyword.rangeOfCharacter(from: CharacterSet(charactersIn: "@{}【】|").union(.controlCharacters)) != nil) {
+            return "名称须含文字或数字，移除换行、@、{}、【】 和 |。"
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(library.contains { $0.id == style.id } ? "编辑风格" : "新建风格").font(.title2.bold())
+            Text("风格名称").fontWeight(.medium)
+            TextField("为这套服装风格命名", text: $style.name).textFieldStyle(.roundedBorder)
+            Text("风格描述（选填）").fontWeight(.medium)
+            TextField("可描述服装剪裁、面料、配饰或时代特征", text: $style.detail, axis: .vertical)
+                .lineLimit(3...6).textFieldStyle(.roundedBorder)
+            HStack {
+                if let warning { Text(warning).foregroundStyle(.red) }
+                else { Text("保存到本机的「我的风格」").foregroundStyle(.secondary) }
+                Spacer()
+                Text("\(cleaned.keyword.unicodeScalars.count)/120").monospacedDigit()
+            }.font(.callout)
+            HStack {
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Group {
+                    Button("仅保存") { save(cleaned, false) }
+                    Button("保存并选用") { save(cleaned, true) }.keyboardShortcut(.defaultAction)
+                }.disabled(cleaned.name.isEmpty || warning != nil)
+            }
+        }.frame(width: 432).padding(22)
+    }
+}
+
+private struct RunwayColorDraft: Identifiable {
+    let id = UUID()
+    var shot: RunwayShot?
+    var pin = false
+}
+
+private struct RunwayColorEditor: View {
+    let project: RunwayProject
+    let draft: RunwayColorDraft
+    let apply: (String, String, String, Int?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var jade = ""
+    @State private var costume = ""
+    @State private var color = ""
+    @State private var replacement: Int?
+
+    private var name: String { (draft.shot?.jade ?? jade).trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var outfit: String { costume.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var description: String { color.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var existing: RunwayShot? { project.shots.first { $0.jade == name } }
+    private var full: Bool { project.order.count == 8 }
+    private var warning: String? {
+        if let existing {
+            if project.order.contains(existing.id) { return "当前已选中这个颜色。" }
+            if !outfit.isEmpty || !description.isEmpty { return "已有同名颜色，可清空衣名和描述直接选用，或换个玉名。" }
+        }
+        if !name.isEmpty && !Self.valid(name, max: 5) { return "玉名请填写一至五个汉字。" }
+        if !outfit.isEmpty && !Self.valid(outfit, max: 3) { return "衣名请填写一至三个汉字。" }
+        if description.count > 32 { return "玉色描述最多 32 字。" }
+        if !description.unicodeScalars.allSatisfy({ (0x4E00...0x9FFF).contains($0.value)
+            || "，、, ".unicodeScalars.contains($0) }) { return "请用汉字描述玉色，可用逗号、顿号分隔。" }
+        return nil
+    }
+
+    private static func valid(_ value: String, max: Int) -> Bool {
+        (1...max).contains(value.count) && value.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(draft.shot == nil ? "临时加色" : "选用\(name)").font(.title2.bold())
+            if draft.shot == nil {
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    GridRow { Text("玉名"); TextField("只填玉名即可，最多 5 字", text: $jade) }
+                    GridRow { Text("衣名"); TextField("选填，1–3 字", text: $costume) }
+                    GridRow { Text("玉色描述"); TextField("选填，最多 32 字", text: $color) }
+                }
+                .textFieldStyle(.roundedBorder)
+                if let warning { Text(warning).foregroundStyle(.red) }
+                else if let existing {
+                    Text("色库已有 \(existing.costume) × \(existing.jade)，将直接选用。").foregroundStyle(.secondary)
+                }
+            }
+            if full {
+                Picker("替换哪一套", selection: $replacement) {
+                    Text("请选择").tag(nil as Int?)
+                    ForEach(project.ordered.filter { !project.pinGreen || $0.id != 8 }) { shot in
+                        Text("\(shot.costume) × \(shot.jade)").tag(Optional(shot.id))
+                    }
+                }
+                Text("原色仍保留在色库中。" + (project.pinGreen ? "帝王绿已锁定压轴。" : ""))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(existing == nil ? "添加并选用" : "确认选用") {
+                    apply(name, outfit, description, replacement)
+                }.keyboardShortcut(.defaultAction)
+                    .disabled(name.isEmpty || warning != nil || (full && replacement == nil))
+            }
+        }
+        .padding(22)
+        .frame(width: 406)
     }
 }
 
@@ -150,6 +292,13 @@ struct JadeRunwaySheet: View {
     @State private var copied = false
     @State private var keywords = ""
     @State private var styleProblem = ""
+    @State private var writer = ""
+    @State private var pendingWrite: Task<Void, Never>?
+    @State private var writeProblem = ""
+    @State private var colorDraft: RunwayColorDraft?
+    @AppStorage("fvideo.runway.customStyles.v1") private var libraryData = Data()
+    @State private var styleDraft: RunwayStyle?
+    @State private var deletingStyle: RunwayStyle?
     @State private var scoringSession: AppViewModel?
     @State private var showScoring = false
 
@@ -185,6 +334,32 @@ struct JadeRunwaySheet: View {
         .frame(width: 946, height: min(672, (NSScreen.main?.visibleFrame.height ?? 780) - 68))
         .interactiveDismissDisabled(!activity.isEmpty)
         .task(id: refreshID) { await refresh() }
+        .onDisappear { cancelPending() }
+        .sheet(item: $styleDraft) { draft in
+            RunwayStyleEditor(library: library, style: draft) { item, use in
+                var next = library
+                if let i = next.firstIndex(where: { $0.id == item.id }) { next[i] = item }
+                else { next.append(item) }
+                saveLibrary(next)
+                styleDraft = nil
+                if use, let project { useStyle(item, in: project) }
+            }
+        }
+        .alert("删除已保存的风格？", isPresented: Binding(get: { deletingStyle != nil },
+                                                 set: { if !$0 { deletingStyle = nil } }), presenting: deletingStyle) { item in
+            Button("取消", role: .cancel) {}
+            Button("删除", role: .destructive) { saveLibrary(library.filter { $0.id != item.id }) }
+        } message: { item in
+            Text("仅从本机移除「\(item.name)」，保留当前稿件。")
+        }
+        .sheet(item: $colorDraft) { draft in
+            if let project {
+                RunwayColorEditor(project: project, draft: draft) { jade, costume, color, replaced in
+                    colorDraft = nil
+                    applyColor(project, jade, costume, color, replaced, pin: draft.pin)
+                }
+            }
+        }
         .sheet(item: $approval) { job in approvalCard(job) }
         .sheet(isPresented: $showScoring) {
             if let scoringSession { SeedScoringPluginView(vm: scoringSession) }
@@ -291,15 +466,41 @@ struct JadeRunwaySheet: View {
         submit("/settings", fields)
     }
 
+    private func applyColor(_ snapshot: RunwayProject, _ jade: String, _ costume: String, _ color: String,
+                            _ replaced: Int?, pin: Bool) {
+        guard snapshot.promptRevision == project?.promptRevision, snapshot.order == project?.order else {
+            problem = "颜色已更新，请刷新后重新选择。"
+            return
+        }
+        if let shot = snapshot.shots.first(where: { $0.jade == jade }) {
+            var ids = snapshot.order
+            if let replaced, let index = ids.firstIndex(of: replaced) {
+                ids[index] = shot.id
+            } else if ids.count < 8 {
+                ids.append(shot.id)
+            } else { return }
+            submit("/order", ["order": ids, "shuffle": false, "pin_green": pin || snapshot.pinGreen])
+        } else {
+            var fields: [String: Any] = ["jade": jade, "costume": costume, "color": color,
+                                         "prompt_revision": snapshot.promptRevision]
+            if let replaced { fields["replace_id"] = replaced }
+            submit("/color", fields)
+        }
+    }
+
     private func palette(_ project: RunwayProject) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("选择颜色  \(project.order.count)/8").font(.headline)
+            HStack(spacing: 6) {
+                Text("选色 \(project.order.count)/8").font(.headline)
                 Spacer()
-                Button("全选") { shuffle(project.shots.map(\.id)) }
-                    .controlSize(.small).disabled(project.order.count == project.shots.count)
+                Button("原八色") { shuffle(Array(1...8)) }
+                    .disabled(Set(project.order) == Set(1...8))
+                    .help("选回原版八色，保留色库")
+                Button { colorDraft = RunwayColorDraft() } label: { Label("加色", systemImage: "plus") }
+                    .help("临时加色，只填玉名即可")
             }
-            .padding(.horizontal, 14).padding(.top, 14)
+            .controlSize(.small)
+            .padding(.horizontal, 10).padding(.top, 14)
             ScrollView {
                 VStack(spacing: 3) {
                     ForEach(project.shots) { shot in
@@ -308,6 +509,10 @@ struct JadeRunwaySheet: View {
                         let pinned = project.pinGreen && shot.id == 8
                         Toggle(isOn: Binding(get: { selected }, set: { include in
                             guard !last, !pinned else { return }
+                            if include && project.order.count == 8 {
+                                colorDraft = RunwayColorDraft(shot: shot)
+                                return
+                            }
                             let ids = project.order.filter { $0 != shot.id }
                             shuffle(include ? ids + [shot.id] : ids)
                         })) {
@@ -315,8 +520,8 @@ struct JadeRunwaySheet: View {
                                 Circle().fill(shot.tint).frame(width: 22, height: 22)
                                     .overlay(Circle().stroke(.primary.opacity(0.13)))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(shot.costume) × \(shot.jade)").fontWeight(.medium)
-                                    Text(shot.color).foregroundStyle(.secondary).font(.caption)
+                                    Text("\(shot.costume) × \(shot.jade)").fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.85)
+                                    Text(shot.color).foregroundStyle(.secondary).font(.caption).lineLimit(1).help(shot.color)
                                 }
                                 Spacer()
                             }
@@ -339,128 +544,115 @@ struct JadeRunwaySheet: View {
         .disabled(project.running || !activity.isEmpty)
     }
 
+    private var hasKeywords: Bool { !keywords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var library: [RunwayStyle] {
+        (try? JSONDecoder().decode([RunwayStyle].self, from: libraryData)) ?? []
+    }
+
+    private func saveLibrary(_ items: [RunwayStyle]) {
+        do { libraryData = try JSONEncoder().encode(items) }
+        catch { styleProblem = "本机风格保存失败，\(error.localizedDescription)" }
+    }
+
+    private func useStyle(_ item: RunwayStyle, in snapshot: RunwayProject) {
+        if snapshot.styles.map(\.precomposedStringWithCompatibilityMapping) == [item.keyword.precomposedStringWithCompatibilityMapping] {
+            keywords = ""
+            styleProblem = ""
+        } else {
+            changeStyle(snapshot, styles: [item.keyword], clearKeywords: true)
+        }
+    }
+
+    private func libraryMenu(_ project: RunwayProject) -> some View {
+        Menu("我的风格") {
+            ForEach(library) { item in
+                Button(item.name) { useStyle(item, in: project) }
+            }
+            if !library.isEmpty {
+                Divider()
+                Menu("编辑风格") {
+                    ForEach(library) { item in Button(item.name) { styleDraft = item } }
+                }
+                Menu("删除风格") {
+                    ForEach(library) { item in Button(item.name) { deletingStyle = item } }
+                }
+            }
+            Button("新建风格…") { styleDraft = RunwayStyle() }
+        }.fixedSize()
+    }
+
     private func stylePicker(_ project: RunwayProject) -> some View {
-        let custom = project.customStyles
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Text("服装模板").font(.headline).fixedSize()
-                if let original = project.originalStyle {
-                    styleButton(project, original)
-                    Divider().frame(height: 17).padding(.horizontal, 2)
+        let active = project.styles.joined(separator: "、")
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+                Text("服装风格").font(.headline)
+                Button { styleDraft = RunwayStyle(name: keywords) } label: {
+                    Image(systemName: "plus").fontWeight(.bold).foregroundStyle(.white)
+                        .frame(width: 29, height: 24)
+                        .background(Color(red: 0, green: 0.50, blue: 0.53), in: RoundedRectangle(cornerRadius: 6))
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(project.styleKeywords, id: \.self) { name in
-                            styleButton(project, name)
-                        }
+                .buttonStyle(.plain)
+                .accessibilityLabel("新建风格").help("保存自定义风格，之后可以重复选用")
+                TextField("自由描述风格，按回车应用", text: $keywords)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { addKeywords(project, alone: true) }
+                    .onChange(of: keywords) { _ in styleProblem = "" }
+                Button("应用") { addKeywords(project, alone: true) }
+                    .disabled(!hasKeywords)
+                    .help("只用这次输入的风格，每项最长 120 字")
+                Button("混搭") { addKeywords(project, alone: false) }
+                    .disabled(project.isOriginal || !hasKeywords)
+                    .help("将输入内容加入当前组合")
+                libraryMenu(project)
+                Menu("预设") {
+                    if let original = project.originalStyle {
+                        Button(original) { changeStyle(project, styles: [original], clearKeywords: true) }
+                        Divider()
                     }
-                    .padding(1)
-                }
-                Button("全选混搭") { changeStyle(project, styles: project.styleKeywords + custom) }
-                    .controlSize(.small).fixedSize()
-                    .disabled(project.styleKeywords.allSatisfy(project.styles.contains))
-                    .help("选中全部混搭模板，保留自定义关键词，退出原版汉服")
+                    ForEach(project.styleKeywords, id: \.self) { name in
+                        Button(name) { changeStyle(project, styles: [name], clearKeywords: true) }
+                    }
+                    Divider()
+                    Menu("混搭模板") {
+                        ForEach(project.styleKeywords, id: \.self) { name in
+                            Toggle(name, isOn: Binding(get: { project.styles.contains(name) }, set: { include in
+                                if include {
+                                    changeStyle(project, styles: project.isOriginal ? [name] : project.styles + [name])
+                                } else { removeKeywords(project, [name]) }
+                            })).disabled(project.styles == [name])
+                        }
+                        Button("全选混搭") { changeStyle(project, styles: project.styleKeywords + project.customStyles) }
+                    }
+                }.fixedSize()
             }
             HStack(spacing: 6) {
-                Text("自定义").font(.headline).frame(width: 52, alignment: .leading)
-                TextField("关键词可用逗号、顿号分隔", text: $keywords)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 210)
-                    .onSubmit { addKeywords(project) }
-                    .onChange(of: keywords) { _ in styleProblem = "" }
-                Button("添加") { addKeywords(project) }
-                    .disabled(keywords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("每个关键词最多 24 字，连同模板最多选 20 项")
-                if custom.isEmpty {
-                    Text(project.isOriginal ? "添加关键词将切换到自定义" : project.defaultStyles ? "添加后只用自定义，可再点模板组合" : "添加后与所选模板组合")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                } else {
-                    customTags(project, custom)
+                Text("当前").foregroundStyle(.secondary)
+                Text(active).lineLimit(1).truncationMode(.tail).help(active)
+                Spacer(minLength: 6)
+                if !project.isOriginal {
+                    Button("带入修改") { keywords = active }.disabled(hasKeywords)
+                    if project.styles.count > 1 {
+                        Menu("移除") {
+                            ForEach(project.styles, id: \.self) { name in
+                                Button(name) { removeKeywords(project, [name]) }
+                            }
+                        }.fixedSize()
+                    }
                 }
-            }
-            if !styleProblem.isEmpty {
-                Text(styleProblem).font(.caption).foregroundStyle(.red)
-            }
+            }.font(.callout).controlSize(.small)
+            if !styleProblem.isEmpty { Text(styleProblem).font(.caption).foregroundStyle(.red) }
         }
         .disabled(project.running || !activity.isEmpty || !problem.isEmpty)
     }
 
-    private func styleButton(_ project: RunwayProject, _ name: String) -> some View {
-        let active = project.styles.contains(name)
-        let single = active && project.styles.count == 1
-        let original = name == project.originalStyle
-        let exclusive = original || project.isOriginal
-        let toggled = active ? project.styles.filter { $0 != name } : project.styles + [name]
-        let tip = original ? "只用原版八套汉服，保留已选颜色和顺序" :
-            project.isOriginal ? "切换到" + name :
-            project.defaultStyles ? "单击只选" + name + "，右键可移除" :
-            single ? "至少保留一种风格" : (active ? "移除" : "加入") + name
-        return Button {
-            if !single { changeStyle(project, styles: exclusive || project.defaultStyles ? [name] : toggled) }
-        } label: {
-            Text(name)
-                .font(.callout.weight(active ? .semibold : .regular))
-                .fixedSize()
-                .frame(minWidth: 26)
-                .padding(.horizontal, 4).padding(.vertical, 4)
-                .background(active ? Color.teal.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? Color.teal : .primary.opacity(0.16)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button("只选\(name)") { changeStyle(project, styles: [name]) }.disabled(single)
-            if !exclusive {
-                Button(active ? "移除\(name)" : "加入\(name)") { changeStyle(project, styles: toggled) }.disabled(single)
-            }
-        }
-        .accessibilityAddTraits(active ? .isSelected : [])
-        .help(tip)
-    }
-
-    private func customTags(_ project: RunwayProject, _ custom: [String]) -> some View {
-        HStack(spacing: 6) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(custom, id: \.self) { word in
-                        Button { removeKeywords(project, [word]) } label: {
-                            HStack(spacing: 4) {
-                                Text(word).lineLimit(1)
-                                Image(systemName: "xmark").font(.caption2)
-                            }
-                            .font(.callout)
-                            .padding(.horizontal, 7).padding(.vertical, 4)
-                            .background(Color.teal.opacity(0.12), in: Capsule())
-                        }
-                        .fixedSize()
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("移除\(word)")
-                        .help("移除“\(word)”")
-                    }
-                }
-            }
-            Menu("已加 \(custom.count) 项") {
-                Button("只用自定义") { changeStyle(project, styles: custom) }
-                    .disabled(custom.count == project.styles.count)
-                Button("移除全部自定义") { removeKeywords(project, custom) }
-                Divider()
-                ForEach(custom, id: \.self) { word in
-                    Button("移除“\(word)”") { removeKeywords(project, [word]) }
-                }
-            }
-            .fixedSize()
-            .controlSize(.small)
-        }
-    }
-
-    private func addKeywords(_ project: RunwayProject) {
+    private func addKeywords(_ project: RunwayProject, alone: Bool) {
         let separators = CharacterSet(charactersIn: ",，、;；").union(.newlines)
         let words = keywords.precomposedStringWithCompatibilityMapping.components(separatedBy: separators)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !words.isEmpty else { styleProblem = "请输入服装关键词。"; return }
-        guard words.allSatisfy({ $0.unicodeScalars.count <= 24 }) else {
-            styleProblem = "每个关键词最多 24 字，请用逗号或顿号分开。"
+        guard words.allSatisfy({ $0.unicodeScalars.count <= 120 }) else {
+            styleProblem = "每个关键词最多 120 字，请用逗号或顿号分开。"
             return
         }
         let blocked = CharacterSet(charactersIn: "@{}【】|").union(.controlCharacters)
@@ -476,15 +668,88 @@ struct JadeRunwaySheet: View {
             }
             return
         }
-        var next = project.defaultStyles || project.isOriginal ? [] : project.styles
+        var next = alone || project.isOriginal ? [] : project.styles
         for word in words where !next.contains(word) { next.append(word) }
-        guard Set(next) != Set(project.styles) else { styleProblem = "这些关键词已经选中。"; return }
+        guard Set(next) != Set(project.styles) else { keywords = ""; styleProblem = ""; return }
         changeStyle(project, styles: next, clearKeywords: true)
     }
 
     private func removeKeywords(_ project: RunwayProject, _ removed: [String]) {
         let next = project.styles.filter { !removed.contains($0) }
         changeStyle(project, styles: next.isEmpty ? project.styleKeywords : next)
+    }
+
+    private var writers: [LLMModelSpec] {
+        vm.llmModels.filter { $0.provider == "codex" || $0.provider == "agy" }
+    }
+
+    private func currentDraft(_ snapshot: RunwayProject) -> Bool {
+        pendingWrite == nil && writeProblem.isEmpty && writer == snapshot.writer && !hasKeywords
+    }
+
+    private func writerControls(_ snapshot: RunwayProject) -> some View {
+        let missing = !writer.isEmpty && !writers.contains { $0.id == writer }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("提示词模型")
+                Picker("提示词模型", selection: Binding(get: { writer }, set: { next in
+                    guard next != writer else { return }
+                    cancelPending()
+                    writer = next
+                    writeProblem = ""
+                    if next.isEmpty && !snapshot.writer.isEmpty { write(snapshot) }
+                })) {
+                    Text("原始模板").tag("")
+                    ForEach(writers) { model in Text(model.displayName).tag(model.id) }
+                    if missing { Text("当前型号不可用").tag(writer) }
+                }
+                .labelsHidden().pickerStyle(.menu)
+                Button(writeProblem.isEmpty ? (writer == snapshot.writer && !writer.isEmpty ? "重新撰写" : "撰写提示词") : "重试写稿") {
+                    write(snapshot)
+                }
+                .disabled(missing || hasKeywords || (writer.isEmpty && snapshot.writer.isEmpty))
+                .help("只撰写整片提示词，不提交视频生成")
+            }
+            .disabled(snapshot.running || !activity.isEmpty || snapshot.status == "disconnected")
+            if !writeProblem.isEmpty {
+                Text(writeProblem).foregroundStyle(.red).lineLimit(2).textSelection(.enabled).help(writeProblem)
+            } else if hasKeywords {
+                Text("请先应用输入的风格，或清空输入框。").foregroundStyle(.orange)
+            } else if !writer.isEmpty {
+                Text(pendingWrite != nil ? "组合已更新，即将撰写…" :
+                    snapshot.writer != writer ? "点击撰写后核对新稿。换色或换款会自动写稿。" : "换色或换款自动写稿，拖动排序沿用当前稿件。")
+                    .foregroundStyle(.secondary)
+            }
+        }.font(.callout)
+    }
+
+    private func cancelPending() {
+        pendingWrite?.cancel()
+        pendingWrite = nil
+    }
+
+    private func write(_ snapshot: RunwayProject, completion: ((RunwayProject) -> Void)? = nil) {
+        cancelPending()
+        guard activity.isEmpty, !snapshot.running, snapshot.status != "disconnected",
+              snapshot.promptRevision == project?.promptRevision, snapshot.order == project?.order else { return }
+        guard writer.isEmpty || writers.contains(where: { $0.id == writer }) else {
+            writeProblem = "当前写稿型号不可用，请重新选择。"
+            return
+        }
+        writeProblem = ""
+        submit("/write", ["writer": writer, "style_revision": snapshot.styleRevision,
+                          "order": snapshot.order, "prompt_revision": snapshot.promptRevision], completion: completion)
+    }
+
+    private func scheduleWrite(_ snapshot: RunwayProject, completion: ((RunwayProject) -> Void)?) {
+        cancelPending()
+        let target = writer
+        pendingWrite = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(750))
+            guard !Task.isCancelled, writer == target else { return }
+            pendingWrite = nil
+            write(snapshot, completion: completion)
+        }
     }
 
     private func detail(_ project: RunwayProject) -> some View {
@@ -494,6 +759,10 @@ struct JadeRunwaySheet: View {
                 Text("拖拽排序 · 中场三格另计 " + RunwayTimings.seconds(project.slotTimings.interlude)).font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Toggle("帝王绿压轴", isOn: Binding(get: { project.pinGreen }, set: { pin in
+                    if pin && project.order.count == 8 && !project.order.contains(8) {
+                        colorDraft = RunwayColorDraft(shot: project.shots.first { $0.id == 8 }, pin: true)
+                        return
+                    }
                     submit("/order", ["order": project.order, "shuffle": false, "pin_green": pin])
                 }))
                 .help("开启后自动选中帝王绿，并锁在最后一位")
@@ -524,11 +793,9 @@ struct JadeRunwaySheet: View {
                         Button(copied ? "已复制" : "复制提示词") {
                             NSPasteboard.general.clearContents()
                             copied = NSPasteboard.general.setString(project.prompt, forType: .string)
-                        }
+                        }.disabled(!currentDraft(project) || !activity.isEmpty)
                     }
-                    Text(project.isOriginal ? "每种玉色对应固定的原版汉服。选择其他模板即可切换风格。" :
-                         "选一个统一风格，选多个自动组合。换款保留衣玉配色和顺序，不生成视频。")
-                        .font(.caption).foregroundStyle(.secondary)
+                    writerControls(project)
                     prompt(project)
                 }
             }
@@ -558,7 +825,7 @@ struct JadeRunwaySheet: View {
                 .overlay(Capsule().stroke(.primary.opacity(0.12)))
             HStack(spacing: 3) {
                 if pinned { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary) }
-                Text(shot.jade).fontWeight(.medium)
+                Text(shot.jade).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.78)
             }
             Text(style)
                 .font(.caption).foregroundStyle(.secondary)
@@ -581,7 +848,7 @@ struct JadeRunwaySheet: View {
         if pinned || project.running || !activity.isEmpty || project.movableCount < 2 {
             card
         } else {
-            let prefix = "\(dragToken)-\(project.order.map(String.init).joined())-"
+            let prefix = "\(dragToken)-\(project.order.map(String.init).joined(separator: ","))-"
             card
                 .draggable(prefix + String(shot.id)) {
                     Label(shot.jade, systemImage: "circle.fill")
@@ -629,13 +896,21 @@ struct JadeRunwaySheet: View {
                 grayCard(project)
             }
             Divider()
-            Picker("声音", selection: setting(project, "native_audio", project.nativeAudio)) {
-                Text("原版音乐").tag(false)
-                Text("模型原声").tag(true)
+            Picker("声音", selection: Binding(get: { project.silentAudio ? 2 : project.nativeAudio ? 1 : 0 }, set: { mode in
+                var fields = project.parameters
+                fields["native_audio"] = mode == 1
+                fields["silent_audio"] = mode == 2
+                submit("/settings", fields)
+            })) {
+                Text("原版音乐").tag(0)
+                Text("模型原声").tag(1)
+                Text("静音").tag(2)
             }
-            .labelsHidden().pickerStyle(.segmented)
+            .labelsHidden().pickerStyle(.segmented).controlSize(.small)
             .disabled(project.running || !activity.isEmpty)
-            if project.nativeAudio {
+            if project.silentAudio {
+                Text("只导出画面，不含音轨").font(.callout).foregroundStyle(.secondary)
+            } else if project.nativeAudio {
                 Text("随视频生成声音 · 无口播")
                     .foregroundStyle(.secondary).font(.callout)
                 if project.spec?.supportsSoundToggle == false {
@@ -714,7 +989,17 @@ struct JadeRunwaySheet: View {
             }
             return "含 2 秒参考本地估算 " + amount(.base, 2)
         }
-        return "本地预估 " + amount(vm.modelDiscount(modelId: spec.id, resolution: project.resolution))
+        let discount = vm.modelDiscount(modelId: spec.id, resolution: project.resolution)
+        if spec.platform == "libtv" {
+            if let offer = vm.libtvPricing?.offer(modelId: spec.id, resolution: key) {
+                let original = amount(VideoDiscount(offer: offer, beforeDiscount: true))
+                return "预计 \(amount(discount)) · \(offer.label) · 原价 \(original)"
+            }
+            if vm.libtvPricing?.status != "synced" && vm.libtvPricing?.status != "inactive" {
+                return "原价预估 \(amount(.base)) · 会员优惠未核实"
+            }
+        }
+        return "本地预估 " + amount(discount)
     }
 
     private func changeStyle(_ snapshot: RunwayProject, styles: [String]? = nil,
@@ -727,12 +1012,11 @@ struct JadeRunwaySheet: View {
         styleProblem = ""
         var payload: [String: Any] = ["style_revision": snapshot.styleRevision]
         if let styles { payload["styles"] = styles }
-        submit("/styles", payload) { next in
-            if clearKeywords { keywords = "" }
+        submit("/styles", payload, clearKeywords: clearKeywords) { next in
             guard review else { return }
             guard next.styleRevision != snapshot.styleRevision, next.order == snapshot.order,
                   next.model == snapshot.model, next.format == snapshot.format,
-                  next.nativeAudio == snapshot.nativeAudio, next.modelTitles == snapshot.modelTitles,
+                  next.nativeAudio == snapshot.nativeAudio, next.silentAudio == snapshot.silentAudio, next.modelTitles == snapshot.modelTitles,
                   next.canGenerate else {
                 problem = "换款预览已变更，请刷新并核对当前款式。"
                 return
@@ -826,7 +1110,7 @@ struct JadeRunwaySheet: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!project.canGenerate || !problem.isEmpty || vm.waitingForPrice(project.model))
+                    .disabled(!project.canGenerate || !problem.isEmpty || !currentDraft(project) || vm.waitingForPrice(project.model))
                 }
             }
         }
@@ -877,6 +1161,7 @@ struct JadeRunwaySheet: View {
                 .disabled(!project.canGenerate || !activity.isEmpty || self.project?.order != project.order
                           || self.project?.model != project.model || self.project?.format != project.format
                           || self.project?.styleRevision != project.styleRevision || self.project?.prompt != project.prompt
+                          || self.project?.promptRevision != project.promptRevision || !currentDraft(project)
                           || self.project?.modelTitles != project.modelTitles || titleMode(project) != job.titleMode
                           || vm.waitingForPrice(project.model))
                 .buttonStyle(.borderedProminent)
@@ -907,19 +1192,20 @@ struct JadeRunwaySheet: View {
     }
 
     private func shuffle(_ ids: [Int]) {
-        guard !ids.isEmpty else { return }
+        guard (1...8).contains(ids.count) else { return }
         submit("/order", ["order": ids, "shuffle": true])
     }
 
     private func request(_ suffix: String, _ payload: [String: Any]? = nil) async throws -> RunwayProject {
         let raw = try await vm.apiRequest(method: payload == nil ? "GET" : "POST",
-                                          path: "/api/v1/studio/tvc/runway" + suffix, body: payload, timeout: 30)
+                                          path: "/api/v1/studio/tvc/runway" + suffix, body: payload, timeout: suffix == "/write" ? 390 : 30)
         let decoder = JSONDecoder()
         let state = try decoder.decode(RunwayProject.self, from: JSONSerialization.data(withJSONObject: raw))
         guard let spec = state.spec, spec.ratios.contains(state.ratio),
               spec.resolutions.contains(state.resolution),
               state.duration >= spec.minDuration, state.duration <= spec.maxDuration,
-              state.shots.map(\.id).sorted() == Array(1...8), !state.order.isEmpty,
+              Set(state.shots.map(\.id)).isSuperset(of: 1...8), Set(state.shots.map(\.id)).count == state.shots.count,
+              (1...8).contains(state.order.count), state.promptRevision >= 0,
               state.ordered.count == state.order.count, Set(state.order).count == state.order.count,
               !state.styles.isEmpty, state.styles.count <= 20, Set(state.styles).count == state.styles.count,
               !state.pinGreen || state.order.last == 8,
@@ -929,7 +1215,7 @@ struct JadeRunwaySheet: View {
     }
 
     private func refresh() async {
-        guard activity.isEmpty else { return }
+        guard activity.isEmpty, pendingWrite == nil else { return }
         problem = ""
         var retried = false
         do {
@@ -949,6 +1235,8 @@ struct JadeRunwaySheet: View {
                 }
                 if project?.prompt != state.prompt { copied = false }
                 let finished = project?.running == true && !state.running
+                writer = state.writer
+                writeProblem = ""
                 project = state
                 if finished { await vm.loadBatches() }
                 if !state.running { return }
@@ -959,9 +1247,14 @@ struct JadeRunwaySheet: View {
         }
     }
 
-    private func submit(_ suffix: String, _ payload: [String: Any], completion: ((RunwayProject) -> Void)? = nil) {
-        guard activity.isEmpty, project?.running == false else { return }
+    private func submit(_ suffix: String, _ payload: [String: Any], clearKeywords: Bool = false,
+                        completion: ((RunwayProject) -> Void)? = nil) {
+        guard activity.isEmpty, let previous = project, !previous.running else { return }
+        let wasPending = pendingWrite != nil
+        cancelPending()
         switch suffix {
+        case "/write": activity = writer.isEmpty ? "恢复模板…" : "撰写提示词…"
+        case "/color": activity = "正在加色…"
         case "/order": activity = "正在排列…"
         case "/settings": activity = "更新参数…"
         case "/styles": activity = "更新款式…"
@@ -979,15 +1272,30 @@ struct JadeRunwaySheet: View {
             do {
                 let state = try await request(suffix, payload)
                 if suffix == "/generate" { switchedFromModelTitles = false }
+                if clearKeywords { keywords = "" }
                 project = state
                 copied = false
-                completion?(state)
+                if suffix == "/write" && state.writer != writer {
+                    writeProblem = "稿件与所选型号不一致，请刷新后重试。"
+                    return
+                }
+                let changed = state.styleRevision != previous.styleRevision || Set(state.order) != Set(previous.order)
+                if (changed || wasPending) && ["/styles", "/order", "/color", "/settings"].contains(suffix)
+                    && !writer.isEmpty && !state.running && state.status != "disconnected" {
+                    scheduleWrite(state, completion: completion)
+                } else {
+                    completion?(state)
+                }
                 if state.running { refreshID += 1 }
             } catch is URLError where suffix == "/generate" || suffix == "/reconnect" {
                 // The server may have accepted the request. Only repeat the status read.
                 refreshID += 1
             } catch {
-                problem = "\(error.localizedDescription)  请先刷新状态。"
+                if suffix == "/write" {
+                    writeProblem = "写稿失败，\(error.localizedDescription) 请重试或切换原始模板。"
+                } else {
+                    problem = "\(error.localizedDescription)  请先刷新状态。"
+                }
             }
         }
     }

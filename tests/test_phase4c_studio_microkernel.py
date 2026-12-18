@@ -1185,7 +1185,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
             if row["id"] in pick_ids:
                 assert row["credits_source"] == "estimated"
                 assert row["credits_discount_source"] == "libtv" and row["credits_discount"] == 0.8
-                assert row["credits_used"] == 8 * row["duration"]
+                assert row["credits_used"] == 4 * row["duration"]
             else:
                 assert "credits_discount" not in row
 

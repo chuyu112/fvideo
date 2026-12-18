@@ -194,12 +194,23 @@ final class AppViewModel: ObservableObject {
     @Published var isLoggingInGrok: Bool = false
     @Published var bannerNotice: String?
     @Published var bannerIsError: Bool = false
-    @Published var previewVideoPath: String?
+    @Published var previewVideoPath: String? {
+        didSet { if oldValue != previewVideoPath { requestedPreview = nil } }
+    }
     @Published var previewPlayToken: Int = 0
+    private var requestedPreview: URL?
 
     func playPreviewVideo(path: String) {
         previewVideoPath = path
+        requestedPreview = URL(fileURLWithPath: path).standardizedFileURL
         previewPlayToken &+= 1
+    }
+
+    // A published token can survive a view remount or an automatic batch update.
+    func consumePreviewRequest(_ url: URL, token: Int) -> Bool {
+        guard token == previewPlayToken, requestedPreview == url.standardizedFileURL else { return false }
+        requestedPreview = nil
+        return true
     }
 
     // Microkernel Director Chat state (ContextCompiler + Bounded Memory)
@@ -223,11 +234,21 @@ final class AppViewModel: ObservableObject {
     @Published var confirmDeleteJobIds: [String]? = nil
 
     // Post-Production & Seed Audio 1.5 sheet state (kept on ObservableObject to avoid SwiftUIMacros dependency)
+    let materials = TaskMaterialLibrary()
     @Published var postActiveTab: Int = 0
     @Published var postStartSec: Double = 0.0
     @Published var postEndSec: Double = 0.0
     @Published var postCutRangesText: String = ""
-    @Published var postCutStartSec: Double = 0.0
+    @Published var postVoiceClip: VoiceClip?
+    @Published var postBackground: URL?
+    @Published var postIsolatedVoice: URL?
+    @Published var postFullBackground = true
+    @Published var postRecognizedCues: [PreviewSubtitleCue] = []
+    @Published var postCutStartSec: Double = 0.0 {
+        didSet {
+            if postVoiceClip != nil { postVoiceClip?.anchor = postCutStartSec }
+        }
+    }
     @Published var postCutEndSec: Double = 0.0
     @Published var postMergeClips: [String] = []
     @Published var postCropBottomPct: Double = 0.0
@@ -415,6 +436,12 @@ final class AppViewModel: ObservableObject {
               !batch.isActive, batch.jobs.contains(where: { $0.id == jobId }) else { return }
         // Keep the selected task fixed even if the workbench changes its active batch.
         postEditBatch = batch
+        materials.reset()
+        postVoiceClip = nil
+        postBackground = nil
+        postIsolatedVoice = nil
+        postRecognizedCues = []
+        postSubtitleLivePreview = true
         savedMoviePath = nil
         postSplitPoints = []
         postEditAudioPath = nil
@@ -522,20 +549,20 @@ final class AppViewModel: ObservableObject {
 
     func closePostEditSheet() {
         guard !isPostEditing else { return }
-        postAudioPreviewPlayer?.stop()
-        postAudioPreviewPlayer = nil
+        stopSeedVoicePlayback()
         postEditJobId = nil
+        materials.reset()
         postEditBatch = nil
+        postVoiceClip = nil
+        postBackground = nil
+        postIsolatedVoice = nil
+        postRecognizedCues = []
         postEditAudioPath = nil
         postEditError = ""
     }
 
     func playGeneratedAudioPreview(path: String) {
-        if let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) {
-            postAudioPreviewPlayer?.stop()
-            postAudioPreviewPlayer = p
-            p.play()
-        }
+        playSeedVoiceAudio(path: path)
     }
 
     // Audio preview
@@ -1222,7 +1249,10 @@ final class AppViewModel: ObservableObject {
         stopAudioPreview()
         do {
             let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
-            player.play()
+            guard PreviewPlayback.play(player, onStop: { [weak self, weak player] in
+                guard let player, self?.audioPlayer === player else { return }
+                self?.stopAudioPreview()
+            }) else { throw URLError(.cannotDecodeContentData) }
             audioPlayer = player
             isPlayingRefAudio = !isBackup
             playingReferenceBackupPath = isBackup ? path : nil
@@ -4171,14 +4201,31 @@ final class AppViewModel: ObservableObject {
             if currentBatch?.id == decoded.id { currentBatch = decoded }
             if let outPath = edited.outputPath, !outPath.isEmpty, outPath != job.outputPath {
                 previewVideoPath = outPath
+                postVoiceClip = nil
+                if !["reframe", "replace_video_range", "replace_voice_range"].contains(operation) {
+                    postBackground = nil
+                    postIsolatedVoice = nil
+                    postRecognizedCues = []
+                }
                 savedMoviePath = nil
-                if operation == "restore_original" {
+                let insertions = obj["insertions"] as? [[Double]] ?? []
+                if operation == "compose_materials" {
+                    for shift in insertions where shift.count == 2 {
+                        postSplitPoints = postSplitPoints.map { $0 >= shift[0] ? $0 + shift[1] : $0 }
+                        postSplitPoints += [shift[0], shift[0] + shift[1]]
+                    }
+                    let total = AVURLAsset(url: URL(fileURLWithPath: outPath)).duration.seconds
+                    postSplitPoints = Array(Set(postSplitPoints.filter { $0 > 0.001 && $0 < total - 0.001 })).sorted()
+                    materials.clips = []
+                    materials.selectedID = nil
+                    materials.muteOriginal = false
+                } else if operation == "restore_original" {
                     postSplitPoints = loadSplits(for: outPath)
                 } else if ["cut_ranges", "trim_crop", "merge_videos"].contains(operation) {
                     moveSplits(keeping: obj["keep_ranges"] as? [[Double]] ?? [])
                 }
                 rememberSplits(for: outPath)
-                if ["restore_original", "cut_ranges", "trim_crop", "merge_videos"].contains(operation) {
+                if !insertions.isEmpty || ["restore_original", "cut_ranges", "trim_crop", "merge_videos"].contains(operation) {
                     let pair = resolveCompanionSubtitlePaths(for: outPath, job: edited)
                     if let zh = pair.zh.flatMap({ Self.extractPlainLinesFromSrt(path: $0) }) {
                         postSubtitleText = zh
@@ -4226,10 +4273,16 @@ final class AppViewModel: ObservableObject {
                 body: [
                     "zh_script": postSubtitleZhScript,
                     "language": "zh"
-                ]
+                ], timeout: 260
             )
             let text = (obj["text"] as? String) ?? ""
             if !text.isEmpty {
+                postRecognizedCues = (obj["segments"] as? [[String: Any]] ?? []).compactMap { segment in
+                    guard let start = segment["start"] as? Double, let end = segment["end"] as? Double,
+                          let words = segment["text"] as? String, !words.isEmpty, end > start, start >= 0
+                    else { return nil }
+                    return PreviewSubtitleCue(startSec: start, endSec: end, zh: words, en: "")
+                }
                 postSubtitleText = text
                 postSubtitleAlignASR = true
                 postSubtitleLivePreview = true
@@ -4288,6 +4341,7 @@ final class AppViewModel: ObservableObject {
     @discardableResult
     func runDoubaoTTS(jobId: String) async -> Bool {
         guard !isCurrentBatchRunning, !isPostEditing, let batch = currentBatch else { return false }
+        let playback = PreviewPlayback.revision
         let trimmed = postDoubaoText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             showNotice("请输入要由豆包语音 2.0 录制的台词或旁白", isError: true)
@@ -4328,7 +4382,7 @@ final class AppViewModel: ObservableObject {
             if let outPath = obj["output_path"] as? String, !outPath.isEmpty {
                 previewVideoPath = outPath
             }
-            if postDoubaoApplyMode == "preview_only",
+            if postDoubaoApplyMode == "preview_only", playback == PreviewPlayback.revision,
                let audPath = obj["audio_path"] as? String, !audPath.isEmpty {
                 playGeneratedAudioPreview(path: audPath)
             }
@@ -4344,11 +4398,21 @@ final class AppViewModel: ObservableObject {
     // MARK: - Standalone Seed Voice Studio Plugin
 
     func playSeedVoiceAudio(path: String) {
-        if let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) {
-            postAudioPreviewPlayer?.stop()
-            postAudioPreviewPlayer = p
-            seedVoicePlayingPath = path
-            p.play()
+        guard let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)),
+              PreviewPlayback.play(p, onStop: { [weak self, weak p] in
+                  guard let p, self?.postAudioPreviewPlayer === p else { return }
+                  self?.stopSeedVoicePlayback()
+              }) else {
+            showNotice("无法试听这段音频，请检查文件。", isError: true)
+            return
+        }
+        postAudioPreviewPlayer = p
+        seedVoicePlayingPath = path
+        let seconds = p.duration
+        Task { [weak self, weak p] in
+            try? await Task.sleep(for: .seconds(seconds + 0.2))
+            guard let p, self?.postAudioPreviewPlayer === p, !p.isPlaying else { return }
+            self?.stopSeedVoicePlayback()
         }
     }
 
@@ -4468,6 +4532,7 @@ final class AppViewModel: ObservableObject {
     @discardableResult
     func synthesizeSeedVoice(dialogueTurns: [[String: Any]]?) async -> Bool {
         guard !isSynthesizingSeedVoice else { return false }
+        let playback = PreviewPlayback.revision
         isSynthesizingSeedVoice = true
         seedVoiceStatusMessage = "正在合成语音…"
         seedVoiceStatusIsError = false
@@ -4507,9 +4572,9 @@ final class AppViewModel: ObservableObject {
                     let sp = (entry["speaker_label"] as? String) ?? spLabel
                     seedVoiceLastMeta = "\(sp) · \(String(format: "%.1fs", dur))"
                 }
-                playSeedVoiceAudio(path: path)
+                if playback == PreviewPlayback.revision { playSeedVoiceAudio(path: path) }
             }
-            seedVoiceStatusMessage = "合成完成并已开始试听"
+            seedVoiceStatusMessage = "合成完成"
             seedVoiceStatusIsError = false
             return true
         } catch {

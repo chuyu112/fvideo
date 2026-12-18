@@ -311,6 +311,7 @@ class MediaProcessPool:
             "pixel_format": video.get("pix_fmt"),
             "video_frames": int(video["nb_frames"]) if str(video.get("nb_frames")).isdigit() else None,
             "video_time_base": video.get("time_base"),
+            "video_frame_rate": video.get("avg_frame_rate") or video.get("r_frame_rate"),
             "sample_aspect_ratio": video.get("sample_aspect_ratio"),
             "rotation": _to_float(rotation) or 0.0,
             "audio_codec": (a_stream or {}).get("codec_name"),
@@ -2339,6 +2340,80 @@ class MediaProcessPool:
         ]
         return await self._render_edit([src, track], options, out_mp4, video=meta)
 
+    async def reframe(
+        self, video_path: str | Path, out_mp4: str | Path, *,
+        frame_scale: float = 1.0, frame_x: float = 0.0, frame_y: float = 0.0,
+        start_sec: float = 0.0, end_sec: float | None = None,
+    ) -> dict[str, Any]:
+        """Position the picture on its original canvas, optionally inside [start, end)."""
+        values = (frame_scale, frame_x, frame_y, start_sec, end_sec if end_sec is not None else 0)
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in values) or not 0.10 <= frame_scale <= 10:
+            raise NonRetryableTransportError("画面参数错误，缩放范围为 10% 到 1000%")
+        limit = (1 + frame_scale) / 2 - min(0.1, frame_scale / 2)
+        if max(abs(frame_x), abs(frame_y)) > limit:
+            raise NonRetryableTransportError("画面参数错误，偏移超出可视范围")
+        src, meta = await self._edit_input(video_path, "video")
+        duration = meta["video_duration_sec"] or meta["duration_sec"]
+        if end_sec is None:
+            end_sec = duration
+        if not 0 <= start_sec < end_sec <= duration + 0.001 or start_sec >= duration:
+            raise NonRetryableTransportError(f"选区参数错误，起止时间须在 0 到 {duration} 秒内")
+        end_sec = min(end_sec, duration)
+        w, h = meta["width"], meta["height"]
+        rotated = int(meta["rotation"]) % 180 == 90
+        if rotated:  # ffmpeg applies the display rotation before filtering.
+            w, h = h, w
+        sar = str(meta.get("sample_aspect_ratio") or "")
+        if not re.fullmatch(r"[1-9]\d*:[1-9]\d*", sar):
+            sar = "1:1"
+        sw, sh = sar.split(":")
+        sar = f"{sh}/{sw}" if rotated else f"{sw}/{sh}"
+        subsample = 1 if w % 2 or h % 2 else 2
+        fmt = "yuv420" if subsample == 2 else "yuv444"
+
+        def axis(length: int, offset: float) -> tuple[int, int, int, int]:
+            # Crop to the visible area before scaling. At 1000% a centred 4K
+            # canvas needs only the middle 384 x 216 pixels of the input.
+            origin = length * (offset + (1 - frame_scale) / 2)
+            extent = origin + frame_scale * length
+            start = max(0, round(origin / subsample) * subsample)
+            stop = min(length, round(extent / subsample) * subsample)
+            start = min(start, length - subsample)
+            stop = max(start + subsample, stop)
+            # Chroma-aligned placement must not crop a fully visible edge,
+            # especially when one output pixel represents ten input pixels.
+            left = min(length - 1, max(0, round(-origin / frame_scale)))
+            right = max(left + 1, min(length, round((length - origin) / frame_scale)))
+            return left, right - left, start, stop - start
+
+        x, cw, dx, dw = axis(w, frame_x)
+        y, ch, dy, dh = axis(h, frame_y)
+        transform = (
+            f"crop={cw}:{ch}:{x}:{y}:exact=1,scale={dw}:{dh}:flags=lanczos,"
+            f"pad={w}:{h}:{dx}:{dy}:color=black,setsar={sar}:max=65535"
+        )
+        if start_sec == 0 and end_sec == duration:
+            filters = ["-map", "0:V:0", "-vf", transform]
+        else:
+            # Timestamps can be recurring decimals, e.g. frame 4 at 24 fps.
+            # Move both thresholds back one microsecond to include only the in point.
+            first = max(0, start_sec - 0.000001)
+            stop = end_sec - 0.000001
+            if stop <= first:
+                raise NonRetryableTransportError("选区参数错误，请选择至少一帧画面")
+            graph = (
+                f"[0:V:0]split[main][src];[src]{transform}[patch];"
+                f"[main][patch]overlay=format={fmt}:enable='gte(t,{first:.6f})*lt(t,{stop:.6f})'[v]"
+            )
+            filters = ["-filter_complex", graph, "-map", "[v]"]
+        options = [
+            *filters, "-map", "0:a?", "-vsync", "0", "-c:v", "libx264", "-crf", "17", "-preset", "fast",
+            "-pix_fmt", fmt + "p", "-c:a", "copy", "-movflags", "+faststart",
+        ]
+        result = await self._render_edit([src], options, out_mp4, video=meta, audio=meta["has_audio"])
+        return {**result, "start_sec": start_sec, "end_sec": end_sec,
+                "frame_scale": frame_scale, "frame_x": frame_x, "frame_y": frame_y}
+
     async def replace_video_range(
         self, video_path: str | Path, replacement_path: str | Path, out_mp4: str | Path, *,
         start_sec: float, end_sec: float,
@@ -2378,6 +2453,26 @@ class MediaProcessPool:
         ]
         result = await self._render_edit([src, patch], options, out_mp4, video=meta, audio=meta["has_audio"])
         return {**result, "start_sec": start_sec, "end_sec": end_sec}
+
+    async def add_material(
+        self, video_path: str | Path, material_path: str | Path, out_mp4: str | Path, *,
+        material_kind: str, material_mode: str, start_sec: float, material_duration: float,
+        material_in_sec: float = 0.0, material_gain_db: float = 0.0, material_sound: bool = False,
+        material_scale: float = 1.0, material_mute_original: bool = False,
+    ) -> dict[str, Any]:
+        """Render a timeline overlay, ripple insertion or audio mix onto a new version."""
+        from transports.task_material import Material
+
+        clip = Material(material_kind, material_mode, start_sec, material_duration, material_in_sec,
+                        material_gain_db, material_sound, material_scale, material_mute_original)
+        source, meta = await self._edit_input(video_path, "video")
+        asset, info = await self._edit_input(material_path, "audio" if material_kind == "audio" else "video")
+        if material_kind == "audio":
+            info["audio_duration_sec"] = await self._playable_audio_duration(asset, info)
+        options, expected, audio, start, length = clip.plan(meta, info)
+        result = await self._render_edit([source, asset], options, out_mp4, video=expected, audio=audio)
+        return {**result, "start_sec": start, "material_duration": length,
+                "material_kind": material_kind, "material_mode": material_mode}
 
     async def mute_video(
         self,
@@ -2723,6 +2818,21 @@ class MediaProcessPool:
             "clips": [str(p) for p in resolved],
         }
 
+    async def _playable_audio_duration(self, path: Path, meta: dict[str, Any]) -> float:
+        """Measure MP3 after removing encoder delay and end padding, as in playback."""
+        if meta.get("audio_codec") != "mp3":
+            return float(meta.get("audio_duration_sec") or meta["duration_sec"])
+        code, _, log = await self._run_cmd([
+            resolve_media_binary("ffmpeg"), "-nostdin", "-nostats", "-v", "info", "-xerror",
+            "-protocol_whitelist", "file", "-i", str(path), "-map", "0:a:0",
+            "-af", "aresample=48000,astats=measure_perchannel=none:measure_overall=Number_of_samples",
+            "-f", "null", "-",
+        ], timeout_sec=120)
+        samples = re.findall(r"Number of samples:\s*(\d+)", log)
+        if code or not samples or not int(samples[-1]):
+            raise NonRetryableTransportError(f"无法读取 {path.name} 的有效录音时长")
+        return int(samples[-1]) / 48000
+
     async def patch_video_audio_segment(
         self,
         video_path: str | Path,
@@ -2733,20 +2843,30 @@ class MediaProcessPool:
         end_sec: float | None = None,
         replace_mode: str = "patch_range",
         patch_volume_db: float = 0.0,
+        voice_in_sec: float = 0.0,
+        voice_out_sec: float | None = None,
+        voice_offset_sec: float = 0.0,
+        voice_speed: float = 1.0,
+        voice_gain_db: float = 0.0,
+        background_path: str | Path | None = None,
+        background_in_sec: float = 0.0,
     ) -> dict[str, Any]:
         """Patch a time range of a video's audio (e.g. re-recording a few lines via Doubao TTS 2.0),
         replace the full audio track, or mix voiceover over original audio."""
-        src = Path(video_path)
-        aud = Path(patch_audio_path)
-        dst = Path(out_mp4)
-        if not src.is_file():
-            raise NonRetryableTransportError(f"Source video not found: {src}")
-        if not aud.is_file():
-            raise NonRetryableTransportError(f"Patch audio not found: {aud}")
-        dst.parent.mkdir(parents=True, exist_ok=True)
-
-        vid_meta = await self.probe(src)
-        aud_meta = await self.probe(aud)
+        values = (start_sec, end_sec if end_sec is not None else 0, patch_volume_db, voice_in_sec,
+                  voice_out_sec if voice_out_sec is not None else 0, voice_offset_sec, voice_speed,
+                  voice_gain_db, background_in_sec)
+        if not all(type(v) in (int, float) and math.isfinite(v) for v in values):
+            raise NonRetryableTransportError("录音覆盖参数必须是有限数值")
+        if not 0.5 <= voice_speed <= 2 or not -18 <= voice_gain_db <= 12:
+            raise NonRetryableTransportError("录音速度须为 0.5 到 2 倍，增益须为 -18 到 +12 dB")
+        if min(voice_in_sec, voice_offset_sec, background_in_sec) < 0:
+            raise NonRetryableTransportError("录音入点、延迟和背景音入点不能为负")
+        if background_in_sec and background_path is None:
+            raise NonRetryableTransportError("请先选择背景音文件")
+        src, vid_meta = await self._edit_input(video_path, "video")
+        aud, aud_meta = await self._edit_input(patch_audio_path, "audio")
+        inputs = [src, aud]
         vid_dur = float(vid_meta.get("video_duration_sec") or vid_meta["duration_sec"])
         patch_dur = float(aud_meta.get("audio_duration_sec") or aud_meta["duration_sec"])
         has_audio = bool(vid_meta.get("has_audio"))
@@ -2755,7 +2875,6 @@ class MediaProcessPool:
         vol_filter = f",volume={patch_volume_db:.1f}dB" if abs(patch_volume_db) > 0.05 else ""
         delay_ms = max(0, round(t0 * 1000))
 
-        ffmpeg = resolve_media_binary("ffmpeg")
         if mode == "replace_full":
             fc = (
                 f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{vol_filter},"
@@ -2778,57 +2897,72 @@ class MediaProcessPool:
                 end_sec is not None and not start_sec < end_sec <= vid_dur + 0.001
             )):
                 raise NonRetryableTransportError("语音覆盖范围超出当前视频，请重新选择入点和出点")
-            t0 = float(start_sec)
-            effective_end = min(vid_dur, end_sec if mode == "patch_range" and end_sec else t0 + patch_dur)
-            a, b, total = (round(t * 48000) for t in (t0, effective_end, vid_dur))
-            if b <= a or not aud_meta["has_audio"]:
+            # A player may report either the MP3 container end or its gapless
+            # decoded end. Accept both and trim to the real decoded samples.
+            playable = await self._playable_audio_duration(aud, aud_meta)
+            if voice_out_sec is not None and voice_out_sec > max(playable, patch_dur) + 0.001:
+                raise NonRetryableTransportError("录音出点超出录音时长")
+            source_end = playable if voice_out_sec is None else min(voice_out_sec, playable)
+            if not voice_in_sec < source_end:
+                raise NonRetryableTransportError("请在录音内选择有效入点和出点")
+            t0 = float(start_sec) if mode == "patch_range" else t0
+            length = (source_end - voice_in_sec) / voice_speed
+            requested_end = end_sec if mode == "patch_range" and end_sec is not None else t0 + voice_offset_sec + length
+            effective_end = min(vid_dur, requested_end)
+            if t0 + voice_offset_sec >= effective_end:
+                raise NonRetryableTransportError("录音插入时间须在视频选区内")
+            a, b, total, insert, clip_in, clip_out = (
+                round(t * 48000) for t in (t0, effective_end, vid_dur, t0 + voice_offset_sec, voice_in_sec, source_end)
+            )
+            span = min(b - insert, round(length * 48000))
+            if span <= 0 or clip_in >= clip_out:
                 raise NonRetryableTransportError("请选择有效录音和非空选区")
-            fade = min(0.01, (b-a)/96000, patch_dur/2)
-            fade_out_st = max(0.0, min((b-a)/48000, patch_dur) - fade)
+            fade = min(0.01, span / 96000)
+            fade_out_st = span / 48000 - fade
             layout = "mono" if vid_meta.get("audio_channels") == 1 else "stereo"
-            bed = (f"[0:a]aformat=sample_rates=48000:channel_layouts={layout},asetpts=PTS-STARTPTS,"
+            audio_fmt = f"aformat=sample_rates=48000:channel_layouts={layout}"
+            # Keep any intentional leading silence on a source with delayed audio.
+            bed = (f"[0:a]aresample=48000:first_pts=0,{audio_fmt},asetpts=PTS-STARTPTS,"
                    if has_audio else "anullsrc=r=48000:cl=stereo,")
+            tempo = f",atempo={voice_speed:.8f}" if voice_speed != 1 else ""
+            gain = f",volume={voice_gain_db:.4f}dB" if voice_gain_db else ""
+            mix = "[patch]"
+            background = ""
+            if background_path is not None:
+                bg, bg_meta = await self._edit_input(background_path, "audio")
+                bg_duration = await self._playable_audio_duration(bg, bg_meta)
+                if background_in_sec + (b - a) / 48000 > bg_duration + 0.001:
+                    raise NonRetryableTransportError("背景音剩余时长不足以覆盖整个选区")
+                inputs.append(bg)
+                bg_in = round(background_in_sec * 48000)
+                background = (
+                    f"[2:a]{audio_fmt},atrim=start_sample={bg_in}:end_sample={bg_in+b-a},"
+                    f"asetpts=PTS-STARTPTS,adelay={a}S:all=1[bg];"
+                )
+                mix += "[bg]amix=inputs=2:duration=longest:normalize=0,"
             fc = (
                 f"{bed}apad=whole_len={total},atrim=end_sample={total},"
                 f"aeval='if(between(n,{a},{b-1}),0,val(ch))':c=same[orig];"
-                f"[1:a]aformat=sample_rates=48000:channel_layouts={layout}{vol_filter},"
-                f"atrim=end_sample={b-a},asetpts=PTS-STARTPTS,"
+                f"[1:a]{audio_fmt},atrim=start_sample={clip_in}:end_sample={clip_out},"
+                f"asetpts=PTS-STARTPTS{tempo}{vol_filter}{gain},atrim=end_sample={span},"
                 f"afade=t=in:d={fade:.6f},afade=t=out:st={fade_out_st:.6f}:d={fade:.6f},"
-                f"adelay={a}S:all=1[patch];"
-                "[orig][patch]amix=inputs=2:duration=first:normalize=0[outa]"
+                f"adelay={insert}S:all=1[patch];{background}"
+                # Protect only the replacement mix. Compensate look-ahead latency
+                # to keep the original audio and the insertion on their exact samples.
+                # FFmpeg 4.4 lacks latency=1. attack=5 ms at 48 kHz buffers 240
+                # samples including the current one, so flush and skip 239 samples.
+                f"{mix}apad=pad_len=239,alimiter=limit=0.74:level=0:attack=5,"
+                "atrim=start_sample=239,asetpts=PTS-STARTPTS[replacement];"
+                "[orig][replacement]amix=inputs=2:duration=first:normalize=0[outa]"
             )
 
-        cmd = [
-            ffmpeg,
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(src),
-            "-i",
-            str(aud),
-            "-filter_complex",
-            fc,
-            "-map",
-            "0:v:0",
-            "-map",
-            "[outa]",
-            "-c:v",
-            "copy",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-movflags",
-            "+faststart",
-            str(dst),
+        options = [
+            "-filter_complex", fc, "-map", "0:V:0", "-map", "[outa]", "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
         ]
-        code, _, stderr = await self._run_cmd(cmd, timeout_sec=180.0)
-        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
-            raise NonRetryableTransportError(f"ffmpeg patch_video_audio_segment failed: {stderr[-300:]}")
-        out_meta = await self.probe(dst)
+        result = await self._render_edit(inputs, options, out_mp4, video=vid_meta)
         return {
-            "output_path": str(dst),
-            "probe": out_meta,
+            **result,
             "replace_mode": mode,
             "start_sec": round(t0, 3),
             "end_sec": round(effective_end, 3),
@@ -4152,10 +4286,27 @@ class MediaPoolProvider(BaseProvider):
             data = await self.pool.extract_audio(file_path, req.payload["output_path"])
         elif op == "replace_audio":
             data = await self.pool.replace_audio(file_path, req.payload.get("audio_path"), req.payload["output_path"])
+        elif op == "reframe":
+            data = await self.pool.reframe(
+                file_path, req.payload["output_path"], frame_scale=req.payload.get("frame_scale", 1.0),
+                frame_x=req.payload.get("frame_x", 0.0), frame_y=req.payload.get("frame_y", 0.0),
+                start_sec=req.payload.get("start_sec", 0.0), end_sec=req.payload.get("end_sec"),
+            )
         elif op == "replace_video_range":
             data = await self.pool.replace_video_range(
                 file_path, req.payload.get("replacement_path"), req.payload["output_path"],
                 start_sec=req.payload.get("start_sec"), end_sec=req.payload.get("end_sec"),
+            )
+        elif op == "add_material":
+            data = await self.pool.add_material(
+                file_path, req.payload.get("material_path"), req.payload["output_path"],
+                material_kind=req.payload.get("material_kind"), material_mode=req.payload.get("material_mode"),
+                start_sec=req.payload.get("start_sec", 0.0), material_duration=req.payload.get("material_duration"),
+                material_in_sec=req.payload.get("material_in_sec", 0.0),
+                material_gain_db=req.payload.get("material_gain_db", 0.0),
+                material_sound=req.payload.get("material_sound", False),
+                material_scale=req.payload.get("material_scale", 1.0),
+                material_mute_original=req.payload.get("material_mute_original", False),
             )
         elif op == "mute_video":
             data = await self.pool.mute_video(
@@ -4193,6 +4344,13 @@ class MediaPoolProvider(BaseProvider):
                 end_sec=req.payload.get("end_sec"),
                 replace_mode=str(req.payload.get("replace_mode") or "patch_range"),
                 patch_volume_db=float(req.payload.get("patch_volume_db", 0.0)),
+                voice_in_sec=req.payload.get("voice_in_sec", 0.0),
+                voice_out_sec=req.payload.get("voice_out_sec"),
+                voice_offset_sec=req.payload.get("voice_offset_sec", 0.0),
+                voice_speed=req.payload.get("voice_speed", 1.0),
+                voice_gain_db=req.payload.get("voice_gain_db", 0.0),
+                background_path=req.payload.get("background_path"),
+                background_in_sec=req.payload.get("background_in_sec", 0.0),
             )
         elif op == "concat_audio_with_pause":
             data = await self.pool.concat_audio_with_pause(
