@@ -1,5 +1,6 @@
 """花花八色翡翠秀。一次生成整片，按选项使用原版配乐或视频模型原声。"""
 
+import random
 import re
 from dataclasses import dataclass
 
@@ -136,12 +137,39 @@ VERSES = {
     "紫罗兰": "紫绡凝露", "天空蓝": "天光入玉", "黄翡": "杏色流金", "帝王绿": "翠映华裳",
 }
 
+
+@dataclass(frozen=True)
+class VerseStyle:
+    family: str
+    label: str
+    size: int
+
+
+# The sizes compensate for each typeface's ink coverage on a 1080-unit short edge.
+# Allocate the full set even for a partial selection so manual reordering keeps the style.
+_VERSE_STYLES = (
+    VerseStyle("Xingkai SC", "清秀行楷", 101),
+    VerseStyle("Kaiti SC", "端正楷书", 88),
+    VerseStyle("LingWai SC", "凌慧细笔", 126),
+    VerseStyle("Weibei SC", "北魏碑体", 96),
+    VerseStyle("Libian SC", "隶变体", 82),
+    VerseStyle("HanziPen SC", "翩翩硬笔", 112),
+    VerseStyle("Baoli SC", "报隶体", 74),
+    VerseStyle("Hannotate SC", "手札体", 105),
+)
+
+
+def verse_styles(seed: int) -> dict[int, VerseStyle]:
+    shuffled = random.Random(seed).sample(_VERSE_STYLES, len(_VERSE_STYLES))
+    return dict(enumerate(shuffled, 1))
+
+
 # Typography follows the editorial sequence. The words and ink follow the selected jade.
 _PAGE_TYPE = (
     ("首字在左，余字在右", "小号贴刊头右侧"),
     ("大字靠侧边竖排", "中号横排在另一侧上缘"),
     ("紧凑横题", "小号白色衬线紧随主字，深底留白"),
-    ("大字横向分列于人物两侧", "横向疏排在右侧大字下方"),
+    ("大字横向分列于人物两侧", "居中置于两侧大字之间，上行小号衬线字「LOOK」，下行较大宋体「肆」"),
     ("横题靠上，留出发冠", "小号错落在题尾"),
     ("大字分列两侧", "居中细排在两侧大字之间"),
     ("放大玉名分列两侧", "大号横排，数字显著放大，落在右侧题下"),
@@ -514,7 +542,7 @@ def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, des
 def runway_prompt(
     order: list[int], *, duration: int = 26, ratio: str = "9:16", resolution: str = "480p",
     styles: tuple[str, ...] = STYLE_KEYWORDS, style_revision: int = 0, native_audio: bool = False,
-    model_titles: bool = False,
+    model_titles: bool = False, verse_seed: int = 0,
 ) -> str:
     if not 1 <= len(order) <= 8 or len(set(order)) != len(order) or any(i not in range(1, 9) for i in order):
         raise ValueError("请从八套造型中选择，不能重复。")
@@ -563,16 +591,18 @@ def runway_prompt(
         parts[0] = parts[0].replace("正常速度走秀，局部节拍慢步，多镜头精准卡点", "每套保留一个姿态，卡点硬切")
         parts[4] = parts[4].split("墨迹、")[0] + "仅中场三格，其余使用单幅画面。"
     if model_titles:
+        typography = verse_styles(verse_seed)
         parts[4] = (
             "【五、原生动态杂志字版】\n文字是画面设计的一部分，直接在视频中呈现。"
             "开场如竖版高定杂志封面，细灰四角框，人物从刊头下方的留白向前走。顶部居中黑色粗宋体「东方霓裳」，"
             "带左右直角引号，刊头左侧朱红方印，"
-            f"左缘墨黑宋体自上而下竖排「{COVER_VERSE}」，底边英文 BEYOND ORDINARY。"
+            f"左缘墨黑字自上而下竖排「{COVER_VERSE}」，底边英文 BEYOND ORDINARY。"
             "左上角用一枚细线金莲花，下方单行小字「拾花集珠宝」，直接印在画面上，无底色、无边框。"
             "开场首帧同时呈现刊头、竖诗和金莲花角标，保持清晰至首套近景再收起。"
             "玉名是画面最大的字，高对比粗宋体，单字宽约画面短边的四分之一，取本套玉色与背景拉开明暗。"
-            "封面和内页的竖排诗句用清秀行楷，笔锋有轻重，字间留白，独立成行，避开玉名，不加粗、不描边。"
-            "编号用高对比 Didot 细衬线，大写 LOOK 拉开字距，两位数字略高，共用基线。字号与位置随每套构图变化。"
+            "竖诗按各套指定字体与字号排印，字号以画面短边1080为基准，字间留白，独立成行，避开玉名，不加粗、不描边。"
+            "编号用高对比 Didot 细衬线，大写 LOOK 拉开字距。第四套上下分行，其余编号与两位数字共用基线。"
+            "字号与位置随每套构图变化。"
             "衣名约为玉名字号的三分之一。近景将横题收至侧边净空，珠宝特写收净文字，避开脸、耳饰和吊坠。"
             "每套第一帧同时出现指定玉名与衣名，到实际换色同帧整组硬切，组内字形稳定，不变字。"
             "只印指定文字，不印时码、字样说明或乘号。三格只留中央金色小圆印，压轴定格只留小品牌角标。"
@@ -585,12 +615,15 @@ def runway_prompt(
         parts.append(_scene(look, index+1, start, INTERLUDE_START if middle else end, quick=quick, design=design))
         if model_titles:
             placement, lettering = _PAGE_TYPE[index]
+            folio = "LOOK 肆" if index == 3 else f"LOOK {index+1:02d}"
+            style = typography[order[index]]
             position = "右下" if index == 0 else "玉名下方"
             parts[-1] += (f"\n本套印字｜玉名「{look.jade}」，{placement}，"
                           f"{position}竖排小字「{look.costume}」。"
-                          f"编号「LOOK {index+1:02d}」{lettering}。玉名只印一组。")
+                          f"编号「{folio}」{lettering}。玉名只印一组。")
             if index:
                 parts[-1] += f"另一侧竖排「{VERSES[look.jade]}」，随本套同帧出现和退场。"
+            parts[-1] += f"竖诗用{style.label}，字号{style.size}。"
         if middle and quick:
             parts.append("11.60—13.10秒｜中场三格，同组的眼部、耳饰与半身独立裁切，不换装。")
             if count == 1:

@@ -194,6 +194,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             await asyncio.to_thread(
                 finish, source, dest, bgm=Path(bgm) if bgm else None, titles=row["titles"], order=state["order"],
                 ratio=row["ratio"], resolution=row["resolution"], duration=row["duration"],
+                verse_seed=state["verse_seed"],
             )
             state["failures"].pop(key, None)
             state.update(status="ready", final_path=str(dest), error="")
@@ -272,6 +273,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             state["titles"] = False
         state.setdefault("pin_green", False)
         state.setdefault("style_revision", 0)
+        if "verse_seed" not in state:
+            state["verse_seed"] = secrets.randbits(32)
         state.setdefault("styles", list(STYLE_KEYWORDS))
         settings = VideoSettings(**{k: state[k] for k in VideoSettings.model_fields if k in state})
         state.update(settings.compatible())
@@ -308,7 +311,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         prompt = runway_prompt(
             state["order"], duration=settings["duration"], ratio=settings["ratio"], resolution=settings["resolution"],
             styles=styles, style_revision=revision, native_audio=state["native_audio"],
-            model_titles=state["model_titles"],
+            model_titles=state["model_titles"], verse_seed=state["verse_seed"],
         )
         prompt = libtv_reference.bind_reference(prompt, selected=gray is not None)
         if state["final_path"] and not Path(state["final_path"]).is_file():
@@ -388,6 +391,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if pin:
             order.append(8)
         if order != state["order"]:
+            if req.shuffle:
+                state["verse_seed"] = secrets.randbits(32)
             state.update(order=order, status="idle", error="", final_path="")
         state["pin_green"] = pin
         _save(manifest, state)
@@ -401,7 +406,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if state["styles"] == [ORIGINAL_STYLE] and req.styles in (None, [ORIGINAL_STYLE]):
             return snapshot(response)
         state.update(styles=req.styles or state["styles"], style_revision=req.style_revision + 1,
-                     status="idle", error="", final_path="")
+                     verse_seed=secrets.randbits(32), status="idle", error="", final_path="")
         _save(manifest, state)
         return snapshot(response)
 
@@ -453,7 +458,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                 )
                 await asyncio.to_thread(
                     finish, source, dest, bgm=None if req.native_audio else Path(data["music_path"]),
-                    titles=req.titles, order=req.order, **params,
+                    titles=req.titles, order=req.order, verse_seed=state["verse_seed"], **params,
                 )
                 failures.pop(key, None)
                 state.update(status="ready", final_path=str(dest))

@@ -70,6 +70,24 @@ async def test_shuffle_preserves_selection_and_saves_preview(studio, tmp_path):
     assert shuffled["order"] != order
 
 
+async def test_verse_assignment_survives_drag_and_reopens_but_changes_on_shuffle(studio, tmp_path, monkeypatch):
+    seeds = iter([1, 2])
+    monkeypatch.setattr(api.secrets, "randbits", lambda _: next(seeds))
+
+    def styles(snapshot):
+        return dict(re.findall(r"玉名「([^」]+)」[^\n]*?竖诗用([^。]+)。", snapshot["prompt"]))
+
+    initial = (await studio.get(URL)).json()
+    assert len(set(styles(initial).values())) == 8
+    order = initial["order"][::-1]
+    moved = (await studio.post(URL + "/order", json={"order": order, "shuffle": False})).json()
+    assert styles(moved) == styles(initial)
+    async with client(tmp_path) as reopened:
+        assert styles((await reopened.get(URL)).json()) == styles(initial)
+    shuffled = (await studio.post(URL + "/order", json={"order": order, "shuffle": True})).json()
+    assert styles(shuffled) != styles(initial)
+
+
 async def test_preflight_rejects_stale_approval_and_wrong_identity(studio, monkeypatch):
     submit = AsyncMock()
     monkeypatch.setattr(api, "generate", submit)
@@ -238,7 +256,8 @@ async def test_flash_automatic_video_preview_upload_cache_and_removal(studio, mo
         sent.append(kwargs)
         return kwargs["work_dir"] / "clip.mp4"
 
-    def render(source, dest, *, order, titles, bgm, **params):
+    def render(source, dest, *, order, titles, bgm, verse_seed, **params):
+        assert type(verse_seed) is int and "verse_seed" not in sent[-1]
         assert params == {k: sent[-1][k] for k in ("duration", "ratio", "resolution")}
         dest.write_bytes(b"ok")
         return dest

@@ -55,7 +55,7 @@ def _dimensions(ratio: str, resolution: str, source: dict) -> tuple[int, int]:
 
 def _titles(
     order: list[int], duration: int = 26, width: int = 1080, height: int = 1920, *,
-    cues: list[runway_timing.Cue] | None = None, layout: runway_timing.Layout | None = None,
+    verse_seed: int = 0, cues: list[runway_timing.Cue] | None = None, layout: runway_timing.Layout | None = None,
 ) -> str:
     cues = cues or runway_timing.planned(order, duration)
     # Place each element relative to its own edge. Keep square pixels and unscaled lettering.
@@ -103,28 +103,35 @@ def _titles(
             edge = r"\bord2.2\3c&HFAFFFF&\3a&H66&" if colour == "004D4A" else ""
             place(role, a, b, x, y + i * (size + gap), size, colour, char, rf"\b{weight}{edge}")
 
-    def verse_column(text: str, a: float, b: float, x: int, y: int, size: int, ink: str) -> None:
-        # Keep the hand-written margin separate from the heavy display type.
-        family = {"darwin": "Xingkai SC", "win32": "KaiTi"}.get(sys.platform, "AR PL UKai CN")
-        spacing = round(size * 1.22)
+    typography = timeline.verse_styles(verse_seed)
+
+    def verse_column(text: str, a: float, b: float, x: int, y: int, look_id: int, ink: str) -> None:
+        style = typography[look_id]
+        size = style.size
+        margin = size // 2 + 14
+        x = max(margin, min(w - margin, x))
+        spacing = min(round(size * 1.12), (h - y - margin - 70) // (len(text) - 1))
         for i, char in enumerate(text):
-            place("verse", a, b, x, y + i * spacing, size, ink, char, rf"\fn{family}\b400")
+            place("verse", a, b, x, y + i * spacing, size, ink, char, rf"\fn{style.family}\b400")
 
     def rule(a: float, b: float, x: int, y: int, length: int, colour: str) -> None:
         place("rule", a, b, x, y, 1, colour, f"m 0 0 l {length} 0 {length} 3 0 3", r"\an7\p1")
 
     def folio(number: int, a: float, b: float, x: int, y: int, ink: str,
               *, align: int = 5) -> None:
-        # One line keeps the cap height and the larger lining figures on a common
-        # baseline, including when CoreText substitutes the alternate serif face.
         family = {"darwin": "Didot", "win32": "Bodoni MT"}.get(sys.platform, "Liberation Serif")
         letters, digits, tracking = (
-            (49, 62, 2), (72, 91, 4), (46, 58, 2), (56, 75, 8),
+            (49, 62, 2), (72, 91, 4), (46, 58, 2), (52, 88, 2),
             (43, 61, 2), (52, 72, 4), (76, 123, 3), (47, 66, 4),
         )[number-1]
         if number == 8:
             b = min(b, a + 1.2 * scale)
         edge = r"\bord1.6\3c&H251A11&\3a&H64&" if ink == "F9FCFF" else ""
+        if number == 4:
+            # Keep both lines in one event and switch to a CJK face for 肆.
+            place("issue", a, b, x, y, letters, ink, rf"LOOK\N{{\fn{font}\fsp0\fs{digits}}}肆",
+                  rf"\an8\fn{family}\fsp{tracking}{edge}")
+            return
         place("issue", a, b, x, y, letters, ink, rf"LOOK{{\fsp0\fs{digits}}} {number:02d}",
               rf"\an{align}\fn{family}\fsp{tracking}{edge}")
 
@@ -148,12 +155,12 @@ def _titles(
         paper = ivory if order[0] in (2, 4, 5, 8) else black
         corners(jade_end)
         place("masthead", 0, jade_end, cx-24, 129, 115, paper, "「东方霓裳」", r"\b900\fsp-3")
-        verse_column(timeline.COVER_VERSE, 0, jade_end, 91, 393, 88, paper)
+        verse_column(timeline.COVER_VERSE, 0, jade_end, 91, 393, order[0], paper)
         if round(jade_end * _FPS) < round(cover_end * _FPS):
             brand(jade_end, cover_end, order[0])
             place("masthead", jade_end, cover_end, cx, 85, 95, ivory, "「东方霓裳」",
                   r"\b900\bord2.5\3c&H131313&\3a&H40&")
-            verse_column(timeline.COVER_VERSE, jade_end, cover_end, 62, 260, 64, ivory)
+            verse_column(timeline.COVER_VERSE, jade_end, cover_end, 62, 260, order[0], ivory)
         place("stamp", 0, jade_end, cx-427, 76, 1, seal,
               "m 0 3 l 3 0 105 0 108 3 108 105 105 108 3 108 0 105", r"\an7\p1")
         for dx, word in ((-351, "东方"), (-396, "霓裳")):
@@ -212,7 +219,8 @@ def _titles(
         # Mirror the print columns when the model enters from the left.
         mirror = look_id == 2 and (busy or min(left, right) < 65)
         side = 136 if busy else 170
-        if look_id == 8 and busy and left+right < 150:
+        wide_crown = look_id == 8 and busy and left+right < 150
+        if wide_crown:
             size, side = 146, 91
         x = w-side if mirror else side
         top = 197 if portrait else 183
@@ -227,18 +235,18 @@ def _titles(
             column("jade", jade[1:], start, end, w-201, top, size, ink, gap=-4)
             baseline = top + size * (len(jade)-1) - size // 2
             column("dress", costume, start, end, 128, top+size//2+64, 86, ink)
-            if number == 6:
-                folio(number, start, end, cx, 84, ink)
+            if number in (4, 6):
+                folio(number, start, end, cx, 24 if number == 4 else 84, ink)
             else:
                 folio(number, start, end, w-62, baseline+61, ink, align=6)
-            verse_column(verse, start, end, w-108, baseline+177, 83, ink)
+            verse_column(verse, start, end, w-108, baseline+177, look_id, ink)
         elif not busy and not mirror and portrait and number in (3, 5):
             size = 135 if len(jade) == 3 else 150
             heading = "F9FCFF" if number == 3 and right < 150 else ink
             place("jade", start, end, cx, 108, size, heading, jade, r"\b900")
             folio(number, start, end, cx+size*len(jade)//2+14, 145, heading, align=4)
             column("dress", costume, start, end, 108, 249, 74, ink)
-            verse_column(verse, start, end, w-111, 343, 84, ink)
+            verse_column(verse, start, end, w-111, 343, look_id, ink)
         else:
             if look_id == 4 and busy and portrait:
                 top = h-705
@@ -251,7 +259,7 @@ def _titles(
             elif number == 7:
                 folio(number, start, end, 58 if mirror else w-58, top-35, ink, align=4 if mirror else 6)
             elif number == 4:
-                folio(number, start, end, 53 if mirror else w-53, 163, ink, align=4 if mirror else 6)
+                folio(number, start, end, side if mirror else w-side, 36, ink)
             else:
                 folio(number, start, end, side if mirror else w-side, 93, ink)
             column("jade", jade, start, end, x, top, size, ink, gap=-3)
@@ -259,7 +267,10 @@ def _titles(
             verse_top = min(top+146, h-390)
             if mirror and portrait:
                 verse_top = h-652
-            verse_column(verse, start, end, side if mirror else w-side, verse_top, 86, ink)
+            if portrait and number == 8 and wide_crown:
+                # Use the upper-right margin above the projecting wings of the crown.
+                verse_top = 84
+            verse_column(verse, start, end, side if mirror else w-side, verse_top, look_id, ink)
         if look_id in (5, 6, 7, 8):
             place("footer", start, end, cx, h-38, 29, ivory, "BEYOND THE ORDINARY", r"\fnTimes New Roman\fsp3")
     brand(timeline.ENDING_START * scale, duration, order[-1])
@@ -355,7 +366,7 @@ async def _check(staged: Path, duration: int, width: int, height: int) -> Path:
 
 def finish(
     source: Path, output: Path, *, bgm: Path | None, titles: bool, order: list[int],
-    duration: int = 26, ratio: str = "9:16", resolution: str = "480p",
+    duration: int = 26, ratio: str = "9:16", resolution: str = "480p", verse_seed: int = 0,
 ) -> Path:
     """Finish one take in a worker thread. With no BGM, only its first audio stream is used."""
     if not order or any(type(i) is not int or not 1 <= i <= 8 for i in order) or len(set(order)) != len(order):
@@ -396,7 +407,7 @@ def finish(
         )
         if titles:
             cues, layout = runway_timing.analyse(source, order, duration, width > height)
-            script = _titles(order, duration, width, height, cues=cues, layout=layout)
+            script = _titles(order, duration, width, height, cues=cues, layout=layout, verse_seed=verse_seed)
             (workdir / "runway.ass").write_text(script, encoding="utf-8")
             video += ",ass=runway.ass"
         _run("ffmpeg", [

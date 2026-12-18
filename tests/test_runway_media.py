@@ -7,7 +7,7 @@ import pytest
 
 from transports.media_pool import MediaProcessPool, resolve_media_binary
 from workflows.runway_media import _dimensions, _titles, finish
-from workflows.runway_template import COVER_VERSE, LOOKS, VERSES, beat_frames, runway_prompt
+from workflows.runway_template import COVER_VERSE, LOOKS, VERSES, beat_frames, runway_prompt, verse_styles
 from workflows.runway_timing import _align, _scores, planned
 
 
@@ -84,7 +84,9 @@ def test_type_follows_selection_and_beat_windows(order):
                 assert words == labels[look-1]
             for role, text in active:
                 if role == "issue":
-                    assert re.sub(r"\{[^}]*}", "", text) == f"LOOK {order.index(look)+1:02d}"
+                    number = order.index(look) + 1
+                    expected = r"LOOK\N肆" if number == 4 else f"LOOK {number:02d}"
+                    assert re.sub(r"\{[^}]*}", "", text) == expected
 
 
 @pytest.mark.parametrize(("width", "height"), [(480, 854), (854, 480), (1080, 1080)])
@@ -97,7 +99,10 @@ def test_editorial_folios_change_scale_and_layout_by_slot(width, height):
     figures = []
     for i, (a, b, t) in enumerate(folios):
         assert round(a * 24) == beat_frames(8)[i]
-        assert re.sub(r"\{[^}]*}", "", t) == f"LOOK {i+1:02d}"
+        expected = r"LOOK\N肆" if i == 3 else f"LOOK {i+1:02d}"
+        assert re.sub(r"\{[^}]*}", "", t) == expected
+        if i == 3:
+            assert r"\an8" in t and t.count(r"\fn") == 2
         assert re.search(r"\\fn(Didot|Bodoni MT|Liberation Serif)\\fsp[1-9]", t)
         caps, number = map(int, re.findall(r"\\fs(\d+)", t))
         assert number > caps
@@ -108,6 +113,30 @@ def test_editorial_folios_change_scale_and_layout_by_slot(width, height):
     assert 1 < folios[-1][1] - folios[-1][0] < 1.4
     assert sum(role == "corner" for role, *_ in events) == 4
     assert all(b <= 1.8 for role, _, b, _ in events if role == "corner")
+
+
+@pytest.mark.parametrize(("width", "height"), [(480, 854), (854, 480), (1080, 1080)])
+def test_verse_faces_and_sizes_follow_jade_without_replacement(width, height):
+    order = [4, 3, 1, 5, 2, 6, 7, 8]
+    for seed in range(16):
+        styles = verse_styles(seed)
+        assert len({s.family for s in styles.values()}) == len({s.size for s in styles.values()}) == 8
+        order = order[1:] + order[:1]
+        seen = set()
+        for role, a, _, text in _events(order, width=width, height=height, verse_seed=seed):
+            if role != "verse":
+                continue
+            look = next(i for i, start, end in planned(order, 26) if start <= round(a*24) < end)
+            seen.add(look)
+            style = styles[look]
+            assert rf"\fn{style.family}\b400" in text and rf"\fs{style.size}" in text
+            x, y = map(int, re.search(r"\\pos\((\d+),(\d+)\)", text).groups())
+            margin = style.size / 2
+            assert margin < x < width * 1080 / min(width, height) - margin
+            assert margin < y < height * 1080 / min(width, height) - margin
+        assert seen == set(order)
+    assert verse_styles(1) != verse_styles(2)
+    assert runway_prompt(order, verse_seed=1) == runway_prompt(order, verse_seed=2)
 
 
 def test_original_cover_interlude_and_clean_plates():
@@ -300,7 +329,10 @@ def test_every_inside_page_has_matching_verse_in_both_modes(first):
     events = list(_events(order))
     for i, (look_id, group) in enumerate(zip(order, groups, strict=True)):
         expected = VERSES[LOOKS[look_id-1].jade] if i else COVER_VERSE
-        assert f"编号「LOOK {i+1:02d}」" in group
+        folio = "LOOK 肆" if i == 3 else f"LOOK {i+1:02d}"
+        assert f"编号「{folio}」" in group
+        style = verse_styles(0)[look_id]
+        assert f"竖诗用{style.label}，字号{style.size}。" in group
         if i:
             assert f"另一侧竖排「{expected}」" in group
         t = beat_frames(8)[i] / 24
