@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server import libtv_pricing as p
+from server.libtv_pricing import _account_info as cli_account_info
 from server.studio_api import build_studio_router
 from server.studio_settings import default_studio_settings, load_studio_settings, save_studio_settings
 
@@ -67,7 +68,7 @@ def test_flash_480p_canvas_discounts_and_actual_reference_debit(monkeypatch):
                "discounts": regular, "reference_offers": mixed}
     cfg = default_studio_settings()
     assert p.video_estimate(model, "480p", 5, 1, cfg, pricing)["credits_used"] == 39
-    for length, gross, net in ((5, 91, 24), (10, 156, 41)):
+    for length, gross, net in ((5, 91, 24), (10, 156, 41), (26, 364, 95)):
         quote = p.video_estimate(model, "480p", length, 1, cfg, pricing, reference_seconds=2)
         assert quote["credits_used"] == gross and quote["credits_conditional"] == net
 
@@ -234,6 +235,31 @@ def _input_schema(video, count=5):
 ])
 def test_reference_length_uses_only_video_input_limits(video, count, expected):
     assert p.reference_length(_input_schema(video, count)) == expected
+
+
+@pytest.mark.asyncio
+async def test_cold_flash_quote_allows_slow_member_and_schema_queries(monkeypatch):
+    key = p.LIBTV_MODELS["seedance_2_5_flash"]["key"]
+    feed = catalog(row("SD 2.5 Flash 有参", 2.6, DATES + "新老会员携带参考视频"))
+
+    async def slow_cli(args, *, cwd, timeout_sec):
+        # Simulate an eight-second response without waiting or contacting LibTV.
+        if timeout_sec < 8:
+            raise TimeoutError()
+        if args == ["account", "info"]:
+            return account()
+        assert args == ["model", key]
+        return {"modelKey": key, "schema": _input_schema({"duration": {"min": 2}})}
+
+    monkeypatch.setattr(p.time, "time", lambda: NOW)
+    monkeypatch.setattr(p, "run_libtv_cli", slow_cli)
+    monkeypatch.setattr(p, "_account_info", cli_account_info)
+    monkeypatch.setattr(p, "_fetch_catalog", AsyncMock(return_value=feed))
+    pricing = await p.get_libtv_pricing(refresh=True)
+    assert pricing["status"] == "synced"
+    quote = p.video_estimate("seedance_2_5_flash", "480p", 26, 1, default_studio_settings(),
+                             pricing, reference_seconds=2)
+    assert quote["credits_conditional"] == 95
 
 
 @pytest.mark.asyncio

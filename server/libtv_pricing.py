@@ -21,6 +21,10 @@ from plugins.custom.libtv_cli import LIBTV_MODELS, LIBTV_VIDEO_REFERENCE_MODELS,
 _BENEFITS = "https://api2.liblib.art/api/www/landing-activities/list"
 _CST = timezone(timedelta(hours=8))
 _TTL = 300
+# A cold quote checks membership, the benefits table, then model schemas in parallel.
+# Each CLI call can take 7–8 seconds. Keep the total below the Studio client's 35s.
+_CLI_TIMEOUT = 12
+_QUOTE_TIMEOUT = 30
 # Exact video stream durations of the supplied 24 fps short and extended gray clips.
 _CLIP_LENGTHS = {2: 2.0, 4: round(97 / 24, 6)}
 # LibTV canvas quotes checked 2026-12-15, 480P: 65/5 and 91/(5+2).
@@ -185,7 +189,7 @@ def match_benefits(catalog: list[dict], member: str, now: int) -> tuple[dict, in
 
 async def _account_info() -> dict:
     # Only use the CLI. No session material or account identifiers go to the public catalog.
-    return await run_libtv_cli(["account", "info"], cwd=Path(__file__).resolve().parents[1], timeout_sec=5)
+    return await run_libtv_cli(["account", "info"], cwd=Path(__file__).resolve().parents[1], timeout_sec=_CLI_TIMEOUT)
 
 
 async def _fetch_catalog(kind: int) -> list[dict]:
@@ -229,7 +233,7 @@ async def _input_length(model: str, refresh: bool) -> int | None:
     key = LIBTV_MODELS[model]["key"]
     _durations.pop(model, None)
     try:
-        result = await run_libtv_cli(["model", key], cwd=Path(__file__).resolve().parents[1], timeout_sec=5)
+        result = await run_libtv_cli(["model", key], cwd=Path(__file__).resolve().parents[1], timeout_sec=_CLI_TIMEOUT)
         if result["modelKey"] != key:
             return None
         length = reference_length(result["schema"])
@@ -301,7 +305,7 @@ def _empty(status: str, message: str) -> dict[str, Any]:
 
 async def get_libtv_pricing(*, refresh: bool = False) -> dict[str, Any]:
     try:
-        async with asyncio.timeout(16):
+        async with asyncio.timeout(_QUOTE_TIMEOUT):
             return await _read_pricing(refresh)
     except Exception:
         # Sync is optional. Never fail or retry a video because the price service is offline.

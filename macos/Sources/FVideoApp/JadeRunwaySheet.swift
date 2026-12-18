@@ -207,7 +207,12 @@ struct JadeRunwaySheet: View {
                 Button("输出目录") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
                     .help(path)
             }
-            Button { refreshID += 1 } label: { Label("刷新", systemImage: "arrow.clockwise") }
+            Button {
+                refreshID += 1
+                if project?.spec?.platform == "libtv" && !vm.refreshingLibTVPricing {
+                    vm.refreshLibTVPricing(force: true)
+                }
+            } label: { Label("刷新", systemImage: "arrow.clockwise") }
             Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
         }
         .disabled(!activity.isEmpty)
@@ -702,9 +707,12 @@ struct JadeRunwaySheet: View {
                offer.referenceSeconds == 2 {
                 let base = amount(VideoDiscount(offer: offer, beforeDiscount: true), 2)
                 let discounted = amount(VideoDiscount(offer: offer), 2)
-                return "含参考预计 \(base) · 符合优惠时 \(discounted)"
+                return "符合优惠时 \(discounted) · 原价 \(base)（含 2 秒参考）"
             }
-            return "含 2 秒参考预计 " + amount(.base, 2)
+            if vm.libtvPricing == nil || vm.libtvPricing?.status == "unavailable" {
+                return "优惠未同步 · 含 2 秒参考本地估算 " + amount(.base, 2)
+            }
+            return "含 2 秒参考本地估算 " + amount(.base, 2)
         }
         return "本地预估 " + amount(vm.modelDiscount(modelId: spec.id, resolution: project.resolution))
     }

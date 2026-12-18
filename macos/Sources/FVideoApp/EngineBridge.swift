@@ -3676,7 +3676,7 @@ final class AppViewModel: ObservableObject {
             let raw = try await apiRequest(
                 method: "GET", path: "/api/v1/studio/libtv/pricing",
                 query: force ? [URLQueryItem(name: "refresh", value: "true")] : [],
-                timeout: 20
+                timeout: 35
             )
             let data = try JSONSerialization.data(withJSONObject: raw)
             updated = try JSONDecoder().decode(LibTVPricing.self, from: data)
