@@ -1969,9 +1969,10 @@ private struct VideoPostEditSheet: View {
     @ObservedObject var vm: AppViewModel
     let jobId: String
 
-    @State private var materialPreview: URL?
+    @StateObject private var materialPlayback = MaterialPlayback()
+    @State private var materialPlan = MaterialPreview.empty
     @State private var discardLayers = false
-    @State private var pendingLayers = false
+    private var pendingLayers: Bool { materialPlan.changed }
     @State private var confirmSave = false
     // Only EditFilmstrip observes playback ticks. Rebuilding the whole sheet
     // for every frame would synchronously reopen the media asset while scrubbing.
@@ -2101,15 +2102,15 @@ private struct VideoPostEditSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)
-                .disabled(!hasVideo || vm.isPostEditing || (placement.changed && selectedOnly && !hasRange))
-                .alert(pendingLayers ? "应用全部素材并另存成片？" : placement.changed ? "应用构图并另存成片？" : "另存当前成片？", isPresented: $confirmSave) {
+                .disabled(!hasVideo || vm.isPostEditing || materialPlayback.rendering || (placement.changed && selectedOnly && !hasRange))
+                .alert(pendingLayers ? "保存当前剪辑？" : placement.changed ? "应用构图并另存成片？" : "另存当前成片？", isPresented: $confirmSave) {
                     Button("取消", role: .cancel) {}
                     Button("保存成片") {
                         if pendingLayers { composeMaterials(save: true) }
                         else if placement.changed { applyFraming(save: true) } else { vm.saveEditedMovie(jobId: jobId) }
                     }
                 } message: {
-                    Text(pendingLayers ? "将时间轴上的素材合成到任务并保存，原片可以恢复。" : vm.postVoiceClip != nil ? "补录尚未应用，保存时不会包含这段录音。要使用补录，请取消并先在语音页应用覆盖。" : placement.changed
+                    Text(pendingLayers ? "按当前时间轴和视频静音设置另存成片，原片可以恢复。" : vm.postVoiceClip != nil ? "补录尚未应用，保存时不会包含这段录音。要使用补录，请取消并先在语音页应用覆盖。" : placement.changed
                         ? "将当前构图应用到任务，再另存视频。预览字幕和大屏查看倍率不会写入文件。"
                         : "仅导出已经应用的修改。选区、未执行的替换和仅在预览中显示的字幕不会写入文件。")
                 }
@@ -2120,7 +2121,7 @@ private struct VideoPostEditSheet: View {
                     else { vm.closePostEditSheet() }
                 }
                 .keyboardShortcut(.cancelAction)
-                .alert("放弃时间轴上未应用的素材？", isPresented: $discardLayers) {
+                .alert("放弃未保存的时间轴修改？", isPresented: $discardLayers) {
                     Button("继续剪辑", role: .cancel) {}
                     Button("放弃并关闭", role: .destructive) { vm.closePostEditSheet() }
                 }
@@ -2167,12 +2168,21 @@ private struct VideoPostEditSheet: View {
                                           subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead,
                                           placement: $placement, inspection: $inspection, inspecting: enlarged,
                                           pictureAspect: aspect, frameRange: frameRange,
-                                          frameEnabled: !selectedOnly || hasRange)
+                                          frameEnabled: !selectedOnly || hasRange,
+                                          materialPlan: materialPlan, materialPlayback: materialPlayback)
                             .onAppear { aspect = videoNaturalAspectRatio(for: vidURL) }
                             .id(vidURL.path)
                             .disabled(vm.isPostEditing)
 
                         HStack(spacing: 6) {
+                            if materialPlayback.rendering {
+                                ProgressView().controlSize(.small)
+                                Text("正在更新预览…").font(.caption)
+                            } else if !materialPlayback.error.isEmpty {
+                                Text(materialPlayback.error).foregroundStyle(.red).font(.caption).lineLimit(2)
+                            } else if pendingLayers {
+                                Text(materialPlan.muted ? "视频已静音" : "时间轴预览").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text(vidURL.lastPathComponent)
                                 .font(.caption2.monospaced())
                                 .foregroundColor(.secondary)
@@ -2255,7 +2265,7 @@ private struct VideoPostEditSheet: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 switch vm.postActiveTab {
                                 case 3: TaskMaterialsPanel(vm: vm, playhead: playhead,
-                                    apply: { composeMaterials() }, preview: { composeMaterials(preview: true) })
+                                    apply: { composeMaterials() }, rendering: materialPlayback.rendering)
                                 case 1: subtitlesPanel
                                 case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId, playhead: playhead)
                                 default: trimAndMutePanel
@@ -2284,21 +2294,9 @@ private struct VideoPostEditSheet: View {
         }
         .padding(14)
         .frame(width: sheetWidth, height: sheetHeight)
-        .onReceive(vm.materials.$clips) { pendingLayers = !$0.isEmpty }
+        .onReceive(vm.materials.$clips.combineLatest(vm.materials.$muteOriginal)
+            .map { MaterialPreview(clips: $0, muted: $1) }.removeDuplicates()) { materialPlan = $0 }
         .interactiveDismissDisabled(vm.isPostEditing || placement.changed || pendingLayers)
-        .sheet(isPresented: Binding(get: { materialPreview != nil }, set: { if !$0 { clearMaterialPreview() } })) {
-            if let file = materialPreview {
-                VStack {
-                    HStack {
-                        Text("合成预览").font(.headline)
-                        Spacer()
-                        Button("返回剪辑") { clearMaterialPreview() }.keyboardShortcut(.cancelAction)
-                    }
-                    NativeVideoPlayer(url: file, playToken: 1, stageWidth: min(680, sheetWidth - 90),
-                                      stageHeight: min(580, sheetHeight - 140))
-                }.padding()
-            }
-        }
     }
 
     private var sheetWidth: CGFloat {
@@ -2311,38 +2309,14 @@ private struct VideoPostEditSheet: View {
 
     private var cutList: String { vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func clearMaterialPreview() {
-        if let url = materialPreview, url.deletingLastPathComponent().lastPathComponent == ".material_previews" {
-            try? FileManager.default.removeItem(at: url)
-        }
-        materialPreview = nil
-    }
-
-    private func composeMaterials(preview: Bool = false, save: Bool = false) {
-        guard !vm.isPostEditing, let batch = vm.postEditBatch, let path = job?.outputPath,
-              !vm.materials.clips.isEmpty else { return }
-        let params: [String: Any] = ["materials": vm.materials.clips.map(\.params),
-                                     "mute_original": vm.materials.muteOriginal, "preview_only": preview]
+    private func composeMaterials(save: Bool = false) {
+        guard !vm.isPostEditing, !materialPlayback.rendering, pendingLayers else { return }
+        let params = materialPlan.params
         PreviewPlayback.stop()
         Task {
-            if !preview {
-                if await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params), save {
-                    vm.saveEditedMovie(jobId: jobId)
-                }
-                return
+            if await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params), save {
+                vm.saveEditedMovie(jobId: jobId)
             }
-            vm.isPostEditing = true
-            vm.postEditError = ""
-            defer { vm.isPostEditing = false }
-            do {
-                var body = params
-                body["operation"] = "compose_materials"
-                body["expected_output_path"] = path
-                let obj = try await vm.apiRequest(method: "POST",
-                    path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/post-edit", body: body, timeout: 900)
-                guard let name = obj["preview_path"] as? String else { throw URLError(.cannotParseResponse) }
-                materialPreview = URL(fileURLWithPath: name)
-            } catch { vm.postEditError = error.localizedDescription }
         }
     }
 
@@ -2386,7 +2360,7 @@ private struct VideoPostEditSheet: View {
                     Spacer()
                 }
                 .disabled(!hasRange)
-                Text("删除会移除选区画面和声音。要保留原声并叠加其他画面，请用「导入素材」。")
+                Text("删除会移除选区画面和声音。要保留视频声音并叠加其他画面，请用「导入素材」。")
                     .font(.caption).foregroundStyle(.secondary)
                 Divider()
                 HStack {
@@ -2427,9 +2401,6 @@ private struct VideoPostEditSheet: View {
                     Button { render("extract_audio") } label: {
                         Label("提取音频 WAV", systemImage: "arrow.down.doc")
                     }
-                    Button { render("mute", ["keep_silent_track": true]) } label: {
-                        Label("整片静音", systemImage: "speaker.slash")
-                    }
                     Spacer()
                     if let path = vm.postEditAudioPath {
                         Button(vm.seedVoicePlayingPath == path ? "停止" : "试听") {
@@ -2439,7 +2410,7 @@ private struct VideoPostEditSheet: View {
                         Button("显示音频文件") { vm.revealInFinder(path: path) }
                     }
                 }
-                Text("到「素材」添加音频，可保留或关闭原声、调整音量和起点。").font(.caption).foregroundStyle(.secondary)
+                Text("在「素材」中给视频静音或添加音轨，在「语音覆盖」中分离人声。").font(.caption).foregroundStyle(.secondary)
             }
             .padding(8)
         }
@@ -2940,6 +2911,8 @@ private struct NativeVideoPlayer: View {
     var pictureAspect: CGFloat = 1
     var frameRange: Range<Double>?
     var frameEnabled = true
+    var materialPlan = MaterialPreview.empty
+    var materialPlayback: MaterialPlayback?
 
     @State private var player: AVPlayer = AVPlayer()
     @State private var loadedURL: URL? = nil
@@ -2964,7 +2937,7 @@ private struct NativeVideoPlayer: View {
             player.replaceCurrentItem(with: nil)
 
             let fresh = AVPlayer(url: newURL)
-            fresh.isMuted = isMuted
+            fresh.isMuted = isMuted || materialPlan.muted
             player = fresh
             loadedURL = newURL
             isPlaying = false
@@ -2975,13 +2948,18 @@ private struct NativeVideoPlayer: View {
             playhead?.position = 0
             playhead?.source = newURL
 
+            if let editor {
+                materialPlayback?.update(materialPlan, player: fresh, source: newURL, vm: editor)
+            }
             let interval = CMTime(seconds: editor == nil ? 0.1 : 1.0 / 30.0, preferredTimescale: 600)
             timeObserver = fresh.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
                 if !isScrubbing {
                     let s = CMTimeGetSeconds(time)
-                    if s.isFinite && s >= 0 { currentSec = s }
+                    if s.isFinite && s >= 0 {
+                        MainActor.assumeIsolated { currentSec = materialPlayback?.map.original(s) ?? s }
+                    }
                 }
-                if let dur = fresh.currentItem?.duration {
+                if editor == nil, let dur = fresh.currentItem?.duration {
                     let d = CMTimeGetSeconds(dur)
                     if d.isFinite && d > 0 { durationSec = d }
                 }
@@ -3005,12 +2983,14 @@ private struct NativeVideoPlayer: View {
     }
 
     private func pause() {
+        materialPlayback?.cancelResume()
         player.pause()
         isPlaying = false
     }
 
     private func resume() {
-        guard !isPausedExternally else { return }
+        guard !isPausedExternally, materialPlayback?.error.isEmpty != false,
+              materialPlayback?.deferPlayIfRendering() != true else { return }
         PreviewPlayback.play(player) { [playing = $isPlaying] in
             playing.wrappedValue = false
         }
@@ -3031,7 +3011,7 @@ private struct NativeVideoPlayer: View {
     private func seek(to sec: Double) {
         let clamped = max(0, min(durationSec > 0 ? durationSec : sec, sec))
         currentSec = clamped
-        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+        let cm = CMTime(seconds: materialPlayback?.map.playback(clamped) ?? clamped, preferredTimescale: 600)
         player.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -3152,20 +3132,26 @@ private struct NativeVideoPlayer: View {
                         Text("\(formatClock(currentSec)) / \(formatClock(durationSec))")
                             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                             .foregroundColor(.secondary)
+                    } else if let editor, editor.postActiveTab == 0 {
+                        VideoMuteButton(library: editor.materials) { editor.postActiveTab = 3 }
+                            .controlSize(.small)
+                            .disabled(placement?.wrappedValue.changed == true)
                     } else {
                         Text(isPlaying ? "播放中" : "已暂停").font(.caption).foregroundStyle(.secondary)
                     }
 
-                    Button(action: {
-                        isMuted.toggle()
-                        player.isMuted = isMuted
-                    }) {
-                        Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(isMuted ? .orange : .secondary)
+                    if editor == nil {
+                        Button {
+                            isMuted.toggle()
+                            player.isMuted = isMuted
+                        } label: {
+                            Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(isMuted ? .orange : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(isMuted ? "取消静音" : "静音")
                     }
-                    .buttonStyle(.plain)
-                    .help(isMuted ? "取消静音" : "静音")
 
                     if let onRequestZoom {
                         Button(action: {
@@ -3186,6 +3172,11 @@ private struct NativeVideoPlayer: View {
             .frame(width: stageWidth)
         }
         .onAppear { load(url: url) }
+        .onChange(of: materialPlan) { plan in
+            if let editor, loadedURL == url {
+                materialPlayback?.update(plan, player: player, source: url, vm: editor)
+            }
+        }
         .onChange(of: durationSec) { value in playhead?.duration = value }
         .onChange(of: currentSec) { value in playhead?.position = value }
         .onReceive(playhead?.seek.eraseToAnyPublisher() ?? Empty<Double, Never>().eraseToAnyPublisher()) { value in
@@ -3196,13 +3187,11 @@ private struct NativeVideoPlayer: View {
             load(url: url)
         }
         .onChange(of: isPausedExternally) { paused in
-            if paused {
-                player.pause()
-                isPlaying = false
-            }
+            if paused { pause() }
         }
         .onDisappear {
             player.pause()
+            materialPlayback?.detach(player)
             cleanupObserver()
             player.replaceCurrentItem(with: nil)
             loadedURL = nil

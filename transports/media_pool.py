@@ -2489,6 +2489,12 @@ class MediaProcessPool:
         dst.parent.mkdir(parents=True, exist_ok=True)
         ffmpeg = resolve_media_binary("ffmpeg")
         if keep_silent_track:
+            # -shortest can stop silent AAC early when the copied video has B-frames.
+            # Bound just the generated input and preserve every packet of video.
+            meta = await self.probe(src)
+            duration = meta["video_duration_sec"] or meta["duration_sec"]
+            if not duration or duration <= 0:
+                raise NonRetryableTransportError("无法读取视频时长")
             cmd = [
                 ffmpeg,
                 "-y",
@@ -2497,6 +2503,8 @@ class MediaProcessPool:
                 str(src),
                 "-f",
                 "lavfi",
+                "-t",
+                str(duration),
                 "-i",
                 "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-map",
@@ -2509,7 +2517,6 @@ class MediaProcessPool:
                 "aac",
                 "-b:a",
                 "128k",
-                "-shortest",
                 "-movflags",
                 "+faststart",
                 str(dst),

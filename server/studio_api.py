@@ -3702,11 +3702,13 @@ def build_studio_router() -> APIRouter:
             destination = folder / f"{base_stem}_layers_{stamp}.mp4"
             shifts = await compose(rt.executor, run_id, src_path, destination, req.materials, req.mute_original)
             if req.preview_only:
-                return {"ok": True, "preview_path": str(destination)}
+                return {"ok": True, "preview_path": str(destination), "insertions": shifts}
             if shifts:
                 shift_captions(job, state, destination, shifts)
             job["output_path"] = str(destination)
-            job["detail"] = f"已合成 {len(req.materials)} 段素材"
+            job["detail"] = f"已合成 {len(req.materials)} 段素材" if req.materials else "视频已静音"
+            if req.mute_original and req.materials:
+                job["detail"] += "，主视频已静音"
             job["post_history"] = [*(job.get("post_history") or []), job["detail"]][-10:]
             return await result(insertions=shifts)
         if op in {"replace_audio", "replace_voice_range", "replace_video_range"}:

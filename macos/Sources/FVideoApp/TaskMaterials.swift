@@ -82,11 +82,7 @@ struct MaterialClip: Identifiable {
 @MainActor
 final class TaskMaterialLibrary: ObservableObject {
     @Published var items: [TaskMaterial] = []
-    @Published var clips: [MaterialClip] = [] {
-        didSet {
-            if clips.isEmpty { muteOriginal = false }
-        }
-    }
+    @Published var clips: [MaterialClip] = []
     @Published var muteOriginal = false
     @Published var selectedID: UUID?
     @Published private(set) var importing = false
@@ -181,17 +177,37 @@ final class TaskMaterialLibrary: ObservableObject {
     }
 }
 
+struct VideoMuteButton: View {
+    @ObservedObject var library: TaskMaterialLibrary
+
+    var onToggle: () -> Void = {}
+
+    var body: some View {
+        Button {
+            onToggle()
+            library.muteOriginal.toggle()
+        } label: {
+            Label(library.muteOriginal ? "恢复视频声音" : "视频静音",
+                  systemImage: library.muteOriginal ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .fontWeight(.semibold)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(library.muteOriginal ? .orange : .teal)
+        .help("只控制主视频的声音，不影响新增的音轨")
+    }
+}
+
 struct TaskMaterialsPanel: View {
     @ObservedObject var library: TaskMaterialLibrary
     @ObservedObject var playhead: EditPlayhead
     let apply: () -> Void
-    let preview: () -> Void
+    let rendering: Bool
 
-    init(vm: AppViewModel, playhead: EditPlayhead, apply: @escaping () -> Void, preview: @escaping () -> Void) {
+    init(vm: AppViewModel, playhead: EditPlayhead, apply: @escaping () -> Void, rendering: Bool) {
         self.library = vm.materials
         self.playhead = playhead
         self.apply = apply
-        self.preview = preview
+        self.rendering = rendering
     }
 
     private func card(_ item: TaskMaterial) -> some View {
@@ -322,15 +338,16 @@ struct TaskMaterialsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             shelf
-            HStack {
-                Toggle("原声", isOn: Binding(get: { !library.muteOriginal }, set: { library.muteOriginal = !$0 }))
-                    .disabled(library.clips.isEmpty)
-                Spacer()
-                Button("预览合成", action: preview).disabled(library.clips.isEmpty)
-                Button("应用全部素材", action: apply).buttonStyle(.borderedProminent).disabled(library.clips.isEmpty)
+            if library.muteOriginal || !library.clips.isEmpty {
+                HStack {
+                    Text(library.muteOriginal ? "主视频已静音" : "主视频声音已开启")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("完成素材编辑", action: apply)
+                        .disabled(rendering)
+                        .help("将修改写入任务副本，继续剪辑或加字幕。也可以直接保存成片。")
+                }
             }
-            Text("预览合成包含全部素材，原片保持不变。片段起点按原片时间定位。")
-                .font(.caption).foregroundStyle(.secondary)
             if let clip = library.selected {
                 inspector(clip)
             }

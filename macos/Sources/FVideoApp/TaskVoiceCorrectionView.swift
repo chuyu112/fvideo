@@ -99,7 +99,7 @@ struct TaskVoiceCorrectionView: View {
             HStack {
                 Text("保留背景音").fontWeight(.semibold)
                 Spacer()
-                Button(separatorReady == true ? "分离原片人声" : "安装人声分离") {
+                Button(separatorReady == true ? "人声分离" : "安装人声分离") {
                     if separatorReady == true { Task { await separate(installing: false) } }
                     else { install = true }
                 }.disabled(separatorReady == nil)

@@ -7,7 +7,7 @@ import pytest
 
 from kernel.models import CapabilityType, RunStatus
 from tests import test_task_materials, test_task_video_edit
-from tests.test_task_audio_edit import _correlation, _samples, ff
+from tests.test_task_audio_edit import _correlation, _samples, ff, stream_hash
 from tests.test_task_video_edit import _batch, _client, _edit, _tvc, _url
 from transports.media_pool import MediaPoolProvider, MediaProcessPool
 
@@ -65,6 +65,43 @@ async def test_preview_renders_video_with_selected_sound_without_saving_task(run
     assert src.read_bytes() == (media / "原片.mp4").read_bytes()
 
 
+@pytest.mark.parametrize(("with_wav", "mute_original"), [(True, False), (True, True), (False, True)])
+async def test_original_sound_toggle_in_preview_and_saved_mix(runtime, renderer, media, with_wav, mute_original):
+    rid, jid, src = await _batch(runtime)
+    src.write_bytes((media / "原片.mp4").read_bytes())
+    initial = await runtime.store.get_run(rid)
+    wav = media / "叠音.wav"
+    original, added = _samples(src), _samples(wav)
+    assert max(map(abs, original)) > 500
+    layers = [_layer(wav, "audio", "mix", material_in_sec=0.25)] if with_wav else []
+    payload = _request(src, *layers, mute_original=mute_original)
+    async with _client(runtime) as http:
+        preview = await http.post(_url(rid, jid), json=payload | {"preview_only": True})
+        assert preview.status_code == 200, preview.text
+        assert await runtime.store.get_run(rid) == initial
+        saved = await _edit(http, _url(rid, jid), **payload)
+    for path in (preview.json()["preview_path"], saved["output_path"]):
+        assert stream_hash(path, "v") == stream_hash(src, "v")
+        samples = _samples(path)
+        if not with_wav:
+            assert len(samples) / 48000 == pytest.approx(2, abs=0.03)
+            assert not any(samples)
+            continue
+        assert len(samples) >= 1.95 * 48000
+        # The WAV occupies 0.50–1.00 s. Both independent noise patterns are
+        # detectable in that window only when the original has not been muted.
+        assert _correlation(samples, added, 0.55, 0.95, offset=-0.25) > 0.5
+        if mute_original:
+            assert abs(_correlation(samples, original, 0.55, 0.95)) < 0.05
+            assert not any(samples[:round(0.45 * 48000)])
+            assert not any(samples[round(1.05 * 48000):])
+        else:
+            assert _correlation(samples, original, 0.55, 0.95) > 0.5
+            for start, end in ((0.05, 0.45), (1.05, 1.95)):
+                assert _correlation(samples, original, start, end) > 0.75
+    assert src.read_bytes() == (media / "原片.mp4").read_bytes()
+
+
 async def test_insertions_on_original_timeline_shift_both_languages_and_restore(runtime, renderer, media):
     rid, jid, src = await _batch(runtime)
     src.write_bytes((media / "原片.mp4").read_bytes())
@@ -81,7 +118,10 @@ async def test_insertions_on_original_timeline_shift_both_languages_and_restore(
     layers = [_layer(media / "静帧.png", mode="insert", start=at, duration=length)
               for at, length in ((0.5, 0.25), (1.5, 0.5))]
     async with _client(runtime) as http:
+        preview = await http.post(_url(rid, jid), json=_request(src, *layers, preview_only=True))
+        assert preview.status_code == 200, preview.text
         saved = await _edit(http, _url(rid, jid), **_request(src, *layers))
+        assert preview.json()["insertions"] == saved["insertions"]
         assert sorted(saved["insertions"]) == [[0.5, 0.25], [1.5, 0.5]]
         pixels = ff("-i", saved["output_path"], "-pix_fmt", "gray", "-f", "rawvideo", "-")
         expected = [64]*12 + [255]*6 + [64]*6 + [128]*18 + [255]*12 + [128]*12

@@ -64,6 +64,7 @@ struct TaskFilmstrip: View {
         case range(Double)
     }
     @State private var overviewDrag: OverviewDrag?
+    @State private var mutedVideo = false
     @State private var waveform: [CGFloat] = []
     @State private var frameRate = 30.0
     @State private var cues: [PreviewSubtitleCue] = []
@@ -173,8 +174,12 @@ struct TaskFilmstrip: View {
                 Button { zoomTo(zoom * 2) } label: { Image(systemName: "plus.magnifyingglass") }
                     .disabled(zoom >= maxZoom).accessibilityLabel("放大时间轴")
             }
-            Text(zoom > 1 ? "⌘滚轮缩放 · 横滑平移" : "⌘滚轮缩放 · ⌘B 分割")
-                .font(.caption).foregroundStyle(.secondary)
+            if materialTab {
+                VideoMuteButton(library: vm.materials)
+            } else {
+                Text(zoom > 1 ? "⌘滚轮缩放 · 横滑平移" : "⌘滚轮缩放 · ⌘B 分割")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .controlSize(.small)
         .frame(maxHeight: .infinity)
@@ -295,7 +300,7 @@ struct TaskFilmstrip: View {
         let audio = CGRect(x: 0, y: bottom-28, width: w, height: 28)
         ctx.fill(Path(audio), with: .color(.teal.opacity(0.26)))
         drawPeaks(&ctx, waveform, sourceLength: duration, area: audio, first: 0,
-                  ink: Color(red: 0.23, green: 0.87, blue: 0.84))
+                  ink: mutedVideo ? .gray : Color(red: 0.23, green: 0.87, blue: 0.84))
         for time in marks where time >= origin && time <= origin+span {
             ctx.fill(rect(x(time)-1.5, top, 3, bottom-top), with: .color(.black))
             ctx.fill(rect(x(time)-0.5, top, 1, bottom-top), with: .color(.white))
@@ -393,7 +398,7 @@ struct TaskFilmstrip: View {
         func x(_ t: Double) -> CGFloat { w * t / duration }
         let left = x(origin), right = x(origin+span)
         let box = CGRect(x: left, y: 1, width: right-left, height: h-2)
-        let tint = Color(red: 0.23, green: 0.87, blue: 0.84)
+        let tint = mutedVideo ? Color.gray : Color(red: 0.23, green: 0.87, blue: 0.84)
         drawPeaks(&ctx, waveform, sourceLength: duration,
                   area: CGRect(x: 0, y: 2, width: w, height: h-4), first: 0, full: true, ink: tint)
         ctx.fill(Path(CGRect(x: 0, y: 0, width: w, height: h)), with: .color(.black.opacity(0.5)))
@@ -530,6 +535,7 @@ struct TaskFilmstrip: View {
             })
         }
         .padding(.vertical, 3)
+        .onReceive(vm.materials.$muteOriginal) { mutedVideo = $0 }
         .onChange(of: position, perform: followPlayhead)
         .task(id: url) {
             let asset = AVURLAsset(url: url)
