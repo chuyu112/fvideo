@@ -14,13 +14,15 @@ struct EditFilmstrip: View {
     @ObservedObject var vm: AppViewModel
     let url: URL
     @ObservedObject var playhead: EditPlayhead
+    var acceptsMaterials = true
+    var extraTrackHeight: CGFloat = 0
 
     var body: some View {
         if playhead.source == url && playhead.duration > 0 {
             TaskFilmstrip(vm: vm, url: url, position: Binding(
                 get: { playhead.position },
                 set: { playhead.seek.send($0) }
-            ), duration: playhead.duration)
+            ), duration: playhead.duration, acceptsMaterials: acceptsMaterials, extraTrackHeight: extraTrackHeight)
         } else {
             ProgressView("正在读取视频时长…")
         }
@@ -67,13 +69,13 @@ struct TaskEditTimeline: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             HStack(spacing: 6) {
-                Button("设入点") {
+                Button("选段开始") {
                     pause()
                     vm.postCutStartSec = min(duration, max(0, current))
                     if start >= end { vm.postCutEndSec = 0 }
                 }
                 .disabled(current >= duration)
-                Button("设出点") {
+                Button("选段结束") {
                     pause()
                     vm.postCutEndSec = min(duration, max(0, current))
                 }
@@ -86,10 +88,10 @@ struct TaskEditTimeline: View {
                 .disabled(start == 0 && end == 0)
             }
             HStack(spacing: 3) {
-                Button("入 \(timecode(start))") { jump(start) }
+                Button("开始 \(timecode(start))") { jump(start) }
                     .help("跳至入点")
                 Spacer(minLength: 0)
-                Button(end > 0 ? "出 \(timecode(end))" : "出点未设") { jump(end) }
+                Button(end > 0 ? "结束 \(timecode(end))" : "未设结束") { jump(end) }
                     .disabled(end <= 0)
                     .help("跳至出点")
             }

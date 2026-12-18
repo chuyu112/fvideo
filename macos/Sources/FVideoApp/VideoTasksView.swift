@@ -278,14 +278,9 @@ struct VideoTasksView: View {
         } message: {
             Text("口播文案已修改。「秒同步台词」会立刻把提示词里的台词和时长替换为最新文案并保留原镜头；如果画面剧情也大改，可选「AI 重写整套分镜」。")
         }
-        .sheet(
-            isPresented: Binding(
-                get: { vm.postEditJobId != nil },
-                set: { if !$0 { vm.closePostEditSheet() } }
-            )
-        ) {
-            if let jobId = vm.postEditJobId { VideoPostEditSheet(vm: vm, jobId: jobId) }
-        }
+        .background(EditorWindowPresenter(jobID: vm.postEditJobId) { id, window in
+            VideoPostEditSheet(vm: vm, jobId: id, editorWindow: window)
+        })
         .sheet(
             isPresented: Binding(
                 get: { zoomedVideoPath != nil },
@@ -1965,6 +1960,13 @@ struct SubtitleDownloadMenu: View {
 
 // MARK: - Video Post-Production & Seed Audio 1.5 Sheet
 
+private struct EditorToolScrollAnchor: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 14, *) { content.defaultScrollAnchor(.topLeading) }
+        else { content }
+    }
+}
+
 private struct VideoPostEditSheet: View {
     @ObservedObject var vm: AppViewModel
     let jobId: String
@@ -1973,14 +1975,22 @@ private struct VideoPostEditSheet: View {
     @State private var materialPlan = MaterialPreview.empty
     @State private var discardLayers = false
     private var pendingLayers: Bool { materialPlan.changed }
-    @State private var confirmSave = false
+    @State private var confirmSkipVoice = false
+    @State private var captionStyle = CaptionStyle()
+    @State private var saveCaptions = false
+    @State private var importingMaterials = false
+    @State private var waitingForInsert: [MaterialClip] = []
     // Only EditFilmstrip observes playback ticks. Rebuilding the whole sheet
     // for every frame would synchronously reopen the media asset while scrubbing.
     @State private var playhead = EditPlayhead()
     @State private var placement = PicturePlacement()
     @State private var inspection = PicturePlacement()
     @State private var selectedOnly = false
-    @State private var enlarged = false
+    @ObservedObject var editorWindow: EditorFullScreen
+    @AppStorage("FVideo.editorLayout") private var layout = "auto"
+    private var enlarged: Bool { editorWindow.isFullScreen }
+    private var centered: Bool { layout == "center" || (layout == "auto" && aspect >= 1) }
+    private var layersVisible: Bool { [3, 4, 5].contains(vm.postActiveTab) || pendingLayers }
     @State private var discardFraming = false
     @State private var aspect: CGFloat = 9.0 / 16.0
 
@@ -1991,12 +2001,9 @@ private struct VideoPostEditSheet: View {
 
     private func applyFraming(save: Bool) {
         guard placement.changed, !selectedOnly || hasRange else { return }
-        let params = placement.payload(range: frameRange)
-        Task {
-            if await vm.postEditJob(jobId: jobId, operation: "reframe", extraParams: params), save {
-                vm.saveEditedMovie(jobId: jobId)
-            }
-        }
+        var params = placement.payload(range: frameRange)
+        params["save_final"] = save
+        Task { await vm.postEditJob(jobId: jobId, operation: "reframe", extraParams: params) }
     }
 
     private var isLocalEdit: Bool { vm.postEditBatch?.isScriptBatch != true }
@@ -2012,9 +2019,14 @@ private struct VideoPostEditSheet: View {
         default: return "FZLTZHB--B51-0"
         }
     }
-    private var sheetHeight: CGFloat {
-        max(495, min(880, (NSScreen.main?.visibleFrame.height ?? 820) - 64))
+    private func requestClose() {
+        guard !vm.isPostEditing, waitingForInsert.isEmpty else { return }
+        if enlarged { editorWindow.exit() }
+        else if pendingLayers || saveCaptions { discardLayers = true }
+        else if placement.changed { discardFraming = true }
+        else { vm.closePostEditSheet() }
     }
+
     private var job: BatchJob? {
         vm.postEditBatch?.jobs.first(where: { $0.id == jobId })
     }
@@ -2048,11 +2060,20 @@ private struct VideoPostEditSheet: View {
                     }
                 }
                 Spacer()
-                if enlarged {
-                    PictureZoomControls(placement: $inspection, inspecting: true).frame(maxWidth: 320)
+                if enlarged && editorWindow.size.width > 1420 {
+                    PictureZoomControls(placement: $inspection, inspecting: true).frame(maxWidth: 230)
                     Text("仅预览").font(.caption).foregroundStyle(.secondary)
                 }
-                if hasVideo && !enlarged {
+                Menu {
+                    Picker("布局", selection: $layout) {
+                        Text("自动跟随画幅").tag("auto")
+                        Text("预览居左").tag("left")
+                        Text("预览居中").tag("center")
+                    }
+                } label: {
+                    Label("布局", systemImage: centered ? "rectangle.split.3x1" : "sidebar.left")
+                }.fixedSize()
+                if hasVideo {
                     Button {
                         vm.postActiveTab = 3
                         vm.materials.importFiles()
@@ -2062,17 +2083,17 @@ private struct VideoPostEditSheet: View {
                 }
                 if hasVideo {
                     Button {
-                        enlarged.toggle()
+                        editorWindow.toggle()
                         inspection = PicturePlacement()
                     } label: {
-                        Label(enlarged ? "返回工具" : "大屏精剪",
+                        Label(enlarged ? "退出全屏" : "大屏精剪",
                               systemImage: enlarged ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     }.help("放大预览区域，保留时间轴和分割操作")
                 }
                 if !enlarged, let batch = vm.postEditBatch, batch.isScriptBatch, let j = job, j.canDownloadSubtitles {
                     SubtitleDownloadMenu(vm: vm, runId: batch.id, job: j, editing: true)
                 }
-                if !enlarged, !pendingLayers, !placement.changed, let j = job,
+                if !pendingLayers, !placement.changed, let j = job,
                    let orig = j.originalOutputPath,
                    orig != j.outputPath,
                    FileManager.default.fileExists(atPath: orig) {
@@ -2090,37 +2111,35 @@ private struct VideoPostEditSheet: View {
                     .buttonStyle(.plain)
                     .disabled(vm.isPostEditing)
                 }
-                if !pendingLayers, !placement.changed, let path = vm.savedMoviePath {
+                if !saveCaptions, !pendingLayers, !placement.changed, let path = job?.savedMoviePath, path == job?.outputPath {
                     ShareLink(item: URL(fileURLWithPath: path)) {
                         Label("传到手机", systemImage: "iphone")
                     }
                     .help("通过隔空投送或系统分享发送已保存的成片")
                 }
-                Button { confirmSave = true } label: {
+                Button {
+                    if vm.postVoiceClip != nil { confirmSkipVoice = true }
+                    else { saveMovie() }
+                } label: {
                     Label("保存成片", systemImage: "square.and.arrow.down")
                         .fontWeight(.semibold)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.blue)
-                .disabled(!hasVideo || vm.isPostEditing || materialPlayback.rendering || (placement.changed && selectedOnly && !hasRange))
-                .alert(pendingLayers ? "保存当前剪辑？" : placement.changed ? "应用构图并另存成片？" : "另存当前成片？", isPresented: $confirmSave) {
-                    Button("取消", role: .cancel) {}
-                    Button("保存成片") {
-                        if pendingLayers { composeMaterials(save: true) }
-                        else if placement.changed { applyFraming(save: true) } else { vm.saveEditedMovie(jobId: jobId) }
-                    }
+                .disabled(!hasVideo || vm.isPostEditing || materialPlayback.rendering || importingMaterials || (placement.changed && selectedOnly && !hasRange))
+                .help("保存到输出目录的「成片」文件夹，保留原片和之前的版本")
+                .alert("补录尚未应用", isPresented: $confirmSkipVoice) {
+                    Button("继续剪辑", role: .cancel) {}
+                    Button("不含补录保存") { saveMovie() }
                 } message: {
-                    Text(pendingLayers ? "按当前时间轴和视频静音设置另存成片，原片可以恢复。" : vm.postVoiceClip != nil ? "补录尚未应用，保存时不会包含这段录音。要使用补录，请取消并先在语音页应用覆盖。" : placement.changed
-                        ? "将当前构图应用到任务，再另存视频。预览字幕和大屏查看倍率不会写入文件。"
-                        : "仅导出已经应用的修改。选区、未执行的替换和仅在预览中显示的字幕不会写入文件。")
+                    Text("如需保留补录，请先在语音覆盖页应用。")
                 }
-                Button(enlarged ? "收起" : "关闭") {
-                    if enlarged { enlarged = false; inspection = PicturePlacement() }
-                    else if pendingLayers { discardLayers = true }
-                    else if placement.changed { discardFraming = true }
-                    else { vm.closePostEditSheet() }
+                if !enlarged { Button("关闭", action: requestClose).keyboardShortcut(.cancelAction) }
+                else {
+                    Button("退出全屏", action: requestClose).keyboardShortcut(.cancelAction)
+                        .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
                 }
-                .keyboardShortcut(.cancelAction)
+                Color.clear.frame(width: 0, height: 0)
                 .alert("放弃未保存的时间轴修改？", isPresented: $discardLayers) {
                     Button("继续剪辑", role: .cancel) {}
                     Button("放弃并关闭", role: .destructive) { vm.closePostEditSheet() }
@@ -2134,173 +2153,226 @@ private struct VideoPostEditSheet: View {
 
             Divider()
 
-            // The timeline spans the full window below the player and tool panel.
-            HStack(alignment: .top, spacing: 18) {
-                if let path = job?.outputPath, FileManager.default.fileExists(atPath: path) {
-                    let vidURL = URL(fileURLWithPath: path)
-                    let isPortrait = aspect < 0.95
-                    let maxHeight = max(90, sheetHeight - (vm.postActiveTab == 3 ? 490 : vm.postActiveTab == 2 ? 465 : 390))
-                    let stageW: CGFloat = enlarged ? sheetWidth - 32 : isPortrait ? min(310, max(252, maxHeight * aspect)) : 340
-                    let stageH: CGFloat = enlarged ? maxHeight : min(maxHeight, stageW / aspect)
-
-                    let companionSrt = vm.resolveCompanionSubtitlePaths(for: path, job: job)
-                    let showLiveSub = vm.postSubtitleLivePreview && (vm.postActiveTab == 1 || vm.postActiveTab == 2)
-                    let subPreviewCfg = SubtitlePreviewConfig(
-                        enabled: showLiveSub,
-                        zhText: previewSubtitleText,
-                        zhScript: vm.postSubtitleZhScript,
-                        enText: vm.postSubtitleEnglishText,
-                        bilingual: vm.postSubtitleBilingual,
-                        zhFontSize: vm.postSubtitleFontSize,
-                        zhFontName: fontName,
-                        enFontSize: vm.postSubtitleEnFontSize,
-                        zhYPos: vm.postSubtitleZhY,
-                        enYPos: vm.postSubtitleEnY,
-                        maskBottom: vm.postActiveTab == 1 && vm.postSubtitleMaskBottom,
-                        zhSrtPath: companionSrt.zh,
-                        enSrtPath: companionSrt.en,
-                        recognized: vm.postRecognizedCues, previewFirstCue: vm.postActiveTab == 1
-                    )
-
-                    VStack(spacing: 8) {
-                        NativeVideoPlayer(url: vidURL, stageWidth: stageW, stageHeight: stageH,
-                                          isPausedExternally: vm.isPostEditing || confirmSave,
-                                          subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead,
-                                          placement: $placement, inspection: $inspection, inspecting: enlarged,
-                                          pictureAspect: aspect, frameRange: frameRange,
-                                          frameEnabled: !selectedOnly || hasRange,
-                                          materialPlan: materialPlan, materialPlayback: materialPlayback)
-                            .onAppear { aspect = videoNaturalAspectRatio(for: vidURL) }
-                            .id(vidURL.path)
-                            .disabled(vm.isPostEditing)
-
-                        HStack(spacing: 6) {
-                            if materialPlayback.rendering {
-                                ProgressView().controlSize(.small)
-                                Text("正在更新预览…").font(.caption)
-                            } else if !materialPlayback.error.isEmpty {
-                                Text(materialPlayback.error).foregroundStyle(.red).font(.caption).lineLimit(2)
-                            } else if pendingLayers {
-                                Text(materialPlan.muted ? "视频已静音" : "时间轴预览").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Text(vidURL.lastPathComponent)
-                                .font(.caption2.monospaced())
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                            if companionSrt.zh != nil && companionSrt.en != nil {
-                                Text("中/英SRT")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1.5)
-                                    .background(Color.green.opacity(0.16))
-                                    .foregroundColor(.green)
-                                    .clipShape(Capsule())
-                                    .help("同目录已生成中/英两份 SRT，点 Finder 三个文件一起显示")
-                            }
-                            Spacer()
-                            Button("Finder") { vm.revealInFinder(path: path) }
-                                .font(.caption2.bold())
-                                .buttonStyle(.link)
-                                .help("在 Finder 中同时高亮显示视频与中/英 SRT 文件")
-                        }
-                        .frame(width: stageW)
-                    }
-                } else {
-                    VStack(spacing: 12) {
-                        Image(systemName: "film.stack")
-                            .font(.system(size: 38))
-                            .foregroundColor(.indigo)
-                        Text("尚未生成视频")
-                            .font(.subheadline.bold())
-                        Text("生成视频后可在此进行剪裁、合并、静音、去字幕与中英双语字幕压制。")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(18)
-                    .frame(width: 240, height: min(420, sheetHeight - 270))
-                    .background(Color.purple.opacity(0.07))
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(Color.purple.opacity(0.18), lineWidth: 1)
-                    )
-                }
-
-                // Right Editing Column
-                if !enlarged {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if vm.isPostEditing {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text("正在处理当前视频…")
-                                    .font(.caption)
-                                    .foregroundColor(.accentColor)
-                                Spacer()
-                            }
-                            .padding(8)
-                            .background(Color.accentColor.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-
-                        if !vm.postEditError.isEmpty {
-                            Text(vm.postEditError)
-                                .font(.callout).foregroundStyle(.red).lineLimit(3)
-                                .textSelection(.enabled).help(vm.postEditError)
-                        }
-                        if vm.postEditBatch?.isHistory == true {
-                            Text("编辑本地副本，保留原始历史记录。").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Picker("工具", selection: $vm.postActiveTab) {
-                            Text("素材").tag(3)
-                            Text("画面剪辑").tag(0)
-                            Text("语音覆盖").tag(2)
-                            Text("智能字幕").tag(1)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .disabled(vm.isPostEditing || placement.changed || pendingLayers || vm.postVoiceClip != nil)
-
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                switch vm.postActiveTab {
-                                case 3: TaskMaterialsPanel(vm: vm, playhead: playhead,
-                                    apply: { composeMaterials() }, rendering: materialPlayback.rendering)
-                                case 1: subtitlesPanel
-                                case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId, playhead: playhead)
-                                default: trimAndMutePanel
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(3)
-                        }
-                        .id(vm.postActiveTab)
-                        .disabled(!hasVideo || vm.isPostEditing)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            GeometryReader { geometry in
+                workspace(geometry.size)
             }
             .onChange(of: job?.outputPath) { _ in
                 placement = PicturePlacement()
                 inspection = PicturePlacement()
                 selectedOnly = false
             }
-            if let path = job?.outputPath, hasVideo {
-                EditFilmstrip(vm: vm, url: URL(fileURLWithPath: path), playhead: playhead)
-                    .id(path)
-                    .frame(height: vm.postActiveTab == 3 ? 264 : vm.postActiveTab == 2 ? 239 : 164)
-                    .disabled(vm.isPostEditing)
-            }
         }
         .padding(14)
-        .frame(width: sheetWidth, height: sheetHeight)
+        .frame(width: editorWindow.size.width, height: editorWindow.size.height)
+        .onChange(of: enlarged) { _ in inspection = PicturePlacement() }
+        .onChange(of: editorWindow.closeRequest) { _ in requestClose() }
+        .onReceive(vm.materials.$importing) { importingMaterials = $0 }
         .onReceive(vm.materials.$clips.combineLatest(vm.materials.$muteOriginal)
             .map { MaterialPreview(clips: $0, muted: $1) }.removeDuplicates()) { materialPlan = $0 }
-        .interactiveDismissDisabled(vm.isPostEditing || placement.changed || pendingLayers)
+        .disabled(!waitingForInsert.isEmpty)
+        .onReceive(vm.materials.mainInsert) { incoming in
+            guard !vm.isPostEditing, !placement.changed, vm.postVoiceClip == nil else { return }
+            PreviewPlayback.stop()
+            waitingForInsert += incoming
+            commitInsertion()
+        }
+        .onChange(of: materialPlayback.rendering) { busy in
+            if !busy { commitInsertion() }
+        }
     }
 
-    private var sheetWidth: CGFloat {
-        min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 50)
+    private func materialsPanel(_ section: TaskMaterialsPanel.Section) -> some View {
+        TaskMaterialsPanel(vm: vm, playhead: playhead, apply: { composeMaterials() },
+                           rendering: materialPlayback.rendering, section: section)
+    }
+
+    private func workspace(_ size: CGSize) -> some View {
+        let w = size.width, h = size.height
+        let videoCount = materialPlan.clips.filter { !$0.item.isAudio }.count
+        let tracks = max(1, videoCount) + max(1, materialPlan.clips.count - videoCount)
+        let extra = min(CGFloat(max(0, tracks - 2)) * 50, max(0, h * 0.49 - 264))
+        let timelineH: CGFloat = layersVisible ? 264 + extra : vm.postActiveTab == 2 ? 239 : 164
+        let upper = max(200, h - timelineH - 12)
+        let left = centered ? max(158, min(w * 0.25, w - 780)) : 0
+        let playerW = centered ? max(250, min(w * 0.42, w-left-max(394, min(560, w-590)))) :
+            min(max(260, (h-130)*aspect), max(265, min(w*0.46, w-540)))
+        let playerH = centered ? upper : h
+        let controlsW = w - playerW - left - (centered ? 24 : 12)
+        let rulerW = centered ? w : controlsW
+        return ZStack(alignment: .topLeading) {
+            previewColumn(stageW: playerW, height: playerH)
+                .frame(width: playerW, height: playerH, alignment: .center)
+                .offset(x: centered ? left + 12 : 0)
+            editorTools(width: controlsW)
+                .frame(width: controlsW, height: upper)
+                .offset(x: w-controlsW)
+            if let path = job?.outputPath, hasVideo {
+                EditFilmstrip(vm: vm, url: URL(fileURLWithPath: path), playhead: playhead,
+                              acceptsMaterials: !placement.changed && !vm.isPostEditing && vm.postVoiceClip == nil,
+                              extraTrackHeight: extra)
+                    .id(path)
+                    .frame(width: rulerW, height: timelineH)
+                    .disabled(vm.isPostEditing)
+                    .offset(x: w-rulerW, y: h-timelineH)
+            }
+            if centered {
+                materialsPanel(.library)
+                    .frame(width: left, height: upper, alignment: .top)
+                    .disabled(vm.isPostEditing || placement.changed || vm.postVoiceClip != nil)
+            }
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+    }
+
+    @ViewBuilder private func previewColumn(stageW: CGFloat, height: CGFloat) -> some View {
+        if let path = job?.outputPath, FileManager.default.fileExists(atPath: path) {
+            let vidURL = URL(fileURLWithPath: path)
+            let stageH = max(90, min(height-130, stageW / max(0.1, aspect)))
+            let companionSrt = vm.resolveCompanionSubtitlePaths(for: path, job: job)
+            let showLiveSub = vm.postSubtitleLivePreview && (saveCaptions || vm.postActiveTab == 1 || vm.postActiveTab == 2)
+            let subPreviewCfg = SubtitlePreviewConfig(
+                enabled: showLiveSub,
+                zhText: previewSubtitleText,
+                zhScript: vm.postSubtitleZhScript,
+                enText: vm.postSubtitleEnglishText,
+                bilingual: vm.postSubtitleBilingual,
+                zhFontSize: vm.postSubtitleFontSize,
+                zhFontName: fontName,
+                enFontSize: vm.postSubtitleEnFontSize,
+                zhYPos: vm.postSubtitleZhY,
+                enYPos: vm.postSubtitleEnY,
+                maskBottom: vm.postActiveTab == 1 && vm.postSubtitleMaskBottom,
+                zhSrtPath: companionSrt.zh,
+                enSrtPath: companionSrt.en,
+                recognized: vm.postRecognizedCues, previewFirstCue: vm.postActiveTab == 1, style: captionStyle
+            )
+
+            VStack(spacing: 8) {
+                NativeVideoPlayer(url: vidURL, stageWidth: stageW, stageHeight: stageH,
+                                  isPausedExternally: vm.isPostEditing || confirmSkipVoice,
+                                  subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead,
+                                  placement: $placement, inspection: $inspection, inspecting: enlarged && inspection.changed,
+                                  pictureAspect: aspect, frameRange: frameRange,
+                                  frameEnabled: !selectedOnly || hasRange,
+                                  materialPlan: materialPlan, materialPlayback: materialPlayback)
+                    .onAppear { aspect = videoNaturalAspectRatio(for: vidURL) }
+                    .id(vidURL.path)
+                    .disabled(vm.isPostEditing)
+
+                HStack(spacing: 6) {
+                    if materialPlayback.rendering {
+                        ProgressView().controlSize(.small)
+                        Text("正在更新预览…").font(.caption)
+                    } else if !materialPlayback.error.isEmpty {
+                        Text(materialPlayback.error).foregroundStyle(.red).font(.caption).lineLimit(2)
+                    } else if pendingLayers {
+                        Text(materialPlan.muted ? "视频已静音" : "时间轴预览").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(vidURL.lastPathComponent)
+                        .font(.caption2.monospaced())
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    if companionSrt.zh != nil && companionSrt.en != nil {
+                        Text("中/英SRT")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.green.opacity(0.16))
+                            .foregroundColor(.green)
+                            .clipShape(Capsule())
+                            .help("同目录已生成中/英两份 SRT，点 Finder 三个文件一起显示")
+                    }
+                    Spacer()
+                    Button("目录") { vm.revealInFinder(path: path) }
+                        .font(.caption2.bold())
+                        .buttonStyle(.link)
+                        .help("在 Finder 中同时高亮显示视频与中/英 SRT 文件")
+                }
+                .frame(width: stageW)
+            }
+        } else {
+            VStack(spacing: 12) {
+                Image(systemName: "film.stack")
+                    .font(.system(size: 38))
+                    .foregroundColor(.indigo)
+                Text("尚未生成视频")
+                    .font(.subheadline.bold())
+                Text("生成视频后可在此进行剪裁、合并、静音、去字幕与中英双语字幕压制。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(18)
+            .frame(width: 240, height: min(420, height))
+            .background(Color.purple.opacity(0.07))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(Color.purple.opacity(0.18), lineWidth: 1)
+            )
+        }
+
+    }
+
+    private func editorTools(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if vm.isPostEditing {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在处理当前视频…")
+                        .font(.caption)
+                        .foregroundColor(.accentColor)
+                    Spacer()
+                }
+                .padding(8)
+                .background(Color.accentColor.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            if !vm.postEditError.isEmpty {
+                Text(vm.postEditError)
+                    .font(.callout).foregroundStyle(.red).lineLimit(3)
+                    .textSelection(.enabled).help(vm.postEditError)
+            }
+            if vm.postEditBatch?.isHistory == true {
+                Text("编辑本地副本，保留原始历史记录。").font(.caption).foregroundStyle(.secondary)
+            }
+            Picker("工具", selection: $vm.postActiveTab) {
+                Text("素材").tag(3)
+                Text("画面").tag(0)
+                Text("语音").tag(2)
+                Text("字幕").tag(1)
+                Text("贴纸").tag(4)
+                Text("特效").tag(5)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(vm.isPostEditing || importingMaterials || placement.changed || vm.postVoiceClip != nil)
+
+            ScrollView([0, 2].contains(vm.postActiveTab) ? [.vertical, .horizontal] : [.vertical]) {
+                VStack(alignment: .leading, spacing: 12) {
+                    if pendingLayers && [0, 1, 2].contains(vm.postActiveTab) {
+                        Button("完成素材编辑并继续") { composeMaterials() }.disabled(materialPlayback.rendering)
+                    }
+                    switch vm.postActiveTab {
+                    case 3:
+                        materialsPanel(centered ? .inspector : .all)
+                    case 4, 5:
+                        TaskDecorationPanel(library: vm.materials, playhead: playhead,
+                            start: vm.postCutStartSec, end: vm.postCutEndSec, stickers: vm.postActiveTab == 4)
+                        materialsPanel(.inspector)
+                    case 1: subtitlesPanel
+                    case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId, playhead: playhead).disabled(pendingLayers)
+                    default: trimAndMutePanel.disabled(pendingLayers)
+                    }
+                }
+                .frame(width: max(width-20, [0, 2].contains(vm.postActiveTab) ? 510 : 312), alignment: .leading)
+                .padding(3)
+            }
+            .modifier(EditorToolScrollAnchor())
+            .id(vm.postActiveTab)
+            .disabled(!hasVideo || vm.isPostEditing)
+        }
     }
 
     private var hasRange: Bool {
@@ -2309,15 +2381,84 @@ private struct VideoPostEditSheet: View {
 
     private var cutList: String { vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func composeMaterials(save: Bool = false) {
-        guard !vm.isPostEditing, !materialPlayback.rendering, pendingLayers else { return }
-        let params = materialPlan.params
-        PreviewPlayback.stop()
+    private func commitInsertion() {
+        guard !waitingForInsert.isEmpty, !materialPlayback.rendering, !vm.isPostEditing else { return }
+        let incoming = waitingForInsert
+        waitingForInsert = []
+        let movedIDs = Set(incoming.map(\.id))
+        var layers = vm.materials.clips.filter { !movedIDs.contains($0.id) }
+        for var clip in incoming {
+            // A silent picture only opens a gap in the soundtrack at an explicit audio cut.
+            let audioCut = vm.postAudioSplitPoints.contains { abs($0 - clip.start) < 0.002 }
+            if !clip.item.isAudio && !clip.sound && !audioCut { clip.mode = "insert_picture" }
+            layers.append(clip)
+        }
+        guard layers.count <= 32 else { vm.postEditError = "一次最多编排 32 段素材。"; return }
+        vm.postActiveTab = 3
+        let params = MaterialPreview(clips: layers, muted: vm.materials.muteOriginal).params
+        Task { await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params) }
+    }
+
+    private func applyCaptions(save: Bool) {
+        guard !vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !needsEnglish else {
+            vm.postEditError = "请填写字幕内容，或关闭不需要的字幕选项。"
+            vm.postActiveTab = 1
+            return
+        }
+        var params: [String: Any] = [
+            "subtitle_text": vm.postSubtitleText,
+            "zh_script": vm.postSubtitleZhScript,
+            "bilingual": vm.postSubtitleBilingual,
+            "align_with_asr": vm.postSubtitleAlignASR,
+            "font_family": vm.postSubtitleFont,
+            "font_size": vm.postSubtitleFontSize,
+            "en_font_size": vm.postSubtitleEnFontSize,
+            "zh_y_pos": vm.postSubtitleZhY,
+            "en_y_pos": vm.postSubtitleEnY,
+            "upscale_1080p": vm.postSubtitleUpscale1080p,
+            "target_fps": 30,
+            "preset_style": "jianying_9x16",
+            "export_srt_files": true,
+            "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
+        ]
+        let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if vm.postSubtitleBilingual && !enTrim.isEmpty {
+            params["english_subtitle_text"] = enTrim
+        }
+        params.merge(captionStyle.params) { _, value in value }
+        params["save_final"] = save
+        let layers = materialPlan
+        let framing = placement.changed ? placement.payload(range: frameRange) : nil
         Task {
-            if await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params), save {
-                vm.saveEditedMovie(jobId: jobId)
+            if layers.changed {
+                guard await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: layers.params)
+                else { return }
+            }
+            if let framing {
+                guard await vm.postEditJob(jobId: jobId, operation: "reframe", extraParams: framing) else { return }
+            }
+            if await vm.postEditJob(jobId: jobId, operation: "add_subtitles", extraParams: params) {
+                saveCaptions = false
+                vm.postSubtitleLivePreview = false
             }
         }
+    }
+
+    private func saveMovie() {
+        PreviewPlayback.stop()
+        if saveCaptions { applyCaptions(save: true) }
+        else if pendingLayers { composeMaterials(save: true) }
+        else if placement.changed { applyFraming(save: true) }
+        else { Task { await vm.postEditJob(jobId: jobId, operation: "save_movie") } }
+    }
+
+    private func composeMaterials(save: Bool = false) {
+        guard !vm.isPostEditing, !materialPlayback.rendering, pendingLayers else { return }
+        var params = materialPlan.params
+        params["save_final"] = save
+        PreviewPlayback.stop()
+        Task { await vm.postEditJob(jobId: jobId, operation: "compose_materials", extraParams: params) }
     }
 
     private func render(_ operation: String, _ params: [String: Any] = [:]) {
@@ -2573,6 +2714,201 @@ private struct VideoPostEditSheet: View {
 
     private var subtitlesPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
+            GroupBox(label: Label("智能字幕", systemImage: "captions.bubble.fill")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Picker("中文字体", selection: $vm.postSubtitleFont) {
+                            ForEach(["黑体", "宋体", "苹方", "楷体"], id: \.self) { Text($0).tag($0) }
+                        }
+                        .frame(width: 158)
+                        Spacer()
+                        Button { Task {
+                            if await vm.transcribeJobAudio(jobId: jobId) { saveCaptions = true }
+                        } } label: {
+                            Label("识别字幕", systemImage: "waveform.badge.mic")
+                        }
+                        .help("用本机 mlx-whisper 识别当前视频语音，填入字幕框")
+                    }
+                    HStack {
+                        Stepper("中文字号 \(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 8...24)
+                        Stepper("中文位置 \(vm.postSubtitleZhY)", value: $vm.postSubtitleZhY, in: -800...200, step: 10)
+                    }.controlSize(.small)
+                    if vm.postSubtitleBilingual {
+                        HStack {
+                            Stepper("英文字号 \(vm.postSubtitleEnFontSize)", value: $vm.postSubtitleEnFontSize, in: 6...20)
+                            Stepper("英文位置 \(vm.postSubtitleEnY)", value: $vm.postSubtitleEnY, in: -850...100, step: 10)
+                        }.controlSize(.small)
+                    }
+                    Toggle("保存成片时加入字幕", isOn: $saveCaptions)
+                    CaptionStyleControls(style: $captionStyle)
+                        .onChange(of: captionStyle) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleFont) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleFontSize) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleEnFontSize) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleZhY) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleEnY) { _ in saveCaptions = true }
+                        .onChange(of: vm.postSubtitleText) { _ in if !vm.isPostEditing { saveCaptions = true } }
+                        .onChange(of: vm.postSubtitleEnglishText) { _ in if !vm.isPostEditing { saveCaptions = true } }
+                    HStack(spacing: 10) {
+                        Text("中文格式")
+                            .font(.caption.bold())
+                            .foregroundColor(.secondary)
+                        if job?.usesTraditionalSubtitles == true {
+                            Text("繁体中文")
+                                .font(.caption.bold())
+                                .help("台湾和香港的中文字幕使用繁体。文案和提示词保留简体。")
+                        } else {
+                            Picker("", selection: $vm.postSubtitleZhScript) {
+                                Text("原样").tag("original")
+                                Text("简体中文").tag("zh_hans")
+                                Text("繁体中文").tag("zh_hant")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 196)
+                            .controlSize(.small)
+                        }
+
+                    }
+                    HStack(spacing: 10) {
+                        Toggle("中英双字幕", isOn: $vm.postSubtitleBilingual)
+                            .font(.caption.bold())
+                            .toggleStyle(.checkbox)
+
+                        Toggle("实时预览", isOn: $vm.postSubtitleLivePreview)
+                            .font(.caption.bold())
+                            .toggleStyle(.checkbox)
+                            .help("在左侧视频画面按 -430 / -560 实时叠加预览双语字幕")
+
+                        Spacer()
+                    }
+
+                    TextEditor(text: $vm.postSubtitleText)
+                        .font(.callout)
+                        .frame(height: 76)
+                        .padding(4)
+                        .background(Color(NSColor.textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    if vm.postSubtitleBilingual {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text("英文字幕 · 逐行对应中文")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary)
+                                Spacer()
+                                if !isLocalEdit {
+                                    Button(action: {
+                                        Task {
+                                            await vm.postEditJob(
+                                                jobId: jobId,
+                                                operation: "translate_subtitles",
+                                                extraParams: [
+                                                    "subtitle_text": vm.postSubtitleText,
+                                                    "zh_script": vm.postSubtitleZhScript,
+                                                    "bilingual": true,
+                                                ]
+                                            )
+                                        }
+                                    }) {
+                                        Label(
+                                            vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                ? "AI 生成英文字幕"
+                                                : "重新生成英文",
+                                            systemImage: "wand.and.stars"
+                                        )
+                                        .font(.caption2.bold())
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(.indigo)
+                                    .controlSize(.small)
+                                    .disabled(
+                                        vm.isPostEditing
+                                            || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    )
+                                    .help("按当前中文文案 1 对 1 翻译成英文字幕并立即在左侧预览")
+                                }
+                            }
+                            if needsEnglish {
+                                Text("请先填写英文字幕，或关闭中英双字幕。").font(.caption).foregroundStyle(.orange)
+                            }
+                            TextEditor(text: $vm.postSubtitleEnglishText)
+                                .font(.callout)
+                                .frame(height: 62)
+                                .padding(4)
+                                .background(Color(NSColor.textBackgroundColor))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Toggle("1080p 导出", isOn: $vm.postSubtitleUpscale1080p)
+                            .font(.caption)
+                            .toggleStyle(.checkbox)
+                            .help("统一拉升至 1080×1920 30fps · H.264 yuv420p · CRF 23 · 6M 封顶 + faststart")
+                        Toggle("听音卡点对齐", isOn: $vm.postSubtitleAlignASR)
+                            .font(.caption)
+                            .toggleStyle(.checkbox)
+                            .help("使用本机 mlx-whisper 锁定真实人声停顿时间戳，不改文案一字")
+                        Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
+                            .font(.caption)
+                            .toggleStyle(.checkbox)
+                        Spacer()
+                    }
+                    HStack {
+                        Spacer()
+                        Button(action: {
+                            Task {
+                                var params: [String: Any] = [
+                                    "subtitle_text": vm.postSubtitleText,
+                                    "zh_script": vm.postSubtitleZhScript,
+                                    "bilingual": vm.postSubtitleBilingual,
+                                    "align_with_asr": vm.postSubtitleAlignASR,
+                                ]
+                                let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if vm.postSubtitleBilingual && !enTrim.isEmpty {
+                                    params["english_subtitle_text"] = enTrim
+                                }
+                                await vm.postEditJob(
+                                    jobId: jobId,
+                                    operation: "export_subtitles_srt",
+                                    extraParams: params
+                                )
+                            }
+                        }) {
+                            Label(vm.postSubtitleBilingual ? "导出双语 SRT" : "导出中文 SRT", systemImage: "doc.text")
+                                .font(.caption.bold())
+                        }
+                        .controlSize(.small)
+                        .disabled(
+                            !hasVideo || needsEnglish
+                                || vm.isPostEditing
+                                || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
+                        .help("视频目录下分别保存 _zh.srt 和 _en.srt，两条字幕可独立编辑。")
+
+                        Button(action: {
+                            applyCaptions(save: false)
+                        }) {
+                            Label(
+                                vm.postSubtitleBilingual
+                                    ? (vm.postSubtitleUpscale1080p ? "压制 1080p 双字幕" : "压制中英双字幕")
+                                    : "压制字幕",
+                                systemImage: "captions.bubble.fill"
+                            )
+                            .font(.caption.bold())
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .disabled(
+                            !hasVideo || needsEnglish
+                                || vm.isPostEditing
+                                || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
+                    }
+                }
+                .padding(8)
+            }
             GroupBox(label: Label("去字幕", systemImage: "text.badge.xmark")) {
                 VStack(alignment: .leading, spacing: 10) {
                     if !isLocalEdit {
@@ -2627,223 +2963,6 @@ private struct VideoPostEditSheet: View {
                         }
                         .controlSize(.small)
                         .disabled(!hasVideo || vm.isPostEditing)
-                    }
-                }
-                .padding(8)
-            }
-
-            GroupBox(label: Label("智能字幕", systemImage: "captions.bubble.fill")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Picker("中文字体", selection: $vm.postSubtitleFont) {
-                            ForEach(["黑体", "宋体", "苹方", "楷体"], id: \.self) { Text($0).tag($0) }
-                        }
-                        .frame(width: 158)
-                        Spacer()
-                        Button { Task { await vm.transcribeJobAudio(jobId: jobId) } } label: {
-                            Label("本机语音识别", systemImage: "waveform.badge.mic")
-                        }
-                        .help("用本机 mlx-whisper 识别当前视频语音，填入字幕框")
-                    }
-                    Text("字体和位置用于预览与压制。SRT 保存字幕文字和时间。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 10) {
-                        Text("中文格式")
-                            .font(.caption.bold())
-                            .foregroundColor(.secondary)
-                        if job?.usesTraditionalSubtitles == true {
-                            Text("繁体中文")
-                                .font(.caption.bold())
-                                .help("台湾和香港的中文字幕使用繁体。文案和提示词保留简体。")
-                        } else {
-                            Picker("", selection: $vm.postSubtitleZhScript) {
-                                Text("原样").tag("original")
-                                Text("简体中文").tag("zh_hans")
-                                Text("繁体中文").tag("zh_hant")
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .frame(width: 196)
-                            .controlSize(.small)
-                        }
-
-                        Toggle("中英双字幕", isOn: $vm.postSubtitleBilingual)
-                            .font(.caption.bold())
-                            .toggleStyle(.checkbox)
-
-                        Toggle("实时预览", isOn: $vm.postSubtitleLivePreview)
-                            .font(.caption.bold())
-                            .toggleStyle(.checkbox)
-                            .help("在左侧视频画面按 -430 / -560 实时叠加预览双语字幕")
-
-                        Spacer()
-                    }
-
-                    TextEditor(text: $vm.postSubtitleText)
-                        .font(.callout)
-                        .frame(height: 76)
-                        .padding(4)
-                        .background(Color(NSColor.textBackgroundColor))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                    if vm.postSubtitleBilingual {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 8) {
-                                Text("英文字幕（每行对应一句中文，支持手动微调与左侧实时预览）")
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                Spacer()
-                                if !isLocalEdit {
-                                    Button(action: {
-                                        Task {
-                                            await vm.postEditJob(
-                                                jobId: jobId,
-                                                operation: "translate_subtitles",
-                                                extraParams: [
-                                                    "subtitle_text": vm.postSubtitleText,
-                                                    "zh_script": vm.postSubtitleZhScript,
-                                                    "bilingual": true,
-                                                ]
-                                            )
-                                        }
-                                    }) {
-                                        Label(
-                                            vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                                ? "AI 生成英文字幕"
-                                                : "重新生成英文",
-                                            systemImage: "wand.and.stars"
-                                        )
-                                        .font(.caption2.bold())
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(.indigo)
-                                    .controlSize(.small)
-                                    .disabled(
-                                        vm.isPostEditing
-                                            || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    )
-                                    .help("按当前中文文案 1 对 1 翻译成英文字幕并立即在左侧预览")
-                                }
-                            }
-                            if needsEnglish {
-                                Text("请先填写英文字幕，或关闭中英双字幕。").font(.caption).foregroundStyle(.orange)
-                            }
-                            TextEditor(text: $vm.postSubtitleEnglishText)
-                                .font(.callout)
-                                .frame(height: 62)
-                                .padding(4)
-                                .background(Color(NSColor.textBackgroundColor))
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                    }
-
-                    HStack(spacing: 10) {
-                        Stepper("中文号:\(vm.postSubtitleFontSize)", value: $vm.postSubtitleFontSize, in: 8...24, step: 1)
-                            .font(.caption)
-                            .controlSize(.small)
-                        Stepper("中文Y:\(vm.postSubtitleZhY)", value: $vm.postSubtitleZhY, in: -800...200, step: 10)
-                            .font(.caption)
-                            .controlSize(.small)
-                        if vm.postSubtitleBilingual {
-                            Stepper("英文号:\(vm.postSubtitleEnFontSize)", value: $vm.postSubtitleEnFontSize, in: 6...20, step: 1)
-                                .font(.caption)
-                                .controlSize(.small)
-                            Stepper("英文Y:\(vm.postSubtitleEnY)", value: $vm.postSubtitleEnY, in: -850...100, step: 10)
-                                .font(.caption)
-                                .controlSize(.small)
-                        }
-                        Spacer()
-                    }
-
-                    HStack(spacing: 10) {
-                        Toggle("1080p 30fps 四平台导出", isOn: $vm.postSubtitleUpscale1080p)
-                            .font(.caption)
-                            .toggleStyle(.checkbox)
-                            .help("统一拉升至 1080×1920 30fps · H.264 yuv420p · CRF 23 · 6M 封顶 + faststart")
-                        Toggle("听音卡点对齐", isOn: $vm.postSubtitleAlignASR)
-                            .font(.caption)
-                            .toggleStyle(.checkbox)
-                            .help("使用本机 mlx-whisper 锁定真实人声停顿时间戳，不改文案一字")
-                        Toggle("底部遮罩", isOn: $vm.postSubtitleMaskBottom)
-                            .font(.caption)
-                            .toggleStyle(.checkbox)
-                        Spacer()
-                    }
-                    HStack {
-                        Spacer()
-                        Button(action: {
-                            Task {
-                                var params: [String: Any] = [
-                                    "subtitle_text": vm.postSubtitleText,
-                                    "zh_script": vm.postSubtitleZhScript,
-                                    "bilingual": vm.postSubtitleBilingual,
-                                    "align_with_asr": vm.postSubtitleAlignASR,
-                                ]
-                                let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if vm.postSubtitleBilingual && !enTrim.isEmpty {
-                                    params["english_subtitle_text"] = enTrim
-                                }
-                                await vm.postEditJob(
-                                    jobId: jobId,
-                                    operation: "export_subtitles_srt",
-                                    extraParams: params
-                                )
-                            }
-                        }) {
-                            Label(vm.postSubtitleBilingual ? "导出双语 SRT" : "导出中文 SRT", systemImage: "doc.text")
-                                .font(.caption.bold())
-                        }
-                        .controlSize(.small)
-                        .disabled(
-                            !hasVideo || needsEnglish
-                                || vm.isPostEditing
-                                || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        )
-                        .help("视频目录下分别保存 _zh.srt 和 _en.srt，两条字幕可独立编辑。")
-
-                        Button(action: {
-                            Task {
-                                var params: [String: Any] = [
-                                    "subtitle_text": vm.postSubtitleText,
-                                    "zh_script": vm.postSubtitleZhScript,
-                                    "bilingual": vm.postSubtitleBilingual,
-                                    "align_with_asr": vm.postSubtitleAlignASR,
-                                    "font_family": vm.postSubtitleFont,
-                                    "font_size": vm.postSubtitleFontSize,
-                                    "en_font_size": vm.postSubtitleEnFontSize,
-                                    "zh_y_pos": vm.postSubtitleZhY,
-                                    "en_y_pos": vm.postSubtitleEnY,
-                                    "upscale_1080p": vm.postSubtitleUpscale1080p,
-                                    "target_fps": 30,
-                                    "preset_style": "jianying_9x16",
-                                    "export_srt_files": true,
-                                    "mask_bottom_ratio": vm.postSubtitleMaskBottom ? 0.14 : 0.0
-                                ]
-                                let enTrim = vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                if vm.postSubtitleBilingual && !enTrim.isEmpty {
-                                    params["english_subtitle_text"] = enTrim
-                                }
-                                if await vm.postEditJob(jobId: jobId, operation: "add_subtitles", extraParams: params) {
-                                    vm.postSubtitleLivePreview = false
-                                }
-                            }
-                        }) {
-                            Label(
-                                vm.postSubtitleBilingual
-                                    ? (vm.postSubtitleUpscale1080p ? "压制 1080p 双字幕" : "压制中英双字幕")
-                                    : "压制字幕",
-                                systemImage: "captions.bubble.fill"
-                            )
-                            .font(.caption.bold())
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(
-                            !hasVideo || needsEnglish
-                                || vm.isPostEditing
-                                || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        )
                     }
                 }
                 .padding(8)
@@ -2950,6 +3069,7 @@ private struct NativeVideoPlayer: View {
 
             if let editor {
                 materialPlayback?.update(materialPlan, player: fresh, source: newURL, vm: editor)
+                if editor.postInsertPosition > 0 { seek(to: editor.postInsertPosition) }
             }
             let interval = CMTime(seconds: editor == nil ? 0.1 : 1.0 / 30.0, preferredTimescale: 600)
             timeObserver = fresh.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
@@ -3333,6 +3453,7 @@ struct SubtitlePreviewConfig: Equatable {
     var enSrtPath: String?
     var recognized: [PreviewSubtitleCue] = []
     var previewFirstCue = false
+    var style = CaptionStyle()
 }
 
 struct PreviewSubtitleCue: Hashable {
@@ -3595,20 +3716,22 @@ private struct StrokedSubtitleText: View {
     let text: String
     let font: Font
     let strokeWidth: CGFloat
+    let style: CaptionStyle
 
     var body: some View {
-        let d = max(0.8, strokeWidth)
+        let d = strokeWidth
         ZStack {
-            Text(text).font(font).foregroundColor(.black).offset(x: -d, y: 0)
-            Text(text).font(font).foregroundColor(.black).offset(x: d, y: 0)
-            Text(text).font(font).foregroundColor(.black).offset(x: 0, y: -d)
-            Text(text).font(font).foregroundColor(.black).offset(x: 0, y: d)
-            Text(text).font(font).foregroundColor(.black).offset(x: -d * 0.72, y: -d * 0.72)
-            Text(text).font(font).foregroundColor(.black).offset(x: d * 0.72, y: -d * 0.72)
-            Text(text).font(font).foregroundColor(.black).offset(x: -d * 0.72, y: d * 0.72)
-            Text(text).font(font).foregroundColor(.black).offset(x: d * 0.72, y: d * 0.72)
-            Text(text).font(font).foregroundColor(.white)
+            if d > 0 {
+                ForEach(0..<8, id: \.self) { n in
+                    let angle = Double(n) * Double.pi / 4
+                    Text(text).font(font).foregroundStyle(style.outline)
+                        .offset(x: d * cos(angle), y: d * sin(angle))
+                }
+            }
+            Text(text).font(font).foregroundStyle(style.text)
         }
+        .padding(style.opacity > 0 ? d + 2 : 0)
+        .background(style.backdrop.opacity(style.opacity))
         .multilineTextAlignment(.center)
         .lineSpacing(2)
     }
@@ -3662,7 +3785,7 @@ private struct BilingualSubtitleOverlay: View {
                         StrokedSubtitleText(
                             text: zh,
                             font: zhFont,
-                            strokeWidth: max(1.0, 4.5 * scale)
+                            strokeWidth: config.style.width * scale, style: config.style
                         )
                         .frame(width: maxTextW)
                         .position(x: w / 2, y: zhY)
@@ -3672,7 +3795,7 @@ private struct BilingualSubtitleOverlay: View {
                         StrokedSubtitleText(
                             text: en,
                             font: enFont,
-                            strokeWidth: max(0.8, 3.5 * scale)
+                            strokeWidth: config.style.width * scale, style: config.style
                         )
                         .frame(width: maxTextW)
                         .position(x: w / 2, y: enY)

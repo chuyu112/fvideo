@@ -6,6 +6,49 @@ from fractions import Fraction
 
 from transports.base import NonRetryableTransportError
 
+_EFFECTS = {
+    "mono": "hue=s=0",
+    "warm": "lutyuv=u=val-10:v=val+7",
+    "cool": "lutyuv=u=val+10:v=val-7",
+    "blur": "gblur=sigma=5:steps=2",
+    "vignette": "vignette=angle=PI/4:dither=0",
+}
+
+
+def _frames(source: dict, start: float, duration: float, insert: bool) -> tuple[Fraction, int, int, int]:
+    """Resolve all material ranges against the same frame grid, with an exclusive end."""
+    total = source["video_duration_sec"] or source["duration_sec"]
+    if total <= 0 or start > total + 0.001 or (not insert and start + duration > total + 0.001):
+        raise NonRetryableTransportError("素材放置范围超出原片，请调整播放头或素材时长")
+    try:
+        rate = Fraction(source.get("video_frame_rate") or str(source["fps"]))
+        if rate <= 0:
+            raise ValueError
+    except (ValueError, ZeroDivisionError) as exc:
+        raise NonRetryableTransportError("无法确定原片帧率") from exc
+    frames = source["video_frames"] or round(total * rate)
+    at, span = min(frames, round(start * rate)), round(duration * rate)
+    if not insert:
+        span = min(span, frames - at)
+    if span < 1 or frames < 1 or span + frames > 2**31 - 1:
+        raise NonRetryableTransportError("请在有效范围内加入至少一帧素材")
+    return rate, frames, at, span
+
+
+def effect_options(source: dict, effects: list[tuple[str, float, float]]) -> list[str]:
+    filters = []
+    for name, start, duration in effects:
+        if name not in _EFFECTS:
+            raise NonRetryableTransportError("不支持该特效")
+        _, _, at, span = _frames(source, start, duration, False)
+        filters.append(f"{_EFFECTS[name]}:enable='between(n,{at},{at+span-1})'")
+    fmt = "yuv420p" if not (source["width"] % 2 or source["height"] % 2) else "yuv444p"
+    return [
+        "-map", "0:V:0", "-map", "0:a?", "-vf", ",".join(filters), "-vsync", "0",
+        "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-pix_fmt", fmt,
+        "-c:a", "copy", "-movflags", "+faststart",
+    ]
+
 
 def _canvas(meta: dict) -> tuple[int, int, Fraction]:
     w, h = meta["width"], meta["height"]
@@ -47,44 +90,37 @@ class Material:
     sound: bool
     scale: float
     mute_original: bool
+    x: float = 0
+    y: float = 0
 
     def __post_init__(self):
-        allowed = ("mix",) if self.kind == "audio" else ("cover", "insert")
+        allowed = ("mix", "insert") if self.kind == "audio" else ("cover", "insert", "insert_picture")
         if self.kind not in ("image", "video", "audio") or self.mode not in allowed:
-            raise NonRetryableTransportError("图片和视频支持覆盖或插入，音频支持叠加")
-        values = self.start, self.duration, self.offset, self.gain, self.scale
+            raise NonRetryableTransportError("图片和视频支持覆盖或插入，音频支持混音或插入")
+        values = self.start, self.duration, self.offset, self.gain, self.scale, self.x, self.y
         if not all(type(v) in (float, int) and math.isfinite(v) for v in values):
             raise NonRetryableTransportError("素材参数须为有限数值")
+        if abs(self.x) > 0.5 or abs(self.y) > 0.5:
+            raise NonRetryableTransportError("图片位置超出画面")
+        if (self.x or self.y) and (self.kind != "image" or self.mode != "cover"):
+            raise NonRetryableTransportError("仅叠加图片可以调整位置")
         if self.start < 0 or not 0 < self.duration <= 3600 or self.offset < 0 or (self.kind == "image" and self.offset):
             raise NonRetryableTransportError("素材入点或时长无效")
         if not -60 <= self.gain <= 12 or not 0.1 <= self.scale <= 10:
             raise NonRetryableTransportError("素材音量范围为 -60 至 +12 dB，缩放范围为 10% 至 1000%")
         if not isinstance(self.sound, bool) or not isinstance(self.mute_original, bool):
             raise NonRetryableTransportError("素材声音开关无效")
-        if self.mute_original and self.mode != "mix":
-            raise NonRetryableTransportError("仅叠加音频支持关闭整条原声")
+        if self.mute_original and self.kind != "audio":
+            raise NonRetryableTransportError("仅音频素材支持关闭主视频声音")
 
     def plan(self, source: dict, material: dict) -> tuple[list[str], dict, bool, float, float]:
         total = source["video_duration_sec"] or source["duration_sec"]
-        insert = self.mode == "insert"
-        if total <= 0 or self.start > total + 0.001 or (not insert and self.start + self.duration > total + 0.001):
-            raise NonRetryableTransportError("素材放置范围超出原片，请调整播放头或素材时长")
+        insert = self.mode in {"insert", "insert_picture"}
+        rate, frames, at, span = _frames(source, self.start, self.duration, insert)
         if self.kind != "image":
             available = material[f"{self.kind}_duration_sec"] or material["duration_sec"]
             if self.offset >= available:
                 raise NonRetryableTransportError("素材入点已超出素材时长")
-        try:
-            rate = Fraction(source.get("video_frame_rate") or str(source["fps"]))
-            if rate <= 0:
-                raise ValueError
-        except (ValueError, ZeroDivisionError) as exc:
-            raise NonRetryableTransportError("无法确定原片帧率") from exc
-        frames = source["video_frames"] or round(total * rate)
-        at, span = min(frames, round(self.start * rate)), round(self.duration * rate)
-        if not insert:
-            span = min(span, frames - at)
-        if span < 1 or frames < 1 or span + frames > 2**31 - 1:
-            raise NonRetryableTransportError("请在有效范围内加入至少一帧素材")
         start, length = float(at / rate), float(span / rate)
         expected = dict(source)
         if insert:
@@ -99,7 +135,9 @@ class Material:
             video = ["-map", "[v]", "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-pix_fmt", fmt + "p"]
             video += ["-r", str(rate)] if insert else ["-vsync", "0"]
 
-        use_sound = self.mode == "mix" or (insert and self.kind == "video" and self.sound and material["has_audio"])
+        use_sound = self.kind == "audio" or (
+            self.mode == "insert" and self.kind == "video" and self.sound and material["has_audio"]
+        )
         has_audio = source["has_audio"] or use_sound
         if self.mode == "cover":
             audio = ["-map", "0:a?", "-c:a", "copy"]
@@ -113,6 +151,10 @@ class Material:
         return args, expected, has_audio, start, length
 
     def _picture(self, source, material, rate, frames, at, span, fmt):
+        if self.kind == "audio":
+            # Only the soundtrack ripples. Play every original picture in place,
+            # then hold the last frame until the shifted soundtrack ends.
+            return [f"[0:V:0]tpad=stop_mode=clone:stop={span},settb={1/rate},setpts=N[v]"]
         cover = self.mode == "cover"
         offset = round(self.offset * rate)
         fit = _fit(source, material, self.scale)
@@ -124,9 +166,11 @@ class Material:
         clip = (f"[1:V:0]{first}setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=-1,fps={rate},"
                 f"trim=start_frame={offset}:end_frame={offset+span},{fit},")
         if cover:
+            x = f"(W-w)/2{self.x:+.8f}*W" if self.x else "(W-w)/2"
+            y = f"(H-h)/2{self.y:+.8f}*H" if self.y else "(H-h)/2"
             return [
                 clip + f"setpts=N+{at}[layer]",
-                f"[0:V:0][layer]overlay=x=(W-w)/2:y=(H-h)/2:format={fmt}:"
+                f"[0:V:0][layer]overlay=x={x}:y={y}:format={fmt}:"
                 f"enable='between(n,{at},{at+span-1})'[v]",
             ]
         parts = [clip + "setpts=N[layer]"]
@@ -148,6 +192,9 @@ class Material:
         fmt = f"aresample=48000:first_pts=0,aformat=channel_layouts={layout}"
         original = f"[0:a:0]{fmt}" if source["has_audio"] and not self.mute_original else silence
         bed = f"{original},apad=whole_len={samples},atrim=end_sample={samples},asetpts=PTS-STARTPTS"
+        if self.mode == "insert_picture":
+            # Preserve the continuous original soundtrack. Fill only the extra tail.
+            return [bed + f",apad=pad_len={span}[a]"]
         if use_sound:
             offset = round(self.offset * 48000)
             layer = (f"[1:a:0]{fmt},atrim=start_sample={offset}:end_sample={offset+span},"

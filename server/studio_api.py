@@ -81,7 +81,9 @@ from server.studio_history import history_subtitle_fallback, sync_studio_history
 from server.studio_master import save_clean_master
 from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
-from server.task_edits import edit_record, remember_captions, retime_captions, save_edit, selected_job, with_local_edits
+from server.task_edits import (
+    edit_record, remember_captions, retime_captions, save_edit, save_movie, selected_job, with_local_edits,
+)
 from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
@@ -549,6 +551,7 @@ class PostEditJobReq(BaseModel):
     materials: list[Layer] = Field(default_factory=list, max_length=32)
     mute_original: bool = Field(False, strict=True)
     preview_only: bool = Field(False, strict=True)
+    save_final: bool = Field(False, strict=True)
     start_sec: float = Field(0.0, allow_inf_nan=False)
     end_sec: float | None = Field(None, allow_inf_nan=False)
     frame_scale: float = Field(1.0, ge=0.1, le=10, strict=True, allow_inf_nan=False)
@@ -578,6 +581,11 @@ class PostEditJobReq(BaseModel):
     align_with_asr: bool = False
     font_size: int = 13
     en_font_size: int | None = 10
+    subtitle_color: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    outline_color: str = Field("#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
+    outline_width: float | None = Field(None, ge=0, le=8, allow_inf_nan=False)
+    background_color: str = Field("#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
+    background_opacity: float = Field(0, ge=0, le=1, allow_inf_nan=False)
     mask_bottom_ratio: float = 0.0
     upscale_1080p: bool = True
     target_fps: int = 30
@@ -3644,7 +3652,10 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(409, "此任务仅支持本地剪辑，请使用本地字幕工具")
 
         async def result(*, save: bool = True, **extra) -> dict:
-            saved = await save_edit(rt.store, runway, rec, job) if save else rec
+            if op == "save_movie" or (req.save_final and op in {"compose_materials", "reframe", "add_subtitles"}):
+                saved = await save_movie(rt.store, runway, rec, job, _outputs_dir() / "成片")
+            else:
+                saved = await save_edit(rt.store, runway, rec, job) if save else rec
             batch = saved["state"] if saved["workflow"] == "tvc" else _format_batch_record(saved)
             return dict(ok=True, operation=op, output_path=job["output_path"], job=job, batch=batch, **extra)
 
@@ -3696,6 +3707,8 @@ def build_studio_router() -> APIRouter:
             job["original_output_path"] = src_video
 
         remember_captions(job)
+        if op == "save_movie":
+            return await result()
         if op == "compose_materials":
             folder = out_dir / ".material_previews" if req.preview_only else out_dir
             folder.mkdir(parents=True, exist_ok=True)
@@ -3703,14 +3716,21 @@ def build_studio_router() -> APIRouter:
             shifts = await compose(rt.executor, run_id, src_path, destination, req.materials, req.mute_original)
             if req.preview_only:
                 return {"ok": True, "preview_path": str(destination), "insertions": shifts}
-            if shifts:
-                shift_captions(job, state, destination, shifts)
+            # compose processes inserts right-to-left. A still moves only the picture
+            # unless the editor explicitly opened a gap on the audio track too.
+            inserted = [c for c in req.materials if c.material_mode in {"insert", "insert_picture"}]
+            ordered = reversed(sorted(inserted, key=lambda clip: clip.start_sec))
+            pairs = list(zip(ordered, shifts, strict=True))
+            picture_shifts = [shift for clip, shift in pairs if clip.material_kind != "audio"]
+            audio_shifts = [shift for clip, shift in pairs if clip.material_mode == "insert"]
+            if audio_shifts:
+                shift_captions(job, state, destination, audio_shifts)
             job["output_path"] = str(destination)
             job["detail"] = f"已合成 {len(req.materials)} 段素材" if req.materials else "视频已静音"
             if req.mute_original and req.materials:
                 job["detail"] += "，主视频已静音"
             job["post_history"] = [*(job.get("post_history") or []), job["detail"]][-10:]
-            return await result(insertions=shifts)
+            return await result(insertions=shifts, picture_insertions=picture_shifts, audio_insertions=audio_shifts)
         if op in {"replace_audio", "replace_voice_range", "replace_video_range"}:
             shot = op == "replace_video_range"
             material = req.replacement_path if shot else req.audio_path
@@ -4014,6 +4034,11 @@ def build_studio_router() -> APIRouter:
                             "secondary_text": secondary_text if req.bilingual else "",
                             "secondary_lines": secondary_lines if req.bilingual else None,
                             "font_family": req.font_family,
+                            "subtitle_color": req.subtitle_color,
+                            "outline_color": req.outline_color,
+                            "outline_width": req.outline_width,
+                            "background_color": req.background_color,
+                            "background_opacity": req.background_opacity,
                             "font_size": req.font_size,
                             "en_font_size": req.en_font_size,
                             "mask_bottom_ratio": req.mask_bottom_ratio,

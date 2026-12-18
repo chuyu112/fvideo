@@ -1320,6 +1320,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var cached: Bool
     var detail: String
     var outputPath: String?
+    var savedMoviePath: String?
     var outputPaths: [String]?
     var sourceVideoPaths: [String]?
     var cleanMasterPath: String?
@@ -1426,6 +1427,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
         case outputPath = "output_path"
+        case savedMoviePath = "saved_movie_path"
         case outputPaths = "output_paths"
         case sourceVideoPaths = "source_video_paths"
         case cleanMasterPath = "clean_master_path"

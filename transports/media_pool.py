@@ -2459,12 +2459,13 @@ class MediaProcessPool:
         material_kind: str, material_mode: str, start_sec: float, material_duration: float,
         material_in_sec: float = 0.0, material_gain_db: float = 0.0, material_sound: bool = False,
         material_scale: float = 1.0, material_mute_original: bool = False,
+        material_x: float = 0, material_y: float = 0,
     ) -> dict[str, Any]:
         """Render a timeline overlay, ripple insertion or audio mix onto a new version."""
         from transports.task_material import Material
 
         clip = Material(material_kind, material_mode, start_sec, material_duration, material_in_sec,
-                        material_gain_db, material_sound, material_scale, material_mute_original)
+                        material_gain_db, material_sound, material_scale, material_mute_original, material_x, material_y)
         source, meta = await self._edit_input(video_path, "video")
         asset, info = await self._edit_input(material_path, "audio" if material_kind == "audio" else "video")
         if material_kind == "audio":
@@ -3683,6 +3684,11 @@ class MediaProcessPool:
         zh_y_pos: int = -430,
         en_y_pos: int = -560,
         entries: list[dict[str, Any]] | None = None,
+        subtitle_color: str = "#FFFFFF",
+        outline_color: str = "#000000",
+        outline_width: float | None = None,
+        background_color: str = "#000000",
+        background_opacity: float = 0,
     ) -> str:
         """Auto-segment copywriting into crisp single- or bilingual (ZH SC/TC + EN) ASS subtitles."""
         if entries is None:
@@ -3698,7 +3704,30 @@ class MediaProcessPool:
         primary_font = zh_font_name or MediaProcessPool._subtitle_font()[0]
         # A synthetic bold flag selects Heavy instead of the requested Demibold.
         zh_bold_flag = -1 if primary_font.startswith(("PingFang", "Heiti")) else 0
-        system_font = "System Font" if preset_style == "jianying_9x16" and _MAC_SYSTEM_FONT.is_file() else "Helvetica Neue"
+        jianying = preset_style == "jianying_9x16"
+        system_font = "System Font" if jianying and _MAC_SYSTEM_FONT.is_file() else "Helvetica Neue"
+
+        def ass_color(rgb: str, alpha: int = 0) -> str:
+            if not isinstance(rgb, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", rgb):
+                raise NonRetryableTransportError("字幕颜色须使用 #RRGGBB 格式")
+            return f"&H{alpha:02X}{rgb[5:7]}{rgb[3:5]}{rgb[1:3]}".upper()
+
+        if outline_width is not None and (type(outline_width) not in (float, int) or not 0 <= outline_width <= 8):
+            raise NonRetryableTransportError("字幕描边宽度须在 0 到 8 之间")
+        if type(background_opacity) not in (float, int) or not 0 <= background_opacity <= 1:
+            raise NonRetryableTransportError("字幕背景不透明度须在 0 到 1 之间")
+        primary = ass_color(subtitle_color)
+        outline = ass_color(outline_color)
+        background = ass_color(background_color, round((1 - background_opacity) * 255))
+        if not background_opacity:
+            background = "&H64000000" if jianying else "&H90000000"
+        colors = f"{primary},{primary},{outline},{background}"
+
+        def border(default_width: float) -> str:
+            width = default_width if outline_width is None else outline_width
+            # libass BorderStyle 4 draws BackColour behind the outlined text.
+            # Its Shadow field sets box padding without moving the glyphs.
+            return f"4,{width},{4 + width}" if background_opacity else f"1,{width},0"
 
         def _fmt_ass_time(sec: float) -> str:
             total_cs = max(0, round(sec * 100))
@@ -3711,7 +3740,7 @@ class MediaProcessPool:
             return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
         zh_position = en_position = ""
-        if preset_style == "jianying_9x16":
+        if jianying:
             eff_en_fs = max(20, int(en_font_size) if en_font_size else round(font_size * 0.76))
             # Jianying 9:16 coordinate mapping (center=0, downward negative on 1080x1920 reference)
             cx = round(play_res_x / 2.0)
@@ -3726,26 +3755,26 @@ class MediaProcessPool:
             zh_position = f"{{\\an5\\pos({cx},{zh_cy})}}"
             en_position = f"{{\\an5\\pos({cx},{en_cy})}}"
             styles = [
-                f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
-                f"{zh_bold_flag},0,0,0,100,100,1,0,1,{zh_outline},0,5,{side_margin},{side_margin},0,1"
+                f"Style: Default,{primary_font},{font_size},{colors},"
+                f"{zh_bold_flag},0,0,0,100,100,1,0,{border(zh_outline)},5,{side_margin},{side_margin},0,1"
             ]
             if has_secondary:
                 styles.append(
-                    f"Style: Secondary,{system_font},{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,"
-                    f"0,0,0,0,100,100,0,0,1,{en_outline},0,5,{side_margin},{side_margin},0,1"
+                    f"Style: Secondary,{system_font},{eff_en_fs},{colors},"
+                    f"0,0,0,0,100,100,0,0,{border(en_outline)},5,{side_margin},{side_margin},0,1"
                 )
 
         else:
             eff_en_fs = max(16, int(en_font_size) if en_font_size else round(font_size * 0.62))
             primary_margin_v = margin_v + round(eff_en_fs * 1.9) + 12 if has_secondary else margin_v
             styles = [
-                f"Style: Default,{primary_font},{font_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
-                f"{zh_bold_flag},0,0,0,100,100,1,0,1,3,0,2,36,36,{primary_margin_v},1"
+                f"Style: Default,{primary_font},{font_size},{colors},"
+                f"{zh_bold_flag},0,0,0,100,100,1,0,{border(3)},2,36,36,{primary_margin_v},1"
             ]
             if has_secondary:
                 styles.append(
-                    f"Style: Secondary,{system_font},{eff_en_fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,"
-                    f"0,0,0,0,100,100,0.4,0,1,2,0,2,36,36,{margin_v},1"
+                    f"Style: Secondary,{system_font},{eff_en_fs},{colors},"
+                    f"0,0,0,0,100,100,0.4,0,{border(2)},2,36,36,{margin_v},1"
                 )
 
         header = (
@@ -3753,7 +3782,7 @@ class MediaProcessPool:
             "ScriptType: v4.00+\n"
             f"PlayResX: {play_res_x}\n"
             f"PlayResY: {play_res_y}\n"
-            f"WrapStyle: {0 if preset_style == 'jianying_9x16' else 2}\n"
+            f"WrapStyle: {0 if jianying else 2}\n"
             "ScaledBorderAndShadow: yes\n\n"
             "[V4+ Styles]\n"
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
@@ -3978,6 +4007,11 @@ class MediaProcessPool:
         en_y_pos: int = -560,
         export_srt_files: bool = True,
         saved_srt: str = "",
+        subtitle_color: str = "#FFFFFF",
+        outline_color: str = "#000000",
+        outline_width: float | None = None,
+        background_color: str = "#000000",
+        background_opacity: float = 0,
     ) -> dict[str, Any]:
         """Auto-time copywriting into single- or bilingual (ZH SC/TC + EN) ASS captions and burn via FFmpeg libass.
 
@@ -4036,18 +4070,6 @@ class MediaProcessPool:
             secondary_lines=secondary_lines,
             timed_segments=timed_segments,
         )
-        zh_srt_written: str | None = None
-        en_srt_written: str | None = None
-        if export_srt_files:
-            zh_srt_dst = dst.with_name(f"{dst.stem}_zh.srt")
-            zh_srt_dst.write_text(self._render_srt_entries(entries, field="zh"), encoding="utf-8")
-            zh_srt_written = str(zh_srt_dst)
-            en_srt_body = self._render_srt_entries(entries, field="en")
-            if en_srt_body.strip():
-                en_srt_dst = dst.with_name(f"{dst.stem}_en.srt")
-                en_srt_dst.write_text(en_srt_body, encoding="utf-8")
-                en_srt_written = str(en_srt_dst)
-
         ass_path = dst.with_suffix(".ass")
         ass_content = self._build_ass_from_copywriting(
             text,
@@ -4063,7 +4085,24 @@ class MediaProcessPool:
             zh_font_name=zh_font_name,
             zh_y_pos=zh_y_pos,
             en_y_pos=en_y_pos,
+            subtitle_color=subtitle_color,
+            outline_color=outline_color,
+            outline_width=outline_width,
+            background_color=background_color,
+            background_opacity=background_opacity,
         )
+        zh_srt_written: str | None = None
+        en_srt_written: str | None = None
+        if export_srt_files:
+            zh_srt_dst = dst.with_name(f"{dst.stem}_zh.srt")
+            zh_srt_dst.write_text(self._render_srt_entries(entries, field="zh"), encoding="utf-8")
+            zh_srt_written = str(zh_srt_dst)
+            en_srt_body = self._render_srt_entries(entries, field="en")
+            if en_srt_body.strip():
+                en_srt_dst = dst.with_name(f"{dst.stem}_en.srt")
+                en_srt_dst.write_text(en_srt_body, encoding="utf-8")
+                en_srt_written = str(en_srt_dst)
+
         ass_path.write_text(ass_content, encoding="utf-8")
 
         filters: list[str] = []
@@ -4314,6 +4353,7 @@ class MediaPoolProvider(BaseProvider):
                 material_sound=req.payload.get("material_sound", False),
                 material_scale=req.payload.get("material_scale", 1.0),
                 material_mute_original=req.payload.get("material_mute_original", False),
+                material_x=req.payload.get("material_x", 0), material_y=req.payload.get("material_y", 0),
             )
         elif op == "mute_video":
             data = await self.pool.mute_video(
@@ -4395,6 +4435,11 @@ class MediaPoolProvider(BaseProvider):
                 text=str(req.payload.get("text") or ""),
                 font_size=int(req.payload.get("font_size", 38)),
                 font_family=str(req.payload.get("font_family", "黑体")),
+                subtitle_color=req.payload.get("subtitle_color", "#FFFFFF"),
+                outline_color=req.payload.get("outline_color", "#000000"),
+                outline_width=req.payload.get("outline_width"),
+                background_color=req.payload.get("background_color", "#000000"),
+                background_opacity=req.payload.get("background_opacity", 0),
                 margin_v=int(req.payload.get("margin_v", 110)),
                 mask_bottom_ratio=float(req.payload.get("mask_bottom_ratio", 0.0)),
                 zh_script=str(req.payload.get("zh_script") or "original"),

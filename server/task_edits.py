@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import shutil
+import uuid
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from fastapi import HTTPException
@@ -80,6 +86,53 @@ async def save_edit(store, runway: RunwayTasks, record: dict, job: dict) -> dict
     return await edit_record(store, runway, run_id)
 
 
+async def save_movie(store, runway: RunwayTasks, record: dict, job: dict, folder: Path) -> dict:
+    """Publish a new local cut and point only this task at the validated file."""
+    from transports.base import TransportError
+    from transports.media_pool import MediaProcessPool
+    from workflows.studio_subtitles import read_subtitle_sidecar
+
+    source = Path(job["output_path"])
+    original = Path(job["original_output_path"])
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    name = f"{original.stem[:48]}_成片_{stamp}_{uuid.uuid4().hex[:8]}.mp4"
+    destination = folder / name
+    created = []
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=folder, prefix=".saving-") as work:
+            video = Path(work) / name
+            await asyncio.to_thread(shutil.copyfile, source, video)
+            try:
+                meta = await MediaProcessPool().probe(video)
+            except (TransportError, ValueError) as exc:
+                raise HTTPException(422, "无法读取视频，未保存成片") from exc
+            if not meta["has_video"] or (meta["video_duration_sec"] or meta["duration_sec"]) <= 0:
+                raise HTTPException(422, "视频没有有效画面，未保存成片")
+            for lang in ("zh", "en"):
+                key = f"subtitle_{lang}_path"
+                captions = read_subtitle_sidecar(job, record["state"], lang)
+                if captions:
+                    sidecar = destination.with_name(f"{destination.stem}_{lang}.srt")
+                    with sidecar.open("x", encoding="utf-8") as stream:
+                        created.append(sidecar)
+                        stream.write(captions)
+                    job[key] = str(sidecar)
+            # A same-directory link publishes a complete copy without replacing any earlier version.
+            destination.hardlink_to(video)
+            created.append(destination)
+        job["output_path"] = job["saved_movie_path"] = str(destination)
+        job["detail"] = "成片已保存"
+        job["post_history"] = [*(job.get("post_history") or []), name][-10:]
+        return await save_edit(store, runway, record, job)
+    except (Exception, asyncio.CancelledError) as exc:
+        for path in created:
+            path.unlink(missing_ok=True)
+        if isinstance(exc, OSError):
+            raise HTTPException(500, f"保存成片失败，{exc.strerror}") from exc
+        raise
+
+
 _CAPTIONS = ("subtitle_zh_path", "subtitle_en_path", "subtitle_ass_path", "subtitle_timing_source")
 
 
@@ -90,8 +143,6 @@ def remember_captions(job: dict) -> None:
 
 def retime_captions(job: dict, state: dict, destination: str, spans: list) -> None:
     """Clip the existing sidecars on the same intervals as the picture, leaving originals intact."""
-    from pathlib import Path
-
     from transports.media_pool import MediaProcessPool
     from workflows.studio_subtitles import read_subtitle_sidecar
 

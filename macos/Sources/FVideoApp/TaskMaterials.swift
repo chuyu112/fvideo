@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -12,6 +13,8 @@ struct TaskMaterial: Identifiable {
     let peaks: [CGFloat]
     let hasAudio: Bool
 
+    var effect: String? = nil
+    var isEffect: Bool { kind == "effect" }
     var name: String { url.lastPathComponent }
     var isAudio: Bool { kind == "audio" }
     var isImage: Bool { kind == "image" }
@@ -60,18 +63,26 @@ struct MaterialClip: Identifiable {
     var gain = 0.0
     var scale = 1.0
     var sound = false
+    var x = 0.0
+    var y = 0.0
 
     var label: String { mode == "insert" ? "插入顺延" : mode == "mix" ? "混音" : "叠加" }
     var params: [String: Any] {
-        ["material_path": item.url.path, "material_kind": item.kind, "material_mode": mode,
+        var result: [String: Any] = ["material_path": item.isEffect ? "" : item.url.path, "material_kind": item.kind, "material_mode": mode,
          "start_sec": start, "material_duration": length, "material_in_sec": inPoint,
          "material_gain_db": gain, "material_sound": sound && item.hasAudio,
          "material_scale": item.isAudio ? 1.0 : scale]
+        if let effect = item.effect { result["material_effect"] = effect }
+        if item.isImage && mode == "cover" {
+            result["material_x"] = x
+            result["material_y"] = y
+        }
+        return result
     }
 
     mutating func constrain(to duration: Double) {
         let minimum = min(0.05, duration)
-        inPoint = item.isImage ? 0 : max(0, min(inPoint, item.duration - minimum))
+        inPoint = item.isImage || item.isEffect ? 0 : max(0, min(inPoint, item.duration - minimum))
         let available = item.isImage ? 3600 : item.duration - inPoint
         let limit = mode == "insert" ? 3600 : duration
         length = max(minimum, min(length, available, limit))
@@ -81,6 +92,7 @@ struct MaterialClip: Identifiable {
 
 @MainActor
 final class TaskMaterialLibrary: ObservableObject {
+    let mainInsert = PassthroughSubject<[MaterialClip], Never>()
     @Published var items: [TaskMaterial] = []
     @Published var clips: [MaterialClip] = []
     @Published var muteOriginal = false
@@ -112,24 +124,35 @@ final class TaskMaterialLibrary: ObservableObject {
         if panel.runModal() == .OK { importFiles(panel.urls) }
     }
 
-    func importFiles(_ urls: [URL]) {
+    func importFiles(_ urls: [URL], at time: Double? = nil, duration: Double = 0, inserting: Bool = false) {
         guard !importing, !urls.isEmpty else { return }
         importing = true
         message = ""
         importTask = Task { [weak self] in
             var failed: [String] = []
+            var incoming: [MaterialClip] = []
             for input in urls {
                 guard !Task.isCancelled else { return }
                 let url = input.standardizedFileURL
-                if self?.items.contains(where: { $0.url == url }) == true { continue }
                 do {
-                    let item = try await TaskMaterial.load(url)
-                    guard !Task.isCancelled else { return }
-                    self?.items.append(item)
+                    let item: TaskMaterial
+                    if let existing = self?.items.first(where: { $0.url == url }) {
+                        item = existing
+                    } else {
+                        item = try await TaskMaterial.load(url)
+                        guard !Task.isCancelled else { return }
+                        self?.items.append(item)
+                    }
+                    // The drop point is fixed before decoding, even if playback continues.
+                    if let time, let self {
+                        if inserting { incoming.append(self.mainClip(item, at: time, duration: duration)) }
+                        else { self.add(item, at: time, duration: duration) }
+                    }
                 } catch { failed.append(input.lastPathComponent) }
             }
             guard !Task.isCancelled else { return }
             self?.importing = false
+            if !incoming.isEmpty { self?.mainInsert.send(incoming) }
             if !failed.isEmpty { self?.message = "无法读取 " + failed.joined(separator: "、") }
         }
     }
@@ -142,10 +165,28 @@ final class TaskMaterialLibrary: ObservableObject {
         guard duration.isFinite, duration >= 0.05, time.isFinite else { return }
         guard clips.count < 32 else { message = "一次最多编排 32 段素材。"; return }
         let start = min(duration, max(0, time))
-        let mode = item.isAudio ? "mix" : (duration - start < 0.05 ? "insert" : "cover")
-        let available = mode == "insert" ? 3600 : (duration - start < 0.05 ? duration : duration-start)
+        guard duration - start >= 0.05 else {
+            insert(item, at: duration, duration: duration)
+            return
+        }
+        let mode = item.isAudio ? "mix" : "cover"
+        let available = duration - start
         var clip = MaterialClip(item: item, mode: mode, start: start, length: min(item.isImage ? 3 : item.duration, available))
+        clip.sound = item.hasAudio && !item.isAudio
         clip.constrain(to: duration)
+        clips.append(clip)
+        selectedID = clip.id
+        message = ""
+    }
+
+    func addEffect(id: String, title: String, at time: Double, length: Double, duration: Double) {
+        guard clips.count < 32, time >= 0, duration - time >= 0.05 else {
+            message = "请将播放头移至片内，单次最多编排 32 段素材。"
+            return
+        }
+        let effect = TaskMaterial(url: URL(fileURLWithPath: "/" + title), kind: "effect", duration: duration,
+                                  thumbnail: nil, peaks: [], hasAudio: false, effect: id)
+        let clip = MaterialClip(item: effect, mode: "cover", start: time, length: min(length, duration-time))
         clips.append(clip)
         selectedID = clip.id
         message = ""
@@ -165,15 +206,36 @@ final class TaskMaterialLibrary: ObservableObject {
         message = ""
     }
 
-    func applied(_ clip: MaterialClip, insertedDuration: Double? = nil) {
-        remove(clip.id)
-        if clip.mode == "insert" {
-            clips = clips.map { other in
-                var shifted = other
-                if other.start >= clip.start { shifted.start += insertedDuration ?? clip.length }
-                return shifted
-            }
-        }
+    private func mainClip(_ item: TaskMaterial, at time: Double, duration: Double) -> MaterialClip {
+        MaterialClip(item: item, mode: "insert", start: min(duration, max(0, time)),
+                     length: item.isImage ? 3 : item.duration, sound: item.hasAudio)
+    }
+
+    func insert(_ item: TaskMaterial, at time: Double, duration: Double) {
+        mainInsert.send([mainClip(item, at: time, duration: duration)])
+    }
+
+    func insert(_ clip: MaterialClip, at time: Double, duration: Double) {
+        var placed = clip
+        placed.mode = "insert"
+        placed.start = min(duration, max(0, time))
+        mainInsert.send([placed])
+    }
+
+    @discardableResult
+    func splitSelected(at time: Double) -> Bool {
+        guard let i = clips.firstIndex(where: { $0.id == selectedID }), clips.count < 32 else { return false }
+        let clip = clips[i], left = time - clip.start
+        guard left >= 0.05, clip.length - left >= 0.05 else { return false }
+        let right = MaterialClip(item: clip.item, mode: clip.mode, start: time, length: clip.length - left,
+                                 inPoint: clip.item.isImage || clip.item.isEffect ? 0 : clip.inPoint + left,
+                                 gain: clip.gain, scale: clip.scale, sound: clip.sound, x: clip.x, y: clip.y)
+        var parts = clips
+        parts[i].length = left
+        parts.insert(right, at: i + 1)
+        clips = parts
+        selectedID = right.id
+        return true
     }
 }
 
@@ -187,13 +249,15 @@ struct VideoMuteButton: View {
             onToggle()
             library.muteOriginal.toggle()
         } label: {
-            Label(library.muteOriginal ? "恢复视频声音" : "视频静音",
-                  systemImage: library.muteOriginal ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                .fontWeight(.semibold)
+            Image(systemName: library.muteOriginal ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(library.muteOriginal ? Color.orange : .secondary)
+                .frame(width: 28, height: 22)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderedProminent)
-        .tint(library.muteOriginal ? .orange : .teal)
-        .help("只控制主视频的声音，不影响新增的音轨")
+        .buttonStyle(.plain)
+        .accessibilityLabel(library.muteOriginal ? "恢复视频声音" : "视频静音")
+        .help(library.muteOriginal ? "恢复视频声音" : "视频静音，保留新增音轨")
     }
 }
 
@@ -202,12 +266,27 @@ struct TaskMaterialsPanel: View {
     @ObservedObject var playhead: EditPlayhead
     let apply: () -> Void
     let rendering: Bool
+    let splits: [Double]
+    enum Section { case all, library, inspector }
+    let section: Section
 
-    init(vm: AppViewModel, playhead: EditPlayhead, apply: @escaping () -> Void, rendering: Bool) {
+    init(vm: AppViewModel, playhead: EditPlayhead, apply: @escaping () -> Void, rendering: Bool, section: Section = .all) {
+        self.section = section
         self.library = vm.materials
         self.playhead = playhead
         self.apply = apply
         self.rendering = rendering
+        self.splits = vm.postSplitPoints + vm.postAudioSplitPoints
+    }
+
+    private func addAtPlayhead(_ item: TaskMaterial) {
+        let point = playhead.position
+        let closest = splits.min { abs($0 - point) < abs($1 - point) }
+        if let closest, abs(closest - point) <= 0.002 {
+            library.insert(item, at: closest, duration: playhead.duration)
+        } else {
+            library.add(item, at: point, duration: playhead.duration)
+        }
     }
 
     private func card(_ item: TaskMaterial) -> some View {
@@ -230,16 +309,21 @@ struct TaskMaterialsPanel: View {
             HStack(spacing: 3) {
                 Text(item.name).font(.caption).lineLimit(1).truncationMode(.middle).help(item.url.path)
                 Spacer(minLength: 0)
-                Button { library.add(item, at: playhead.position, duration: playhead.duration) } label: {
-                    Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(.teal)
+                Button { addAtPlayhead(item) } label: {
+                    Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(.teal)
+                        .frame(width: 24, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).disabled(playhead.duration <= 0)
+                .help("在分割点插入主轨，其他位置添加到下方素材轨")
                 .accessibilityLabel("添加至播放头")
             }
         }
         .frame(width: 115)
         .contextMenu {
-            Button("添加至播放头") { library.add(item, at: playhead.position, duration: playhead.duration) }
+            Button("插入主轨") { library.insert(item, at: playhead.position, duration: playhead.duration) }
+            Button(item.isAudio ? "叠加音频" : "叠加画面") {
+                library.add(item, at: playhead.position, duration: playhead.duration)
+            }
             Button("从素材库移除") { library.items.removeAll { $0.id == item.id } }
         }
     }
@@ -256,10 +340,16 @@ struct TaskMaterialsPanel: View {
                 if library.items.isEmpty {
                     Text("批量导入视频、图片或音频。拖到时间轴，或点击 ＋ 添加到播放头。")
                         .frame(maxWidth: .infinity, minHeight: 54).foregroundStyle(.secondary)
+                } else if section == .library {
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], spacing: 12) {
+                            ForEach(library.items) { item in card(item) }
+                        }
+                    }
                 } else {
                     ScrollView(.horizontal) {
                         HStack(spacing: 10) { ForEach(library.items) { item in card(item) } }
-                    }.frame(height: 103)
+                    }.frame(height: 110)
                 }
                 if !library.message.isEmpty {
                     Text(library.message).font(.caption).foregroundStyle(.orange).lineLimit(2).help(library.message)
@@ -300,14 +390,14 @@ struct TaskMaterialsPanel: View {
             }
             .labelsHidden()
             Button("定位") { playhead.seek.send(clip.start) }
+            if !clip.item.isEffect {
+                Button("插入主轨") { library.insert(clip, at: playhead.position, duration: playhead.duration) }
+            }
             Button("移除片段", role: .destructive) { library.remove(clip.id) }
         }
-        if !clip.item.isAudio {
+        if !clip.item.isAudio && !clip.item.isEffect {
             HStack {
-                Picker("方式", selection: value(clip, \.mode)) {
-                    Text("叠加").tag("cover")
-                    Text("插入顺延").tag("insert")
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 167)
+                Text("画面大小")
                 let scale = value(clip, \.scale)
                 Slider(value: Binding(get: { log10(clip.scale) }, set: {
                     scale.wrappedValue = (pow(10, $0) * 100).rounded() / 100
@@ -316,10 +406,24 @@ struct TaskMaterialsPanel: View {
                 Button("复位") { scale.wrappedValue = 1 }.disabled(clip.scale == 1)
             }
         }
+        if clip.item.isImage {
+            HStack {
+                Text("左右")
+                Slider(value: value(clip, \.x), in: -0.5...0.5, step: 0.01)
+                Text("上下")
+                Slider(value: value(clip, \.y), in: -0.5...0.5, step: 0.01)
+                Button("居中") {
+                    var next = clip
+                    next.x = 0
+                    next.y = 0
+                    library.update(next, duration: playhead.duration)
+                }
+            }
+        }
         if clip.item.hasAudio {
             HStack {
                 if !clip.item.isAudio {
-                    Toggle(clip.sound ? "素材声" : "素材静音", isOn: value(clip, \.sound))
+                    Toggle("播放素材声音", isOn: value(clip, \.sound))
                         .help("勾选即可播放视频素材的声音")
                 } else { Text("音量") }
                 Slider(value: value(clip, \.gain), in: -60...12, step: 1)
@@ -330,26 +434,26 @@ struct TaskMaterialsPanel: View {
         HStack {
             time("起点", clip, \.start)
             time("时长", clip, \.length)
-            if !clip.item.isImage { time("素材入点", clip, \.inPoint) }
+            if !clip.item.isImage && !clip.item.isEffect { time("素材起点", clip, \.inPoint) }
             Text("秒").foregroundStyle(.secondary)
         }.font(.callout)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            shelf
-            if library.muteOriginal || !library.clips.isEmpty {
+            if section != .inspector { shelf }
+            if section != .library && (library.muteOriginal || !library.clips.isEmpty) {
                 HStack {
-                    Text(library.muteOriginal ? "主视频已静音" : "主视频声音已开启")
-                        .foregroundStyle(.secondary)
                     Spacer()
                     Button("完成素材编辑", action: apply)
-                        .disabled(rendering)
+                        .disabled(rendering || library.importing)
                         .help("将修改写入任务副本，继续剪辑或加字幕。也可以直接保存成片。")
                 }
             }
-            if let clip = library.selected {
+            if section != .library, let clip = library.selected {
                 inspector(clip)
+            } else if section == .inspector && library.clips.isEmpty {
+                Text("拖到主轨插入，拖到下方叠加。").foregroundStyle(.secondary)
             }
         }
         .controlSize(.small)

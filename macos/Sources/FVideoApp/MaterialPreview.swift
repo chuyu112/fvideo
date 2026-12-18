@@ -14,7 +14,7 @@ struct MaterialPreview: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.muted == rhs.muted && lhs.clips.elementsEqual(rhs.clips) { a, b in
             a.id == b.id && a.start == b.start && a.length == b.length && a.inPoint == b.inPoint &&
-            a.mode == b.mode && a.gain == b.gain && a.sound == b.sound && a.scale == b.scale
+            a.mode == b.mode && a.gain == b.gain && a.sound == b.sound && a.scale == b.scale && a.x == b.x && a.y == b.y
         }
     }
 

@@ -227,9 +227,10 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var postEditBatch: BatchRecord?
     @Published var postEditAudioPath: String?
     @Published var postEditError = ""
-    @Published var savedMoviePath: String?
     @Published var postSubtitleFont = "黑体"
     @Published var postSplitPoints: [Double] = []
+    @Published var postAudioSplitPoints: [Double] = []
+    private(set) var postInsertPosition: Double = 0
     @Published var confirmDeleteBatch: Bool = false
     @Published var confirmDeleteJobIds: [String]? = nil
 
@@ -410,25 +411,42 @@ final class AppViewModel: ObservableObject {
 
     func rememberSplits(for path: String) {
         let prefs = UserDefaults.standard
-        if postSplitPoints.isEmpty { prefs.removeObject(forKey: splitKey(path)) }
-        else { prefs.set(postSplitPoints, forKey: splitKey(path)) }
+        for (key, points) in [(splitKey(path), postSplitPoints), (splitKey(path) + ".audio", postAudioSplitPoints)] {
+            if points.isEmpty { prefs.removeObject(forKey: key) }
+            else { prefs.set(points, forKey: key) }
+        }
     }
 
-    private func loadSplits(for path: String) -> [Double] {
-        UserDefaults.standard.array(forKey: splitKey(path)) as? [Double] ?? []
+    private func loadSplits(for path: String) {
+        let key = splitKey(path)
+        postSplitPoints = UserDefaults.standard.array(forKey: key) as? [Double] ?? []
+        postAudioSplitPoints = UserDefaults.standard.array(forKey: key + ".audio") as? [Double] ?? []
     }
 
     private func moveSplits(keeping ranges: [[Double]]) {
-        var result: [Double] = []
-        var offset = 0.0
-        for range in ranges where range.count == 2 && range[1] > range[0] {
-            if offset > 0 { result.append(offset) }
-            for t in postSplitPoints where t > range[0] + 0.001 && t < range[1] - 0.001 {
-                result.append(offset + t - range[0])
+        func retained(_ points: [Double]) -> [Double] {
+            var result = Set<Double>()
+            var offset = 0.0
+            for range in ranges where range.count == 2 && range[1] > range[0] {
+                if offset > 0 { result.insert(offset) }
+                for t in points where t > range[0] + 0.001 && t < range[1] - 0.001 {
+                    result.insert(offset + t - range[0])
+                }
+                offset += range[1] - range[0]
             }
-            offset += range[1] - range[0]
+            return result.sorted()
         }
-        postSplitPoints = result.sorted()
+        postSplitPoints = retained(postSplitPoints)
+        postAudioSplitPoints = retained(postAudioSplitPoints)
+    }
+
+    private func shiftedSplits(_ points: [Double], shifts: [[Double]], duration: Double) -> [Double] {
+        var result = points
+        for shift in shifts where shift.count == 2 {
+            result = result.map { $0 >= shift[0] ? $0 + shift[1] : $0 }
+            result += [shift[0], shift[0] + shift[1]]
+        }
+        return Array(Set(result.filter { $0 > 0.001 && $0 < duration - 0.001 })).sorted()
     }
 
     func openPostEditSheet(for jobId: String, runId: String) {
@@ -442,14 +460,15 @@ final class AppViewModel: ObservableObject {
         postIsolatedVoice = nil
         postRecognizedCues = []
         postSubtitleLivePreview = true
-        savedMoviePath = nil
         postSplitPoints = []
+        postAudioSplitPoints = []
+        postInsertPosition = 0
         postEditAudioPath = nil
         postEditError = ""
         postEditJobId = jobId
         if let j = batch.jobs.first(where: { $0.id == jobId }) {
             let hasVid = j.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
-            postSplitPoints = loadSplits(for: j.outputPath ?? "")
+            loadSplits(for: j.outputPath ?? "")
             postSubtitleZhScript = SubtitleScript.defaultScript(for: j.region)
             // A corrected SRT can differ from the planned copy. Open the actual captions.
             let pair = resolveCompanionSubtitlePaths(for: j.outputPath, job: j)
@@ -478,55 +497,6 @@ final class AppViewModel: ObservableObject {
             postCropBottomPct = 0.0
             postActiveTab = 0
             postReplaceVideoAudio = hasVid
-        }
-    }
-
-    func saveEditedMovie(jobId: String) {
-        guard !isPostEditing, jobId == postEditJobId,
-              let job = postEditBatch?.jobs.first(where: { $0.id == jobId }),
-              let path = job.outputPath else { return }
-        let source = URL(fileURLWithPath: path)
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = source.deletingPathExtension().lastPathComponent + "_成片.mp4"
-        panel.allowedContentTypes = [.mpeg4Movie]
-        panel.canCreateDirectories = true
-        panel.prompt = "保存成片"
-        guard panel.runModal() == .OK, let target = panel.url else { return }
-        let protected = batches.flatMap { $0.jobs }.flatMap {
-            [$0.outputPath, $0.originalOutputPath, $0.scoredVideoPath].compactMap { $0 }
-        }
-        guard !protected.contains(where: {
-            URL(fileURLWithPath: $0).resolvingSymlinksInPath() == target.resolvingSymlinksInPath()
-        }) else {
-            postEditError = "请选择新文件名，保留任务中的视频。"
-            return
-        }
-        isPostEditing = true
-        postEditError = ""
-        Task {
-            defer { isPostEditing = false }
-            do {
-                try await Task.detached(priority: .userInitiated) {
-                    let fm = FileManager.default
-                    let temp = target.deletingLastPathComponent()
-                        .appendingPathComponent(".fvideo-\(UUID().uuidString).mp4")
-                    defer { try? fm.removeItem(at: temp) }
-                    try fm.copyItem(at: source, to: temp)
-                    let asset = AVURLAsset(url: temp)
-                    guard try await asset.load(.duration).seconds > 0,
-                          try await !asset.loadTracks(withMediaType: .video).isEmpty
-                        else { throw URLError(.cannotDecodeContentData) }
-                    if fm.fileExists(atPath: target.path) {
-                        _ = try fm.replaceItemAt(target, withItemAt: temp)
-                    } else {
-                        try fm.moveItem(at: temp, to: target)
-                    }
-                }.value
-                savedMoviePath = target.path
-                showNotice("成片已保存，可通过「传到手机」分享", isError: false)
-            } catch {
-                postEditError = "保存成片失败，\(error.localizedDescription)"
-            }
         }
     }
 
@@ -4177,13 +4147,19 @@ final class AppViewModel: ObservableObject {
         var body = extraParams
         body["operation"] = operation
         body["expected_output_path"] = job.outputPath
-        showNotice("正在执行后期处理（\(operation)）…", isError: false)
+        let saving = operation == "save_movie" || extraParams["save_final"] as? Bool == true
+        showNotice(saving ? "正在保存成片…" : "正在执行后期处理（\(operation)）…", isError: false)
         do {
             let obj = try await apiRequest(
                 method: "POST",
                 path: "/api/v1/studio/batches/\(batch.id)/jobs/\(jobId)/post-edit",
                 body: body, timeout: 900
             )
+            if saving, (obj["job"] as? [String: Any])?["saved_movie_path"] as? String == nil {
+                throw NSError(domain: "FVideo", code: 1, userInfo: [
+                    NSLocalizedDescriptionKey: "请重新启动 FVideo 本地服务后再保存成片"
+                ])
+            }
             if operation == "extract_audio" {
                 guard let path = obj["audio_path"] as? String, FileManager.default.fileExists(atPath: path)
                     else { throw URLError(.fileDoesNotExist) }
@@ -4202,25 +4178,24 @@ final class AppViewModel: ObservableObject {
             if let outPath = edited.outputPath, !outPath.isEmpty, outPath != job.outputPath {
                 previewVideoPath = outPath
                 postVoiceClip = nil
-                if !["reframe", "replace_video_range", "replace_voice_range"].contains(operation) {
+                if !["reframe", "replace_video_range", "replace_voice_range", "save_movie"].contains(operation) {
                     postBackground = nil
                     postIsolatedVoice = nil
                     postRecognizedCues = []
                 }
-                savedMoviePath = nil
                 let insertions = obj["insertions"] as? [[Double]] ?? []
+                postInsertPosition = insertions.compactMap { $0.first }.min() ?? 0
                 if operation == "compose_materials" {
-                    for shift in insertions where shift.count == 2 {
-                        postSplitPoints = postSplitPoints.map { $0 >= shift[0] ? $0 + shift[1] : $0 }
-                        postSplitPoints += [shift[0], shift[0] + shift[1]]
-                    }
                     let total = AVURLAsset(url: URL(fileURLWithPath: outPath)).duration.seconds
-                    postSplitPoints = Array(Set(postSplitPoints.filter { $0 > 0.001 && $0 < total - 0.001 })).sorted()
+                    let video = obj["picture_insertions"] as? [[Double]] ?? insertions
+                    let audio = obj["audio_insertions"] as? [[Double]] ?? insertions
+                    postSplitPoints = shiftedSplits(postSplitPoints, shifts: video, duration: total)
+                    postAudioSplitPoints = shiftedSplits(postAudioSplitPoints, shifts: audio, duration: total)
                     materials.clips = []
                     materials.selectedID = nil
                     materials.muteOriginal = false
                 } else if operation == "restore_original" {
-                    postSplitPoints = loadSplits(for: outPath)
+                    loadSplits(for: outPath)
                 } else if ["cut_ranges", "trim_crop", "merge_videos"].contains(operation) {
                     moveSplits(keeping: obj["keep_ranges"] as? [[Double]] ?? [])
                 }

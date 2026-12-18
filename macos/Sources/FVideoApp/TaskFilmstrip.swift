@@ -1,6 +1,8 @@
 import AppKit
 import AVFoundation
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum FilmstripMedia {
     // Accumulate short PCM chunks rather than decoding an entire movie into memory.
@@ -45,6 +47,24 @@ struct TaskFilmstrip: View {
     let url: URL
     @Binding var position: Double
     let duration: Double
+    let acceptsMaterials: Bool
+    let extraTrackHeight: CGFloat
+    @ObservedObject private var library: TaskMaterialLibrary
+
+    init(vm: AppViewModel, url: URL, position: Binding<Double>, duration: Double,
+         acceptsMaterials: Bool = true, extraTrackHeight: CGFloat = 0) {
+        self.vm = vm
+        self.url = url
+        self._position = position
+        self.duration = duration
+        self.acceptsMaterials = acceptsMaterials
+        self.extraTrackHeight = extraTrackHeight
+        self.library = vm.materials
+    }
+
+    @State private var dropTarget = false
+    @State private var insertionTime: Double?
+    @Namespace private var timelineSpace
     @State private var pictures: [CGImage?] = []
     @State private var pictureStart = 0.0
     @State private var pictureSpan = 0.0
@@ -53,6 +73,7 @@ struct TaskFilmstrip: View {
     @State private var drag: DragAction?
     private enum DragAction {
         case scrub
+        case caption
         case select(Double)
         case pan(Double)
         case voice(Double)
@@ -68,37 +89,117 @@ struct TaskFilmstrip: View {
     @State private var waveform: [CGFloat] = []
     @State private var frameRate = 30.0
     @State private var cues: [PreviewSubtitleCue] = []
-    @State private var undo: [[Double]] = []
+    private enum MainTrack { case video, audio }
+    private enum SplitEdit {
+        case video(Double, previousStart: Double, previousEnd: Double)
+        case audio(Double)
+        case material(original: MaterialClip, left: MaterialClip, right: MaterialClip)
+    }
+    @State private var selectedTrack: MainTrack?
+    @State private var undo: [SplitEdit] = []
 
     private var marks: [Double] { vm.postSplitPoints.sorted() }
+    private var audioMarks: [Double] { vm.postAudioSplitPoints.sorted() }
     private var start: Double { vm.postCutStartSec }
     private var end: Double { vm.postCutEndSec }
     private var cursor: Double { min(duration, max(0, (position * frameRate).rounded() / frameRate)) }
+    private var trackName: String {
+        if let clip = library.selected {
+            if clip.item.kind == "effect" { return "特效" }
+            return clip.item.isAudio ? "音频素材" : (clip.item.isImage ? "图片素材" : "视频素材")
+        }
+        switch selectedTrack {
+        case .video: return "主画面"
+        case .audio: return "主音频"
+        case nil: return "先选轨道"
+        }
+    }
+
     private var canSplit: Bool {
-        cursor > 0 && cursor < duration - 0.5 / frameRate &&
-            !marks.contains(where: { abs($0 - cursor) < 0.5 / frameRate })
+        if let clip = library.selected {
+            return library.clips.count < 32 && cursor - clip.start >= 0.05 && clip.start + clip.length - cursor >= 0.05
+        }
+        guard let selectedTrack, cursor > 0, cursor < duration - 0.5 / frameRate else { return false }
+        let points = selectedTrack == .audio ? audioMarks : marks
+        return !points.contains(where: { abs($0 - cursor) < 0.5 / frameRate })
     }
 
     private func split() {
         guard canSplit else { return }
         let point = cursor
-        undo.append(marks)
-        vm.postCutStartSec = marks.last(where: { $0 < point }) ?? 0
-        vm.postCutEndSec = point
-        vm.postSplitPoints.append(point)
-        vm.rememberSplits(for: url.path)
+        if let clip = library.selected, let index = library.clips.firstIndex(where: { $0.id == clip.id }) {
+            guard library.splitSelected(at: point), index + 1 < library.clips.count else { return }
+            undo.append(.material(original: clip, left: library.clips[index], right: library.clips[index + 1]))
+        } else if selectedTrack == .audio {
+            undo.append(.audio(point))
+            vm.postAudioSplitPoints.append(point)
+            vm.rememberSplits(for: url.path)
+        } else if selectedTrack == .video {
+            undo.append(.video(point, previousStart: start, previousEnd: end))
+            vm.postCutStartSec = marks.last(where: { $0 < point }) ?? 0
+            vm.postCutEndSec = point
+            vm.postSplitPoints.append(point)
+            vm.rememberSplits(for: url.path)
+        }
         position = point
+    }
+
+    // Only join unchanged neighbors. Moving or deleting either part must not discard later edits.
+    private func pairIndex(_ left: MaterialClip, _ right: MaterialClip) -> Int? {
+        guard let i = library.clips.firstIndex(where: { $0.id == left.id }), i + 1 < library.clips.count,
+              MaterialPreview(clips: [left, right], muted: false) ==
+                MaterialPreview(clips: [library.clips[i], library.clips[i + 1]], muted: false)
+        else { return nil }
+        return i
+    }
+
+    private var canUndo: Bool {
+        guard let action = undo.last else { return false }
+        if case .material(_, let left, let right) = action { return pairIndex(left, right) != nil }
+        return true
+    }
+
+    private func undoSplit() {
+        guard canUndo, let action = undo.popLast() else { return }
+        switch action {
+        case .audio(let point):
+            vm.postAudioSplitPoints.removeAll { $0 == point }
+        case .video(let point, let previousStart, let previousEnd):
+            vm.postSplitPoints.removeAll { $0 == point }
+            if end == point {
+                vm.postCutStartSec = previousStart
+                vm.postCutEndSec = previousEnd
+            }
+        case .material(let original, let left, let right):
+            guard let i = pairIndex(left, right) else { return }
+            library.clips.replaceSubrange(i...i+1, with: [original])
+            library.selectedID = original.id
+            return
+        }
+        vm.rememberSplits(for: url.path)
     }
 
     private func choose(_ seconds: Double) {
         position = seconds
-        guard !marks.isEmpty else { return }
+        guard selectedTrack == .video, library.selectedID == nil, !marks.isEmpty else { return }
         vm.postCutStartSec = marks.last(where: { $0 <= seconds }) ?? 0
         vm.postCutEndSec = marks.first(where: { $0 > seconds }) ?? duration
     }
 
-    private var materialTab: Bool { vm.postActiveTab == 3 }
-    private var voiceTab: Bool { vm.postActiveTab == 2 }
+    private var subtitleRows: Int {
+        cues.isEmpty ? 0 : (cues.contains { !$0.en.isEmpty } ? 2 : 1)
+    }
+    private var stripTop: CGFloat { CGFloat(21 + subtitleRows * 19) }
+
+    private func captionStart(y: CGFloat, time: Double) -> Double? {
+        guard y >= 21, y < stripTop else { return nil }
+        return cues.first { cue in
+            cue.startSec <= time && time < cue.endSec && !(y < 40 ? cue.zh : cue.en).isEmpty
+        }?.startSec
+    }
+
+    private var materialTab: Bool { (3...5).contains(vm.postActiveTab) || !library.clips.isEmpty || library.muteOriginal }
+    private var voiceTab: Bool { vm.postActiveTab == 2 && !materialTab }
     private var waveformURL: URL {
         if voiceTab, let isolated = vm.postIsolatedVoice, FileManager.default.isReadableFile(atPath: isolated.path) {
             return isolated
@@ -140,21 +241,25 @@ struct TaskFilmstrip: View {
 
     private var tools: some View {
         VStack(spacing: 6) {
-            HStack {
+            HStack(spacing: 5) {
                 Button(action: split) {
                     Label("分割", systemImage: "scissors").fontWeight(.semibold)
                 }
+                .fixedSize()
                 .keyboardShortcut("b", modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!canSplit)
-                .help("⌘B 在播放头分割，点击任意一段即可选中")
-                Button("撤销分割") {
-                    if let last = undo.popLast() { vm.postSplitPoints = last }
-                    else { _ = vm.postSplitPoints.popLast() }
-                    vm.rememberSplits(for: url.path)
-                    vm.postCutStartSec = 0
-                    vm.postCutEndSec = 0
-                }.disabled(marks.isEmpty)
+                .help("点击画面、波形或素材块选轨，再按 ⌘B 只分割选中的轨道")
+                Text(trackName)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(selectedTrack == nil && library.selected == nil ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button(action: undoSplit) { Image(systemName: "arrow.uturn.backward") }
+                    .buttonStyle(.borderless)
+                    .disabled(!canUndo)
+                    .accessibilityLabel("撤销分割")
+                    .help("撤销上一次分割")
             }
             Divider()
             HStack(spacing: 4) {
@@ -185,6 +290,8 @@ struct TaskFilmstrip: View {
         .frame(maxHeight: .infinity)
     }
 
+    private let railWidth: CGFloat = 156
+
     private var rail: some View {
         VStack(spacing: 0) {
             tools
@@ -194,20 +301,20 @@ struct TaskFilmstrip: View {
                 Label("拖动补录调整位置", systemImage: "arrow.left.and.right")
                     .foregroundStyle(.blue).frame(height: 64)
             }
-            if materialTab {
-                Label("视频 · 图片", systemImage: "photo.on.rectangle").foregroundStyle(.indigo).frame(height: 50)
-                Label("音频", systemImage: "waveform").foregroundStyle(.blue).frame(height: 50)
-            }
-            Button(action: focus) {
-                Label(selectedRange == nil ? "聚焦播放头" : "聚焦选区", systemImage: "viewfinder")
-                    .frame(maxWidth: .infinity)
-            }
-            .keyboardShortcut("f", modifiers: [.command, .shift])
-            .help("⇧⌘F 放大选区，未选时聚焦播放头附近一秒")
-            .frame(height: 30)
         }
         .font(.callout)
-        .frame(width: 156)
+        .frame(width: railWidth)
+    }
+
+    private var focusButton: some View {
+        Button(action: focus) {
+            Label(selectedRange == nil ? "聚焦播放头" : "聚焦选区", systemImage: "viewfinder")
+                .frame(maxWidth: .infinity)
+        }
+        .font(.callout)
+        .keyboardShortcut("f", modifiers: [.command, .shift])
+        .help("⇧⌘F 放大选区，未选时聚焦播放头附近一秒")
+        .frame(width: railWidth, height: 26)
     }
 
     private func ruler(_ ctx: inout GraphicsContext, width: CGFloat) {
@@ -263,8 +370,8 @@ struct TaskFilmstrip: View {
             ctx.fill(rect(x(range.lowerBound), 18, max(2, x(range.upperBound)-x(range.lowerBound)), 3),
                      with: .color(.yellow))
         }
-        let lines = vm.postSubtitleBilingual ? 2 : 1
-        let top: CGFloat = cues.isEmpty ? 21 : CGFloat(21 + lines * 19)
+        let lines = subtitleRows
+        let top = stripTop
         for cue in cues where cue.endSec > origin && cue.startSec < origin + span {
             let left = max(0, x(cue.startSec))
             let width = min(w, x(cue.endSec)) - left - 1
@@ -301,14 +408,26 @@ struct TaskFilmstrip: View {
         ctx.fill(Path(audio), with: .color(.teal.opacity(0.26)))
         drawPeaks(&ctx, waveform, sourceLength: duration, area: audio, first: 0,
                   ink: mutedVideo ? .gray : Color(red: 0.23, green: 0.87, blue: 0.84))
-        for time in marks where time >= origin && time <= origin+span {
-            ctx.fill(rect(x(time)-1.5, top, 3, bottom-top), with: .color(.black))
-            ctx.fill(rect(x(time)-0.5, top, 1, bottom-top), with: .color(.white))
-        }
         if end > start {
-            let box = rect(x(start), top+1, x(end)-x(start), bottom-top-2)
+            let selectionBottom = voiceTab ? bottom : audio.minY
+            let box = rect(x(start), top+1, x(end)-x(start), selectionBottom-top-2)
             ctx.fill(box, with: .color(.yellow.opacity(0.15)))
             ctx.stroke(box, with: .color(.yellow), lineWidth: 2)
+        }
+        if library.selectedID == nil, let selectedTrack {
+            let area = selectedTrack == .video ? CGRect(x: 0, y: top, width: w, height: stripHeight) : audio
+            let box = Path(roundedRect: area.insetBy(dx: 1, dy: 1), cornerRadius: 3)
+            ctx.fill(box, with: .color(.cyan.opacity(0.13)))
+            ctx.stroke(box, with: .color(.cyan), lineWidth: 2)
+        }
+        for time in marks where time >= origin && time <= origin+span {
+            ctx.fill(rect(x(time)-2, top, 4, stripHeight), with: .color(.black))
+            ctx.fill(rect(x(time)-0.5, top, 1, stripHeight), with: .color(.white))
+        }
+        for time in audioMarks where time >= origin && time <= origin+span {
+            ctx.fill(rect(x(time)-2, audio.minY, 4, audio.height), with: .color(.black))
+            ctx.fill(rect(x(time)-1, audio.minY, 2, audio.height), with: .color(.orange))
+            ctx.fill(rect(x(time)-3, audio.minY, 6, 4), with: .color(.orange))
         }
         if voiceTab {
             let band = CGRect(x: 0, y: bottom+4, width: w, height: 58)
@@ -340,6 +459,16 @@ struct TaskFilmstrip: View {
                 ctx.fill(rect(x(time)-1, bottom, 2, size.height-bottom), with: .color(.yellow.opacity(0.8)))
             }
         }
+        if let insertionTime {
+            let line = min(w-2, max(2, x(insertionTime)))
+            ctx.fill(rect(line-1.5, 0, 3, size.height), with: .color(.cyan))
+            let labelX = min(w-62, max(62, line))
+            ctx.fill(Path(roundedRect: CGRect(x: labelX-60, y: 1, width: 120, height: 20), cornerRadius: 4),
+                     with: .color(.teal))
+            let hint = String(format: "插入 · %.3f 秒", insertionTime)
+            ctx.draw(Text(hint).font(.caption.bold()).foregroundColor(.white), at: CGPoint(x: labelX, y: 11))
+            return
+        }
         guard position >= origin, position <= origin+span+0.00001 else { return }
         let playX = min(w-1, max(1, x(position)))
         ctx.fill(rect(playX-1, 3, 2, size.height), with: .color(.white))
@@ -355,6 +484,20 @@ struct TaskFilmstrip: View {
                 if drag == nil {
                     let point = value.startLocation
                     let t = time(point.x)
+                    let bottom = size.height - (voiceTab ? 64 : 0)
+                    if point.y >= 21, point.y < stripTop {
+                        selectedTrack = nil
+                        library.selectedID = nil
+                        drag = .caption
+                        position = captionStart(y: point.y, time: t) ?? t
+                        return
+                    }
+                    if point.y >= stripTop, point.y < bottom {
+                        library.selectedID = nil
+                        selectedTrack = point.y >= bottom - 28 ? .audio : .video
+                    } else if point.y >= bottom {
+                        selectedTrack = nil
+                    }
                     if voiceTab, point.y >= size.height-60, let clip = vm.postVoiceClip,
                        t >= clip.start, t <= clip.start + clip.length {
                         drag = .voice(clip.start)
@@ -381,12 +524,15 @@ struct TaskFilmstrip: View {
                     vm.moveVoiceClip(to: min(latest, initial + value.translation.width * ratio))
                 case .pan(let initial):
                     origin = max(0, min(lastOrigin, initial - value.translation.width * ratio))
+                case .caption:
+                    if abs(value.translation.width) >= 3 { position = time(value.location.x) }
                 case .scrub: position = time(value.location.x)
                 case nil: break
                 }
             }
             .onEnded { value in
                 defer { drag = nil }
+                if case .caption = drag { return }
                 if case .voice = drag { return }
                 if case .select = drag { return }
                 if abs(value.translation.width) < 3 { choose(time(value.location.x)) }
@@ -504,38 +650,83 @@ struct TaskFilmstrip: View {
         origin = min(lastOrigin, max(0.0, next))
     }
 
+    private var acceptsDrop: Bool {
+        acceptsMaterials && !vm.isPostEditing && (materialTab || vm.postActiveTab == 0)
+    }
+
+    private func addMaterials(_ dropped: [TimelineDrop], at time: Double, inserting: Bool) -> Bool {
+        guard acceptsDrop else { return false }
+        let library = vm.materials
+        var files: [URL] = []
+        var items: [TaskMaterial] = []
+        for value in dropped {
+            switch value {
+            case .file(let url): files.append(url)
+            case .asset(let id):
+                if let item = library.items.first(where: { $0.id == id }), !inserting || item.kind != "effect" {
+                    items.append(item)
+                }
+            }
+        }
+        guard !items.isEmpty || (!files.isEmpty && !library.importing) else { return false }
+        if !materialTab { vm.postActiveTab = 3 }
+        position = time
+        for item in items {
+            if inserting { library.insert(item, at: time, duration: duration) }
+            else { library.add(item, at: time, duration: duration) }
+        }
+        if !files.isEmpty { library.importFiles(files, at: time, duration: duration, inserting: inserting) }
+        return true
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            rail
-            VStack(spacing: 4) {
+        let dropWindow = DropWindow(origin: origin, span: span, duration: duration, marks: marks + audioMarks)
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                rail
                 GeometryReader { geo in
                     Canvas { ctx, size in draw(&ctx, size) }
                         .background(Color(red: 0.11, green: 0.12, blue: 0.14))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
                         .gesture(dragGesture(geo.size))
-                        .help("拖动播放头定位，点击选段。放大后拖动刻度尺或按住 ⌥ 拖动平移。")
+                        .dropDestination(for: TimelineDrop.self) { items, point in
+                            addMaterials(items, at: dropWindow.time(point.x, geo.size.width), inserting: true)
+                        } isTargeted: { dropTarget = $0 && acceptsDrop }
+                        .overlay {
+                            if dropTarget || insertionTime != nil {
+                                RoundedRectangle(cornerRadius: 6).strokeBorder(.teal, lineWidth: 2)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .help("拖入主轨，在落点插入并顺延后续片段。点击选段，放大后拖动刻度尺或按住 ⌥ 拖动平移。")
                 }
-                if materialTab {
-                    MaterialTracks(library: vm.materials, origin: origin, span: span, duration: duration,
-                                   position: $position) { ctx, clip, area in
-                        drawPeaks(&ctx, clip.item.peaks, sourceLength: clip.item.duration,
-                                  area: area, first: clip.start - clip.inPoint, ink: .cyan)
-                    }
-                    .frame(height: 96)
+            }
+            if materialTab {
+                MaterialTracks(library: library, railWidth: railWidth, position: $position, timelineSpace: timelineSpace,
+                               insertionTime: $insertionTime, window: dropWindow, acceptsDrop: acceptsDrop,
+                               drop: { addMaterials($0, at: $1, inserting: false) }) { ctx, clip, area in
+                    drawPeaks(&ctx, clip.item.peaks, sourceLength: clip.item.duration,
+                              area: area, first: clip.start - clip.inPoint, ink: .cyan)
                 }
+                .frame(height: 96 + extraTrackHeight)
+            }
+            HStack(spacing: 10) {
+                focusButton
                 navigator
             }
-            .background(TimelineWheel { horizontal, step in
-                if step != 0 {
-                    zoomTo(step > 0 ? zoom * 2 : zoom / 2)
-                } else {
-                    origin = min(lastOrigin, max(0, origin - horizontal * span))
-                }
-            })
         }
+        .coordinateSpace(name: timelineSpace)
+        .background(TimelineWheel { horizontal, step in
+            if step != 0 {
+                zoomTo(step > 0 ? zoom * 2 : zoom / 2)
+            } else {
+                origin = min(lastOrigin, max(0, origin - horizontal * span))
+            }
+        }.padding(.leading, railWidth + 10))
         .padding(.vertical, 3)
         .onReceive(vm.materials.$muteOriginal) { mutedVideo = $0 }
+        .onChange(of: library.selectedID) { if $0 != nil { selectedTrack = nil } }
         .onChange(of: position, perform: followPlayhead)
         .task(id: url) {
             let asset = AVURLAsset(url: url)
@@ -557,7 +748,8 @@ struct TaskFilmstrip: View {
             let pair = vm.resolveCompanionSubtitlePaths(for: url.path, job: job)
             let cfg = SubtitlePreviewConfig(enabled: true, zhText: vm.postSubtitleText,
                 zhScript: vm.postSubtitleZhScript, enText: vm.postSubtitleEnglishText,
-                bilingual: vm.postSubtitleBilingual, zhFontSize: vm.postSubtitleFontSize,
+                bilingual: vm.postSubtitleBilingual || pair.en != nil || !vm.postSubtitleEnglishText.isEmpty,
+                zhFontSize: vm.postSubtitleFontSize,
                 enFontSize: vm.postSubtitleEnFontSize, zhYPos: vm.postSubtitleZhY, enYPos: vm.postSubtitleEnY,
                 maskBottom: false, zhSrtPath: pair.zh, enSrtPath: pair.en, recognized: vm.postRecognizedCues)
             cues = SubtitlePreviewEngine.cues(for: cfg, durationSec: duration)
@@ -565,15 +757,58 @@ struct TaskFilmstrip: View {
     }
 }
 
+/// The shelf transfers an ID. Finder transfers file URLs. Accept both with one drop handler.
+private enum TimelineDrop: Transferable {
+    case file(URL)
+    case asset(UUID)
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .fileURL) { data in
+            guard let url = URL(dataRepresentation: data, relativeTo: nil), url.isFileURL else {
+                throw URLError(.badURL)
+            }
+            return .file(url)
+        }
+        ProxyRepresentation(importing: { (token: String) in
+            guard let uuid = UUID(uuidString: token) else { throw URLError(.badURL) }
+            return .asset(uuid)
+        })
+    }
+}
+
+private struct DropWindow {
+    let origin, span, duration: Double
+    let marks: [Double]
+
+    func time(_ x: CGFloat, _ width: CGFloat) -> Double {
+        snapped(origin + x * span / max(1, width), width: width)
+    }
+
+    /// Snap within eight screen points at any zoom, preserving fractional frame boundaries.
+    func snapped(_ seconds: Double, width: CGFloat) -> Double {
+        let raw = min(duration, max(0, seconds))
+        let visible = marks.filter { $0 >= origin && $0 <= origin + span }
+        if let nearest = visible.min(by: { abs($0 - raw) < abs($1 - raw) }),
+           abs(nearest - raw) <= 8 * span / max(1, width) { return nearest }
+        return min(duration, (raw * 1000).rounded() / 1000)
+    }
+}
+
 /// Pending layers use the main ruler's visible window. Their media offsets
 /// always stay in source seconds, including after an overview or slider zoom.
 private struct MaterialTracks: View {
     @ObservedObject var library: TaskMaterialLibrary
-    let origin, span, duration: Double
+    let railWidth: CGFloat
     @Binding var position: Double
+    let timelineSpace: Namespace.ID
+    @Binding var insertionTime: Double?
+    let window: DropWindow
+    let acceptsDrop: Bool
+    let drop: ([TimelineDrop], Double) -> Bool
     let peaks: (inout GraphicsContext, MaterialClip, CGRect) -> Void
-    @State private var highlighted = false
+    @State private var highlighted: String?
     @State private var drag: TrackDrag?
+    @State private var proposedMove: MaterialClip?
 
     private enum TrackDrag {
         case seek
@@ -581,10 +816,36 @@ private struct MaterialTracks: View {
         case trim(MaterialClip)
     }
 
-    private var ordered: [MaterialClip] {
-        let rest = library.clips.filter { $0.id != library.selectedID }
-        return rest + (library.selected.map { [$0] } ?? [])
+    private struct Lane: Identifiable {
+        let clip: MaterialClip?
+        let audio: Bool
+        let number: Int
+        let total: Int
+
+        var id: String { clip?.id.uuidString ?? (audio ? "audio" : "picture") }
+        var isEffect: Bool { clip?.item.kind == "effect" }
+        var color: Color { isEffect ? .purple : audio ? .blue : .indigo }
+        var icon: String { isEffect ? "sparkles" : audio ? "waveform" : "photo.on.rectangle" }
+        var title: String {
+            guard let clip else { return audio ? "音频" : "视频 · 图片" }
+            if isEffect { return "特效 " + String(number) + " · " + clip.item.name }
+            let type = audio ? "音频" : clip.item.isImage ? "图片" : "视频"
+            return type + " " + String(number) + (total > 1 ? "/\(total)" : "")
+        }
     }
+
+    // Each clip owns a distinct selectable lane even at the same timestamp.
+    private func lanes(audio: Bool) -> [Lane] {
+        let clips = library.clips.filter { $0.item.isAudio == audio }
+        if clips.isEmpty { return [Lane(clip: nil, audio: audio, number: 1, total: 0)] }
+        return clips.enumerated().map { index, clip in
+            Lane(clip: clip, audio: audio, number: index+1, total: clips.count)
+        }
+    }
+
+    private var origin: Double { window.origin }
+    private var span: Double { window.span }
+    private var duration: Double { window.duration }
 
     private func time(_ x: CGFloat, _ w: CGFloat) -> Double {
         let value = origin + span * min(1, max(0, x/max(w, 1)))
@@ -596,97 +857,179 @@ private struct MaterialTracks: View {
         let width = max(6, w * clip.length / span)
         // Keep an end-of-film insertion selectable even at the right edge.
         let x = clip.mode == "insert" && origin+span >= duration-0.001 ? min(w-9, left) : left
-        return CGRect(x: x, y: clip.item.isAudio ? 51 : 1, width: width, height: 44)
+        return CGRect(x: x, y: 1, width: width, height: 44)
     }
 
-    private func draw(_ ctx: inout GraphicsContext, _ w: CGFloat) {
-        for audio in [false, true] {
-            let y: CGFloat = audio ? 50 : 0
-            let band = CGRect(x: 0, y: y, width: w, height: 46)
-            ctx.fill(Path(roundedRect: band, cornerRadius: 5), with: .color(Color(red: 0.10, green: 0.13, blue: 0.18)))
-            if !library.clips.contains(where: { $0.item.isAudio == audio }) {
-                ctx.draw(Text(audio ? "拖入音频混音" : "拖入视频或图片").foregroundColor(.white.opacity(0.72)).font(.callout),
-                         at: CGPoint(x: band.midX, y: band.midY))
-            }
+    private func draw(_ ctx: inout GraphicsContext, lane: Lane, width w: CGFloat) {
+        let band = CGRect(x: 0, y: 0, width: w, height: 46)
+        ctx.fill(Path(roundedRect: band, cornerRadius: 5), with: .color(Color(red: 0.10, green: 0.13, blue: 0.18)))
+        for point in window.marks where point >= origin && point <= origin+span {
+            let x = (point-origin) / span * w
+            ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: 46)), with: .color(.white.opacity(0.2)))
         }
-        for clip in ordered {
+        if let source = lane.clip {
+            let clip = proposedMove?.id == source.id ? proposedMove ?? source : source
             let bounds = block(clip, w)
-            guard bounds.maxX > 0 && bounds.minX < w else { continue }
-            let box = Path(roundedRect: bounds, cornerRadius: 5)
-            let selected = clip.id == library.selectedID
-            let fill: Color = clip.item.isAudio ? Color(red: 0.07, green: 0.33, blue: 0.67)
-                : (clip.mode == "insert" ? Color(red: 0.46, green: 0.23, blue: 0.53) : Color(red: 0.22, green: 0.25, blue: 0.58))
-            var content = ctx
-            content.clip(to: box)
-            content.fill(box, with: .color(fill))
-            let left = max(0, bounds.minX)
-            var titleX = left+6
-            if let thumb = clip.item.thumbnail {
-                let scale = 37 / max(1, max(thumb.size.width, thumb.size.height))
-                let image = CGSize(width: thumb.size.width*scale, height: thumb.size.height*scale)
-                content.draw(Image(nsImage: thumb), in: CGRect(x: left+4, y: bounds.midY-image.height/2,
-                                                               width: image.width, height: image.height))
-                titleX = left + image.width + 9
+            if bounds.maxX > 0 && bounds.minX < w {
+                drawClip(&ctx, clip: clip, bounds: bounds, width: w)
             }
-            content.draw(Text(clip.item.name).font(.caption).foregroundColor(.white),
-                         at: CGPoint(x: titleX, y: bounds.minY+11), anchor: .leading)
-            if clip.item.isAudio {
-                peaks(&content, clip, CGRect(x: 0, y: bounds.minY+20, width: w, height: 22))
-            } else {
-                let title = clip.label + String(format: " %.2f s", clip.length)
-                content.draw(Text(title).font(.caption2).foregroundColor(.white.opacity(0.86)),
-                             at: CGPoint(x: titleX, y: bounds.minY+31), anchor: .leading)
-            }
-            if selected && bounds.width >= 34 {
-                let grip = CGRect(x: bounds.maxX-7, y: bounds.minY+8, width: 4, height: bounds.height-16)
-                content.fill(Path(roundedRect: grip, cornerRadius: 2), with: .color(.white))
-            }
-            ctx.stroke(box, with: .color(selected ? .yellow : .white.opacity(0.3)), lineWidth: selected ? 2 : 1)
+        } else {
+            let text = lane.audio ? "拖入音频混音" : "拖入视频或图片"
+            ctx.draw(Text(text).foregroundColor(.white.opacity(0.72)).font(.callout),
+                     at: CGPoint(x: band.midX, y: band.midY))
         }
         let playX = w * (position - origin) / span
-        ctx.fill(Path(CGRect(x: playX-1, y: 0, width: 2, height: 96)), with: .color(.white))
+        ctx.fill(Path(CGRect(x: playX-1, y: 0, width: 2, height: 46)), with: .color(.white))
     }
 
-    private func gesture(_ width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0).onChanged { event in
+    private func drawClip(_ ctx: inout GraphicsContext, clip: MaterialClip, bounds: CGRect, width w: CGFloat) {
+        let box = Path(roundedRect: bounds, cornerRadius: 5)
+        let selected = clip.id == library.selectedID
+        let fill: Color = clip.item.isAudio ? Color(red: 0.07, green: 0.33, blue: 0.67)
+            : (clip.item.kind == "effect" ? Color(red: 0.48, green: 0.21, blue: 0.63) : Color(red: 0.22, green: 0.25, blue: 0.58))
+        var content = ctx
+        content.clip(to: box)
+        content.fill(box, with: .color(fill))
+        let left = max(0, bounds.minX)
+        var titleX = left+6
+        if let thumb = clip.item.thumbnail {
+            let scale = 37 / max(1, max(thumb.size.width, thumb.size.height))
+            let image = CGSize(width: thumb.size.width*scale, height: thumb.size.height*scale)
+            content.draw(Image(nsImage: thumb), in: CGRect(x: left+4, y: bounds.midY-image.height/2,
+                                                           width: image.width, height: image.height))
+            titleX = left + image.width + 9
+        }
+        content.draw(Text(clip.item.name).font(.caption).foregroundColor(.white),
+                     at: CGPoint(x: titleX, y: bounds.minY+11), anchor: .leading)
+        if clip.item.isAudio {
+            peaks(&content, clip, CGRect(x: 0, y: bounds.minY+20, width: w, height: 22))
+        } else {
+            let title = (clip.item.kind == "effect" ? "特效" : clip.label) + String(format: " %.2f s", clip.length)
+            content.draw(Text(title).font(.caption2).foregroundColor(.white.opacity(0.86)),
+                         at: CGPoint(x: titleX, y: bounds.minY+31), anchor: .leading)
+        }
+        if selected && bounds.width >= 34 {
+            let grip = CGRect(x: bounds.maxX-7, y: bounds.minY+8, width: 4, height: bounds.height-16)
+            content.fill(Path(roundedRect: grip, cornerRadius: 2), with: .color(.white))
+        }
+        ctx.stroke(box, with: .color(selected ? .yellow : .white.opacity(0.3)), lineWidth: selected ? 2 : 1)
+    }
+
+    // Shared coordinates keep the main-track drop zone fixed while the lanes scroll.
+    private func gesture(_ lane: Lane, row: CGRect, viewport: CGRect) -> some Gesture {
+        let width = max(row.width, 1)
+        func insertion(_ point: CGPoint) -> Double? {
+            guard acceptsDrop, !lane.isEffect, row.minX...row.maxX ~= point.x,
+                  point.y >= 0, point.y <= viewport.minY-4 else { return nil }
+            return window.time(point.x-row.minX, width)
+        }
+        return DragGesture(minimumDistance: 0, coordinateSpace: .named(timelineSpace)).onChanged { event in
             if drag == nil {
-                if let hit = ordered.last(where: { block($0, width).contains(event.startLocation) }) {
+                let x = event.startLocation.x - row.minX
+                if let hit = lane.clip, block(hit, width).minX...block(hit, width).maxX ~= x {
                     let bounds = block(hit, width)
-                    let trim = library.selectedID == hit.id && bounds.width >= 34 && event.startLocation.x > bounds.maxX-10
+                    let trim = library.selectedID == hit.id && bounds.width >= 34 && x > bounds.maxX-10
                     library.selectedID = hit.id
                     drag = trim ? .trim(hit) : .move(hit)
                 } else { drag = .seek }
             }
-            let change = (event.translation.width * span / max(1, width) * 1000).rounded()/1000
+            let change = (event.translation.width * span / width * 1000).rounded()/1000
             switch drag {
             case .move(var clip):
-                clip.start += change
-                library.update(clip, duration: duration)
+                insertionTime = insertion(event.location)
+                clip.start = window.snapped(clip.start + change, width: width)
+                clip.constrain(to: duration)
+                proposedMove = insertionTime == nil ? clip : nil
             case .trim(var clip):
                 clip.length += change
                 if clip.mode != "insert" { clip.length = min(clip.length, duration-clip.start) }
                 library.update(clip, duration: duration)
             case .seek:
-                position = time(event.location.x, width)
+                position = time(event.location.x - row.minX, width)
             case nil: break
             }
-        }.onEnded { _ in drag = nil }
+        }.onEnded { event in
+            defer { drag = nil; proposedMove = nil; insertionTime = nil }
+            guard case .move(let clip) = drag else { return }
+            if let start = insertion(event.location) {
+                position = start
+                library.insert(clip, at: start, duration: duration)
+            } else if abs(event.translation.width) < 1 && abs(event.translation.height) < 3 {
+                position = time(event.location.x - row.minX, width)
+            } else if viewport.contains(event.location), let proposedMove {
+                library.update(proposedMove, duration: duration)
+            }
+        }
+    }
+
+    private func label(_ lane: Lane) -> some View {
+        HStack(spacing: 5) {
+            let title = Label(lane.title, systemImage: lane.icon)
+                .font(.callout.weight(.medium)).foregroundStyle(lane.color)
+                .lineLimit(1).truncationMode(.tail)
+            if let clip = lane.clip {
+                Button {
+                    library.selectedID = clip.id
+                    position = clip.start
+                } label: { title }
+                .buttonStyle(.plain)
+                .help("定位到 " + clip.item.name)
+                Spacer(minLength: 1)
+                Button(role: .destructive) { library.remove(clip.id) } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("移除" + lane.title)
+                .help("从时间轴移除 " + clip.item.name)
+            } else {
+                title
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: railWidth, height: 44)
+        .background(lane.clip?.id != nil && library.selectedID == lane.clip?.id ? Color.accentColor.opacity(0.12) : .clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func laneRow(_ lane: Lane, viewport: CGRect) -> some View {
+        HStack(spacing: 10) {
+            label(lane)
+            GeometryReader { geo in
+                Canvas { ctx, size in draw(&ctx, lane: lane, width: size.width) }
+                    .clipped().contentShape(Rectangle())
+                    .gesture(gesture(lane, row: geo.frame(in: .named(timelineSpace)), viewport: viewport))
+                    .dropDestination(for: TimelineDrop.self) { items, point in
+                        drop(items, window.time(point.x, geo.size.width))
+                    } isTargeted: { highlighted = $0 && acceptsDrop ? lane.id : nil }
+                    .overlay(RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(highlighted == lane.id ? Color.teal : .clear, lineWidth: 2)
+                        .allowsHitTesting(false))
+                    .help(lane.isEffect ? "左右拖动调整特效起点，拖右端白线调整时长。"
+                          : "上下滚动查看各轨。上拖到主轨可插入并顺延，左右拖动调整起点，拖右端白线调整时长。")
+            }
+        }
+        .frame(height: 46)
+        .id(lane.id)
     }
 
     var body: some View {
+        let rows = lanes(audio: false) + lanes(audio: true)
         GeometryReader { geometry in
-            Canvas { ctx, size in draw(&ctx, size.width) }
-                .clipped().contentShape(Rectangle())
-                .gesture(gesture(geometry.size.width))
-                .dropDestination(for: String.self) { ids, point in
-                    guard let token = ids.first, let item = library.items.first(where: { $0.id.uuidString == token })
-                    else { return false }
-                    library.add(item, at: time(point.x, geometry.size.width), duration: duration)
-                    return true
-                } isTargeted: { highlighted = $0 }
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(highlighted ? Color.teal : .clear, lineWidth: 2)
-                    .allowsHitTesting(false))
-                .help("拖动片段调整起点，拖动选中片段右端白线调整时长。重叠片段可在素材面板选择。")
+            let viewport = geometry.frame(in: .named(timelineSpace))
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(rows) { lane in laneRow(lane, viewport: viewport) }
+                    }
+                }
+                .onChange(of: library.selectedID) { id in
+                    if let id, drag == nil { proxy.scrollTo(id.uuidString) }
+                }
+                .onAppear {
+                    if let id = library.selectedID { proxy.scrollTo(id.uuidString) }
+                }
+                .onDisappear { insertionTime = nil; drag = nil; proposedMove = nil }
+            }
         }
     }
 }
