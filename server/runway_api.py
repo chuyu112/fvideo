@@ -183,7 +183,11 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
     manifest = output / "manifest.json"
     library = root / "assets_library"
     references = [library / "refs/花花基准TVC.png"]
-    music = [root / "workspace/fvideo_app/tvc/look2_音轨.wav", Path.home() / "Downloads/look2_音轨.wav"]
+    music = [
+        library / "refs/look2_音轨.wav",
+        root / "workspace/fvideo_app/tvc/look2_音轨.wav",
+        Path.home() / "Downloads/look2_音轨.wav",
+    ]
     state: dict = {}
     task: asyncio.Task | None = None
 

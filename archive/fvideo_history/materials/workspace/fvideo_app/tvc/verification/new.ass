@@ -1,0 +1,114 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1922
+ScaledBorderAndShadow: yes
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cover,Songti SC,100,&H00FFFFFF,&H00FFFFFF,&H88000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,masthead,0,0,0,,{\pos(540,121)\fs144\1c&H0F0F10&\b900\fsp-3}「东方霓裳」
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,verse,0,0,0,,{\pos(70,316)\fs80\1c&H0F0F10&\b900}罗
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,verse,0,0,0,,{\pos(70,402)\fs80\1c&H0F0F10&\b900}衣
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,verse,0,0,0,,{\pos(70,488)\fs80\1c&H0F0F10&\b900}何
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,verse,0,0,0,,{\pos(70,574)\fs80\1c&H0F0F10&\b900}飘
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,verse,0,0,0,,{\pos(70,660)\fs80\1c&H0F0F10&\b900}飘
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,masthead,0,0,0,,{\pos(540,85)\fs95\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}「东方霓裳」
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,verse,0,0,0,,{\pos(58,260)\fs59\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}罗
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,verse,0,0,0,,{\pos(58,323)\fs59\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}衣
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,verse,0,0,0,,{\pos(58,386)\fs59\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}何
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,verse,0,0,0,,{\pos(58,449)\fs59\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}飘
+Dialogue: 0,0:00:01.33,0:00:02.00,Cover,verse,0,0,0,,{\pos(58,512)\fs59\1c&HEEFAFF&\b900\bord2.5\3c&H131313&\3a&H40&}飘
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,stamp,0,0,0,,{\pos(958,77)\fs1\1c&H1F21AB&\an7\p1}m 0 10 l 10 0 70 0 80 10 80 152 70 162 10 162 0 152
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,stamp,0,0,0,,{\pos(1016,126)\fs40\1c&HEEFAFF&\b900}东
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,stamp,0,0,0,,{\pos(1016,183)\fs40\1c&HEEFAFF&\b900}方
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,stamp,0,0,0,,{\pos(979,126)\fs40\1c&HEEFAFF&\b900}霓
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,stamp,0,0,0,,{\pos(979,183)\fs40\1c&HEEFAFF&\b900}裳
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,lotus,0,0,0,,{\pos(53,53)\fs1\1c&H60A3C6&\an7\p1\fscx142\fscy142\1a&HFF&\bord2.6\3a&H00&\3c&H68ACCE&}m 22 39 b 7 24 16 7 22 1 b 28 7 37 24 22 39 m 22 39 b 11 37 2 31 0 12 b 14 17 21 27 22 39 m 22 39 b 33 37 42 31 44 12 b 30 17 23 27 22 39
+Dialogue: 0,0:00:00.00,0:00:02.00,Cover,brand,0,0,0,,{\pos(87,147)\fs28\1c&HAEE4FA&\b700\fsp1\bord1.4\3c&H273744&\3a&H55&}拾花集珠宝
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,issue,0,0,0,,{\pos(968,40)\fs41\1c&H0F0F10&\fnTimes New Roman}LOOK 01
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,footer,0,0,0,,{\pos(540,1852)\fs37\1c&H0F0F10&\fnTimes New Roman\fsp8}BEYOND ORDINARY
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,rule,0,0,0,,{\pos(125,1852)\fs1\1c&H0F0F10&\an7\p1}m 0 0 l 126 0 126 3 0 3
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,rule,0,0,0,,{\pos(829,1852)\fs1\1c&H0F0F10&\an7\p1}m 0 0 l 126 0 126 3 0 3
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,jade,0,0,0,,{\pos(258,396)\fs248\1c&H693C06&\b900}天
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,jade,0,0,0,,{\pos(908,396)\fs248\1c&H693C06&\b900}空
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,jade,0,0,0,,{\pos(908,640)\fs248\1c&H693C06&\b900}蓝
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,dress,0,0,0,,{\pos(958,869)\fs92\1c&H693C06&\b900}浅
+Dialogue: 0,0:00:00.00,0:00:01.33,Cover,dress,0,0,0,,{\pos(958,964)\fs92\1c&H693C06&\b900}青
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&HBEE6FF&\fnTimes New Roman}LOOK 02
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,jade,0,0,0,,{\pos(944,197)\fs196\1c&HBEE6FF&\b900}红
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,jade,0,0,0,,{\pos(944,390)\fs196\1c&HBEE6FF&\b900}翡
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,dress,0,0,0,,{\pos(944,599)\fs76\1c&HBEE6FF&\b900}朱
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,dress,0,0,0,,{\pos(944,679)\fs76\1c&HBEE6FF&\b900}砂
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,verse,0,0,0,,{\pos(136,1270)\fs90\1c&HBEE6FF&\b700}红
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,verse,0,0,0,,{\pos(136,1366)\fs90\1c&HBEE6FF&\b700}袖
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,verse,0,0,0,,{\pos(136,1462)\fs90\1c&HBEE6FF&\b700}添
+Dialogue: 0,0:00:03.20,0:00:06.20,Cover,verse,0,0,0,,{\pos(136,1558)\fs90\1c&HBEE6FF&\b700}香
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&H4A4D00&\fnTimes New Roman}LOOK 03
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,jade,0,0,0,,{\pos(136,197)\fs196\1c&H4A4D00&\b900\bord2.2\3c&HFAFFFF&\3a&H66&}晴
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,jade,0,0,0,,{\pos(136,390)\fs196\1c&H4A4D00&\b900\bord2.2\3c&HFAFFFF&\3a&H66&}水
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,dress,0,0,0,,{\pos(136,599)\fs76\1c&H4A4D00&\b900\bord2.2\3c&HFAFFFF&\3a&H66&}青
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,dress,0,0,0,,{\pos(136,679)\fs76\1c&H4A4D00&\b900\bord2.2\3c&HFAFFFF&\3a&H66&}碧
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,verse,0,0,0,,{\pos(944,343)\fs90\1c&H4A4D00&\b700\bord2.2\3c&HFAFFFF&\3a&H66&}一
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,verse,0,0,0,,{\pos(944,439)\fs90\1c&H4A4D00&\b700\bord2.2\3c&HFAFFFF&\3a&H66&}襟
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,verse,0,0,0,,{\pos(944,535)\fs90\1c&H4A4D00&\b700\bord2.2\3c&HFAFFFF&\3a&H66&}春
+Dialogue: 0,0:00:06.20,0:00:11.12,Cover,verse,0,0,0,,{\pos(944,631)\fs90\1c&H4A4D00&\b700\bord2.2\3c&HFAFFFF&\3a&H66&}水
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&H85DBFF&\fnTimes New Roman}LOOK 04
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,jade,0,0,0,,{\pos(170,197)\fs232\1c&H85DBFF&\b900}黄
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,jade,0,0,0,,{\pos(170,426)\fs232\1c&H85DBFF&\b900}翡
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,dress,0,0,0,,{\pos(170,671)\fs76\1c&H85DBFF&\b900}杏
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,dress,0,0,0,,{\pos(170,751)\fs76\1c&H85DBFF&\b900}黄
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,verse,0,0,0,,{\pos(910,343)\fs90\1c&H85DBFF&\b700}杏
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,verse,0,0,0,,{\pos(910,439)\fs90\1c&H85DBFF&\b700}色
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,verse,0,0,0,,{\pos(910,535)\fs90\1c&H85DBFF&\b700}流
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,verse,0,0,0,,{\pos(910,631)\fs90\1c&H85DBFF&\b700}金
+Dialogue: 0,0:00:11.12,0:00:12.54,Cover,footer,0,0,0,,{\pos(540,1884)\fs29\1c&HEEFAFF&\fnTimes New Roman\fsp3}BEYOND THE ORDINARY
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,lotus,0,0,0,,{\pos(56,70)\fs40\1c&H60A0C2&\an7\p1\1a&HFF&\bord1.6\3c&H60A0C2&\3a&H00&}m 22 39 b 7 24 16 7 22 1 b 28 7 37 24 22 39 m 22 39 b 11 37 2 31 0 12 b 14 17 21 27 22 39 m 22 39 b 33 37 42 31 44 12 b 30 17 23 27 22 39
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,seal,0,0,0,,{\pos(506,927)\fs1\1c&H191F27&\an7\p1\fscx50\fscy50\bord2\3a&H00&\3c&H7BB6D7&}m 68 0 b 106 0 136 30 136 68 b 136 106 106 136 68 136 b 30 136 0 106 0 68 b 0 30 30 0 68 0
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,seal,0,0,0,,{\pos(529,950)\fs22\1c&H79C9EC&}东
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,seal,0,0,0,,{\pos(550,950)\fs22\1c&H79C9EC&}方
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,seal,0,0,0,,{\pos(529,972)\fs22\1c&H79C9EC&}霓
+Dialogue: 0,0:00:12.54,0:00:14.83,Cover,seal,0,0,0,,{\pos(550,972)\fs22\1c&H79C9EC&}裳
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&HFFF8F4&\fnTimes New Roman}LOOK 05
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,jade,0,0,0,,{\pos(136,197)\fs196\1c&HFFF8F4&\b900}白
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,jade,0,0,0,,{\pos(136,390)\fs196\1c&HFFF8F4&\b900}冰
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,dress,0,0,0,,{\pos(136,599)\fs76\1c&HFFF8F4&\b900}月
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,dress,0,0,0,,{\pos(136,679)\fs76\1c&HFFF8F4&\b900}白
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,verse,0,0,0,,{\pos(944,343)\fs90\1c&HFFF8F4&\b700}月
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,verse,0,0,0,,{\pos(944,439)\fs90\1c&HFFF8F4&\b700}华
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,verse,0,0,0,,{\pos(944,535)\fs90\1c&HFFF8F4&\b700}如
+Dialogue: 0,0:00:14.83,0:00:17.54,Cover,verse,0,0,0,,{\pos(944,631)\fs90\1c&HFFF8F4&\b700}练
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&HFFD7EC&\fnTimes New Roman}LOOK 06
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,jade,0,0,0,,{\pos(170,197)\fs202\1c&HFFD7EC&\b900}紫
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,jade,0,0,0,,{\pos(170,396)\fs202\1c&HFFD7EC&\b900}罗
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,jade,0,0,0,,{\pos(170,595)\fs202\1c&HFFD7EC&\b900}兰
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,dress,0,0,0,,{\pos(170,813)\fs76\1c&HFFD7EC&\b900}紫
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,dress,0,0,0,,{\pos(170,893)\fs76\1c&HFFD7EC&\b900}云
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,verse,0,0,0,,{\pos(910,343)\fs90\1c&HFFD7EC&\b700}紫
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,verse,0,0,0,,{\pos(910,439)\fs90\1c&HFFD7EC&\b700}绡
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,verse,0,0,0,,{\pos(910,535)\fs90\1c&HFFD7EC&\b700}凝
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,verse,0,0,0,,{\pos(910,631)\fs90\1c&HFFD7EC&\b700}露
+Dialogue: 0,0:00:17.54,0:00:19.20,Cover,footer,0,0,0,,{\pos(540,1884)\fs29\1c&HEEFAFF&\fnTimes New Roman\fsp3}BEYOND THE ORDINARY
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&HE7F2F7&\fnTimes New Roman}LOOK 07
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,jade,0,0,0,,{\pos(136,1217)\fs196\1c&HE7F2F7&\b900}墨
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,jade,0,0,0,,{\pos(136,1410)\fs196\1c&HE7F2F7&\b900}翠
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,dress,0,0,0,,{\pos(136,1619)\fs76\1c&HE7F2F7&\b900}墨
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,dress,0,0,0,,{\pos(136,1699)\fs76\1c&HE7F2F7&\b900}韵
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,verse,0,0,0,,{\pos(944,1363)\fs90\1c&HE7F2F7&\b700}墨
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,verse,0,0,0,,{\pos(944,1459)\fs90\1c&HE7F2F7&\b700}色
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,verse,0,0,0,,{\pos(944,1555)\fs90\1c&HE7F2F7&\b700}藏
+Dialogue: 0,0:00:19.20,0:00:21.66,Cover,verse,0,0,0,,{\pos(944,1651)\fs90\1c&HE7F2F7&\b700}锋
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,issue,0,0,0,,{\pos(969,40)\fs39\1c&H344C00&\fnTimes New Roman}LOOK 08
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,jade,0,0,0,,{\pos(136,197)\fs184\1c&H344C00&\b900}帝
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,jade,0,0,0,,{\pos(136,378)\fs184\1c&H344C00&\b900}王
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,jade,0,0,0,,{\pos(136,559)\fs184\1c&H344C00&\b900}绿
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,dress,0,0,0,,{\pos(136,759)\fs76\1c&H344C00&\b900}绿
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,dress,0,0,0,,{\pos(136,839)\fs76\1c&H344C00&\b900}织
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,verse,0,0,0,,{\pos(944,343)\fs90\1c&H344C00&\b700}翠
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,verse,0,0,0,,{\pos(944,439)\fs90\1c&H344C00&\b700}映
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,verse,0,0,0,,{\pos(944,535)\fs90\1c&H344C00&\b700}华
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,verse,0,0,0,,{\pos(944,631)\fs90\1c&H344C00&\b700}裳
+Dialogue: 0,0:00:21.66,0:00:23.79,Cover,footer,0,0,0,,{\pos(540,1884)\fs29\1c&HEEFAFF&\fnTimes New Roman\fsp3}BEYOND THE ORDINARY
+Dialogue: 0,0:00:24.70,0:00:26.00,Cover,lotus,0,0,0,,{\pos(56,70)\fs40\1c&H60A0C2&\an7\p1\1a&HFF&\bord1.6\3c&H60A0C2&\3a&H00&}m 22 39 b 7 24 16 7 22 1 b 28 7 37 24 22 39 m 22 39 b 11 37 2 31 0 12 b 14 17 21 27 22 39 m 22 39 b 33 37 42 31 44 12 b 30 17 23 27 22 39
+Dialogue: 0,0:00:24.70,0:00:26.00,Cover,brand,0,0,0,,{\pos(111,90)\fs32\1c&H60A0C2&\an4\fsp1}拾花集珠宝

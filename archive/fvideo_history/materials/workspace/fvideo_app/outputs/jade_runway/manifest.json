@@ -1,0 +1,38 @@
+{
+  "order": [
+    6,
+    7,
+    5,
+    3,
+    2,
+    4,
+    1,
+    8
+  ],
+  "status": "running",
+  "final_path": "",
+  "error": "",
+  "model": "wan_3_0",
+  "titles": true,
+  "failures": {},
+  "identity_sha256": "67b616284c0cf47ccfa80cd49d4a1767d520828c0e110a528d013dd8fc0f1a6c",
+  "pin_green": true,
+  "style_revision": 12,
+  "styles": [
+    "复古",
+    "民国复古风",
+    "科幻风"
+  ],
+  "native_audio": false,
+  "ratio": "16:9",
+  "resolution": "480P",
+  "duration": 26,
+  "model_titles": false,
+  "run_id": "tvc_32f3449852e0e6b87aec0633f2a6b7f6a2bdaaaa5bf86f161639437cca689e7e_1",
+  "verse_seed": 3558942101,
+  "writer": "",
+  "prompt_revision": 19,
+  "custom_colors": [],
+  "drafts": {},
+  "silent_audio": false
+}

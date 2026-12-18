@@ -181,6 +181,17 @@ def test_selected_looks_only(n):
     assert len(frames) == n+1 and frames == sorted(set(frames)) and frames[-1] == 624
 
 
+async def test_tvc_shared_music_without_downloads(studio, tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "empty-home")
+    legacy = tmp_path / "workspace/fvideo_app/tvc/look2_音轨.wav"
+    shared = tmp_path / "assets_library/refs/look2_音轨.wav"
+    legacy.rename(shared)
+    assert (await studio.get(URL)).json()["music_path"] == str(shared)
+    legacy.write_bytes(shared.read_bytes())
+    shared.write_bytes(b"invalid")
+    assert (await studio.get(URL)).json()["music_path"] == str(legacy)
+
+
 async def test_tvc_dedicated_six_view_reference(studio, tmp_path):
     state = (await studio.get(URL)).json()
     ref = Path(state["reference_path"])

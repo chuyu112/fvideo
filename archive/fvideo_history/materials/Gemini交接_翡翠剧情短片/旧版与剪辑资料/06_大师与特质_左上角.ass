@@ -1,0 +1,42 @@
+﻿[Script Info]
+Title: 她决定，换一种颜色
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Name,Heiti SC,42,&H00FFFFFF,&H00FFFFFF,&H900D1011,&H9A000000,0,0,0,0,100,100,1,0,1,2,1,7,80,80,68,1
+Style: Card,Heiti SC,46,&H00FFFFFF,&H00FFFFFF,&H800D1011,&H9A000000,0,0,0,0,100,100,1,0,1,2,1,1,80,80,86,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:04.04,Name,,0,0,0,,是枝裕和\N{\fs32}窗光与日常细节
+Dialogue: 0,0:00:04.04,0:00:08.04,Name,,0,0,0,,是枝裕和\N{\fs32}窗光与日常细节
+Dialogue: 0,0:00:08.04,0:00:11.54,Name,,0,0,0,,韦斯·安德森\N{\fs32}对称与粉绿配色
+Dialogue: 0,0:00:11.54,0:00:15.04,Name,,0,0,0,,王家卫\N{\fs32}门框与红绿对照
+Dialogue: 0,0:00:15.04,0:00:18.55,Name,,0,0,0,,李安\N{\fs32}低反差的落日逆光
+Dialogue: 0,0:00:18.55,0:00:20.54,Name,,0,0,0,,李安\N{\fs32}低反差的落日逆光
+Dialogue: 1,0:00:18.55,0:00:20.54,Card,,0,0,0,,直到有一天
+Dialogue: 0,0:00:20.54,0:00:23.54,Name,,0,0,0,,大卫·芬奇\N{\fs32}冷青阴影与黄绿灯光
+Dialogue: 0,0:00:23.54,0:00:26.03,Name,,0,0,0,,达里奥·阿基多\N{\fs32}红蓝分区布光
+Dialogue: 0,0:00:26.03,0:00:28.03,Name,,0,0,0,,达里奥·阿基多\N{\fs32}红蓝分区布光
+Dialogue: 0,0:00:28.03,0:00:31.63,Name,,0,0,0,,北野武\N{\fs32}冷蓝与空景
+Dialogue: 0,0:00:31.63,0:00:35.67,Name,,0,0,0,,罗杰·迪金斯\N{\fs32}单色雾与剪影
+Dialogue: 0,0:00:35.67,0:00:37.42,Name,,0,0,0,,罗杰·迪金斯\N{\fs32}单色雾与剪影
+Dialogue: 1,0:00:35.67,0:00:37.42,Card,,0,0,0,,她决定，换一种颜色
+Dialogue: 0,0:00:37.42,0:00:40.83,Name,,0,0,0,,张艺谋\N{\fs32}灰黑中突出正红
+Dialogue: 0,0:00:40.83,0:00:42.88,Name,,0,0,0,,张艺谋\N{\fs32}灰黑中突出正红
+Dialogue: 0,0:00:42.88,0:00:44.92,Name,,0,0,0,,昆汀·塔伦蒂诺\N{\fs32}黄红撞色与强顶光
+Dialogue: 0,0:00:44.92,0:00:45.63,Name,,0,0,0,,罗杰·迪金斯\N{\fs32}单色雾与剪影
+Dialogue: 0,0:00:45.63,0:00:46.33,Name,,0,0,0,,北野武\N{\fs32}冷蓝与空景
+Dialogue: 0,0:00:46.33,0:00:47.04,Name,,0,0,0,,韦斯·安德森\N{\fs32}对称与粉绿配色
+Dialogue: 0,0:00:47.04,0:00:47.75,Name,,0,0,0,,大卫·芬奇\N{\fs32}冷青阴影与黄绿灯光
+Dialogue: 0,0:00:47.75,0:00:48.46,Name,,0,0,0,,达里奥·阿基多\N{\fs32}红蓝分区布光
+Dialogue: 0,0:00:48.46,0:00:49.18,Name,,0,0,0,,李安\N{\fs32}低反差的落日逆光
+Dialogue: 0,0:00:49.18,0:00:49.87,Name,,0,0,0,,王家卫\N{\fs32}门框与红绿对照
+Dialogue: 0,0:00:49.87,0:00:50.58,Name,,0,0,0,,达里奥·阿基多\N{\fs32}红蓝分区布光
+Dialogue: 0,0:00:50.58,0:00:52.92,Name,,0,0,0,,昆汀·塔伦蒂诺\N{\fs32}黄红撞色与强顶光
+Dialogue: 0,0:00:52.92,0:00:53.56,Name,,0,0,0,,昆汀·塔伦蒂诺\N{\fs32}黄红撞色与强顶光

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "sc_20261208_233759_39e125",
+    "created_at": "2026-12-08 23:57:56",
+    "source_video": "workspace/fvideo_app/outputs/shj_20261208_143933_1f4ac8/shj_台湾_cafcf34b6801_norm.mp4",
+    "output_video": "workspace/fvideo_app/outputs/shj_台湾_cafcf34b6801_norm_scored_235700.mp4",
+    "mode": "bgm_only",
+    "audio_provider": "jimeng.seed_audio_15",
+    "duration_sec": 28.04,
+    "bgm_prompt": "纯器乐现代轻快精品配乐（从即梦云端已完成任务自动找回并无损合轨）",
+    "sfx_prompt": "",
+    "tracks": {
+      "bgm": {
+        "audio_path": "workspace/fvideo_app/seed_scoring/sc_20261208_233759_39e125/sc_20261208_233759_39e125_bgm_r0.wav",
+        "resource_id": "18eaf4f3-c305-4862-9c48-624947f15024"
+      }
+    },
+    "warnings": []
+  }
+]

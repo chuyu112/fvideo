@@ -1,0 +1,25 @@
+{
+  "inputs": {
+    "cache_key": "5337beda73724acef1a398c9cba862c3cc0e93c68d156c1942c4333c0ed15caf",
+    "model_id": "seedance_2_5_flash",
+    "duration": 26,
+    "ratio": "9:16",
+    "resolution": "480p",
+    "count": 1,
+    "ref_kinds": [
+      "image",
+      "video"
+    ],
+    "enable_sound": false,
+    "enable_portrait_check": true,
+    "reference_sha256": "67b616284c0cf47ccfa80cd49d4a1767d520828c0e110a528d013dd8fc0f1a6c",
+    "prompt_sha256": "70e64c21d01ec40b6ce30b136a14c68ae92cd05d24426df733d6ae84681481ef",
+    "gray_sha256": "7592a31801918231cc2542d0bd5053b4303d6e79645762dee9263426f2d13bec"
+  },
+  "ref_node": "8c2cab66-51d1-4462-9d64-d4cbdb34c43e",
+  "status": "completed",
+  "gray_node": "18a5727b-6f72-4537-844c-959ad0fa4dd1",
+  "node_name": "TVC-d5f56053aedc",
+  "output": "clip.mp4",
+  "output_sha256": "598abcfa9ff462a6d8478c82566465ddf0808a601979c9594218f08edda523fa"
+}
