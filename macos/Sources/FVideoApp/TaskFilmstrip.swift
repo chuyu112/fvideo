@@ -704,7 +704,7 @@ private struct TimelineWheel: NSViewRepresentable {
                       window.attachedSheet == nil, !self.isHiddenOrHasHiddenAncestor, self.bounds.width > 0
                 else { return event }
                 let point = self.convert(event.locationInWindow, from: nil)
-                guard self.visibleRect.contains(point) else { return event }
+                guard self.bounds.contains(point), self.visibleRect.contains(point) else { return event }
                 let precise = event.hasPreciseScrollingDeltas
                 let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
                 let delta = dy * (event.isDirectionInvertedFromDevice ? -1 : 1)
