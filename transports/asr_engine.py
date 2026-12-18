@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import importlib.util
+import json
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -25,6 +28,7 @@ DEFAULT_MLX_WHISPER_MODEL = os.environ.get(
 )
 
 _NORM_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]")
+_asr_slot = asyncio.Lock()
 
 
 def _normalize_for_match(text: str) -> str:
@@ -40,12 +44,7 @@ def _normalize_for_match(text: str) -> str:
 
 
 def is_mlx_whisper_available() -> bool:
-    try:
-        import mlx_whisper  # noqa: F401
-
-        return True
-    except Exception:
-        return False
+    return importlib.util.find_spec("mlx_whisper") is not None
 
 
 async def _extract_16k_wav(media_path: Path, wav_path: Path, timeout_sec: float = 120.0) -> None:
@@ -146,13 +145,31 @@ async def transcribe_media(
     with tempfile.TemporaryDirectory(prefix="fvideo_asr_") as tmp_dir:
         wav_path = Path(tmp_dir) / "audio_16k.wav"
         await _extract_16k_wav(src, wav_path)
-        return await asyncio.to_thread(
-            _run_mlx_whisper_sync,
-            str(wav_path),
-            language=language,
-            initial_prompt=initial_prompt,
-            model_repo=model_repo,
-        )
+        # Metal inference can fault in native code. Give each job a separate
+        # address space and limit simultaneous model loads on the same GPU.
+        async with _asr_slot:
+            result_path = Path(tmp_dir) / "result.json"
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "transports.asr_engine", str(wav_path), str(result_path),
+                cwd=Path(__file__).resolve().parents[1],
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            options = dict(language=language, initial_prompt=initial_prompt, model_repo=model_repo)
+            try:
+                _, err = await proc.communicate(json.dumps(options).encode())
+            finally:
+                if proc.returncode is None:
+                    try:
+                        proc.kill()
+                    except ProcessLookupError:
+                        pass
+                    await proc.wait()
+            if proc.returncode != 0:
+                raise NonRetryableTransportError(
+                    f"字幕识别进程退出（{proc.returncode}） {err.decode(errors='replace')[-300:].strip()}"
+                )
+            return json.loads(result_path.read_text(encoding="utf-8"))
 
 
 def _expand_asr_char_timeline(asr_result: dict[str, Any]) -> list[tuple[str, float, float]]:
@@ -291,3 +308,9 @@ def align_chunks_to_asr(
         prev_t1 = t1
         final.append((round(t0, 3), round(t1, 3), chunks[idx]))
     return final
+
+
+if __name__ == "__main__":
+    wav_file, result_file = sys.argv[1:]
+    result = _run_mlx_whisper_sync(wav_file, **json.load(sys.stdin))
+    Path(result_file).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")

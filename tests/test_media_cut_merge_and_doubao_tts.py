@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,8 @@ from plugins.custom.doubao_tts import (
     save_doubao_tts_config,
 )
 from server.studio_api import build_studio_router
-from transports.asr_engine import align_chunks_to_asr, is_mlx_whisper_available
+from transports.asr_engine import align_chunks_to_asr, is_mlx_whisper_available, transcribe_media
+from transports.base import NonRetryableTransportError
 from transports.media_pool import MediaProcessPool
 
 
@@ -83,6 +85,36 @@ async def _make_test_audio(out_path: Path, *, duration: float = 1.2, freq: int =
     )
     _, err = await proc.communicate()
     assert proc.returncode == 0, err.decode(errors="ignore")
+
+
+@pytest.mark.asyncio
+async def test_asr_worker_exit_does_not_interrupt_other_subtitles(tmp_path, monkeypatch):
+    # Model the native library exiting during inference, without loading Metal.
+    (tmp_path / "mlx_whisper.py").write_text(
+        "import os, time\n"
+        "from pathlib import Path\n"
+        "def transcribe(path, **options):\n"
+        "    assert os.getpid() != int(os.environ['TEST_FVIDEO_PARENT_PID'])\n"
+        "    if options.get('initial_prompt') == 'fail':\n"
+        "        os._exit(73)\n"
+        "    lock = Path(__file__).with_name('inference.lock')\n"
+        "    with lock.open('x'):\n"
+        "        time.sleep(0.1)\n"
+        "    lock.unlink()\n"
+        "    return {'text': '口播', 'segments': []}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("TEST_FVIDEO_PARENT_PID", str(os.getpid()))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    audio = tmp_path / "source.mp3"
+    await _make_test_audio(audio)
+    results = await asyncio.gather(
+        transcribe_media(audio, initial_prompt="fail"), transcribe_media(audio), transcribe_media(audio),
+        return_exceptions=True,
+    )
+    assert isinstance(results[0], NonRetryableTransportError)
+    assert "73" in str(results[0])
+    assert [item["text"] for item in results[1:]] == ["口播", "口播"]
 
 
 def test_mlx_whisper_installed_and_forced_alignment_preserves_copywriting():

@@ -6,6 +6,7 @@ import math
 import os
 import re
 import shutil
+import sys
 import time
 import uuid
 import zipfile
@@ -626,6 +627,7 @@ def resolve_libtv_binary() -> str | None:
     env_bin = os.environ.get("LIBTV_BIN", "").strip()
     candidates = [
         env_bin,
+        str(Path(sys.prefix) / "bin" / "libtv") if sys.prefix != sys.base_prefix else "",
         str(Path.home() / ".libtv" / "libtv"),
         shutil.which("libtv") or "",
         "/opt/homebrew/bin/libtv",
@@ -1108,17 +1110,30 @@ class LibTvCliTimeoutError(RetryableTransportError):
     """The local CLI stopped waiting, without a terminal cloud result."""
 
 
+async def _download_watermark_args(cwd: str | Path) -> list[str]:
+    """Newer CLI versions require the download flag to match the active account."""
+    help_text = await run_libtv_cli(["download", "--help"], cwd=cwd, expect_json=False, timeout_sec=10)
+    if "--watermark " not in help_text:
+        return []
+    account = await run_libtv_cli(["account", "info"], cwd=cwd, timeout_sec=15)
+    active = account.get("activeAccount") or {}
+    member = (active.get("memberAccount") or {}).get("effective") is True
+    return ["--watermark", "false" if member else "true"]
+
+
 async def run_libtv_cli(
     args: list[str],
     *,
     cwd: str | Path,
     expect_json: bool = True,
-    timeout_sec: float = 600.0,
+    timeout_sec: float | None = 600.0,
 ) -> Any:
     """Invoke the official `~/.libtv/libtv` binary as a subprocess (never reads credential files)."""
     bin_path = resolve_libtv_binary()
     if not bin_path:
         raise NonRetryableTransportError("未找到 LibTV CLI（~/.libtv/libtv），请先安装 LibTV CLI")
+    if args[:1] == ["download"] and "-n" in args and "--watermark" not in args:
+        args = [*args, *await _download_watermark_args(cwd)]
     proc = await asyncio.create_subprocess_exec(
         bin_path,
         *args,
@@ -1129,7 +1144,10 @@ async def run_libtv_cli(
         start_new_session=True,
     )
     try:
-        stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        if timeout_sec is None:
+            stdout_b, stderr_b = await proc.communicate()
+        else:
+            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
     except asyncio.CancelledError:
         if proc.returncode is None:
             proc.terminate()
@@ -1142,7 +1160,8 @@ async def run_libtv_cli(
     except TimeoutError as exc:
         proc.kill()
         await proc.communicate()
-        raise LibTvCliTimeoutError(f"LibTV CLI 超时（>{int(timeout_sec)}s）") from exc
+        duration = f"（>{timeout_sec:g}s）" if timeout_sec is not None else ""
+        raise LibTvCliTimeoutError(f"LibTV CLI 超时{duration}") from exc
 
     stdout = stdout_b.decode("utf-8", errors="replace")
     stderr = stderr_b.decode("utf-8", errors="replace")
@@ -1452,7 +1471,7 @@ async def _poll_existing_libtv_node(
     Read-only cloud status check/poll for an already-created LibTV node (0 credits).
     Returns:
       - ("done", detail)        when cloud rendering succeeded (status == 2 with urls)
-      - ("failed", detail)      when cloud rendering failed (status == 3)
+      - ("failed", detail)      on a terminal cloud failure, timeout or stop
       - ("not_started", detail) when node exists but has never been submitted for run
     """
     deadline = time.monotonic() + max(30.0, timeout_sec)
@@ -1473,7 +1492,7 @@ async def _poll_existing_libtv_node(
             has_media_url = bool(data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl"))
             if str(status_val) == "2" and has_media_url:
                 return ("done", detail)
-            if str(status_val) == "3" or (str(status_val) == "6" and task_info.get("loading") is False):
+            if str(status_val) in {"3", "4"} or (str(status_val) == "6" and task_info.get("loading") is False):
                 return ("failed", detail)
             if not submitted and not task_info.get("taskId") and not task_info.get("loading") and status_val is None:
                 return ("not_started", detail)
@@ -1921,10 +1940,7 @@ class LibTvCliProvider(BaseProvider):
         task_ids: list[str] = []
         downloaded_videos: list[Path] = []
         chunk_ckpts: list[Path | None] = []
-        per_chunk_timeout = max(
-            600.0, float(req.timeout_sec or 600.0) / len(chunks) - 2 * LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC - 60.0,
-        )
-        recovery_timeout = max(per_chunk_timeout, LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC)
+        recovery_timeout = LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC
 
         for c_idx, chunk_count in enumerate(chunks, start=1):
             chunk_node_name = node_name if len(chunks) == 1 else f"{node_name}-b{c_idx}"
@@ -1964,14 +1980,10 @@ class LibTvCliProvider(BaseProvider):
                     timeout_sec=recovery_timeout,
                     submitted=submitted,
                 )
-                if cloud_state == "done":
+                # A terminal failure on a submitted node is not permission to bill
+                # for another render. Handle it just like a failed --run below.
+                if cloud_state != "not_started":
                     run_res = cloud_detail
-                elif cloud_state == "failed":
-                    _clear_ckpt(ckpt_file)
-                    if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
-                        _clear_ckpt(matched_ckpt_file)
-                    chunk_node_id = ""
-                    saved_task_id = ""
 
             if not chunk_node_id:
                 cloud_lookup_state, cloud_lookup_nid, cloud_lookup_detail = await find_existing_cloud_video_node(
@@ -1986,17 +1998,13 @@ class LibTvCliProvider(BaseProvider):
                 elif cloud_lookup_state == "running" and cloud_lookup_nid:
                     chunk_node_id = cloud_lookup_nid
                     submitted = True
-                    cloud_state, cloud_detail = await _poll_existing_libtv_node(
+                    _, run_res = await _poll_existing_libtv_node(
                         chunk_node_id,
                         project_id,
                         work_dir,
                         timeout_sec=recovery_timeout,
                         submitted=True,
                     )
-                    if cloud_state == "done":
-                        run_res = cloud_detail
-                    elif cloud_state == "failed":
-                        chunk_node_id = ""
 
             if not chunk_node_id:
                 create_args = build_video_node_args(
@@ -2030,21 +2038,14 @@ class LibTvCliProvider(BaseProvider):
                             created = {}
                         elif col_state == "running" and col_nid:
                             chunk_node_id = col_nid
-                            cloud_state, cloud_detail = await _poll_existing_libtv_node(
+                            _, run_res = await _poll_existing_libtv_node(
                                 chunk_node_id,
                                 project_id,
                                 work_dir,
                                 timeout_sec=recovery_timeout,
                                 submitted=True,
                             )
-                            if cloud_state == "done":
-                                run_res = cloud_detail
-                                created = {}
-                            else:
-                                chunk_node_id = ""
-                                retry_args = list(create_args)
-                                retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
-                                created = await run_libtv_cli(retry_args, cwd=work_dir, expect_json=True, timeout_sec=60.0)
+                            created = {}
                         else:
                             retry_args = list(create_args)
                             retry_args[2] = f"{chunk_node_name}-{uuid.uuid4().hex[:4]}"
@@ -2094,15 +2095,15 @@ class LibTvCliProvider(BaseProvider):
                         "updated_at": time.time(),
                     },
                 )
-                # Official CLI `--run` blocks cleanly until terminal status JSON (no credential scraping)
+                # The official --run process writes the result back to the canvas.
+                # Killing it on a timer strands the node without a download URL.
+                # Only use read-only recovery after the CLI itself has stopped.
                 try:
                     run_res = await run_libtv_cli(
                         ["node", chunk_node_id, "-p", project_id, "--run"],
                         cwd=work_dir,
                         expect_json=True,
-                        # Some CLI releases keep polling failed (6) nodes for 20 minutes.
-                        # Continue read-only polling by node ID after the initial submission.
-                        timeout_sec=min(per_chunk_timeout, 75.0) if payload.get("ref_kinds") else per_chunk_timeout,
+                        timeout_sec=None,
                     )
                 except LibTvCliTimeoutError:
                     _, run_res = await _poll_existing_libtv_node(
@@ -2113,7 +2114,7 @@ class LibTvCliProvider(BaseProvider):
                         submitted=True,
                     )
                 except RetryableTransportError as exc:
-                    if "status=3" in str(exc):
+                    if re.search(r"\bstatus=[346]\b", str(exc)):
                         _clear_ckpt(ckpt_file)
                         if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
                             _clear_ckpt(matched_ckpt_file)
@@ -2129,7 +2130,7 @@ class LibTvCliProvider(BaseProvider):
             status_val = run_res.get("status")
             if status_val is None:
                 status_val = task_info.get("status")
-            if str(status_val) in {"3", "6"}:
+            if str(status_val) in {"3", "4", "6"}:
                 _clear_ckpt(ckpt_file)
                 if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
                     _clear_ckpt(matched_ckpt_file)
@@ -2138,6 +2139,8 @@ class LibTvCliProvider(BaseProvider):
                 )
                 if reason:
                     raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}")
+                if str(status_val) == "4":
+                    raise NonRetryableTransportError("LibTV 云端生成超时，已停止等待，未自动重新生成。")
                 if str(status_val) == "6":
                     raise NonRetryableTransportError("LibTV 节点已停止且未返回成片，请在画布核对任务和积分明细。")
                 raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批远端任务生成失败（status=3）")

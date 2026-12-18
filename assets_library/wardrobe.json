@@ -1,8 +1,18 @@
 {
   "basePortraitPath" : "assets_library\/refs\/wardrobe_base.png",
   "mode" : "sequential",
-  "nextSequentialIndex" : 16,
+  "nextSequentialIndex" : 17,
   "outfits" : [
+    {
+      "filename" : "97_char_flow_nano_banana_3_4e1367a1.png",
+      "generatedByModel" : "Google Flow · Nano Banana 3",
+      "id" : "outfit_flow_nb3_97_4e1367",
+      "name" : "暖象牙白重磅真丝单肩建筑感垂坠长礼服",
+      "occasion" : "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
+      "path" : "assets_library\/wardrobe\/97_char_flow_nano_banana_3_4e1367a1.png",
+      "sourceDesc" : "暖象牙白重磅真丝单肩建筑感垂坠长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠\/戒指与腕表。",
+      "sourceGarmentPath" : "assets_library\/garments\/taipei_20_3\/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png"
+    },
     {
       "filename" : "01_protagonist.png",
       "id" : "outfit_4cf59c5e",
@@ -179,16 +189,6 @@
       "path" : "assets_library\/wardrobe\/96_char_flow_nano_banana_3_9a4dad53.png",
       "sourceDesc" : "暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠\/戒指与腕表。",
       "sourceGarmentPath" : "assets_library\/garments\/taipei_20_2\/06_暖灰驼色无领双排暗扣西服 + 同色高腰阔腿西裤.png"
-    },
-    {
-      "filename" : "97_char_flow_nano_banana_3_4e1367a1.png",
-      "generatedByModel" : "Google Flow · Nano Banana 3",
-      "id" : "outfit_flow_nb3_97_4e1367",
-      "name" : "暖象牙白重磅真丝单肩建筑感垂坠长礼服",
-      "occasion" : "【极简静奢·新加坡晚宴】适合热带晚宴、会所活动和精品珠宝出镜",
-      "path" : "assets_library\/wardrobe\/97_char_flow_nano_banana_3_4e1367a1.png",
-      "sourceDesc" : "暖象牙白重磅真丝单肩建筑感垂坠长礼服｜Google Flow Nano Banana 3（16:9 2K）基于花花基准四视图换装，完整保留花花五官、长卷发、妆容、翡翠吊坠\/戒指与腕表。",
-      "sourceGarmentPath" : "assets_library\/garments\/taipei_20_3\/06_暖象牙白重磅真丝单肩建筑感垂坠长礼服.png"
     },
     {
       "filename" : "98_char_flow_nano_banana_3_01d0433a.png",

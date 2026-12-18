@@ -158,6 +158,14 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   ~/.libtv/libtv node <videoNodeId> -p <projectId> --run
   ```
 
+### 视频完成后自动取回
+
+`node --run` 负责提交、等待结果和把下载地址写回画布。FVideo 等它正常退出后立即下载。不要给这一步设置固定秒数的外部超时，也不要看到任务号就结束进程。提前终止会让画布一直显示生成中，即使云端已有成片。
+
+下载和状态查询仍有独立超时。排查中断任务时，先从对应任务目录的 `libtv_work/ckpt_*.json` 核对画布和节点，再用 `libtv node <nodeId> -p <projectId>` 查询。已提交的节点不要再执行 `--run`。确认完成后只下载原节点。
+
+FVideo 优先使用 `LIBTV_BIN`，其次使用后台虚拟环境的 `bin/libtv`，未安装时沿用用户目录的 CLI。1.1.1 直接下载。1.2.1 要求 `--watermark`，程序按官方 `account info` 返回的当前会员状态传参，由服务端核验。
+
 ---
 
 ## 4. 早期 Pi / ADK 命令（当前 App 不走这里）

@@ -9,6 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -1341,6 +1342,108 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         if edit_case == "both":
             assert "柜前跟拍" in stored["video_prompt"]
             assert "23.0–24.0 秒｜闭唇定格" in stored["video_prompt"]
+
+
+@pytest.mark.parametrize("with_video_ref", [True, False])
+async def test_libtv_waits_for_canvas_writeback_before_downloading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, with_video_ref: bool,
+) -> None:
+    """The blocking --run process is the writer, even with a mixed reference."""
+    calls = []
+    checkpoint = tmp_path / "ckpt_wait_c1.json"
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def fake_cli(args, *, cwd, timeout_sec, **kwargs):
+        calls.append(args)
+        if args[:2] == ["node", "list"]:
+            return {"nodes": []}
+        if args[:2] == ["node", "create"]:
+            return {"newNodeKey": "render"}
+        if args == ["node", "render", "-p", "canvas"]:
+            assert with_video_ref and not started.is_set()
+            return {"data": {"params": {
+                "prompt": "@1 @2", "imageList": [{"nodeId": "img"}], "videoList": [{"nodeId": "ref"}],
+            }}}
+        if args == ["node", "render", "-p", "canvas", "--run"]:
+            started.set()
+            await release.wait()
+            assert timeout_sec is None
+            return {"status": 2, "taskId": "finished"}
+        assert args[:5] == ["download", "-n", "render", "-p", "canvas"]
+        assert timeout_sec == libtv_cli.LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC
+        assert json.loads(checkpoint.read_text())["cloud_completed"]
+        (Path(args[6]) / "clip.mp4").write_bytes(b"finished")
+        return ""
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", fake_cli)
+    payload = {
+        "project_id": "canvas", "checkpoint_key": "wait", "work_dir": str(tmp_path),
+        "model_id": "seedance_2_5_flash" if with_video_ref else "wan_3_0",
+        "prompt": "@图片1 @视频1" if with_video_ref else "test",
+        "ref_node_keys": ["img", "ref"] if with_video_ref else ["img"],
+        "output_path": str(tmp_path / "finished.mp4"), "duration": 10,
+    }
+    if with_video_ref:
+        payload["ref_kinds"] = ["image", "video"]
+    req = CapabilityRequest(capability=CapabilityType.VIDEO_GENERATE, run_id="test", node_name="clip", payload=payload)
+    task = asyncio.create_task(LibTvCliProvider().invoke(req))
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        assert json.loads(checkpoint.read_text())["submitted"]
+        assert calls[-1][-1] == "--run"
+    finally:
+        release.set()
+    result = await task
+    assert result.data["task_id"] == "finished"
+    assert sum("--run" in args for args in calls) == 1
+    assert calls[-1][0] == "download" and not checkpoint.exists()
+
+
+@pytest.mark.parametrize("member,expected", [(None, []), (True, ["--watermark", "false"]), (False, ["--watermark", "true"])])
+async def test_libtv_download_matches_installed_cli_and_active_account(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, member: bool | None, expected: list[str],
+) -> None:
+    calls = []
+
+    async def fake_exec(binary, *args, **kwargs):
+        calls.append(list(args))
+        if args == ("download", "--help"):
+            output = "--without-ai-watermark" if member is None else "--watermark <true|false>"
+        elif args == ("account", "info"):
+            output = json.dumps({"activeAccount": {"memberAccount": {"effective": member}}})
+        else:
+            output = "clip.mp4"
+        return AsyncMock(returncode=0, communicate=AsyncMock(return_value=(output.encode(), b"")))
+
+    monkeypatch.setattr(libtv_cli, "resolve_libtv_binary", lambda: "libtv")
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    args = ["download", "-n", "video", "-p", "project", "-o", str(tmp_path)]
+    await libtv_cli.run_libtv_cli(args, cwd=tmp_path, expect_json=False)
+    assert calls[-1] == args + expected
+    assert calls.count(["account", "info"]) == int(member is not None)
+
+
+@pytest.mark.parametrize("status", [3, 4, 6])
+async def test_libtv_interrupted_node_failure_never_submits_another_render(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int,
+) -> None:
+    ckpt = tmp_path / "ckpt_failed_c1.json"
+    ckpt.write_text(json.dumps({
+        "project_id": "canvas", "node_id": "original", "submitted": True, "model_id": "wan_3_0",
+    }))
+
+    async def fake_cli(args, **kwargs):
+        assert args == ["node", "original", "-p", "canvas"]
+        return {"data": {"taskInfo": {"status": status, "loading": False, "failedReason": "远端终止"}}}
+
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", fake_cli)
+    req = CapabilityRequest(
+        capability=CapabilityType.VIDEO_GENERATE, run_id="recover", node_name="clip",
+        payload={"project_id": "canvas", "work_dir": str(tmp_path), "checkpoint_key": "failed"},
+    )
+    with pytest.raises(NonRetryableTransportError, match="远端终止"):
+        await LibTvCliProvider().invoke(req)
+    assert not ckpt.exists()
 
 
 @pytest.mark.parametrize("new_submission_times_out", [False, True])
