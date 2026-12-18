@@ -68,7 +68,87 @@ struct SeedScoringPluginView: View {
         return "\(shortName) · \(vm.seedScoringReasoningEffort)"
     }
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+        if vm.runwayScoringOnly {
+            runwayEditor
+        } else {
+            standardEditor
+        }
+    }
+
+    private var runwayEditor: some View {
+        let source = URL(fileURLWithPath: vm.seedScoringVideoPath)
+        let available = FileManager.default.isReadableFile(atPath: source.path)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("即梦 Seed Audio 1.5", systemImage: "waveform").font(.title2.bold())
+                Text("TVC 换配乐").foregroundStyle(.secondary)
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                    .disabled(vm.isRenderingSeedScoring)
+            }
+            HStack {
+                Label(source.lastPathComponent, systemImage: "film")
+                    .lineLimit(1).truncationMode(.middle).help(source.path)
+                Spacer()
+                Button("播放原版") { NSWorkspace.shared.open(source) }.disabled(!available)
+            }
+            Divider()
+            HStack(alignment: .top, spacing: 18) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("原片分镜提示词").font(.headline)
+                    Text("用于核对造型顺序与动作").foregroundStyle(.secondary).font(.callout)
+                    ScrollView {
+                        Text(vm.seedScoringStyleHint.isEmpty ? "未找到原始分镜" : vm.seedScoringStyleHint)
+                            .textSelection(.enabled).lineSpacing(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(10)
+                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                }
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("配乐提示词").font(.headline)
+                    Text("随静音画面提交给即梦，可直接编辑").foregroundStyle(.secondary).font(.callout)
+                    TextEditor(text: $vm.seedScoringBgmPrompt)
+                        .font(.body).lineSpacing(3).scrollContentBackground(.hidden)
+                        .disabled(vm.isRenderingSeedScoring)
+                        .padding(8)
+                        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(.secondary.opacity(0.25)))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if !vm.seedScoringStatusMessage.isEmpty {
+                Text(vm.seedScoringStatusMessage).textSelection(.enabled).lineLimit(3)
+                    .foregroundColor(vm.seedScoringStatusIsError ? .red : .secondary)
+            }
+            HStack {
+                if !vm.seedScoringOutputPath.isEmpty {
+                    let result = URL(fileURLWithPath: vm.seedScoringOutputPath)
+                    Button("播放配乐版") { NSWorkspace.shared.open(result) }
+                    Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([result]) }
+                } else {
+                    Text("保留原版，另存新配乐版。费用以即梦结算为准。").font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !vm.health.jimengLoggedIn {
+                    Button("登录即梦") { vm.triggerJimengLogin() }.disabled(vm.isLoggingInJimeng)
+                }
+                if vm.isRenderingSeedScoring { ProgressView().controlSize(.small) }
+                Button(vm.isRenderingSeedScoring ? "生成中…" : "确认生成配乐版") {
+                    Task { await vm.renderSeedScoringVideo() }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!available || vm.isRenderingSeedScoring ||
+                          vm.seedScoringBgmPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 850, height: min(580, (NSScreen.main?.visibleFrame.height ?? 768) - 80))
+        .interactiveDismissDisabled(vm.isRenderingSeedScoring)
+    }
+
+    private var standardEditor: some View {
         VStack(spacing: 0) {
             headerBar
             Divider()
@@ -177,8 +257,9 @@ struct SeedScoringPluginView: View {
                                         let scoredTag = j.isScored ? " [🎵已配乐]" : ""
                                         Button("\(j.region) · \(shortTitle)\(scoredTag) — \(fileName)") {
                                             vm.seedScoringVideoPath = item.videoPath
-                                            vm.seedScoringRunId = item.run.id
-                                            vm.seedScoringJobId = j.id
+                                            // Use the TVC export as a local file, without updating a script batch.
+                                            vm.seedScoringRunId = item.run.isRunway ? "" : item.run.id
+                                            vm.seedScoringJobId = item.run.isRunway ? "" : j.id
                                             vm.seedScoringOutputPath = ""
                                         }
                                     }

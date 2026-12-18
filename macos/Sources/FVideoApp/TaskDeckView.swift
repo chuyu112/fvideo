@@ -96,11 +96,12 @@ struct TaskDeckView: View {
     let onReviewInDirector: (TaskRowItem) -> Void
     let onSelectOutfit: (TaskRowItem, WardrobeOutfit?) -> Void
     let onPlay: (TaskRowItem, String) -> Void
-    let onZoomVideo: (String) -> Void
+    let onZoomVideo: (TaskRowItem, String) -> Void
     let onReveal: (String) -> Void
     let onRetrySingle: (TaskRowItem) -> Void
     let onDeleteSingle: (TaskRowItem) -> Void
     let onOpenPostEdit: (TaskRowItem) -> Void
+    @State private var pendingEdit: TaskRowItem?
     let onRegenerateCopy: (TaskRowItem, String?, Bool) -> Void
     let onRecreateHistory: (TaskRowItem) -> Void
 
@@ -153,7 +154,11 @@ struct TaskDeckView: View {
             isPresented: Binding(
                 get: { inspectingRow != nil },
                 set: { if !$0 { inspectingTaskID = nil; inspectFlipped = false } }
-            )
+            ),
+            onDismiss: {
+                if let row = pendingEdit { onOpenPostEdit(row) }
+                pendingEdit = nil
+            }
         ) {
             if let row = inspectingRow {
                 inspectorSheet(row)
@@ -168,13 +173,12 @@ struct TaskDeckView: View {
         let accent = statusAccent(for: row)
         let settings = vm.videoSettings(for: row.run, job: job)
         let isBusy = row.run.isActive || vm.isPostEditing
-        let isStopped = row.run.runStatus == "CANCELLED"
-        let hasUnsaved = !row.run.isHistory && hasUnsavedEdits(row)
+        let hasUnsaved = row.run.isScriptBatch && hasUnsavedEdits(row)
         let isSelected = selectedTaskID == row.id
         let isHovered = hoveredID == row.id
         let playableVideo = playableVideoPath(for: job)
         let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let statusLabel = row.run.isHistory ? "历史" : (isStopped ? "已停止" : job.displayStatus)
+        let statusLabel = row.run.isHistory ? "历史" : row.statusLabel
         let artWidth = max(80, cardWidth - 18)
         let artHeight = max(108, min(158, floor(cardHeight * 0.43)))
 
@@ -226,6 +230,24 @@ struct TaskDeckView: View {
                     width: artWidth,
                     height: artHeight
                 )
+                .overlay(alignment: .topLeading) {
+                    if row.availableVideo != nil {
+                        Button { onOpenPostEdit(row) } label: {
+                            Label("视频剪辑", systemImage: "scissors")
+                                .labelStyle(.titleAndIcon)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .fixedSize()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7)
+                                .frame(height: 24)
+                                .background(.indigo, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        .padding(5)
+                        .buttonStyle(.plain)
+                        .disabled(isBusy)
+                        .help(row.run.isHistory ? "视频剪辑 · 编辑本地副本" : "视频剪辑")
+                    }
+                }
 
                 // Row 3: Title
                 Text(job.title.isEmpty ? "正在选题…" : job.title)
@@ -256,6 +278,8 @@ struct TaskDeckView: View {
                         .foregroundColor(.red)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                } else if row.run.isRunway, let info = row.run.adkPipeline {
+                    Text(info).font(.caption2).foregroundColor(.secondary).lineLimit(1)
                 } else if !job.copywriting.isEmpty {
                     Text(job.copywriting)
                         .font(.system(size: 10.5))
@@ -326,7 +350,7 @@ struct TaskDeckView: View {
                 inspectFlipped = false
                 inspectingTaskID = row.id
             }
-            if !row.run.isHistory {
+            if row.run.isScriptBatch {
                 Button("翻面编辑文案 / 分镜") {
                     selectedTaskID = row.id
                     inspectFlipped = true
@@ -336,15 +360,20 @@ struct TaskDeckView: View {
             if let playable = playableVideo {
                 Divider()
                 Button("播放视频") { onPlay(row, playable) }
-                Button("大屏放大播放") { onZoomVideo(playable) }
-                Button((job.videoReview?.isDone == true ? "AI 重新审片" : "AI 审片") + " · " + StudioAppSettings.reviewLabel) {
-                    Task { await vm.reviewJobVideo(runId: row.run.id, jobId: row.job.id, force: true) }
+                if let scored = row.availableScoredVideo, scored != playable {
+                    Button("播放配乐版") { onPlay(row, scored) }
                 }
-                if !row.run.isHistory {
-                    Button("剪辑 / 字幕") { onOpenPostEdit(row) }.disabled(isBusy)
+                Button("大屏放大播放") { onZoomVideo(row, playable) }
+                if !row.run.isRunway {
+                    Button((job.videoReview?.isDone == true ? "AI 重新审片" : "AI 审片") + " · " + StudioAppSettings.reviewLabel) {
+                        Task { await vm.reviewJobVideo(runId: row.run.id, jobId: row.job.id, force: true) }
+                    }
+                }
+                if row.availableVideo != nil {
+                    Button("视频剪辑") { onOpenPostEdit(row) }.disabled(isBusy)
                 }
                 Button("在 Finder 中显示") { onReveal(playable) }
-            } else if !row.run.isHistory && vm.canSubmitSingleVideo(row.job, in: row.run) {
+            } else if row.run.isScriptBatch && vm.canSubmitSingleVideo(row.job, in: row.run) {
                 Divider()
                 Button(job.status == "planned" ? "生成视频" : "重试生视频") { onRetrySingle(row) }
             }
@@ -409,7 +438,7 @@ struct TaskDeckView: View {
 
                 VStack {
                     HStack {
-                        if !row.run.isHistory && job.isScored {
+                        if !row.run.isHistory && videoPath == row.availableScoredVideo {
                             Text("🎵配乐")
                                 .font(.system(size: 8.5, weight: .bold))
                                 .foregroundColor(.white)
@@ -419,7 +448,7 @@ struct TaskDeckView: View {
                                 .clipShape(Capsule())
                         }
                         Spacer()
-                        Button { onZoomVideo(videoPath) } label: {
+                        Button { onZoomVideo(row, videoPath) } label: {
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundColor(.white)
@@ -501,7 +530,7 @@ struct TaskDeckView: View {
                             .clipShape(Capsule())
                         }
                         Spacer()
-                        if !row.run.isHistory && !(row.run.isActive || vm.isPostEditing) && job.status != "done" && !job.isDrafting && vm.wardrobeOutfits.count > 1 {
+                        if row.run.isScriptBatch && !(row.run.isActive || vm.isPostEditing) && job.status != "done" && !job.isDrafting && vm.wardrobeOutfits.count > 1 {
                             let isPinned = vm.manuallyPinnedOutfitJobIds.contains(row.id)
                             Menu {
                                 ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
@@ -559,7 +588,12 @@ struct TaskDeckView: View {
                     endPoint: .bottomTrailing
                 )
                 VStack(spacing: 6) {
-                    if job.status == "running" {
+                    if row.run.isRunway && row.run.isActive {
+                        ProgressView().controlSize(.small)
+                        Text(job.detail.isEmpty ? row.statusLabel : job.detail)
+                            .font(.caption).foregroundColor(.secondary)
+                            .lineLimit(3).multilineTextAlignment(.center).padding(.horizontal, 8)
+                    } else if job.status == "running" {
                         ProgressView(value: Double(job.progress), total: 100)
                             .progressViewStyle(.linear)
                             .frame(width: 96)
@@ -610,13 +644,13 @@ struct TaskDeckView: View {
         HStack(spacing: 5) {
             Button {
                 selectedTaskID = row.id
-                inspectFlipped = !row.run.isHistory && !isBusy && !job.isDrafting
+                inspectFlipped = row.run.isScriptBatch && !isBusy && !job.isDrafting
                 inspectingTaskID = row.id
             } label: {
                 HStack(spacing: 3) {
-                    Image(systemName: row.run.isHistory || isBusy ? "doc.text" : "square.and.pencil")
+                    Image(systemName: !row.run.isScriptBatch || isBusy ? "doc.text" : "square.and.pencil")
                         .font(.system(size: 9.5, weight: .semibold))
-                    Text(hasUnsaved ? "未保存" : (row.run.isHistory || isBusy ? "详情" : "编辑"))
+                    Text(hasUnsaved ? "未保存" : (!row.run.isScriptBatch || isBusy ? "详情" : "编辑"))
                         .font(.system(size: 10.5, weight: .semibold))
                         .lineLimit(1)
                 }
@@ -629,9 +663,9 @@ struct TaskDeckView: View {
                 )
             }
             .buttonStyle(.plain)
-            .help("打开大卡牌翻面查看/编辑完整文案与分镜")
+            .help(row.run.isRunway ? "查看 TVC 详情与提示词" : "打开大卡牌翻面查看/编辑完整文案与分镜")
 
-            if !row.run.isHistory && !isBusy && job.status != "done" && !job.isDrafting && vm.wardrobeOutfits.count > 1 {
+            if row.run.isScriptBatch && !isBusy && job.status != "done" && !job.isDrafting && vm.wardrobeOutfits.count > 1 {
                 let isPinned = vm.manuallyPinnedOutfitJobIds.contains(row.id)
                 Menu {
                     ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
@@ -681,7 +715,7 @@ struct TaskDeckView: View {
             Spacer(minLength: 2)
 
             if row.run.isHistory {
-                if let hPath = row.historyVideo {
+                if let hPath = row.availableVideo {
                     Button { onPlay(row, hPath) } label: {
                         Image(systemName: "play.fill")
                             .font(.system(size: 10))
@@ -709,20 +743,16 @@ struct TaskDeckView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 7)
                     .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(job.isScored ? Color.pink : Color.blue))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(playable == row.availableScoredVideo ? Color.pink : Color.blue))
                 }
                 .buttonStyle(.plain)
-
-                Button { onOpenPostEdit(row) } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.indigo)
-                        .frame(width: 24, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.indigo.opacity(0.14)))
+                if row.run.isRunway {
+                    Button { onReveal(playable) } label: {
+                        Image(systemName: "folder").frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .help("在 Finder 中显示")
                 }
-                .buttonStyle(.plain)
-                .disabled(isBusy)
-                .help("剪辑 / 字幕")
             } else if vm.canSubmitSingleVideo(row.job, in: row.run) {
                 let isNewVideo = job.isDrafting || job.status == "planned"
                 Button { onRetrySingle(row) } label: {
@@ -783,7 +813,7 @@ struct TaskDeckView: View {
                     }
                 } label: {
                     Label(
-                        inspectFlipped ? "翻回正面" : "翻面编辑 / 看分镜",
+                        inspectFlipped ? "翻回正面" : (row.run.isRunway ? "查看提示词" : "翻面编辑 / 看分镜"),
                         systemImage: inspectFlipped ? "arrow.uturn.backward.circle.fill" : "arrow.triangle.2.circlepath.circle"
                     )
                     .font(.caption.bold())
@@ -822,16 +852,16 @@ struct TaskDeckView: View {
         let accent = statusAccent(for: row)
         let settings = vm.videoSettings(for: row.run, job: job)
         let submitted = settings.submitted(job)
-        let offer = (!row.run.isHistory && !submitted)
+        let offer = (row.run.isScriptBatch && !submitted)
             ? vm.referenceOffer(modelId: settings.modelId, resolution: settings.resolution)
             : nil
         let isBusy = row.run.isActive || vm.isPostEditing
         let isRegen = vm.regeneratingCopyJobIds.contains(row.id)
         let isSaving = vm.savingJobIds.contains(row.id)
-        let hasUnsaved = !row.run.isHistory && hasUnsavedEdits(row)
+        let hasUnsaved = row.run.isScriptBatch && hasUnsavedEdits(row)
         let isOutfitPinned = vm.manuallyPinnedOutfitJobIds.contains(row.id)
         let playableVideo = playableVideoPath(for: job)
-        let managedPrefix: String? = (row.run.isHistory || submitted)
+        let managedPrefix: String? = (!row.run.isScriptBatch || submitted)
             ? nil
             : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix)
         let previewParts = previewReference(job.videoPrompt, prefix: managedPrefix)
@@ -843,11 +873,16 @@ struct TaskDeckView: View {
                     .font(.caption.bold())
                     .foregroundColor(.accentColor)
                 Spacer()
-                VideoReviewActionButton(vm: vm, runId: row.run.id, job: job)
-                if !row.run.isHistory {
+                if row.run.isRunway {
+                    Text(row.run.formattedCreatedAt).font(.caption).foregroundColor(.secondary)
+                    Text(row.statusLabel).font(.caption.bold()).foregroundColor(accent)
+                } else {
+                    VideoReviewActionButton(vm: vm, runId: row.run.id, job: job)
+                }
+                if row.run.isScriptBatch {
                     CleanMasterButton(vm: vm, runId: row.run.id, job: job)
                 }
-                if job.canDownloadSubtitles {
+                if !row.run.isRunway && job.canDownloadSubtitles {
                     SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job)
                         .disabled(hasUnsaved || isSaving)
                 }
@@ -859,7 +894,7 @@ struct TaskDeckView: View {
                 .font(.title3.bold())
                 .lineLimit(2)
 
-            if !row.run.isHistory {
+            if row.run.isScriptBatch {
                 HStack(spacing: 6) {
                     inspectorOutfitMenu(row: row, job: job, isBusy: isBusy, isPinned: isOutfitPinned)
                     inspectorSkeletonMenu(row: row, job: job, isBusy: isBusy, isRegenerating: isRegen, isSaving: isSaving)
@@ -917,12 +952,12 @@ struct TaskDeckView: View {
                     if let review = job.videoReview {
                         VideoReviewReportBox(review: review, expanded: true)
                     }
-                    Text(job.copywriting.isEmpty ? (job.detail.isEmpty ? "暂无口播文案" : job.detail) : job.copywriting)
-                        .font(.callout)
-                        .textSelection(.enabled)
+                    let detail = row.run.isRunway ? job.detail :
+                        (job.copywriting.isEmpty ? (job.detail.isEmpty ? "暂无口播文案" : job.detail) : job.copywriting)
+                    Text(detail).font(.callout).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !errText.isEmpty {
+                    if !errText.isEmpty && errText != detail {
                         Text(errText)
                             .font(.caption)
                             .foregroundColor(.red)
@@ -965,10 +1000,10 @@ struct TaskDeckView: View {
                     Button("播放") { onPlay(row, playable) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                    if !row.run.isHistory {
-                        Button("剪辑 / 字幕") {
+                    if row.availableVideo != nil {
+                        Button("视频剪辑") {
+                            pendingEdit = row
                             inspectingTaskID = nil
-                            onOpenPostEdit(row)
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -977,7 +1012,7 @@ struct TaskDeckView: View {
                     Button("目录") { onReveal(playable) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                } else if !row.run.isHistory && vm.canSubmitSingleVideo(row.job, in: row.run) {
+                } else if row.run.isScriptBatch && vm.canSubmitSingleVideo(row.job, in: row.run) {
                     Button(job.status == "planned" ? "生成视频" : "重试") {
                         inspectingTaskID = nil
                         onRetrySingle(row)
@@ -998,21 +1033,21 @@ struct TaskDeckView: View {
         let settings = vm.videoSettings(for: row.run, job: job)
         let spec = vm.models.first(where: { $0.id == settings.modelId }) ?? vm.currentModelSpec
         let submitted = settings.submitted(job)
-        let offer = (!row.run.isHistory && !submitted)
+        let offer = (row.run.isScriptBatch && !submitted)
             ? vm.referenceOffer(modelId: settings.modelId, resolution: settings.resolution)
             : nil
-        let managedPrefix: String? = (row.run.isHistory || submitted)
+        let managedPrefix: String? = (!row.run.isScriptBatch || submitted)
             ? nil
             : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix)
         let promptParts = previewReference(job.videoPrompt, prefix: managedPrefix)
         let previewPrompt = promptParts.lead.isEmpty ? promptParts.body : promptParts.lead + "\n" + promptParts.body
         let isBusy = row.run.isActive || vm.isPostEditing
         let isStopped = row.run.runStatus == "CANCELLED"
-        let canEdit = !row.run.isHistory && !isBusy && (!job.isDrafting || isStopped)
+        let canEdit = row.run.isScriptBatch && !isBusy && (!job.isDrafting || isStopped)
         let isSaving = vm.savingJobIds.contains(row.id)
         let isRegen = vm.regeneratingCopyJobIds.contains(row.id)
-        let hasUnsaved = !row.run.isHistory && hasUnsavedEdits(row)
-        let hasCopy = !row.run.isHistory && hasCopyEdits(row)
+        let hasUnsaved = row.run.isScriptBatch && hasUnsavedEdits(row)
+        let hasCopy = row.run.isScriptBatch && hasCopyEdits(row)
         let binding = jobBinding(row)
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -1233,11 +1268,11 @@ struct TaskDeckView: View {
     // MARK: - Helpers
 
     private func playableVideoPath(for job: BatchJob) -> String? {
-        if let scored = job.scoredVideoPath, !scored.isEmpty, FileManager.default.fileExists(atPath: scored) {
-            return scored
-        }
         if let out = job.outputPath, !out.isEmpty, FileManager.default.fileExists(atPath: out) {
             return out
+        }
+        if let scored = job.scoredVideoPath, !scored.isEmpty, FileManager.default.fileExists(atPath: scored) {
+            return scored
         }
         return nil
     }

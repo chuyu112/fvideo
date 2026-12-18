@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import AVKit
 import AppKit
 import SwiftUI
@@ -54,13 +55,23 @@ struct TaskRowItem: Identifiable {
     let run: BatchRecord
     let job: BatchJob
     var id: String { run.isHistory ? "\(run.id)/\(job.id)" : job.id }
-    var canStop: Bool { run.independentTask == true && run.isActive }
-    var historyVideo: String? {
+    var canStop: Bool { run.isScriptBatch && run.independentTask == true && run.isActive }
+    var statusLabel: String {
+        if run.isRunway && run.isActive { return "生成中" }
+        return run.runStatus == "CANCELLED" ? "已停止" : job.displayStatus
+    }
+    var availableScoredVideo: String? {
+        guard let path = job.scoredVideoPath, !path.isEmpty,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return path
+    }
+    var availableVideo: String? {
         guard let path = job.outputPath, !path.isEmpty,
               FileManager.default.fileExists(atPath: path) else { return nil }
         return path
     }
-    var historyLabel: String { historyVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
+    var previewKey: String { "\(run.id)/\(job.id)" }
+    var historyLabel: String { availableVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
 }
 
 struct VideoTasksView: View {
@@ -74,6 +85,8 @@ struct VideoTasksView: View {
     @State private var confirmingSave: TaskRow?
     @State private var zoomedVideoPath: String?
     @State private var edits: [String: TaskEdit] = [:]
+    @State private var pendingZoomEdit: TaskRow?
+    @State private var previewRowKey: String?
 
     private typealias TaskRow = TaskRowItem
 
@@ -231,7 +244,7 @@ struct VideoTasksView: View {
                 deleting = nil
             }
         } message: {
-            Text("任务本身会被删除，已导出的成片仍保留在输出目录。")
+            Text(deleting?.run.isRunway == true ? "仅从列表移除这条 TVC 记录，保留成片和生成缓存。" : "任务本身会被删除，已导出的成片仍保留在输出目录。")
         }
         .alert(
             "保存并同步提示词",
@@ -277,10 +290,14 @@ struct VideoTasksView: View {
             isPresented: Binding(
                 get: { zoomedVideoPath != nil },
                 set: { if !$0 { zoomedVideoPath = nil } }
-            )
+            ),
+            onDismiss: {
+                if let row = pendingZoomEdit { openEditor(row) }
+                pendingZoomEdit = nil
+            }
         ) {
             if let zPath = zoomedVideoPath, FileManager.default.fileExists(atPath: zPath) {
-                let matchedRow = tasks.first(where: { $0.job.outputPath == zPath || $0.job.scoredVideoPath == zPath })
+                let matchedRow = previewRow(for: zPath)
                 let isScoredPlay = (matchedRow?.job.scoredVideoPath == zPath)
                 ExpandedVideoPlayerSheet(
                     url: URL(fileURLWithPath: zPath),
@@ -288,20 +305,72 @@ struct VideoTasksView: View {
                     videoParams: matchedRow.map { $0.run.videoParamSummary(durationOverride: $0.job.duration) } ?? "",
                     copyModel: matchedRow?.run.copyModelSummary ?? "",
                     isScoredVersion: isScoredPlay,
-                    onReveal: { vm.revealInFinder(path: zPath) }
+                    onReveal: { vm.revealInFinder(path: zPath) },
+                    onEdit: matchedRow.flatMap { row -> (() -> Void)? in
+                        guard row.availableVideo == zPath, !row.run.isActive, !vm.isPostEditing else { return nil }
+                        return { pendingZoomEdit = row; zoomedVideoPath = nil }
+                    }
                 )
             }
         }
     }
 
+    private func previewRow(for path: String) -> TaskRow? {
+        let matches = tasks.filter { $0.job.outputPath == path || $0.job.scoredVideoPath == path }
+        return matches.first(where: { $0.previewKey == previewRowKey }) ?? (matches.count == 1 ? matches.first : nil)
+    }
+
+    private func play(_ row: TaskRow, path: String) {
+        if row.run.isScriptBatch { activate(row) }
+        previewRowKey = row.previewKey
+        vm.playPreviewVideo(path: path)
+    }
+
+    private func openEditor(_ row: TaskRow) {
+        guard row.availableVideo != nil, !row.run.isActive, !vm.isPostEditing else { return }
+        previewRowKey = row.previewKey
+        vm.openPostEditSheet(for: row.job.id, runId: row.run.id)
+    }
+
+    @ViewBuilder
+    private func editButton(_ row: TaskRow, compact: Bool = false) -> some View {
+        if row.availableVideo != nil {
+            Button { openEditor(row) } label: {
+                Label("视频剪辑", systemImage: "scissors")
+                    .labelStyle(.titleAndIcon)
+                    .font(.system(size: compact ? 11 : 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, compact ? 8 : 12)
+                    .frame(height: compact ? 21 : 32)
+                    .background(Color.indigo, in: RoundedRectangle(cornerRadius: compact ? 6 : 9))
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .disabled(row.run.isActive || vm.isPostEditing)
+            .help(row.run.isHistory ? "剪辑本地副本，保留历史原片" : "画面剪辑、语音覆盖和智能字幕")
+            .accessibilityIdentifier("task.editVideo")
+        }
+    }
+
+    @ViewBuilder
+    private func editMenu(_ row: TaskRow) -> some View {
+        if let path = row.availableVideo {
+            Button("播放视频") { play(row, path: path) }
+            Button("视频剪辑") { openEditor(row) }
+                .disabled(row.run.isActive || vm.isPostEditing)
+            Button("在 Finder 中显示") { vm.revealInFinder(path: path) }
+        }
+    }
+
     private func canDelete(_ row: TaskRow) -> Bool {
-        !row.run.isHistory && !vm.isPostEditing && !vm.regeneratingCopyJobIds.contains(row.id) && !vm.savingJobIds.contains(row.id)
+        !row.run.isHistory && (!row.run.isRunway || !row.run.isActive) && !vm.isPostEditing
+            && !vm.regeneratingCopyJobIds.contains(row.id) && !vm.savingJobIds.contains(row.id)
             && !vm.exportingCleanMasters.contains("\(row.run.id)/\(row.job.id)")
             && (row.run.independentTask == true || row.run.jobs.count <= 1 || (!row.run.isActive && !row.job.isDrafting))
     }
 
     private func canReview(_ row: TaskRow) -> Bool {
-        guard !row.run.isHistory else { return false }
+        guard row.run.isScriptBatch else { return false }
         let cur = editableJob(row)
         return !cur.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !cur.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -324,7 +393,7 @@ struct VideoTasksView: View {
                         if row.run.isHistory {
                             Text(row.historyLabel).font(.caption2).foregroundColor(.secondary).lineLimit(1)
                         } else {
-                            Text(row.run.runStatus == "CANCELLED" ? "已停止" : row.job.displayStatus)
+                            Text(row.statusLabel)
                         }
                         if !row.run.isHistory && row.job.isScored {
                             Text("🎵已配乐")
@@ -368,8 +437,8 @@ struct VideoTasksView: View {
                 TableColumn("操作") { row in
                     HStack(spacing: 7) {
                         if row.run.isHistory {
-                            if let path = row.historyVideo {
-                                Button("播放") { vm.playPreviewVideo(path: path) }
+                            if let path = row.availableVideo {
+                                Button("播放") { play(row, path: path) }
                             }
                             recreateButton(row)
                         } else if vm.canSubmitSingleVideo(row.job, in: row.run) {
@@ -378,26 +447,28 @@ struct VideoTasksView: View {
                             }
                         } else if row.canStop {
                             Button("停止") { vm.stopVideoTask(row.run.id) }
-                        } else if let path = row.job.outputPath {
-                            Button("播放") { activate(row); vm.playPreviewVideo(path: path) }
-                            if let scored = row.job.scoredVideoPath,
-                               !scored.isEmpty,
-                               FileManager.default.fileExists(atPath: scored) {
+                        } else if let path = row.run.isRunway ? row.availableVideo : row.job.outputPath {
+                            if row.run.isRunway {
+                                runwayPlayButton(row, path, compact: true)
+                            } else {
+                                Button("播放") { play(row, path: path) }
+                            }
+                            if let scored = row.availableScoredVideo {
                                 Button("播放配乐版") {
-                                    activate(row)
-                                    vm.playPreviewVideo(path: scored)
+                                    play(row, path: scored)
                                 }
                                 .foregroundColor(.pink)
                             }
                         }
-                        Button(row.run.isHistory ? "查看" : "编辑") {
+                        editButton(row, compact: true)
+                        Button(row.run.isScriptBatch ? "编辑" : "查看") {
                             selectedTask = selectedTask == row.id ? nil : row.id
                             vm.expandedJobIds.insert(row.id)
                         }
-                        if !row.run.isHistory {
+                        if row.run.isScriptBatch {
                             CleanMasterButton(vm: vm, runId: row.run.id, job: row.job, compact: true)
                         }
-                        if row.job.canDownloadSubtitles {
+                        if !row.run.isRunway && row.job.canDownloadSubtitles {
                             SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: row.job, compact: true)
                                 .disabled(hasUnsavedEdits(row))
                         }
@@ -417,7 +488,12 @@ struct VideoTasksView: View {
                         }
                     }
                     .buttonStyle(.borderless)
-                }.width(min: 284, ideal: 339)
+                }.width(min: 350, ideal: 418)
+            }
+            .contextMenu(forSelectionType: String.self) { ids in
+                if ids.count == 1, let row = rows.first(where: { ids.contains($0.id) }) {
+                    editMenu(row)
+                }
             }
             if let row = rows.first(where: { $0.id == selectedTask }) {
                 ScrollView { taskCard(row) }
@@ -491,7 +567,7 @@ struct VideoTasksView: View {
     }
 
     private func activate(_ row: TaskRow) {
-        guard var run = vm.batches.first(where: { $0.id == row.run.id }),
+        guard row.run.isScriptBatch, var run = vm.batches.first(where: { $0.id == row.run.id }),
               let index = run.jobs.firstIndex(where: { $0.id == row.id }) else { return }
         run.jobs[index] = editableJob(TaskRow(run: run, job: run.jobs[index]))
         vm.currentBatch = run
@@ -518,27 +594,71 @@ struct VideoTasksView: View {
         .buttonStyle(.link)
     }
 
-    private func historyCard(_ row: TaskRow) -> some View {
+    private func runwayPlayButton(_ row: TaskRow, _ path: String, compact: Bool = false) -> some View {
+        Button {
+            play(row, path: path)
+        } label: {
+            Label("播放视频", systemImage: "play.fill")
+                .labelStyle(.titleAndIcon)
+                .font(.system(size: compact ? 11 : 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, compact ? 8 : 14)
+                .frame(height: compact ? 21 : 32)
+                .background(Color(.sRGB, red: 0.06, green: 0.36, blue: 0.85),
+                            in: RoundedRectangle(cornerRadius: compact ? 6 : 9))
+                .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tvc.playVideo")
+        .help("在右侧播放视频")
+    }
+
+    private func readOnlyCard(_ row: TaskRow) -> some View {
         let job = row.job
         let expanded = vm.expandedJobIds.contains(row.id)
+        let video = row.availableVideo
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("#\(job.index) · \(job.region)").font(.caption.bold()).foregroundColor(.accentColor)
                 Text(job.title.isEmpty ? "未命名任务" : job.title).font(.subheadline.bold()).lineLimit(1)
                 Spacer()
-                if job.canDownloadSubtitles {
-                    SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job)
+                if row.run.isRunway, let video {
+                    runwayPlayButton(row, video)
                 }
-                recreateButton(row).controlSize(.small)
+                editButton(row)
+                if row.run.isRunway {
+                    if row.run.isActive { ProgressView().controlSize(.small) }
+                    Text(row.run.isActive && !job.detail.isEmpty ? job.detail : row.statusLabel)
+                        .font(.caption.bold()).fixedSize()
+                        .foregroundColor(row.run.isActive ? .blue : (job.status == "done" ? .green : .red))
+                    if canDelete(row) {
+                        Button(role: .destructive) { deleting = row } label: { Image(systemName: "trash") }
+                            .buttonStyle(.borderless).help("移除这条 TVC 记录")
+                    }
+                } else {
+                    if job.canDownloadSubtitles {
+                        SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job)
+                    }
+                    recreateButton(row).controlSize(.small)
+                }
             }
             HStack(spacing: 8) {
-                Label(row.historyLabel, systemImage: "clock.arrow.circlepath").fixedSize()
+                if row.run.isHistory {
+                    Label(row.historyLabel, systemImage: "clock.arrow.circlepath").fixedSize()
+                }
                 Text(row.run.formattedCreatedAt)
-                Text(row.run.videoParamSummary(durationOverride: job.duration)).lineLimit(1)
+                let params = row.run.videoParamSummary(durationOverride: job.duration)
+                Text(params).lineLimit(row.run.isRunway ? 2 : 1).help(params)
             }
             .font(.caption)
             .foregroundColor(.secondary)
-            if !job.copywriting.isEmpty {
+            if row.run.isRunway {
+                let note = job.status == "failed" ? (job.error ?? job.detail) : (row.run.adkPipeline ?? "")
+                if !note.isEmpty {
+                    Text(note).font(.callout).lineLimit(expanded ? nil : 3).textSelection(.enabled)
+                        .foregroundColor(job.status == "failed" ? .red : .secondary)
+                }
+            } else if !job.copywriting.isEmpty {
                 Text(job.copywriting).font(.callout).lineLimit(expanded ? nil : 3).textSelection(.enabled)
             }
             HStack(spacing: 12) {
@@ -547,13 +667,23 @@ struct VideoTasksView: View {
                 }.buttonStyle(.link)
                 if !job.copywriting.isEmpty { copyHistoryText("文案", job.copywriting) }
                 if !job.videoPrompt.isEmpty { copyHistoryText("提示词", job.videoPrompt) }
-                if let path = row.historyVideo {
-                    Button("播放") { vm.playPreviewVideo(path: path) }.buttonStyle(.link)
+                if let path = video {
+                    if row.run.isRunway {
+                        Button("Finder") { vm.revealInFinder(path: path) }.buttonStyle(.link)
+                    } else {
+                        Button("播放") { play(row, path: path) }.buttonStyle(.link)
+                    }
+                }
+                if row.run.isRunway, let scored = row.availableScoredVideo {
+                    Button("配乐版") { play(row, path: scored) }.buttonStyle(.link)
                 }
             }
             .font(.caption)
             if expanded {
                 Divider()
+                if row.run.isRunway, let taskID = job.taskId, !taskID.isEmpty {
+                    Text("平台任务 ID  \(taskID)").font(.caption.monospaced()).textSelection(.enabled)
+                }
                 if let en = job.englishCopywriting, !en.isEmpty {
                     Text(en).font(.callout).textSelection(.enabled)
                 }
@@ -561,7 +691,7 @@ struct VideoTasksView: View {
                     Text("视频提示词").font(.caption.bold()).foregroundColor(.secondary)
                     Text(job.videoPrompt).font(.caption.monospaced()).textSelection(.enabled)
                 }
-                if let error = job.error, !error.isEmpty {
+                if !row.run.isRunway, let error = job.error, !error.isEmpty {
                     Text(error).font(.caption).foregroundColor(.orange).textSelection(.enabled)
                 }
             }
@@ -573,7 +703,10 @@ struct VideoTasksView: View {
     }
 
     @ViewBuilder private func taskCard(_ row: TaskRow) -> some View {
-        if row.run.isHistory { historyCard(row) } else { localTaskCard(row) }
+        Group {
+            if row.run.isScriptBatch { localTaskCard(row) } else { readOnlyCard(row) }
+        }
+        .contextMenu { editMenu(row) }
     }
 
     private func taskDeck(_ rows: [TaskRow]) -> some View {
@@ -616,10 +749,10 @@ struct VideoTasksView: View {
                 vm.assignManualOutfit(jobId: row.id, outfit: outfit)
             },
             onPlay: { row, path in
-                activate(row)
-                vm.playPreviewVideo(path: path)
+                play(row, path: path)
             },
-            onZoomVideo: { path in
+            onZoomVideo: { row, path in
+                previewRowKey = row.previewKey
                 zoomedVideoPath = path
             },
             onReveal: { path in
@@ -631,10 +764,7 @@ struct VideoTasksView: View {
             onDeleteSingle: { row in
                 deleting = row
             },
-            onOpenPostEdit: { row in
-                activate(row)
-                vm.openPostEditSheet(for: row.id)
-            },
+            onOpenPostEdit: openEditor,
             onRegenerateCopy: { row, skeletonId, onlyStage2 in
                 let draft = editableJob(row)
                 vm.currentBatch = row.run
@@ -726,11 +856,11 @@ struct VideoTasksView: View {
                 vm.sendJobToDirectorReview(run: row.run, job: editableJob(row))
             },
             onSelectOutfit: { activate(row); vm.assignManualOutfit(jobId: row.id, outfit: $0) },
-            onPlay: { activate(row); vm.playPreviewVideo(path: $0) },
+            onPlay: { play(row, path: $0) },
             onReveal: { vm.revealInFinder(path: $0) },
             onRetrySingle: { submitSingleVideo(row) },
             onDeleteSingle: { deleting = row },
-            onOpenPostEdit: { activate(row); vm.openPostEditSheet(for: row.id) },
+            onOpenPostEdit: { openEditor(row) },
             onRegenerateCopy: { id, onlyStage2 in
                 let draft = editableJob(row)
                 vm.currentBatch = row.run
@@ -753,7 +883,7 @@ struct VideoTasksView: View {
             let stageH: CGFloat = isPortrait
                 ? min(490, max(340, stageW / aspect))
                 : min(240, max(160, stageW / aspect))
-            let matchedRow = tasks.first(where: { $0.job.outputPath == videoPath || $0.job.scoredVideoPath == videoPath })
+            let matchedRow = previewRow(for: videoPath)
             let matchedJob = matchedRow?.job
             let isScoredPreview = (matchedJob?.scoredVideoPath == videoPath)
 
@@ -790,9 +920,10 @@ struct VideoTasksView: View {
                 NativeVideoPlayer(
                     url: vidURL,
                     playToken: vm.previewPlayToken,
+                    replayFromStart: matchedRow?.run.isRunway == true,
                     stageWidth: stageW,
                     stageHeight: stageH,
-                    isPausedExternally: zoomedVideoPath != nil,
+                    isPausedExternally: zoomedVideoPath != nil || vm.postEditJobId != nil,
                     onRequestZoom: { zoomedVideoPath = videoPath }
                 )
                 .id(vidURL.path)
@@ -822,22 +953,8 @@ struct VideoTasksView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
-                    if let j = matchedJob {
-                        Button(action: { if let matchedRow { activate(matchedRow); vm.openPostEditSheet(for: j.id) } }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "slider.horizontal.3")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text("剪辑 / 字幕")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(Color.indigo))
-                            .contentShape(RoundedRectangle(cornerRadius: 7))
-                        }
-                        .buttonStyle(.plain)
+                    if let matchedRow, matchedRow.availableVideo == videoPath {
+                        editButton(matchedRow)
                     }
 
                     Button(action: { vm.revealInFinder(path: videoPath) }) {
@@ -1330,9 +1447,9 @@ private struct JobCardView: View {
 
                     Button(action: onOpenPostEdit) {
                         HStack(spacing: 4) {
-                            Image(systemName: "slider.horizontal.3")
+                            Image(systemName: "scissors")
                                 .font(.system(size: 11, weight: .medium))
-                            Text("剪辑/字幕")
+                            Text("视频剪辑")
                                 .font(.system(size: 12, weight: .medium))
                                 .lineLimit(1)
                         }
@@ -1851,8 +1968,31 @@ private struct VideoPostEditSheet: View {
     @ObservedObject var vm: AppViewModel
     let jobId: String
 
+    @State private var newPicture: URL?
+    @State private var newAudio: URL?
+    @State private var confirmSave = false
+    // Only EditFilmstrip observes playback ticks. Rebuilding the whole sheet
+    // for every frame would synchronously reopen the media asset while scrubbing.
+    @State private var playhead = EditPlayhead()
+
+    private var isLocalEdit: Bool { vm.postEditBatch?.isScriptBatch != true }
+    private var needsEnglish: Bool {
+        isLocalEdit && vm.postSubtitleBilingual
+            && vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var fontName: String {
+        switch vm.postSubtitleFont {
+        case "宋体": return "Songti SC"
+        case "苹方": return "PingFang SC"
+        case "楷体": return "Kaiti SC"
+        default: return "FZLTZHB--B51-0"
+        }
+    }
+    private var sheetHeight: CGFloat {
+        max(495, min(880, (NSScreen.main?.visibleFrame.height ?? 820) - 64))
+    }
     private var job: BatchJob? {
-        vm.currentBatch?.jobs.first(where: { $0.id == jobId })
+        vm.postEditBatch?.jobs.first(where: { $0.id == jobId })
     }
 
     private var previewSubtitleText: String {
@@ -1870,11 +2010,11 @@ private struct VideoPostEditSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             // Sheet Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("成片剪辑 & 双语字幕")
+                    Text("视频剪辑")
                         .font(.headline.bold())
                     if let j = job {
                         Text("#\(j.index) · \(j.region) · \(j.title)")
@@ -1884,7 +2024,7 @@ private struct VideoPostEditSheet: View {
                     }
                 }
                 Spacer()
-                if let batch = vm.currentBatch, let j = job, j.canDownloadSubtitles {
+                if let batch = vm.postEditBatch, batch.isScriptBatch, let j = job, j.canDownloadSubtitles {
                     SubtitleDownloadMenu(vm: vm, runId: batch.id, job: j, editing: true)
                 }
                 if let j = job,
@@ -1905,32 +2045,43 @@ private struct VideoPostEditSheet: View {
                     .buttonStyle(.plain)
                     .disabled(vm.isPostEditing)
                 }
-                Button(action: { vm.closePostEditSheet() }) {
-                    Text("完成")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 18)
-                        .frame(height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue))
-                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                if let path = vm.savedMoviePath {
+                    ShareLink(item: URL(fileURLWithPath: path)) {
+                        Label("传到手机", systemImage: "iphone")
+                    }
+                    .help("通过隔空投送或系统分享发送已保存的成片")
                 }
-                .buttonStyle(.plain)
+                Button { confirmSave = true } label: {
+                    Label("保存成片", systemImage: "square.and.arrow.down")
+                        .fontWeight(.semibold)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.blue)
+                .disabled(!hasVideo)
+                .alert("另存当前成片？", isPresented: $confirmSave) {
+                    Button("取消", role: .cancel) {}
+                    Button("保存成片") { vm.saveEditedMovie(jobId: jobId) }
+                } message: {
+                    Text("仅导出已经应用的修改。选区、未执行的替换和仅在预览中显示的字幕不会写入文件。")
+                }
+                Button("关闭") { vm.closePostEditSheet() }
+                    .keyboardShortcut(.cancelAction)
             }
+            .disabled(vm.isPostEditing)
 
             Divider()
 
-            // Pro Vertical Studio Split: Left tight 9:16 portrait video stage (zero black bars!) | Right editing panel
+            // The timeline spans the full window below the player and tool panel.
             HStack(alignment: .top, spacing: 18) {
                 if let path = job?.outputPath, FileManager.default.fileExists(atPath: path) {
                     let vidURL = URL(fileURLWithPath: path)
                     let aspect = videoNaturalAspectRatio(for: vidURL)
                     let isPortrait = aspect < 0.95
-                    let stageH: CGFloat = isPortrait ? 500 : 210
-                    let stageW: CGFloat = isPortrait ? min(320, max(240, stageH * aspect)) : 340
+                    let stageW: CGFloat = isPortrait ? min(310, max(252, (sheetHeight - 360) * aspect)) : 340
+                    let stageH: CGFloat = min(sheetHeight - 360, stageW / aspect)
 
                     let companionSrt = vm.resolveCompanionSubtitlePaths(for: path, job: job)
-                    let showLiveSub = vm.postSubtitleLivePreview
-                        && (vm.postActiveTab == 1 || (!vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && companionSrt.zh != nil))
+                    let showLiveSub = vm.postSubtitleLivePreview && vm.postActiveTab == 1
                     let subPreviewCfg = SubtitlePreviewConfig(
                         enabled: showLiveSub,
                         zhText: previewSubtitleText,
@@ -1938,6 +2089,7 @@ private struct VideoPostEditSheet: View {
                         enText: vm.postSubtitleEnglishText,
                         bilingual: vm.postSubtitleBilingual,
                         zhFontSize: vm.postSubtitleFontSize,
+                        zhFontName: fontName,
                         enFontSize: vm.postSubtitleEnFontSize,
                         zhYPos: vm.postSubtitleZhY,
                         enYPos: vm.postSubtitleEnY,
@@ -1947,15 +2099,11 @@ private struct VideoPostEditSheet: View {
                     )
 
                     VStack(spacing: 8) {
-                        NativeVideoPlayer(url: vidURL, subtitleOverlay: subPreviewCfg)
+                        NativeVideoPlayer(url: vidURL, stageWidth: stageW, stageHeight: stageH,
+                                          isPausedExternally: vm.isPostEditing || confirmSave,
+                                          subtitleOverlay: subPreviewCfg, editor: vm, playhead: playhead)
                             .id(vidURL.path)
-                            .frame(width: stageW, height: stageH)
-                            .clipShape(RoundedRectangle(cornerRadius: 16))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(Color.primary.opacity(0.16), lineWidth: 1.5)
-                            )
-                            .shadow(color: Color.black.opacity(0.20), radius: 10, y: 3)
+                            .disabled(vm.isPostEditing)
 
                         HStack(spacing: 6) {
                             Text(vidURL.lastPathComponent)
@@ -1993,7 +2141,7 @@ private struct VideoPostEditSheet: View {
                             .multilineTextAlignment(.center)
                     }
                     .padding(18)
-                    .frame(width: 240, height: 420)
+                    .frame(width: 240, height: min(420, sheetHeight - 270))
                     .background(Color.purple.opacity(0.07))
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(
@@ -2007,7 +2155,7 @@ private struct VideoPostEditSheet: View {
                     if vm.isPostEditing {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("正在处理中（FFmpeg 剪辑 / 字幕为秒级完成，AI 去字幕约需 1–3 分钟）…")
+                            Text("正在处理当前视频…")
                                 .font(.caption)
                                 .foregroundColor(.accentColor)
                             Spacer()
@@ -2017,99 +2165,203 @@ private struct VideoPostEditSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
 
-                    Picker("", selection: $vm.postActiveTab) {
-                        Text("剪裁·合并·静音").tag(0)
-                        Text("去字幕 & 双字幕").tag(1)
+                    if !vm.postEditError.isEmpty {
+                        Text(vm.postEditError)
+                            .font(.callout).foregroundStyle(.red).lineLimit(3)
+                            .textSelection(.enabled).help(vm.postEditError)
+                    }
+                    if vm.postEditBatch?.isHistory == true {
+                        Text("编辑本地副本，保留原始历史记录。").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Picker("工具", selection: $vm.postActiveTab) {
+                        Text("画面剪辑").tag(0)
+                        Text("语音覆盖").tag(2)
+                        Text("智能字幕").tag(1)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    .disabled(vm.isPostEditing)
 
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
-                            if vm.postActiveTab == 0 {
-                                trimAndMutePanel
-                            } else {
-                                subtitlesPanel
+                            switch vm.postActiveTab {
+                            case 1: subtitlesPanel
+                            case 2: TaskVoiceCorrectionView(vm: vm, jobId: jobId)
+                            default: trimAndMutePanel
                             }
                         }
-                        .padding(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(3)
+                    }
+                    .id(vm.postActiveTab)
+                    .disabled(!hasVideo || vm.isPostEditing)
+                    .onChange(of: job?.outputPath) { _ in
+                        newPicture = nil
+                        newAudio = nil
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if let path = job?.outputPath, hasVideo {
+                EditFilmstrip(vm: vm, url: URL(fileURLWithPath: path), playhead: playhead)
+                    .id(path)
+                    .frame(height: 134)
+                    .disabled(vm.isPostEditing)
+            }
         }
-        .padding(18)
-        .frame(width: 920, height: 630)
+        .padding(14)
+        .frame(width: min(1000, (NSScreen.main?.visibleFrame.width ?? 1100) - 50), height: sheetHeight)
+        .interactiveDismissDisabled(vm.isPostEditing)
+    }
+
+    private var hasRange: Bool {
+        vm.postCutStartSec >= 0 && vm.postCutEndSec > vm.postCutStartSec
+    }
+
+    private var cutList: String { vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func pickReplacement(audio: Bool) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = audio ? [.audio] : [.movie]
+        panel.message = audio ? "选择替换整条音轨的本地音频" : "选择替换所选区间画面的视频"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if audio { newAudio = url } else { newPicture = url }
+    }
+
+    private func render(_ operation: String, _ params: [String: Any] = [:]) {
+        Task { await vm.postEditJob(jobId: jobId, operation: operation, extraParams: params) }
+    }
+
+    private var picturePanel: some View {
+        GroupBox(label: Label("选区剪辑", systemImage: "scissors")) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("入点")
+                    TextField("0", value: $vm.postCutStartSec, format: .number.precision(.fractionLength(0...3)))
+                        .frame(width: 76)
+                    Text("出点")
+                    TextField("0", value: $vm.postCutEndSec, format: .number.precision(.fractionLength(0...3)))
+                        .frame(width: 76)
+                    Text("秒")
+                    Spacer()
+                    if hasRange {
+                        Text(String(format: "选中 %.3f 秒", vm.postCutEndSec - vm.postCutStartSec))
+                            .monospacedDigit().foregroundStyle(.orange)
+                    }
+                }
+                .textFieldStyle(.roundedBorder)
+                if vm.postCutEndSec != 0 && !hasRange {
+                    Text("出点应晚于入点，入点不能为负。").foregroundStyle(.red)
+                } else {
+                    Text("拖动下方时间线，用预览区的按钮设入点和出点，也可直接填写秒数。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button {
+                        render("cut_ranges", ["cut_ranges": [[vm.postCutStartSec, vm.postCutEndSec]]])
+                    } label: { Label("删除片段", systemImage: "trash") }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                    Button {
+                        pickReplacement(audio: false)
+                    } label: { Label("替换画面", systemImage: "film") }
+                    .buttonStyle(.borderedProminent)
+                    Button { vm.postActiveTab = 2 } label: {
+                        Label("语音覆盖", systemImage: "waveform")
+                    }
+                    Spacer()
+                }
+                .disabled(!hasRange)
+                Text("删除会移除该段画面和声音。替换画面保留原声，素材不足定格补齐，过长截断。")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let newPicture {
+                    HStack {
+                        Text(newPicture.lastPathComponent)
+                            .lineLimit(1).truncationMode(.middle).help(newPicture.path)
+                        Spacer()
+                        Button("取消") { self.newPicture = nil }
+                        Button("应用替换") {
+                            render("replace_video_range", [
+                                "start_sec": vm.postCutStartSec, "end_sec": vm.postCutEndSec,
+                                "replacement_path": newPicture.path
+                            ])
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!hasRange)
+                    }
+                }
+                Divider()
+                HStack {
+                    Button("加入待剪列表") {
+                        let segment = String(format: "%.3f-%.3f", locale: Locale(identifier: "en_US_POSIX"),
+                                             vm.postCutStartSec, vm.postCutEndSec)
+                        vm.postCutRangesText = cutList.isEmpty ? segment : cutList + ", " + segment
+                    }
+                    .disabled(!hasRange)
+                    TextField("待剪区间，如 4.2-5.8, 10.0-11.2", text: $vm.postCutRangesText)
+                        .textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                    Button("剪掉列表中的区间") { render("cut_ranges", ["cut_ranges_text": cutList]) }
+                        .disabled(cutList.isEmpty)
+                }
+                Divider()
+                HStack {
+                    Text("底部裁切 \(Int(vm.postCropBottomPct))%").monospacedDigit()
+                    Slider(value: $vm.postCropBottomPct, in: 0...30, step: 1)
+                    Button("只保留选区并裁切") {
+                        var params: [String: Any] = ["start_sec": vm.postCutStartSec,
+                                                     "crop_bottom_ratio": vm.postCropBottomPct / 100]
+                        if hasRange { params["end_sec"] = vm.postCutEndSec }
+                        render("trim_crop", params)
+                    }
+                    .disabled(vm.postCutStartSec < 0 || (vm.postCutEndSec != 0 && !hasRange)
+                              || (!hasRange && vm.postCutStartSec == 0 && vm.postCropBottomPct == 0))
+                }
+                Text("仅保留选区时，出点为 0 表示保留至片尾。").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(8)
+        }
+    }
+
+    private var audioPanel: some View {
+        GroupBox(label: Label("整片音轨", systemImage: "waveform")) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Button { render("extract_audio") } label: {
+                        Label("提取音频 WAV", systemImage: "arrow.down.doc")
+                    }
+                    Button { render("mute", ["keep_silent_track": true]) } label: {
+                        Label("整片静音", systemImage: "speaker.slash")
+                    }
+                    Spacer()
+                    if let path = vm.postEditAudioPath {
+                        Button("试听") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                        Button("显示音频文件") { vm.revealInFinder(path: path) }
+                    }
+                }
+                HStack {
+                    Button("选择本地音频") { pickReplacement(audio: true) }
+                    Text(newAudio?.lastPathComponent ?? "尚未选择")
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        .help(newAudio?.path ?? "")
+                    Spacer()
+                    Button("替换整条音轨") {
+                        guard let newAudio else { return }
+                        render("replace_audio", ["audio_path": newAudio.path])
+                    }
+                    .disabled(newAudio == nil)
+                }
+                Text("新音轨从片头开始，过长截断，过短用静音补齐。").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(8)
+        }
     }
 
     private var trimAndMutePanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("剪掉 AI 穿帮 / Bug 片段（中间抠除并无缝缝合 · FFmpeg）", systemImage: "wand.and.rays")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("发现某几秒画面手部/人脸/翡翠穿帮？填入穿帮起止秒数（支持多段，如 4.2-5.8, 10.0-11.2），一键剪掉并无缝拼接前后画面与音轨。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    HStack(spacing: 8) {
-                        Text("开始")
-                            .font(.caption)
-                        TextField("4.2", value: $vm.postCutStartSec, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 64)
-                        Text("到")
-                            .font(.caption)
-                        TextField("5.8", value: $vm.postCutEndSec, format: .number)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 64)
-                        Text("秒")
-                            .font(.caption)
-                        Button("+ 加入待剪段") {
-                            guard vm.postCutEndSec > vm.postCutStartSec else { return }
-                            let seg = String(format: "%.2f-%.2f", vm.postCutStartSec, vm.postCutEndSec)
-                            if vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                vm.postCutRangesText = seg
-                            } else {
-                                vm.postCutRangesText += ", " + seg
-                            }
-                        }
-                        .controlSize(.small)
-                        .disabled(vm.postCutEndSec <= vm.postCutStartSec)
-                        Spacer()
-                    }
-                    HStack(spacing: 8) {
-                        TextField("待剪除区间，例如：4.2-5.8 或 2.0-3.1, 8.5-9.4", text: $vm.postCutRangesText)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption.monospaced())
-                        Button(action: {
-                            Task {
-                                let trimmed = vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                var params: [String: Any] = [:]
-                                if !trimmed.isEmpty {
-                                    params["cut_ranges_text"] = trimmed
-                                } else if vm.postCutEndSec > vm.postCutStartSec {
-                                    params["cut_ranges"] = [[vm.postCutStartSec, vm.postCutEndSec]]
-                                }
-                                let ok = await vm.postEditJob(jobId: jobId, operation: "cut_ranges", extraParams: params)
-                                if ok {
-                                    vm.postCutRangesText = ""
-                                }
-                            }
-                        }) {
-                            Label("剪掉穿帮段并缝合", systemImage: "scissors.badge.ellipsis")
-                                .font(.caption.bold())
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.red)
-                        .disabled(
-                            !hasVideo
-                                || vm.isPostEditing
-                                || (vm.postCutRangesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                    && vm.postCutEndSec <= vm.postCutStartSec)
-                        )
-                    }
-                }
-                .padding(8)
-            }
-
+            picturePanel
+            audioPanel
             GroupBox(label: Label("合并多段视频（同批次片段 / 本地文件 · FFmpeg 自动对齐分辨率）", systemImage: "film.stack")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("支持将本条视频与同批次其他已生成视频或本地视频按顺序合并为一条，自动统一分辨率、帧率与 48kHz 立体声音轨。")
@@ -2123,7 +2375,7 @@ private struct VideoPostEditSheet: View {
                         }
                         .controlSize(.small)
 
-                        if let batchJobs = vm.currentBatch?.jobs {
+                        if let batchJobs = vm.postEditBatch?.jobs {
                             let validPeers = batchJobs.filter {
                                 ($0.outputPath.map { FileManager.default.fileExists(atPath: $0) } ?? false)
                             }
@@ -2153,7 +2405,7 @@ private struct VideoPostEditSheet: View {
                                     operation: "merge_videos",
                                     extraParams: ["clip_paths": vm.postMergeClips]
                                 )
-                                if ok, let newPath = vm.currentBatch?.jobs.first(where: { $0.id == jobId })?.outputPath {
+                                if ok, let newPath = vm.postEditBatch?.jobs.first(where: { $0.id == jobId })?.outputPath {
                                     vm.postMergeClips = [newPath]
                                 }
                             }
@@ -2213,113 +2465,47 @@ private struct VideoPostEditSheet: View {
                 .padding(8)
             }
 
-            GroupBox(label: Label("掐头去尾 & 画面底部裁切（本地 FFmpeg · 零成本）", systemImage: "scissors")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 14) {
-                        HStack {
-                            Text("开始秒数")
-                                .font(.caption)
-                            TextField("0", value: $vm.postStartSec, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 72)
-                        }
-                        HStack {
-                            Text("结束秒数（0=不截尾）")
-                                .font(.caption)
-                            TextField("0", value: $vm.postEndSec, format: .number)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 72)
-                        }
-                        Spacer()
-                    }
-                    HStack {
-                        Text("底部画面裁切比例：\(Int(vm.postCropBottomPct))%")
-                            .font(.caption)
-                        Slider(value: $vm.postCropBottomPct, in: 0...30, step: 1)
-                    }
-                    Button(action: {
-                        Task {
-                            var params: [String: Any] = [
-                                "start_sec": max(0.0, vm.postStartSec),
-                                "crop_bottom_ratio": vm.postCropBottomPct / 100.0
-                            ]
-                            if vm.postEndSec > 0 {
-                                params["end_sec"] = vm.postEndSec
-                            }
-                            await vm.postEditJob(jobId: jobId, operation: "trim_crop", extraParams: params)
-                        }
-                    }) {
-                        Label("执行剪裁（FFmpeg）", systemImage: "scissors")
-                            .font(.caption.bold())
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!hasVideo || vm.isPostEditing)
-                }
-                .padding(8)
-            }
-
-            GroupBox(label: Label("声音屏蔽（本地 FFmpeg · 零成本）", systemImage: "speaker.slash.fill")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("一键静音原视频声轨（保留兼容静音音轨，后续可再叠加 Seed Audio 1.5 重新配音或配音效）。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Button(action: {
-                        Task {
-                            await vm.postEditJob(
-                                jobId: jobId,
-                                operation: "mute",
-                                extraParams: ["keep_silent_track": true]
-                            )
-                        }
-                    }) {
-                        Label("一键屏蔽声音（静音）", systemImage: "speaker.slash.fill")
-                            .font(.caption.bold())
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(.orange)
-                    .disabled(!hasVideo || vm.isPostEditing)
-                }
-                .padding(8)
-            }
         }
     }
 
     private var subtitlesPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox(label: Label("去字幕（AI 无痕擦除 / FFmpeg 零成本模糊）", systemImage: "text.badge.xmark")) {
+            GroupBox(label: Label("去字幕", systemImage: "text.badge.xmark")) {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("AI 智能去字幕（Seedance 2.5 Flash 重绘背景）")
-                            .font(.caption.bold())
-                        Spacer()
-                        Picker("", selection: $vm.postCleanSubResolution) {
-                            Text("480P（省积分）").tag("480p")
-                            Text("720P").tag("720p")
-                        }
-                        .labelsHidden()
-                        .frame(width: 130)
-                        Button(action: {
-                            Task {
-                                await vm.postEditJob(
-                                    jobId: jobId,
-                                    operation: "remove_subtitles_libtv",
-                                    extraParams: [
-                                        "resolution": vm.postCleanSubResolution,
-                                        "enable_sound": true,
-                                        "model_id": "seedance_2_5_flash"
-                                    ]
-                                )
-                            }
-                        }) {
-                            Label("AI 智能去字幕", systemImage: "sparkles")
+                    if !isLocalEdit {
+                        HStack {
+                            Text("AI 智能去字幕（Seedance 2.5 Flash 重绘背景）")
                                 .font(.caption.bold())
+                            Spacer()
+                            Picker("", selection: $vm.postCleanSubResolution) {
+                                Text("480P（省积分）").tag("480p")
+                                Text("720P").tag("720p")
+                            }
+                            .labelsHidden()
+                            .frame(width: 130)
+                            Button(action: {
+                                Task {
+                                    await vm.postEditJob(
+                                        jobId: jobId,
+                                        operation: "remove_subtitles_libtv",
+                                        extraParams: [
+                                            "resolution": vm.postCleanSubResolution,
+                                            "enable_sound": true,
+                                            "model_id": "seedance_2_5_flash"
+                                        ]
+                                    )
+                                }
+                            }) {
+                                Label("AI 智能去字幕", systemImage: "sparkles")
+                                    .font(.caption.bold())
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!hasVideo || vm.isPostEditing)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!hasVideo || vm.isPostEditing)
+
+                        Divider()
+
                     }
-
-                    Divider()
-
                     HStack {
                         Text("FFmpeg 零成本底部模糊高度：\(Int(vm.postBlurBottomPct))%")
                             .font(.caption)
@@ -2343,12 +2529,22 @@ private struct VideoPostEditSheet: View {
                 .padding(8)
             }
 
-            GroupBox(label: Label("配字幕（剪映 9:16 参数 · 实时预览 · 同步导出中/英 SRT）", systemImage: "captions.bubble.fill")) {
+            GroupBox(label: Label("智能字幕", systemImage: "captions.bubble.fill")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("中文用兰亭黑-繁 中黑（Lantinghei TC Demibold），英文用系统字体。白字黑边。SRT 仅保存文字和时间轴，剪映中需分轨设置字体和字号。")
+                    HStack {
+                        Picker("中文字体", selection: $vm.postSubtitleFont) {
+                            ForEach(["黑体", "宋体", "苹方", "楷体"], id: \.self) { Text($0).tag($0) }
+                        }
+                        .frame(width: 158)
+                        Spacer()
+                        Button { Task { await vm.transcribeJobAudio(jobId: jobId) } } label: {
+                            Label("本机语音识别", systemImage: "waveform.badge.mic")
+                        }
+                        .help("用本机 mlx-whisper 识别当前视频语音，填入字幕框")
+                    }
+                    Text("字体和位置用于预览与压制。SRT 保存字幕文字和时间。")
                         .font(.caption)
                         .foregroundColor(.secondary)
-
                     HStack(spacing: 10) {
                         Text("中文格式")
                             .font(.caption.bold())
@@ -2379,18 +2575,6 @@ private struct VideoPostEditSheet: View {
                             .help("在左侧视频画面按 -430 / -560 实时叠加预览双语字幕")
 
                         Spacer()
-
-                        Button(action: {
-                            Task {
-                                await vm.transcribeJobAudio(jobId: jobId)
-                            }
-                        }) {
-                            Label("语音识别", systemImage: "waveform.badge.mic")
-                                .font(.caption)
-                        }
-                        .controlSize(.small)
-                        .disabled(!hasVideo || vm.isPostEditing)
-                        .help("针对无原始文案的视频，调用本机 mlx-whisper 听音提取文字")
                     }
 
                     TextEditor(text: $vm.postSubtitleText)
@@ -2407,35 +2591,40 @@ private struct VideoPostEditSheet: View {
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                                 Spacer()
-                                Button(action: {
-                                    Task {
-                                        await vm.postEditJob(
-                                            jobId: jobId,
-                                            operation: "translate_subtitles",
-                                            extraParams: [
-                                                "subtitle_text": vm.postSubtitleText,
-                                                "zh_script": vm.postSubtitleZhScript,
-                                                "bilingual": true,
-                                            ]
+                                if !isLocalEdit {
+                                    Button(action: {
+                                        Task {
+                                            await vm.postEditJob(
+                                                jobId: jobId,
+                                                operation: "translate_subtitles",
+                                                extraParams: [
+                                                    "subtitle_text": vm.postSubtitleText,
+                                                    "zh_script": vm.postSubtitleZhScript,
+                                                    "bilingual": true,
+                                                ]
+                                            )
+                                        }
+                                    }) {
+                                        Label(
+                                            vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                                ? "AI 生成英文字幕"
+                                                : "重新生成英文",
+                                            systemImage: "wand.and.stars"
                                         )
+                                        .font(.caption2.bold())
                                     }
-                                }) {
-                                    Label(
-                                        vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                            ? "AI 生成英文字幕"
-                                            : "重新生成英文",
-                                        systemImage: "wand.and.stars"
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(.indigo)
+                                    .controlSize(.small)
+                                    .disabled(
+                                        vm.isPostEditing
+                                            || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                     )
-                                    .font(.caption2.bold())
+                                    .help("按当前中文文案 1 对 1 翻译成英文字幕并立即在左侧预览")
                                 }
-                                .buttonStyle(.borderedProminent)
-                                .tint(.indigo)
-                                .controlSize(.small)
-                                .disabled(
-                                    vm.isPostEditing
-                                        || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                )
-                                .help("按当前中文文案 1 对 1 翻译成英文字幕并立即在左侧预览")
+                            }
+                            if needsEnglish {
+                                Text("请先填写英文字幕，或关闭中英双字幕。").font(.caption).foregroundStyle(.orange)
                             }
                             TextEditor(text: $vm.postSubtitleEnglishText)
                                 .font(.callout)
@@ -2477,7 +2666,9 @@ private struct VideoPostEditSheet: View {
                             .font(.caption)
                             .toggleStyle(.checkbox)
                         Spacer()
-
+                    }
+                    HStack {
+                        Spacer()
                         Button(action: {
                             Task {
                                 var params: [String: Any] = [
@@ -2497,12 +2688,12 @@ private struct VideoPostEditSheet: View {
                                 )
                             }
                         }) {
-                            Label("生成中英分轨 SRT", systemImage: "doc.text")
+                            Label(vm.postSubtitleBilingual ? "导出双语 SRT" : "导出中文 SRT", systemImage: "doc.text")
                                 .font(.caption.bold())
                         }
                         .controlSize(.small)
                         .disabled(
-                            !hasVideo
+                            !hasVideo || needsEnglish
                                 || vm.isPostEditing
                                 || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
@@ -2515,6 +2706,7 @@ private struct VideoPostEditSheet: View {
                                     "zh_script": vm.postSubtitleZhScript,
                                     "bilingual": vm.postSubtitleBilingual,
                                     "align_with_asr": vm.postSubtitleAlignASR,
+                                    "font_family": vm.postSubtitleFont,
                                     "font_size": vm.postSubtitleFontSize,
                                     "en_font_size": vm.postSubtitleEnFontSize,
                                     "zh_y_pos": vm.postSubtitleZhY,
@@ -2529,11 +2721,9 @@ private struct VideoPostEditSheet: View {
                                 if vm.postSubtitleBilingual && !enTrim.isEmpty {
                                     params["english_subtitle_text"] = enTrim
                                 }
-                                await vm.postEditJob(
-                                    jobId: jobId,
-                                    operation: "add_subtitles",
-                                    extraParams: params
-                                )
+                                if await vm.postEditJob(jobId: jobId, operation: "add_subtitles", extraParams: params) {
+                                    vm.postSubtitleLivePreview = false
+                                }
                             }
                         }) {
                             Label(
@@ -2547,7 +2737,7 @@ private struct VideoPostEditSheet: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                         .disabled(
-                            !hasVideo
+                            !hasVideo || needsEnglish
                                 || vm.isPostEditing
                                 || vm.postSubtitleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         )
@@ -2603,11 +2793,14 @@ private struct RawAVPlayerSurface: NSViewRepresentable {
 private struct NativeVideoPlayer: View {
     let url: URL
     var playToken: Int = 0
+    var replayFromStart: Bool = false
     var stageWidth: CGFloat? = nil
     var stageHeight: CGFloat? = nil
     var isPausedExternally: Bool = false
     var onRequestZoom: (() -> Void)? = nil
     var subtitleOverlay: SubtitlePreviewConfig? = nil
+    var editor: AppViewModel? = nil
+    var playhead: EditPlayhead? = nil
 
     @State private var player: AVPlayer = AVPlayer()
     @State private var loadedURL: URL? = nil
@@ -2639,8 +2832,11 @@ private struct NativeVideoPlayer: View {
             currentSec = 0
             let assetDur = CMTimeGetSeconds(AVURLAsset(url: newURL).duration)
             durationSec = (assetDur.isFinite && assetDur > 0) ? assetDur : 0
+            playhead?.duration = durationSec
+            playhead?.position = 0
+            playhead?.source = newURL
 
-            let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+            let interval = CMTime(seconds: editor == nil ? 0.1 : 1.0 / 30.0, preferredTimescale: 600)
             timeObserver = fresh.addPeriodicTimeObserver(forInterval: interval, queue: .main) { time in
                 if !isScrubbing {
                     let s = CMTimeGetSeconds(time)
@@ -2654,7 +2850,7 @@ private struct NativeVideoPlayer: View {
             }
         }
         if autoPlay {
-            if durationSec > 0 && currentSec >= durationSec - 0.2 {
+            if (sameURL && replayFromStart) || (durationSec > 0 && currentSec >= durationSec - 0.2) {
                 seek(to: 0)
             }
             player.play()
@@ -2667,6 +2863,11 @@ private struct NativeVideoPlayer: View {
             player.removeTimeObserver(obs)
             timeObserver = nil
         }
+    }
+
+    private func pause() {
+        player.pause()
+        isPlaying = false
     }
 
     private func togglePlay() {
@@ -2741,20 +2942,25 @@ private struct NativeVideoPlayer: View {
 
             // Full-width scrubber bar spanning the entire player width
             VStack(spacing: 4) {
-                Slider(
-                    value: Binding(
-                        get: { min(currentSec, max(0.01, durationSec)) },
-                        set: { newVal in
-                            currentSec = newVal
-                            seek(to: newVal)
+                if let editor {
+                    TaskEditTimeline(vm: editor, player: player, current: currentSec, duration: durationSec,
+                                     pause: pause, seek: seek)
+                } else {
+                    Slider(
+                        value: Binding(
+                            get: { min(currentSec, max(0.01, durationSec)) },
+                            set: { newVal in
+                                currentSec = newVal
+                                seek(to: newVal)
+                            }
+                        ),
+                        in: 0...max(0.01, durationSec),
+                        onEditingChanged: { editing in
+                            isScrubbing = editing
                         }
-                    ),
-                    in: 0...max(0.01, durationSec),
-                    onEditingChanged: { editing in
-                        isScrubbing = editing
-                    }
-                )
-                .controlSize(.small)
+                    )
+                    .controlSize(.small)
+                }
 
                 HStack(spacing: 8) {
                     Button(action: togglePlay) {
@@ -2786,9 +2992,13 @@ private struct NativeVideoPlayer: View {
 
                     Spacer()
 
-                    Text("\(formatClock(currentSec)) / \(formatClock(durationSec))")
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundColor(.secondary)
+                    if editor == nil {
+                        Text("\(formatClock(currentSec)) / \(formatClock(durationSec))")
+                            .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text(isPlaying ? "播放中" : "已暂停").font(.caption).foregroundStyle(.secondary)
+                    }
 
                     Button(action: {
                         isMuted.toggle()
@@ -2820,6 +3030,12 @@ private struct NativeVideoPlayer: View {
             .frame(width: stageWidth)
         }
         .onAppear { load(url: url, autoPlay: playToken > 0 && !isPausedExternally) }
+        .onChange(of: durationSec) { value in playhead?.duration = value }
+        .onChange(of: currentSec) { value in playhead?.position = value }
+        .onReceive(playhead?.seek.eraseToAnyPublisher() ?? Empty<Double, Never>().eraseToAnyPublisher()) { value in
+            pause()
+            seek(to: value)
+        }
         .onChange(of: "\(url.standardizedFileURL.path)#\(playToken)") { _ in
             load(url: url, autoPlay: !isPausedExternally)
         }
@@ -2833,6 +3049,7 @@ private struct NativeVideoPlayer: View {
             player.pause()
             cleanupObserver()
             player.replaceCurrentItem(with: nil)
+            loadedURL = nil
         }
     }
 }
@@ -2845,6 +3062,7 @@ private struct ExpandedVideoPlayerSheet: View {
     let copyModel: String
     let isScoredVersion: Bool
     let onReveal: () -> Void
+    let onEdit: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     @State private var zoomScale: CGFloat = 1.0
@@ -2904,6 +3122,12 @@ private struct ExpandedVideoPlayerSheet: View {
                 .frame(width: 112)
                 .controlSize(.small)
 
+                if let onEdit {
+                    Button(action: onEdit) { Label("视频剪辑", systemImage: "scissors") }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.indigo)
+                        .controlSize(.small)
+                }
                 Button(action: { NSWorkspace.shared.open(url) }) {
                     Label("系统播放器", systemImage: "arrow.up.forward.square")
                         .font(.caption)
@@ -2948,13 +3172,14 @@ private struct ExpandedVideoPlayerSheet: View {
 
 // MARK: - Live Bilingual Subtitle Preview (Jianying 9:16 -430 / -560 Coordinates)
 
-private struct SubtitlePreviewConfig: Equatable {
+struct SubtitlePreviewConfig: Equatable {
     var enabled: Bool
     var zhText: String
     var zhScript: String
     var enText: String
     var bilingual: Bool
     var zhFontSize: Int
+    var zhFontName: String = "FZLTZHB--B51-0"
     var enFontSize: Int
     var zhYPos: Int
     var enYPos: Int
@@ -2963,14 +3188,14 @@ private struct SubtitlePreviewConfig: Equatable {
     var enSrtPath: String?
 }
 
-private struct PreviewSubtitleCue: Equatable {
+struct PreviewSubtitleCue: Equatable {
     let startSec: Double
     let endSec: Double
     let zh: String
     let en: String
 }
 
-private enum SubtitlePreviewEngine {
+enum SubtitlePreviewEngine {
     // Apply after timing and bilingual alignment, just like MediaProcessPool.subtitle_display_text.
     static func displayText(_ raw: String) -> String {
         let chars = Array(raw)
@@ -3256,8 +3481,7 @@ private struct BilingualSubtitleOverlay: View {
             let zhY = max(20, min(h - 20, h * (960.0 - CGFloat(config.zhYPos)) / 1920.0))
             let enY = max(20, min(h - 20, h * (960.0 - CGFloat(config.enYPos)) / 1920.0))
 
-            // The PostScript name selects Lantinghei TC Demibold (兰亭黑-繁 中黑) exactly.
-            let zhFont = Font.custom("FZLTZHB--B51-0", fixedSize: zhPt)
+            let zhFont = Font.custom(config.zhFontName, fixedSize: zhPt)
             let enFont: Font = .system(size: enPt)
 
             ZStack {

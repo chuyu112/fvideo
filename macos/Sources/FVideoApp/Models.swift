@@ -1543,6 +1543,10 @@ struct BatchRecord: Identifiable, Codable, Equatable {
 
     var isHistory: Bool { historyImported == true || jobs.contains { $0.historyImported == true } }
 
+    // TVC has its own generation lifecycle. Only script batches use the main workbench controls.
+    var isRunway: Bool { id.hasPrefix("tvc_") }
+    var isScriptBatch: Bool { !isHistory && !isRunway }
+
     var isActive: Bool {
         !isHistory && (["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running")
     }
@@ -1626,6 +1630,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     }
 
     var copyModelSummary: String {
+        if isRunway { return "" }
         let raw = (llmModel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return "" }
         let clean = raw

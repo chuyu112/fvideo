@@ -44,6 +44,7 @@ struct SkeletonChip: View {
 
 struct SkeletonPanelCard: View {
     @ObservedObject var vm: AppViewModel
+    @State private var showRunway = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -64,21 +65,32 @@ struct SkeletonPanelCard: View {
                             let allInTheme = vm.narrativeSkeletons.filter { ($0.themeId ?? "showroom") == theme.id }
                             let enabledCount = allInTheme.filter(\.enabled).count
                             let active = enabledCount > 0
-                            Button {
-                                vm.setThemeEnabled(theme.id, enabled: !active)
-                            } label: {
-                                Text("\(theme.name) \(enabledCount)/\(allInTheme.count)")
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .foregroundStyle(active ? Color.accentColor : .secondary)
-                                    .background(
-                                        (active ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.1)),
-                                        in: Capsule()
-                                    )
+                            HStack(spacing: 4) {
+                                if theme.id == "tvc" {
+                                    Button { showRunway = true } label: {
+                                        Label(theme.name, systemImage: "film.stack")
+                                            .foregroundStyle(.teal)
+                                    }
+                                    .help("打开新中式高定汉服珠宝翡翠走秀，单条走秀 TVC，默认 26 秒")
+                                    Divider().frame(height: 11)
+                                }
+                                Button {
+                                    vm.setThemeEnabled(theme.id, enabled: !active)
+                                } label: {
+                                    Text((theme.id == "tvc" ? "" : "\(theme.name) ") + "\(enabledCount)/\(allInTheme.count)")
+                                        .foregroundStyle(active ? Color.accentColor : .secondary)
+                                }
+                                .help("一键启用或停用【\(theme.name)】常规模板")
+                                .accessibilityLabel("\(theme.name)常规模板，已启用 \(enabledCount) 套，点击全部\(active ? "停用" : "启用")")
                             }
                             .buttonStyle(.plain)
-                            .help("点击一键启用/停用【\(theme.name)】全部模板")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(
+                                (active ? Color.accentColor.opacity(0.14) : Color.secondary.opacity(0.1)),
+                                in: Capsule()
+                            )
                         }
                     }
                 }
@@ -121,11 +133,13 @@ struct SkeletonPanelCard: View {
         .sheet(isPresented: $vm.showSkeletonManager, onDismiss: { vm.skeletonDraft = nil }) {
             SkeletonManagerSheet(vm: vm)
         }
+        .sheet(isPresented: $showRunway) { JadeRunwaySheet(vm: vm) }
     }
 }
 
 private struct SkeletonManagerSheet: View {
     @ObservedObject var vm: AppViewModel
+    @State private var showRunway = false
     @State private var selectedThemeId: String = "all"
     @State private var showAddTheme = false
     @State private var newThemeName = ""
@@ -193,6 +207,7 @@ private struct SkeletonManagerSheet: View {
                 ScrollView {
                     if vm.skeletonMode == .sequential {
                         VStack(alignment: .leading, spacing: 6) {
+                            if visibleThemes.contains(where: { $0.id == "tvc" }) { runwayEntry }
                             Text("顺序轮换模式：按下方 #1 → #\(vm.narrativeSkeletons.count) 顺序轮换（点击 ↑ / ↓ 调整顺序）")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -213,6 +228,7 @@ private struct SkeletonManagerSheet: View {
         }
         .padding(18)
         .frame(width: 780, height: 610)
+        .sheet(isPresented: $showRunway) { JadeRunwaySheet(vm: vm) }
         .sheet(isPresented: $showAddTheme) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("新增一级母题").font(.headline)
@@ -300,6 +316,23 @@ private struct SkeletonManagerSheet: View {
         .buttonStyle(.plain)
     }
 
+    private var runwayEntry: some View {
+        Button { showRunway = true } label: {
+            HStack {
+                Label("TVC · 新中式高定汉服珠宝翡翠走秀", systemImage: "film.stack")
+                    .fontWeight(.semibold)
+                Text("自选画幅与时长  ·  随机或手动排序").foregroundStyle(.secondary)
+                Spacer()
+                Text("打开制作").foregroundStyle(.teal)
+                Image(systemName: "chevron.right")
+            }
+            .padding(9)
+            .background(.teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func themeSection(_ theme: ContentTheme) -> some View {
         let themeTemplates = vm.narrativeSkeletons.filter { ($0.themeId ?? "showroom") == theme.id }
         let subs = vm.contentSubThemes.filter { $0.themeId == theme.id }
@@ -321,6 +354,7 @@ private struct SkeletonManagerSheet: View {
                     Label("新增二级", systemImage: "plus")
                 }
             }
+            if theme.id == "tvc" { runwayEntry }
             ForEach(subs) { sub in
                 let members = themeTemplates.filter { ($0.subThemeId ?? "") == sub.id }
                 VStack(alignment: .leading, spacing: 5) {

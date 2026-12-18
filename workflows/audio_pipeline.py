@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 import uuid
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,16 @@ from workflows.schemas import (
 )
 
 VALID_ROUTING_MODES = {"dual_pass", "bgm_only", "single_pass", "full_dub"}
+RUNWAY_AUDIO_MODEL = "seed_audio_v1_5"
+
+
+def validate_runway_scoring(mode: str, provider: str, prompt: str, sfx: str) -> None:
+    if mode != "bgm_only" or provider != "jimeng.seed_audio_15":
+        raise ValueError("TVC 换配乐仅支持即梦 Seed Audio 1.5 的纯配乐模式")
+    if not prompt.strip():
+        raise ValueError("请填写 TVC 配乐提示词")
+    if sfx.strip():
+        raise ValueError("TVC 换配乐仅接收配乐提示词，请清空音效提示词")
 
 
 async def run_commercial_seed_audio_pipeline(
@@ -47,6 +58,7 @@ async def run_commercial_seed_audio_pipeline(
     max_qa_retries: int = 2,
     credit_ceiling: int | None = None,
     auto_approve_credits: bool = False,
+    runway_replace: bool = False,
 ) -> dict[str, Any]:
     """
     Execute the 5-Stage `fvideo 微内核 × 即梦 CLI (Seed Audio 1.5)` automated commercial audio SOP:
@@ -59,6 +71,13 @@ async def run_commercial_seed_audio_pipeline(
     mode = routing_mode.strip().lower()
     if mode not in VALID_ROUTING_MODES:
         raise ValueError(f"Unsupported audio routing mode: {routing_mode}")
+    if runway_replace:
+        validate_runway_scoring(mode, audio_provider, bgm_style, sfx_hint)
+        if output_mp4.exists() or output_mp4.resolve() == Path(video_path).resolve():
+            raise ValueError("TVC 配乐版需要另存为新文件")
+        max_qa_retries = 0
+        enable_ducking = False
+        auto_approve_credits = False
 
     work_dir.mkdir(parents=True, exist_ok=True)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -83,7 +102,8 @@ async def run_commercial_seed_audio_pipeline(
 
     effective_mode = mode
     vocal_path: str | None = None
-    if effective_mode in {"dual_pass", "bgm_only"}:
+    # A finished TVC already includes its score. Never treat it as a vocal stem.
+    if not runway_replace and effective_mode in {"dual_pass", "bgm_only"}:
         if has_orig_audio:
             vocal_wav = work_dir / f"{job_tag}_vocal_raw.wav"
             demux_res = await executor.execute(
@@ -126,6 +146,10 @@ async def run_commercial_seed_audio_pipeline(
         budget,
     )
     proxy_path = str(proxy_res.data["output_path"])
+    if runway_replace:
+        proxy_meta = proxy_res.data.get("probe") or {}
+        if not proxy_meta.get("has_video") or proxy_meta.get("has_audio") is not False:
+            raise RuntimeError("TVC 参考视频未通过静音检查，已停止提交")
 
     # ---------------- Stage 2 + 3 + 4: Prompt Compilation, Dispatch & QA Gate ----------------
     uploaded_cache: dict[str, str] = {}
@@ -191,6 +215,10 @@ async def run_commercial_seed_audio_pipeline(
                 "duration": round(float(duration_sec), 3),
                 "has_ref_audio": bool(gen_payload.get("ref_audio_path")),
             }
+            if runway_replace:
+                input_files = [proxy_path]
+                gen_payload["model"] = RUNWAY_AUDIO_MODEL
+                cache_key_payload.update(model=RUNWAY_AUDIO_MODEL, runway_replace=True)
             audio_req = CapabilityRequest(
                 capability=CapabilityType.AUDIO_GENERATE,
                 run_id=run_id,
@@ -206,8 +234,17 @@ async def run_commercial_seed_audio_pipeline(
             )
             stable_fp = GuardedExecutor.compute_cache_key(audio_req)
             gen_payload["submit_id"] = str(uuid.uuid5(uuid.NAMESPACE_URL, f"fvideo-sa15:{stable_fp}"))
+            if runway_replace:
+                # CapabilityRequest copies its payload. Reuse one submit ID across TVC exports.
+                audio_req.payload["submit_id"] = gen_payload["submit_id"]
 
             gen_res = await executor.execute(audio_req, budget)
+            if runway_replace and (
+                gen_res.status != "completed"
+                or gen_res.provider != audio_provider
+                or gen_res.data.get("model", RUNWAY_AUDIO_MODEL) != RUNWAY_AUDIO_MODEL
+            ):
+                raise RuntimeError("未收到即梦 Seed Audio 1.5 的配乐结果，已停止合成")
             if gen_res.data.get("project_id"):
                 resolved_project_id = str(gen_res.data["project_id"])
             audio_uri = str(
@@ -242,6 +279,8 @@ async def run_commercial_seed_audio_pipeline(
                 return audio_uri, last_qa, last_meta
             blocking_issues = list(last_qa.get("issues") or ["音频质检未通过，请重新生成"])
 
+        if runway_replace:
+            raise RuntimeError(f"TVC 配乐未通过质检，未重新提交。{'、'.join(blocking_issues)}")
         raise RuntimeError(
             f"Seed Audio 1.5 `{track}` 轨在重试 {max_qa_retries} 次后仍未通过质检：{'; '.join(blocking_issues)}"
         )
@@ -254,6 +293,8 @@ async def run_commercial_seed_audio_pipeline(
     degraded = False
 
     def _bgm_builder(issues: list[str]) -> str:
+        if runway_replace:
+            return bgm_style
         return compile_bgm_track_prompt(
             duration_sec=duration_sec,
             style_desc=bgm_style or "轻奢东方温润质感纯器乐背景配乐，钢琴与清雅弦乐点缀",
@@ -349,12 +390,19 @@ async def run_commercial_seed_audio_pipeline(
     single_qa = qa_reports.get("single") or qa_reports.get("full_dub") or {}
     single_pre_gain = float(single_qa.get("recommended_attenuation_db") or 0.0)
 
+    # mux_audio_video maps only 0:v and 1:a and trims to the exact source duration.
+    # The multitrack mixer's -shortest can drop the last audio packets.
     mix_res = await executor.execute(
         CapabilityRequest(
             capability=CapabilityType.MEDIA_PROCESS,
             run_id=run_id,
             node_name=f"sa_sop.mix.{job_tag}",
             payload={
+                "operation": "mux_audio_video",
+                "file_path": video_path,
+                "audio_path": bgm_path,
+                "output_path": str(work_dir / f"{job_tag}_mix.mp4"),
+            } if runway_replace else {
                 "operation": "mix_commercial_tracks",
                 "file_path": video_path,
                 "output_path": str(output_mp4),
@@ -380,6 +428,34 @@ async def run_commercial_seed_audio_pipeline(
         budget,
     )
 
+    mixed_output = str(mix_res.data["output_path"])
+    if runway_replace:
+        gate = await executor.execute(
+            CapabilityRequest(
+                capability=CapabilityType.MEDIA_PROCESS,
+                run_id=run_id,
+                node_name=f"sa_sop.gate.{job_tag}",
+                payload={
+                    "operation": "gate_check", "file_path": mixed_output, "repair_loudness": True,
+                    "max_av_drift_sec": 0.05, "enforce": True,
+                },
+                input_files=[mixed_output],
+                idempotent=False,
+            ),
+            budget,
+        )
+        report = gate.data
+        if not report.get("passed"):
+            raise RuntimeError("TVC 配乐版未通过成片检查")
+        meta = report["probe"]
+        if any(meta.get(k) != src_probe.get(k) for k in ("width", "height", "fps", "video_frames")):
+            raise RuntimeError("TVC 配乐版画幅、帧率或帧数与原片不一致")
+        # The gate may have produced a corrected loudness copy. Publish only the checked file.
+        shutil.move(meta["path"], output_mp4)
+        meta["path"] = str(output_mp4)
+        qa_reports["delivery"] = report
+        mixed_output = str(output_mp4)
+
     primary_audio = bgm_path or single_audio_path or sfx_path or vocal_path
     return {
         "ok": True,
@@ -389,7 +465,8 @@ async def run_commercial_seed_audio_pipeline(
         "warnings": warnings,
         "provider": audio_provider,
         "project_id": resolved_project_id,
-        "output_path": str(mix_res.data["output_path"]),
+        "output_path": mixed_output,
+        **({"duration_sec": duration_sec} if runway_replace else {}),
         "audio_path": primary_audio,
         "proxy_path": proxy_path,
         "vocal_path": vocal_path,
@@ -399,5 +476,5 @@ async def run_commercial_seed_audio_pipeline(
         "qa": qa_reports,
         "tracks": track_metas,
         "mix_mode": mix_res.data.get("mix_mode"),
-        "probe": mix_res.data.get("probe"),
+        "probe": qa_reports.get("delivery", {}).get("probe") or mix_res.data.get("probe"),
     }

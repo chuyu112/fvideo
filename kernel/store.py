@@ -245,7 +245,7 @@ class StateStore:
                 """,
                 (workflow, f"$.{hidden_flag}" if hidden_flag else None, limit, offset),
             )
-            return [self._decode_run(row) for row in await cur.fetchall()]
+            return [self._decode_run(row) | {"created_at": row["created_at"]} for row in await cur.fetchall()]
 
     async def update_run(
         self,

@@ -75,10 +75,13 @@ from server.director_tasks import (
     release_director_queue,
 )
 from server.libtv_pricing import get_libtv_pricing, video_estimate
+from server.runway_api import build_runway_router
+from server.runway_tasks import RunwayTasks
 from server.studio_history import history_subtitle_fallback, sync_studio_history_if_changed
 from server.studio_master import save_clean_master
 from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
+from server.task_edits import edit_record, remember_captions, retime_captions, save_edit, selected_job, with_local_edits
 from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
@@ -541,12 +544,16 @@ class SubtitleDownloadReq(BaseModel):
 
 
 class PostEditJobReq(BaseModel):
-    # trim_crop | cut_ranges | merge_videos | mute | add_subtitles | remove_subtitles_ffmpeg | remove_subtitles_libtv | restore_original
+    # Local editing, caption tools and restore_original use a single task-bound endpoint.
     operation: str
     start_sec: float = 0.0
     end_sec: float | None = None
     cut_ranges: list[list[float]] | None = None
     cut_ranges_text: str | None = None
+    expected_output_path: str | None = None
+    audio_path: str | None = None
+    replacement_path: str | None = None
+    font_family: Literal["黑体", "宋体", "苹方", "楷体"] = "黑体"
     clip_paths: list[str] | None = None
     crop_top_ratio: float = 0.0
     crop_bottom_ratio: float = 0.0
@@ -1028,6 +1035,7 @@ class SeedScoringRenderReq(BaseModel):
     run_id: str = ""
     job_id: str = ""
     timeline: list[dict[str, Any]] = Field(default_factory=list)
+    runway_replace: bool = Field(default=False, strict=True)
 
 
 class SeedAudioRedubReq(BaseModel):
@@ -1351,11 +1359,17 @@ async def _protect_imported_history(request: Request) -> None:
         return
     rec = await request.app.state.runtime.store.get_run(run_id)
     if rec and rec["state"].get("history_imported"):
+        if request.scope["endpoint"].__name__ in {"studio_post_edit_job", "studio_transcribe_job_audio"}:
+            job = selected_job(rec, request.path_params["job_id"])
+            if job.get("output_path") and Path(job["output_path"]).is_file():
+                return
         raise HTTPException(status_code=409, detail="同步历史仅供查看，请点击「重新生成」创建本机任务")
 
 
 def build_studio_router() -> APIRouter:
     router = APIRouter(prefix="/api/v1/studio", tags=["studio"], dependencies=[Depends(_protect_imported_history)])
+    runway = RunwayTasks(_outputs_dir() / "jade_runway")
+    router.include_router(build_runway_router(_project_root(), runway.output, runway))
     regenerating: set[str] = set()
     produce_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
     master_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -2427,19 +2441,31 @@ def build_studio_router() -> APIRouter:
         limit = min(500, max(1, limit))
         if offset <= 0:
             await sync_studio_history_if_changed(_rt(request).store)
+        # At most one regular row per visible TVC can move across the page boundary.
+        # Fetch just that overlap, then use the same stable ordering as workflow_page.
+        offset = max(0, offset)
+        tvc = [row for row in runway.records.values() if not row.get("hidden")]
+        overlap = min(offset, len(tvc))
         rows = await _rt(request).store.workflow_page(
-            "shihuaji", limit=limit + 1, offset=max(0, offset), hidden_flag="hidden_from_tasks",
+            "shihuaji", limit=limit + overlap + 1, offset=offset - overlap, hidden_flag="hidden_from_tasks",
         )
-        return {"ok": True, "batches": [_format_batch_record(row) for row in rows[:limit]],
-                "has_more": len(rows) > limit}
+        if tvc:
+            rows.extend(tvc)
+            rows.sort(key=lambda row: (row["created_at"], row["run_id"]), reverse=True)
+        page = rows[overlap:overlap + limit]
+        batches = [runway.batch(row["run_id"]) if row["run_id"].startswith("tvc_")
+                   else _format_batch_record(await with_local_edits(_rt(request).store, row)) for row in page]
+        return {"ok": True, "batches": batches, "has_more": len(rows) > overlap + limit}
 
     @router.get("/batches/{run_id}")
     async def studio_get_batch(run_id: str, request: Request) -> dict[str, Any]:
+        if run_id.startswith("tvc_"):
+            return {"ok": True, "batch": runway.batch(run_id)}
         rt = _rt(request)
         full = await rt.store.get_run(run_id)
         if not full:
             raise HTTPException(status_code=404, detail="run_id 不存在")
-        return {"ok": True, "batch": _format_batch_record(full)}
+        return {"ok": True, "batch": _format_batch_record(await with_local_edits(rt.store, full))}
 
     @router.post("/batches")
     async def studio_create_batch(req: CreateBatchReq, request: Request) -> dict[str, Any]:
@@ -3475,6 +3501,12 @@ def build_studio_router() -> APIRouter:
 
     @router.post("/batches/{run_id}/jobs/delete")
     async def studio_delete_batch_jobs(run_id: str, req: DeleteJobsReq, request: Request) -> dict[str, Any]:
+        if run_id.startswith("tvc_"):
+            if set(req.job_ids) != {run_id}:
+                raise HTTPException(404, "未找到 TVC 任务")
+            runway.hide(run_id)
+            return {"ok": True, "run_id": run_id, "deleted_count": 1, "remaining_count": 0,
+                    "run_deleted": True, "batch": None}
         rt = _rt(request)
         rec = await rt.store.get_run(run_id)
         if not rec:
@@ -3556,6 +3588,9 @@ def build_studio_router() -> APIRouter:
 
     @router.delete("/batches/{run_id}")
     async def studio_delete_batch(run_id: str, request: Request) -> dict[str, Any]:
+        if run_id.startswith("tvc_"):
+            runway.hide(run_id)
+            return {"ok": True, "run_id": run_id}
         rt = _rt(request)
         rec = await rt.store.get_run(run_id)
         if not rec:
@@ -3577,61 +3612,97 @@ def build_studio_router() -> APIRouter:
     async def studio_post_edit_job(
         run_id: str, job_id: str, req: PostEditJobReq, request: Request
     ) -> dict[str, Any]:
-        rt = _rt(request)
-        rec = await rt.store.get_run(run_id)
-        if not rec:
-            raise HTTPException(status_code=404, detail="run_id 不存在")
-        if rec["status"] in {RunStatus.RUNNING.value, RunStatus.QUEUED.value, RunStatus.POLLING.value}:
-            raise HTTPException(status_code=409, detail="当前批次运行中，请先停止后再进行后期处理")
+        lock = produce_locks.setdefault(run_id, asyncio.Lock())
+        if lock.locked():
+            raise HTTPException(409, "这条任务正在处理，请稍后再试")
+        async with lock:
+            try:
+                return await _post_edit(run_id, job_id, req, _rt(request))
+            except RuntimeError as exc:
+                _raise_clean_plugin_http_error(exc)
 
-        state = dict(rec["state"])
-        jobs = [dict(j) for j in (state.get("jobs") or [])]
-        target_idx = next((i for i, j in enumerate(jobs) if str(j.get("id") or "") == job_id), None)
-        if target_idx is None:
-            raise HTTPException(status_code=404, detail="未找到指定任务条目")
-        job = jobs[target_idx]
-
+    async def _post_edit(run_id: str, job_id: str, req: PostEditJobReq, rt: ControlPlaneRuntime) -> dict:
+        rec = await edit_record(rt.store, runway, run_id)
+        state = rec["state"]
+        job = selected_job(rec, job_id, req.expected_output_path)
+        local_only = rec["workflow"] == "tvc" or state.get("history_imported")
         op = req.operation.strip().lower()
+        if local_only and op in {"remove_subtitles_libtv", "translate_subtitles"}:
+            raise HTTPException(409, "此任务仅支持本地剪辑，请使用本地字幕工具")
+
+        async def result(*, save: bool = True, **extra) -> dict:
+            saved = await save_edit(rt.store, runway, rec, job) if save else rec
+            batch = saved["state"] if saved["workflow"] == "tvc" else _format_batch_record(saved)
+            return dict(ok=True, operation=op, output_path=job["output_path"], job=job, batch=batch, **extra)
+
         if op == "restore_original":
             orig = str(job.get("original_output_path") or "").strip()
             if not orig or not Path(orig).is_file():
                 raise HTTPException(status_code=400, detail="没有可恢复的原始成片记录")
             job["output_path"] = orig
+            job.update(job.get("original_caption_paths") or {})
             job["detail"] = "已恢复原始生成成片"
             history = list(job.get("post_history") or [])
             history.append("恢复原片")
             job["post_history"] = history[-10:]
-            jobs[target_idx] = job
-            state["jobs"] = jobs
-            await rt.store.update_run(
-                run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
-            )
-            updated = await rt.store.get_run(run_id)
-            return {
-                "ok": True,
-                "output_path": orig,
-                "job": job,
-                "batch": _format_batch_record(updated) if updated else None,
-            }
+            return await result()
 
         src_video = str(job.get("output_path") or "").strip()
         if not src_video or not Path(src_video).is_file():
             raise HTTPException(status_code=400, detail="该条目尚未生成成片视频，请先生成视频后再做后期编辑")
-        if not job.get("original_output_path"):
-            job["original_output_path"] = src_video
-
-        stamp = datetime.now().strftime("%H%M%S")
+        stamp = datetime.now().strftime("%H%M%S") + "_" + uuid.uuid4().hex[:8]
         src_path = Path(src_video)
         out_dir = _outputs_dir()
         base_stem = re.sub(
-            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao)_\d{6}$",
-            "",
-            src_path.stem,
+            r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao|audio|voice|shot)_\d{6}(?:_[0-9a-f]{8})?$",
+            "", src_path.stem,
         )
-        post_work_dir = _project_root() / "workspace" / "fvideo_app" / "post_work" / run_id
-        post_work_dir.mkdir(parents=True, exist_ok=True)
+        if op == "extract_audio":
+            wav = out_dir / f"{base_stem}_原声_{stamp}.wav"
+            await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS, run_id=run_id, node_name=f"post.extract.{job_id}",
+                    payload={"operation": op, "file_path": src_video, "output_path": str(wav)},
+                    input_files=[src_video], idempotent=False,
+                ), budget_state={},
+            )
+            if not wav.is_file() or not wav.stat().st_size:
+                raise HTTPException(502, "没有导出有效的音轨")
+            return await result(save=False, audio_path=str(wav))
+        if not job.get("original_output_path"):
+            job["original_output_path"] = src_video
 
-        if op == "mute":
+        remember_captions(job)
+        if op in {"replace_audio", "replace_voice_range", "replace_video_range"}:
+            shot = op == "replace_video_range"
+            material = req.replacement_path if shot else req.audio_path
+            if not material or not Path(material).is_file():
+                raise HTTPException(400, "请选择本地替换视频" if shot else "请选择本地音频")
+            tag, label = {
+                "replace_audio": ("audio", "替换整条音轨"),
+                "replace_voice_range": ("voice", "选区语音覆盖"),
+                "replace_video_range": ("shot", "替换选区画面，保留原声"),
+            }[op]
+            out_mp4 = out_dir / f"{base_stem}_{tag}_{stamp}.mp4"
+            payload = {"operation": op, "file_path": src_video, "output_path": str(out_mp4)}
+            if op != "replace_audio":
+                if req.end_sec is None or not 0 <= req.start_sec < req.end_sec:
+                    raise HTTPException(400, "请先设置有效的入点和出点")
+                payload.update(start_sec=req.start_sec, end_sec=req.end_sec)
+            if shot:
+                payload["replacement_path"] = material
+            elif op == "replace_voice_range":
+                payload.update(operation="patch_video_audio_segment", patch_audio_path=material,
+                               replace_mode="patch_range")
+            else:
+                payload["audio_path"] = material
+            res = await rt.executor.execute(
+                CapabilityRequest(
+                    capability=CapabilityType.MEDIA_PROCESS, run_id=run_id, node_name=f"post.{tag}.{job_id}",
+                    payload=payload, input_files=[src_video, material], idempotent=False, timeout_sec=600,
+                ), budget_state={},
+            )
+        elif op == "mute":
             out_mp4 = out_dir / f"{base_stem}_mute_{stamp}.mp4"
             res = await rt.executor.execute(
                 CapabilityRequest(
@@ -3759,6 +3830,8 @@ def build_studio_router() -> APIRouter:
                 secondary_text = str(job.get("english_copywriting") or "").strip()
             secondary_lines: list[str] | None = None
             if want_bilingual and not secondary_text:
+                if local_only:
+                    raise HTTPException(400, "请填写英文字幕或取消双语选项")
                 llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
                 llm_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
                 tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
@@ -3866,6 +3939,7 @@ def build_studio_router() -> APIRouter:
                             "zh_script": zh_script,
                             "secondary_text": secondary_text if req.bilingual else "",
                             "secondary_lines": secondary_lines if req.bilingual else None,
+                            "font_family": req.font_family,
                             "font_size": req.font_size,
                             "en_font_size": req.en_font_size,
                             "mask_bottom_ratio": req.mask_bottom_ratio,
@@ -3915,6 +3989,8 @@ def build_studio_router() -> APIRouter:
             )
             label = f"FFmpeg 底部去字幕模糊（{int(req.bottom_ratio * 100)}%）"
         elif op == "remove_subtitles_libtv":
+            post_work_dir = out_dir.parent / "post_work" / run_id
+            post_work_dir.mkdir(parents=True, exist_ok=True)
             out_mp4 = out_dir / f"{base_stem}_cleansub_{stamp}.mp4"
             res = await rt.executor.execute(
                 CapabilityRequest(
@@ -3948,24 +4024,17 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=400, detail=f"不支持的后期操作：{op}")
 
         new_path = str(res.data.get("output_path") or out_mp4)
+        spans = res.data.get("keep_ranges") or []
+        if op == "trim_crop" and res.data.get("end_sec") is not None:
+            spans = [[res.data["start_sec"], res.data["end_sec"]]]
+        if op in {"trim_crop", "cut_ranges", "merge_videos"}:
+            retime_captions(job, state, new_path, spans)
         job["output_path"] = new_path
         job["detail"] = f"后期完成：{label}"
         history = list(job.get("post_history") or [])
         history.append(label)
         job["post_history"] = history[-10:]
-        jobs[target_idx] = job
-        state["jobs"] = jobs
-        await rt.store.update_run(
-            run_id, status=RunStatus(rec["status"]), current_node=None, state=state, budget=rec["budget"]
-        )
-        updated = await rt.store.get_run(run_id)
-        return {
-            "ok": True,
-            "operation": op,
-            "output_path": new_path,
-            "job": job,
-            "batch": _format_batch_record(updated) if updated else None,
-        }
+        return await result(keep_ranges=spans)
 
     @router.post("/batches/{run_id}/jobs/{job_id}/transcribe")
     async def studio_transcribe_job_audio(
@@ -3975,13 +4044,8 @@ def build_studio_router() -> APIRouter:
         from transports.media_pool import MediaProcessPool
 
         rt = _rt(request)
-        rec = await rt.store.get_run(run_id)
-        if not rec:
-            raise HTTPException(status_code=404, detail="run_id 不存在")
-        jobs = [dict(j) for j in (rec["state"].get("jobs") or [])]
-        job = next((j for j in jobs if str(j.get("id") or "") == job_id), None)
-        if not job:
-            raise HTTPException(status_code=404, detail="未找到指定任务条目")
+        rec = await edit_record(rt.store, runway, run_id)
+        job = selected_job(rec, job_id)
         src_video = str(job.get("output_path") or "").strip()
         if not src_video or not Path(src_video).is_file():
             raise HTTPException(status_code=400, detail="该条目尚未生成本地视频文件")
@@ -4592,10 +4656,12 @@ def build_studio_router() -> APIRouter:
 
     @router.post("/seed-scoring/render")
     async def studio_seed_scoring_render(req: SeedScoringRenderReq, request: Request) -> dict[str, Any]:
-        """Steps 2 -> 3 -> 4 of Seed Audio 1.5 Scoring Tool:
-        Demux original voice & create silent video -> send silent video + timestamped prompts
-        to Seed Audio 1.5 -> sidechain-duck & remix original voice back into lossless final MP4."""
-        from workflows.audio_pipeline import run_commercial_seed_audio_pipeline
+        """Send a silent proxy and prompts to Seed Audio 1.5.
+
+        Standard scoring retains the original voice. TVC scoring replaces the full audio
+        track in a separate copy and leaves the original batch and video unchanged.
+        """
+        from workflows.audio_pipeline import run_commercial_seed_audio_pipeline, validate_runway_scoring
 
         rt = _rt(request)
         if req.run_id:
@@ -4610,8 +4676,13 @@ def build_studio_router() -> APIRouter:
         if mode not in {"bgm_only", "dual_pass", "single_pass"}:
             raise HTTPException(status_code=400, detail=f"不支持的配乐模式：{mode}")
 
-        bgm_p = (req.bgm_prompt or "").strip()
+        bgm_p = req.bgm_prompt if req.runway_replace else (req.bgm_prompt or "").strip()
         sfx_p = (req.sfx_prompt or "").strip()
+        if req.runway_replace:
+            try:
+                validate_runway_scoring(mode, req.audio_provider, bgm_p, sfx_p)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not bgm_p and not sfx_p:
             raise HTTPException(status_code=400, detail="请先点击「大模型拆解视频」生成时间戳提示词，或手动填写配乐/音效提示词")
 
@@ -4622,11 +4693,14 @@ def build_studio_router() -> APIRouter:
         out_dir = _outputs_dir()
         base_stem = re.sub(r"_(?:scored|seedaudio)_\d{6,8}$", "", src.stem)
         final_mp4 = out_dir / f"{base_stem}_scored_{stamp[-6:]}.mp4"
+        if req.runway_replace:
+            final_mp4 = out_dir / "jade_runway" / f"{base_stem}_{entry_id}.mp4"
 
         # Map analyzed timeline cues into structured foley_events & mood_curve for Seed Audio 1.5
         foley_events: list[dict[str, Any]] = []
         mood_curve: list[dict[str, Any]] = []
-        for seg in req.timeline or []:
+        timeline = [] if req.runway_replace else req.timeline
+        for seg in timeline:
             if not isinstance(seg, dict):
                 continue
             t0 = float(seg.get("start_sec") or 0.0)
@@ -4655,7 +4729,8 @@ def build_studio_router() -> APIRouter:
                 bgm_volume_db=req.bgm_volume_db,
                 sfx_volume_db=req.sfx_volume_db,
                 duck_ratio=req.duck_ratio,
-                enable_ducking=req.enable_ducking,
+                enable_ducking=req.enable_ducking and not req.runway_replace,
+                runway_replace=req.runway_replace,
             )
         except Exception as exc:
             _raise_clean_plugin_http_error(exc)
@@ -4674,6 +4749,8 @@ def build_studio_router() -> APIRouter:
             "tracks": sop_res.get("tracks") or {},
             "warnings": sop_res.get("warnings") or [],
         }
+        if req.runway_replace:
+            entry["runway_replace"] = True
         items = _load_seed_scoring_history()
         items.insert(0, entry)
         history = _save_seed_scoring_history(items)
@@ -4694,11 +4771,11 @@ def build_studio_router() -> APIRouter:
             tag_label = f"Seed Audio 1.5 配乐（{mode_cn}·{duck_cn}）"
 
             candidate_runs: list[dict[str, Any]] = []
-            if (req.run_id or "").strip():
+            if not req.runway_replace and (req.run_id or "").strip():
                 rec_explicit = await rt.store.get_run(req.run_id.strip())
                 if rec_explicit:
                     candidate_runs.append(rec_explicit)
-            else:
+            elif not req.runway_replace:
                 for summary in await rt.store.list_runs(limit=40):
                     full_rec = await rt.store.get_run(str(summary["run_id"]))
                     if full_rec:

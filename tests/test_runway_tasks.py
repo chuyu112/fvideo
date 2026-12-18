@@ -1,0 +1,211 @@
+"""Offline TVC and regular video tasks share the desktop's paginated list."""
+
+import asyncio
+import json
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from kernel.store import StateStore
+from server import runway_api, studio_api
+from tests.test_runway_api import URL, approval, wait_for_result
+
+
+def client(store):
+    app = FastAPI()
+    app.state.runtime = SimpleNamespace(store=store, executor=object())
+    app.include_router(studio_api.build_studio_router())
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/studio/")
+
+
+@pytest.fixture
+async def store(offline_studio, tmp_path, monkeypatch):
+    db = StateStore(tmp_path / "studio.db")
+    await db.init()
+    monkeypatch.setattr(studio_api, "sync_studio_history_if_changed", AsyncMock())
+    monkeypatch.setattr(runway_api, "_find", lambda paths, digest: str(paths[0]))
+    monkeypatch.setattr(runway_api, "generate", AsyncMock(return_value=tmp_path / "clip.mp4"))
+    monkeypatch.setattr(runway_api, "finish", Mock(side_effect=lambda src, dest, **kw: dest.write_bytes(b"done")))
+    return db
+
+
+async def test_running_done_cached_and_reopened(store):
+    release = asyncio.Event()
+
+    async def wait(*args, **kwargs):
+        await release.wait()
+        return runway_api.generate.return_value
+
+    runway_api.generate.side_effect = wait
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+        payload = approval(preview)
+        assert (await http.get("/batches")).json()["batches"] == []
+        assert (await http.post(URL + "/generate", json=payload)).json()["status"] == "running"
+        try:
+            [row] = (await http.get("/batches")).json()["batches"]
+            rid = row["id"]
+            assert rid.startswith("tvc_") and row["run_status"] == "RUNNING"
+            assert row["jobs"][0]["status"] == "running" and row["jobs"][0]["id"] == rid
+            assert (await http.delete(f"/batches/{rid}")).status_code == 409
+        finally:
+            release.set()
+        done = await wait_for_result(http)
+        batch = (await http.get(f"/batches/{rid}")).json()["batch"]
+        assert batch["status"] == "done" and batch["jobs"][0]["output_path"] == done["final_path"]
+        assert (await http.post(URL + "/generate", json=payload)).json()["status"] == "ready"
+        assert (await http.post(URL + "/order", json={"order": [1]})).json()["prompt"] != preview["prompt"]
+
+    async with client(store) as reopened:
+        [restored] = (await reopened.get("/batches")).json()["batches"]
+        assert restored["id"] == rid and restored["created_at"] == row["created_at"]
+        assert restored["jobs"][0]["video_prompt"] == preview["prompt"]
+        assert restored["jobs"][0]["cached"] and restored["status"] == "done"
+    runway_api.generate.assert_awaited_once()
+    runway_api.finish.assert_called_once()
+
+
+async def test_failure_survives_other_takes(store):
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+        runway_api.generate.side_effect = RuntimeError("模拟平台错误")
+        await http.post(URL + "/generate", json=approval(preview))
+        assert (await wait_for_result(http))["status"] == "failed"
+        runway_api.generate.side_effect = None
+        changed = (await http.post(URL + "/order", json={"order": [3]})).json()
+        await http.post(URL + "/generate", json=approval(changed))
+        assert (await wait_for_result(http))["status"] == "ready"
+
+    async with client(store) as reopened:
+        done, failed = (await reopened.get("/batches")).json()["batches"]
+        assert done["status"] == "done" and failed["run_status"] == "ESCALATED"
+        assert failed["jobs"][0]["error"] == "模拟平台错误"
+        assert failed["jobs"][0]["video_prompt"] == preview["prompt"]
+        assert done["jobs"][0]["video_prompt"] == changed["prompt"]
+    assert runway_api.generate.await_count == 2
+
+
+async def test_legacy_export_paginated_with_regular_tasks_and_removable(store, monkeypatch):
+    # Control the ordering across SQLite and filesystems with coarse mtime precision.
+    async def regular(day):
+        monkeypatch.setattr("kernel.store.utc_now", lambda: datetime(2026, 1, day, tzinfo=UTC).isoformat())
+        return await store.create_run("shihuaji", "plan", {"jobs": [{"id": "j"}]}, planned_only=True)
+
+    old = [await regular(day) for day in (1, 2, 3)]
+    out = studio_api._outputs_dir() / "jade_runway"
+    key = "a" * 64
+    work = out / "jobs" / key
+    work.mkdir(parents=True)
+    inputs = dict(cache_key=key, model_id="seedance_2_5_flash", duration=26, ratio="9:16", resolution="480p")
+    (work / "libtv.json").write_text(json.dumps(dict(inputs=inputs, task_id="flash-1", status="completed")))
+    (work / "prompt.txt").write_text("原提示 @1 @2")
+    stamp = datetime(2026, 1, 4, tzinfo=UTC).timestamp()
+    os.utime(work / "prompt.txt", (stamp, stamp))
+    export = out / f"东方霓裳_{key[:12]}_杂志版.mp4"
+    export.write_bytes(b"original")
+    new = await regular(5)
+    async with client(store) as http:
+        pages = [(await http.get(f"/batches?offset={i}&limit=2")).json() for i in (0, 2, 4)]
+        assert [p["has_more"] for p in pages] == [True, True, False]
+        rows = [row for p in pages for row in p["batches"]]
+        rid = rows[1]["id"]
+        assert [row["id"] for row in rows] == [new, rid, *reversed(old)]
+        [job] = rows[1]["jobs"]
+        assert job["task_id"] == "flash-1" and job["video_prompt"] == "原提示 @1 @2"
+        assert job["status"] == "done" and Path(job["output_path"]) == export
+        response = await http.post(f"/batches/{rid}/jobs/delete", json={"job_ids": [job["id"]]})
+        assert response.json()["run_deleted"]
+    async with client(store) as reopened:
+        assert (await reopened.get(f"/batches/{rid}")).status_code == 404
+        rows = (await reopened.get("/batches")).json()["batches"]
+        assert [row["id"] for row in rows] == [new, *reversed(old)]
+        assert export.read_bytes() == b"original"
+    runway_api.generate.assert_not_awaited()
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_reconnect_original_job_on_startup_without_submitting(store, monkeypatch, legacy):
+    out = studio_api._outputs_dir() / "jade_runway"
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+    manifest = out / "manifest.json"
+    saved = json.loads(manifest.read_text())
+    saved.update(status="running")
+    key = "a" * 64
+    rid = "tvc_" + key + "_0"
+    if not legacy:
+        saved["run_id"] = rid
+    manifest.write_text(json.dumps(saved))
+    tasks = runway_api.RunwayTasks(out)
+    assert tasks.start(key, preview, False, cached=False) == rid
+    issued = tasks.records[rid]["created_at"]
+    record = {"status": "submitted", "progress": 10, "task_id": "original",
+              "inputs": {"model_id": preview["model"], "reference_sha256": runway_api.IDENTITY_SHA256}}
+    (out / "jobs" / key / "libtv.json").write_text(json.dumps(record))
+    release = asyncio.Event()
+
+    async def read_existing(work, prompt, cache_key):
+        assert prompt == preview["prompt"] and cache_key == key
+        await release.wait()
+        return work / "clip.mp4"
+
+    monkeypatch.setattr(runway_api, "recover_libtv", AsyncMock(side_effect=read_existing))
+    monkeypatch.setattr(runway_api, "runway_prompt", lambda *args, **kwargs: "changed")
+    app = FastAPI()
+    app.state.runtime = SimpleNamespace(store=store, executor=object())
+    app.include_router(studio_api.build_studio_router())
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test/api/v1/studio/",
+    ) as http:
+        [row] = (await http.get("/batches")).json()["batches"]
+        assert row["id"] == rid and row["created_at"] == issued and row["run_status"] == "RUNNING"
+        assert row["jobs"][0]["progress"] == 10 and row["jobs"][0]["task_id"] == "original"
+        assert (await http.get(URL)).json()["prompt"] == preview["prompt"]
+        assert (await http.post(URL + "/generate", json=approval(preview))).status_code == 409
+        release.set()
+        done = await wait_for_result(http)
+        assert done["status"] == "ready" and done["source_prompt"] == preview["prompt"]
+        [row] = (await http.get("/batches")).json()["batches"]
+        assert row["id"] == rid and row["created_at"] == issued and row["status"] == "done"
+    runway_api.generate.assert_not_called()
+    runway_api.recover_libtv.assert_awaited_once()
+    runway_api.finish.assert_called_once()
+
+
+async def test_client_reopens_with_daemon_alive_after_network_loss(store, monkeypatch):
+    async def disconnect(*args, work_dir, model, **kwargs):
+        record = {"status": "submitted", "task_id": "original", "progress": 31,
+                  "inputs": {"model_id": model, "reference_sha256": runway_api.IDENTITY_SHA256}}
+        (work_dir / "libtv.json").write_text(json.dumps(record))
+        raise runway_api.PendingLibTV("network")
+
+    runway_api.generate.side_effect = disconnect
+    recover = AsyncMock(side_effect=[runway_api.PendingLibTV("offline"), Path("clip.mp4")])
+    monkeypatch.setattr(runway_api, "recover_libtv", recover)
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+        payload = approval(preview)
+        assert (await http.post(URL + "/generate", json=payload)).status_code == 200
+        assert (await wait_for_result(http))["status"] == "disconnected"
+        [before] = (await http.get("/batches")).json()["batches"]
+        assert before["run_status"] == "POLLING" and before["jobs"][0]["progress"] == 31
+        assert not before["last_error"]
+        assert (await http.post(URL + "/generate", json=payload)).status_code == 409
+        assert (await http.post(URL + "/reconnect")).json()["status"] == "running"
+        assert (await wait_for_result(http))["status"] == "disconnected"
+        recover.assert_awaited_once()
+        assert (await http.post(URL + "/reconnect")).json()["status"] == "running"
+        assert (await wait_for_result(http))["status"] == "ready"
+        assert (await http.post(URL + "/reconnect")).json()["status"] == "ready"
+        [after] = (await http.get("/batches")).json()["batches"]
+        assert before["id"] == after["id"] and before["created_at"] == after["created_at"]
+        assert after["status"] == "done" and after["jobs"][0]["task_id"] == "original"
+        assert recover.await_count == 2 and recover.await_args.args[1] == preview["prompt"]
+        runway_api.generate.assert_awaited_once()
+        runway_api.finish.assert_called_once()
