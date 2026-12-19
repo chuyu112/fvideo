@@ -3669,11 +3669,19 @@ final class AppViewModel: ObservableObject {
 
     func refreshLibTVPricing(force: Bool = false, snapshot: LibTVPricing? = nil) {
         guard !isSavingSettings else { return }
+        if !force, snapshot == nil {
+            if refreshingLibTVPricing, libtvPricingTask != nil { return }
+            if let existing = libtvPricing, existing.status == "synced",
+               Int(Date().timeIntervalSince1970) < existing.expiresAt,
+               libtvPricingTask != nil {
+                return
+            }
+        }
         libtvPricingTask?.cancel()
         libtvPricingTask = nil
         // The task creation response already includes a fresh account check.
         if let snapshot { libtvPricing = snapshot }
-        refreshingLibTVPricing = snapshot == nil
+        refreshingLibTVPricing = force || (snapshot == nil && libtvPricing == nil)
         libtvPricingTask = Task { [weak self] in
             var initial = snapshot
             var bypassCache = force
@@ -3695,7 +3703,9 @@ final class AppViewModel: ObservableObject {
     }
 
     private func loadLibTVPricing(force: Bool) async {
-        refreshingLibTVPricing = true
+        if force || libtvPricing == nil {
+            refreshingLibTVPricing = true
+        }
         let updated: LibTVPricing?
         do {
             let raw = try await apiRequest(
@@ -3709,7 +3719,11 @@ final class AppViewModel: ObservableObject {
             updated = nil
         }
         guard !Task.isCancelled else { return }
-        libtvPricing = updated
+        if let updated {
+            libtvPricing = updated
+        } else if libtvPricing == nil {
+            libtvPricing = nil
+        }
         refreshingLibTVPricing = false
     }
 
@@ -4943,8 +4957,7 @@ final class AppViewModel: ObservableObject {
 
     func canSubmitSingleVideo(_ job: BatchJob, in batch: BatchRecord) -> Bool {
         guard batch.isScriptBatch, job.historyImported != true else { return false }
-        let model = batch.independentTask == true ? batch.modelId : selectedModelId
-        guard !waitingForPrice(model), !isPostEditing,
+        guard !isSavingSettings, !isPostEditing,
               !regeneratingCopyJobIds.contains(job.id), !savingJobIds.contains(job.id),
               !submittingVideoJobIds.contains(job.id) else { return false }
         if canJoinVideoQueue(batch) {
@@ -4956,7 +4969,7 @@ final class AppViewModel: ObservableObject {
     func runCurrentBatchVideos(onlyJobId: String? = nil, jobIds: [String]? = nil) {
         refreshWardrobeFromDisk()
         guard let batch = currentBatch, batch.isScriptBatch else { return }
-        guard !waitingForPrice(batch.independentTask == true ? batch.modelId : selectedModelId) else { return }
+        guard !isSavingSettings else { return }
         let joining: Bool
         if let onlyJobId {
             guard let job = batch.jobs.first(where: { $0.id == onlyJobId }), canSubmitSingleVideo(job, in: batch) else { return }

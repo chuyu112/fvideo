@@ -52,12 +52,12 @@ from workflows.shihuaji_assets import (
     _count_spoken_chars,
     append_skeleton_history,
     bind_bangle_demo,
-    bind_friend_walk,
     build_narrative_topic_prompt,
     build_stage1_copywriter_prompt,
     build_stage2_storyboard_prompt,
     calculate_stage2_timeline,
     combine_skeleton_copy,
+    companion_clone_risk_issue,
     complete_stage2_storyboard_voice,
     copy_issues,
     ensure_mandarin_voice,
@@ -79,6 +79,7 @@ from workflows.shihuaji_assets import (
     spoken_issue,
     storyboard_conciseness_issue,
     storyboard_time_issue,
+    storyboard_voice_and_pacing_issue,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
@@ -717,8 +718,11 @@ class NarrativeEngine:
                 return [issue]
             if issue := storyboard_conciseness_issue(raw):
                 return [issue]
+            if issue := storyboard_voice_and_pacing_issue(raw, duration):
+                return [issue]
             if skeleton.get("themeId") not in {"tvc", "drama"}:
-                raw = bind_friend_walk(raw)
+                if issue := companion_clone_risk_issue(raw):
+                    return [issue]
             raw = pace_spoken_shots(raw, duration)
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 bind_bangle_demo(raw, copy, subject=f"{item.get('title', '')} {item.get('focus_category', '')}"),

@@ -108,21 +108,87 @@ def test_26_seconds_limits_speech_to_130_including_slogan():
                 assets.pace_spoken_shots(prompt, 26)
 
 
-def test_friend_walk_keeps_the_only_voice_and_the_timing():
-    old = """【逐镜分镜】
-镜头 1（0.0–4.135 秒）：平视中景轻跟两位相约购物的华人行人并肩走过斑马线。花花画外音，画面中无人开口。
-花花画外音：「多虧懂行的朋友帶路。」
-镜头 2（4.135–7.5 秒）：花花与顾问并肩走向柜台。
-花花同步对白：「再看这一件。」
-镜头 3（7.5–8.5 秒）：闭唇微笑。
-无台词"""
-    new = assets.bind_friend_walk(old)
-    assert "@图片1花花和闺蜜" in new and "相约购物的华人行人" not in new
-    assert "花花回看她" in new and "短暂对视" in new and "闺蜜全程闭唇无声" in new
-    assert new[new.index("花花画外音：「"):] == old[old.index("花花画外音：「"):]
-    assert assets.bind_friend_walk(new) == new
-    assert not assets.huahua_speaker_issue("", new)
-    unrelated = old.replace("多虧懂行的朋友帶路", "這一款我特別喜歡")
-    assert assets.bind_friend_walk(unrelated) == unrelated
-    solo = old.replace("两位相约购物的华人行人并肩", "花花独自").replace("画面中无人开口", "语气像跟朋友聊天")
-    assert assets.bind_friend_walk(solo) == solo
+def test_companion_clone_risk_rejects_friend_two_shot_and_allows_solo():
+    two_shot = """【逐镜分镜】
+镜头 1（0.0–4.2 秒）：斜前方双人中景跟拍 @1 花花与初次出场的华人闺蜜并肩漫步。花花开口讲解，配角只做无声反应。
+花花同步对白：「全靠懂行朋友带路。」
+镜头 2（4.2–8.0 秒）：切镜至 @图片3 展厅，花花单人看货。
+花花同步对白：「再看这一件。」"""
+    issue = assets.companion_clone_risk_issue(two_shot)
+    assert issue is not None and "双胞胎" in issue
+    assert assets.bind_friend_walk(two_shot) == two_shot
+
+    solo = """【逐镜分镜】
+镜头 1（0.0–4.2 秒）：阳光通透的街区实拍，@图片1 花花独自漫步边走边聊，语气像跟朋友聊天一样轻松自然。
+花花同步对白：「全靠懂行朋友带路。」
+镜头 2（4.2–6.0 秒）：切镜至展厅，花花与华人顾问同框，顾问在侧边闭唇递盘。
+花花同步对白：「顾问按预算拿货盘。」
+镜头 3（6.0–8.0 秒）：腕部微距特写，只拍华人闺蜜佩戴手镯的左腕。花花画外音，画面中无人开口。
+花花画外音：「一只温润。」"""
+    assert assets.companion_clone_risk_issue(solo) is None
+
+
+def test_punctuation_pause_weights_and_voice_consistency_and_fragment_guards():
+    # 1. Punctuation pauses allocate slightly more time to sentences with full-stop breaks (idempotent & 0.1s rounded)
+    p_pause = """【逐镜分镜】
+镜头 1（0.0–5.0 秒）：展厅实景，花花画外音，画面中无人开口。
+花花画外音：「十个字不带句号停顿啊」
+镜头 2（5.0–10.0 秒）：货盘特写，花花画外音，画面中无人开口。
+花花画外音：「十个字。带两句！停顿。」"""
+    paced = assets.pace_spoken_shots(p_pause, 10)
+    shots = list(assets._SHOT_HEADING_RE.finditer(paced))
+    d1 = float(shots[0]["end"]) - float(shots[0]["start"])
+    d2 = float(shots[1]["end"]) - float(shots[1]["start"])
+    assert d2 > d1 and abs((d1 + d2) - 10.0) < 0.01
+    assert assets.pace_spoken_shots(paced, 10) == paced
+
+    # 2. Voice vs visual contradictions are rejected immediately
+    bad_sync_on_vo = """【逐镜分镜】
+镜头 1（0.0–5.0 秒）：室外门头外景 @图片2，镜头微幅稳推。花花画外音，画面中无人开口。
+花花同步对白：「就在拾花集珠宝展厅，」
+镜头 2（5.0–10.0 秒）：展厅内 @图片1 花花正脸迎镜微笑。
+花花同步对白：「拾花集珠宝，拾花集里，拾美好。」"""
+    err = assets.storyboard_voice_and_pacing_issue(bad_sync_on_vo, 10)
+    assert err is not None and "自相矛盾" in err
+
+    bad_sync_on_overhead = """【逐镜分镜】
+镜头 1（0.0–5.0 秒）：展厅桌面俯拍特写，摊平的翡翠图册静止停稳。
+花花同步对白：「留言发你最新翡翠画册。」
+镜头 2（5.0–10.0 秒）：展厅内 @图片1 花花正脸迎镜微笑。
+花花同步对白：「拾花集珠宝，拾花集里，拾美好。」"""
+    err2 = assets.storyboard_voice_and_pacing_issue(bad_sync_on_overhead, 10)
+    assert err2 is not None and "不能标「花花同步对白」" in err2
+
+    bad_vo_on_talking = """【逐镜分镜】
+镜头 1（0.0–5.0 秒）：展厅内中近景，@图片1 花花正脸迎镜，花花开口讲解，配角只做无声反应。
+花花画外音：「顾问按手围和预算一对一拿货盘。」
+镜头 2（5.0–10.0 秒）：展厅内 @图片1 花花正脸迎镜微笑。
+花花同步对白：「拾花集珠宝，拾花集里，拾美好。」"""
+    err3 = assets.storyboard_voice_and_pacing_issue(bad_vo_on_talking, 10)
+    assert err3 is not None and "对白与旁白错位" in err3
+
+    # 3. Multiple fragmented micro-shots (<1.6s) in a 26s video are rejected (exact gemini-helium bug reproduction)
+    fragmented = """【逐镜分镜】
+镜头 1（0.0–4.6 秒）：新加坡滨海湾晴朗街景。花花画外音，画面中无人开口。
+花花画外音：「新加坡想买实在翡翠，这家翡翠界蜜雪冰城让你挑过瘾！」
+镜头 2（4.6–6.0 秒）：硬切室外门头外景 @图片2。花花画外音，画面中无人开口。
+花花画外音：「就在拾花集珠宝，」
+镜头 3（6.0–7.2 秒）：硬切室内展厅大厅 @图片3，后方一位华人销售轻捧托盘静候。花花画外音，画面中无人开口。
+花花画外音：「展厅近千平米。」
+镜头 4（7.2–14.0 秒）：展厅满盘手镯近景。花花画外音，画面中无人开口。
+花花画外音：「狮城专柜只摆几只，很难放一起比。缅甸源头直营，只做天然翡翠。」
+镜头 5（14.0–20.0 秒）：展厅柜台前 @图片1 花花正脸迎镜讲解。
+花花同步对白：「顾问按手围和新币预算一对一拿货盘，自然光下看底子和通透显气色。」
+镜头 6（20.0–26.0 秒）：展厅内 @图片1 花花正脸微笑收口。
+花花同步对白：「每件配权威鉴定证书，评论区留翡翠发画册。拾花集珠宝，拾花集里，拾美好。」"""
+    err_frag = assets.storyboard_voice_and_pacing_issue(fragmented, 26)
+    assert err_frag is not None and ("过短碎镜头" in err_frag or "镜头过碎" in err_frag)
+
+    # 4. Background silent staff in a wide VO shot should NOT get redundant advisor suffix
+    wide_vo = """【逐镜分镜】
+镜头 1（0.0–5.0 秒）：展厅大厅 @图片3，后方一位华人销售轻捧托盘静候。花花画外音，画面中无人开口。
+花花画外音：「就在拾花集珠宝，展厅近千平米。」
+镜头 2（5.0–10.0 秒）：展厅内 @图片1 花花正脸迎镜微笑。
+花花同步对白：「拾花集珠宝，拾花集里，拾美好。」"""
+    bound = assets.bind_advisor_shots(wide_vo)
+    assert bound == wide_vo

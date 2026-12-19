@@ -1159,6 +1159,14 @@ struct TaskDeckView: View {
                             .disabled(isSaving)
                     }
                     Spacer()
+                    if !hasUnsaved && vm.canSubmitSingleVideo(row.job, in: row.run) {
+                        Button(row.job.status == "planned" ? "生成视频" : "重试") {
+                            inspectingTaskID = nil
+                            onRetrySingle(row)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
                 }
             } else {
                 ScrollView {

@@ -127,7 +127,12 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
 
 ## 3. LibTV CLI (`~/.libtv/libtv`)（生图 / 全能参考生视频）
 
-- **二进制路径**：`/Users/Admin/.libtv/libtv`（版本 `1.1.1`，网页登录命令：`~/.libtv/libtv login web --open`）
+- 本机安装了 macOS arm64 版 `1.2.1`，程序在 `~/.libtv/libtv`，`~/.local/bin/libtv` 指向该文件。Codex 已识别用户级 Skill `~/.agents/skills/libtv-cli/SKILL.md`。
+- 网页登录用 `libtv login web --open`。单独运行 `libtv login` 仅显示帮助。用 `libtv account info` 检查活跃账号，用 `libtv workspace list` 确认能访问工作区。
+- 实测 `libtv model search -t image` 和 `libtv model search -t video` 可获取可见模型列表。创建节点时传 `-s "model=<modelName>"`，查询参数时用 `libtv model <modelKey>`。以下为 1.2.1 查询结果，执行前以在线规格为准。
+  - 生图用 `libtv node create <名称> -p <画布UUID> -t image --prompt <提示词>`。Seedream 5.5（`doubao-seedream-5-5`）支持 `-s "model=Seedream 5.5" -s modeType=image2image -s ratio=9:16 -s quality=2K -s count=1`，可接 0–10 张图片。
+  - 视频用 `libtv node create <名称> -p <画布UUID> -t video --prompt <提示词>`。Seedance 2.6（`star-video2.6`）支持 `-s "model=Seedance 2.6" -s modeType=mixed2video -s ratio=9:16 -s resolution=720p -s duration=5 -s count=1 -s enableSound=on`，可重复添加 `--left <参考节点>`。时长 4–30 秒，分辨率有 `720p`、`1080p`、`4k`。480p 交付需先确认生成档位，再在本地缩放。
+  - 以上创建命令不触发生成。付费前先查缓存。视频另需确认镜头、检查配额。仅在检查通过后调用一次 `libtv node <节点ID> -p <画布UUID> --run`。
 - **已验证支持图+音频全能参考 (`mixed2video`) 的视频模型（实测 `libtv model <key>`）**：
   - `Seedance 2.5`（`star-video2.5`）：比例 `Auto(adaptive)/16:9/9:16/4:3/1:1/3:4/21:9`，清晰度 `480p/720p/1080p/4k`，时长 `4–30s`，`enableSound=on|off`，`count=1|2|4`，`enablePortraitCheck=1|0`
   - `Seedance 2.5 Flash`（`star-video2.5-flash`）：比例同上，清晰度 `480p/720p`，时长 `4–30s`，`enableSound=on|off`，`count=1|2|4`，`enablePortraitCheck=1|0`
@@ -138,7 +143,7 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   ```bash
   # 登录与检查账号状态
   ~/.libtv/libtv account info
-  ~/.libtv/libtv login
+  ~/.libtv/libtv login web --open
 
   # 查询视频模型与完整规格（只读）
   ~/.libtv/libtv model search -t video

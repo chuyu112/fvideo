@@ -3852,8 +3852,21 @@ _HOST_DIRECTION = "焦点落在花花正脸，花花看向镜头同步开口讲�
 _PRODUCT_DIRECTION = "花花本人在画外继续讲解，顾问闭唇，只展示实物。"
 
 
+_SENTENCE_PAUSE_RE = re.compile(r"[。！？!?]")
+_CLAUSE_PAUSE_RE = re.compile(r"[，、；：,;:]")
+
+
+def _shot_pacing_weight(speech_text: str, spoken_chars: int) -> float:
+    """Weight a spoken shot by characters plus natural breath pauses at punctuation."""
+    if spoken_chars <= 0:
+        return 0.0
+    sentence_breaks = len(_SENTENCE_PAUSE_RE.findall(speech_text))
+    clause_breaks = len(_CLAUSE_PAUSE_RE.findall(speech_text))
+    return float(spoken_chars) + sentence_breaks * 1.4 + clause_breaks * 0.6
+
+
 def pace_spoken_shots(prompt: str, duration: int) -> str:
-    """Use the full clip for dialogue and allocate time in proportion to spoken characters."""
+    """Use the full clip for dialogue and allocate time by spoken chars + punctuation pause weights."""
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return prompt
@@ -3861,16 +3874,21 @@ def pace_spoken_shots(prompt: str, duration: int) -> str:
     if len(shots) < 2 or any(s["start"] is None for s in shots):
         return prompt
     counts = []
+    weights = []
     for i, shot in enumerate(shots):
         stop = shots[i + 1].start() if i + 1 < len(shots) else len(prompt)
         voice = _SHOT_SPEECH_RE.search(prompt, shot.end(), stop)
-        counts.append(_count_spoken_chars(voice["text"]) if voice else 0)
+        text = voice["text"] if voice else ""
+        n_chars = _count_spoken_chars(text) if voice else 0
+        counts.append(n_chars)
+        weights.append(_shot_pacing_weight(text, n_chars))
     if not sum(counts):
         return prompt
     # Older writers may still append a dedicated silent hold.
     if not counts[-1] and re.search(r"定格|闭唇微笑|閉唇微笑", prompt[shots[-1].start():]):
         prompt = prompt[:shots.pop().start()].rstrip()
         counts.pop()
+        weights.pop()
     total_chars = sum(counts)
     if total_chars > spoken_limit(duration):
         raise ValueError(f"{total_chars} 字至少需要 {minimum_seconds(total_chars)} 秒，请延长时长或精简文案")
@@ -3879,14 +3897,16 @@ def pace_spoken_shots(prompt: str, duration: int) -> str:
     speech = duration * 1000 - silent
     if total_chars * 1000 > speech * TARGET_RATE:
         raise ValueError("空镜占用口播时间，请让花花在商品镜头继续画外音")
+    total_weight = sum(weights) or float(total_chars)
     cuts = [0]
-    spoken = pause = 0
+    acc_weight = 0.0
+    pause = 0
     total_ms = duration * 1000
-    for idx, (n, length) in enumerate(zip(counts[:-1], lengths[:-1]), start=1):
-        spoken += n
+    for idx, (n, w, length) in enumerate(zip(counts[:-1], weights[:-1], lengths[:-1]), start=1):
+        acc_weight += w
         if not n:
             pause += length
-        raw_ms = pause + round(speech * spoken / total_chars)
+        raw_ms = pause + round(speech * acc_weight / total_weight)
         remaining = len(counts) - idx
         cut_ms = round(raw_ms / 100) * 100
         cut_ms = max(cuts[-1] + 100, min(total_ms - remaining * 100, cut_ms))
@@ -3899,39 +3919,129 @@ def pace_spoken_shots(prompt: str, duration: int) -> str:
     return prompt
 
 
-_FRIEND_WALK = "闺蜜先侧头看花花，花花回看她，两人短暂对视，眉眼一弯相视而笑。闺蜜全程闭唇无声，轻点头回应。两人步子自然错开，笑着继续往前走。"
+_SYNC_CONTRADICT_VISUAL_RE = re.compile(
+    r"(?:[画畫]面[中内內])?(?:无人|無人|所有人都不)[开開]口"
+    r"|(?:无|無)人物出[镜鏡]|(?:无|無)人出[镜鏡]|纯空[镜鏡]|純空[镜鏡]"
+    r"|花花(?:本人)?[画畫]外音"
+)
+_NONFACE_ONLY_VISUAL_RE = re.compile(
+    r"室外[门門][头頭]外景|[门門][头頭]外立面|桌面俯拍|正上方垂直俯拍|俯拍定[镜鏡]"
+    r"|手部特[写寫]|腕部微距|单件(?:微距|特[写寫])|[盘盤]面(?:微距|特[写寫])"
+)
+_HUAHUA_FACE_CUE_RE = re.compile(
+    r"正[脸臉]|迎[镜鏡]|面朝[镜鏡][头頭]|面向[镜鏡][头頭]|看向[镜鏡][头頭]|直[视視][镜鏡][头頭]"
+    r"|花花[开開]口|花花同步|半身近景|中近景|正面近景"
+)
+_VO_CONTRADICT_VISUAL_RE = re.compile(
+    r"花花[开開]口[讲講]解|花花同步[说說][话話]|花花迎[镜鏡][开開]口|花花看向[镜鏡][头頭]同步"
+    r"|花花面[朝向][镜鏡][头頭].{0,10}(?:[开開]口|[讲講]解|同步)"
+)
+
+
+def storyboard_voice_and_pacing_issue(prompt: str, duration: int) -> str | None:
+    """Catch voice/visual contradictions and overly fragmented micro-shots that cause drift/swallowing."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    pictures = prompt[heading.end():]
+    blocks = list(_SHOT_HEADING_RE.finditer(pictures))
+    if not blocks:
+        return None
+    for idx, block in enumerate(blocks):
+        start = block.end()
+        end = blocks[idx + 1].start() if idx + 1 < len(blocks) else len(pictures)
+        voice = _SHOT_SPEECH_RE.search(pictures, start, end)
+        if not voice or voice["speaker"] != "花花":
+            continue
+        visual = pictures[start:voice.start()].strip()
+        num = block.group("number") or str(idx + 1)
+        is_sync = "同步" in voice[0]
+        if is_sync:
+            if _SYNC_CONTRADICT_VISUAL_RE.search(visual):
+                return (
+                    f"镜头 {num} 标为「花花同步对白」，但画面描述里写了无人开口或花花画外音，声音与画面自相矛盾；"
+                    "请改为花花正脸迎镜开口，或把该镜语音标签改为「花花画外音」。"
+                )
+            if _NONFACE_ONLY_VISUAL_RE.search(visual) and not _HUAHUA_FACE_CUE_RE.search(visual):
+                return (
+                    f"镜头 {num} 画面为纯外景/俯拍/手部或商品特写（未拍到花花正脸），不能标「花花同步对白」；"
+                    "请把该镜改为「花花画外音」，或改为拍清花花正脸开口。"
+                )
+        else:
+            if _VO_CONTRADICT_VISUAL_RE.search(visual):
+                return (
+                    f"镜头 {num} 标为「花花画外音」，但画面描述里写了花花正脸开口讲解，容易导致对白与旁白错位；"
+                    "请把该镜改为「花花同步对白」，或改写画面为花花不开口/商品动作特写。"
+                )
+
+    if duration >= 15 and len(blocks) >= 4:
+        try:
+            paced = pace_spoken_shots(prompt, duration)
+        except ValueError:
+            return None
+        p_heading = SHOT_STORYBOARD_HEADING_RE.search(paced)
+        if p_heading:
+            p_blocks = list(_SHOT_HEADING_RE.finditer(paced, p_heading.end()))
+            short_shots: list[tuple[str, float, int]] = []
+            for idx, block in enumerate(p_blocks):
+                if block["start"] is None or block["end"] is None:
+                    continue
+                stop = p_blocks[idx + 1].start() if idx + 1 < len(p_blocks) else len(paced)
+                voice = _SHOT_SPEECH_RE.search(paced, block.end(), stop)
+                if not voice:
+                    continue
+                seg_dur = round(float(block["end"]) - float(block["start"]), 2)
+                n_chars = _count_spoken_chars(voice["text"])
+                num = block.group("number") or str(idx + 1)
+                if seg_dur < 1.2:
+                    return (
+                        f"镜头 {num} 仅有 {n_chars} 个发声字（折合 {seg_dur:.1f} 秒），镜头过碎极易引发音画错位与后半段吞字；"
+                        "请将相邻短句合并到同一镜头，保证每个有台词镜头至少约 1.6–2.0 秒以上。"
+                    )
+                if seg_dur < 1.6:
+                    short_shots.append((num, seg_dur, n_chars))
+            if len(short_shots) >= 2:
+                summary = "、".join(f"镜头 {n}({d:.1f}s)" for n, d, _ in short_shots[:3])
+                return (
+                    f"分镜存在多个过短碎镜头（{summary}），视频模型频繁快切容易导致对白滞后与吞字；"
+                    "请合并相邻 6–8 字短句，减少碎片切镜，让每个口播镜头至少保持 1.6 秒以上。"
+                )
+    return None
+
+
+_COMPANION_ROLE = re.compile(r"[闺閨]蜜|同行朋友|好友|懂行朋友")
+_COMPANION_TONE_SPLIT = re.compile(
+    r"花花[画畫]外音|[语語][气氣]|口吻|像[跟和同]|仿佛[跟和同]|带着.{0,12}(?:[语語][气氣]|口吻)"
+)
+_SOLO_CLOSEUP_OR_BLUR = re.compile(r"腕部微距|手部特[写寫]|近景特[写寫]|只拍.{0,12}[手腕]|背影|[虚虛]化前景|画外|畫外")
+
+
+def companion_clone_risk_issue(prompt: str) -> str | None:
+    """Reject frontal two-shots pairing Huahua with an unreferenced friend/companion."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    shots = list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))
+    for idx, shot in enumerate(shots):
+        start = shot.end()
+        stop = shots[idx + 1].start() if idx + 1 < len(shots) else len(prompt)
+        voice = _SHOT_SPEECH_RE.search(prompt, start, stop)
+        picture = prompt[start:(voice.start() if voice else stop)].rstrip()
+        if not picture or _SOLO_CLOSEUP_OR_BLUR.search(picture):
+            continue
+        cast = _COMPANION_TONE_SPLIT.split(picture, maxsplit=1)[0]
+        if not _COMPANION_ROLE.search(cast):
+            continue
+        if re.search(r"花花|@[图圖]片1|@1\b|双人|雙人|并肩|並肩|同行|同框|一起", cast):
+            return (
+                f"镜头 {idx + 1} 安排了闺蜜/同行朋友与花花同框，极易触发视频模型将同行人复刻成主角双胞胎；"
+                "请改为 @图片1 花花单人出镜边走边聊（或街景空镜配花花画外音），展厅内由花花单人看货试戴，仅在递盘时保留侧边顾问。"
+            )
+    return None
 
 
 def bind_friend_walk(prompt: str) -> str:
-    """Direct a shared walk without adding a speaker, a cut or an extra pause."""
-    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
-    if not heading:
-        return prompt
-    end = len(prompt)
-    for shot in reversed(list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))):
-        start, stop = shot.end(), end
-        end = shot.start()
-        voice = _SHOT_SPEECH_RE.search(prompt, start, stop)
-        if not voice or voice["speaker"] != "花花":
-            continue
-        picture = prompt[start:voice.start()].rstrip()
-        if _ADVISOR.search(picture) or _FACE_OBSCURED.search(picture):
-            continue
-        if not re.search(r"并肩|並肩|同行|走[过過在向路]|步行|散步|边走|邊走|斑[马馬][线線]", picture):
-            continue
-        # Voice directions such as “像跟朋友聊天” do not add a person to a solo shot.
-        cast = re.split(r"花花[画畫]外音|[语語][气氣]|像[跟和]", picture, maxsplit=1)[0]
-        friends = re.search(r"[闺閨]蜜|好友|朋友", cast)
-        paired = re.search(r"[两兩二](?:位|人|个|個)|双人|雙人", cast)
-        if not (friends and ("花花" in cast or paired) or
-                paired and re.search(r"[闺閨]蜜|朋友[带帶]路|和朋友", voice["text"])):
-            continue
-        if _FRIEND_WALK in picture or (re.search(r"[对對][视視]|相[视視]|回望", picture)
-                                         and re.search(r"[闺閨]蜜.{0,8}(?:[闭閉]唇|无声|無聲)", picture)):
-            continue
-        picture = re.sub(r"[两兩]位(?:相[约約][购購]物的)?(?:[华華]人)?(?:行人|路人)", "@图片1花花和闺蜜", picture)
-        picture = re.sub(r"(?:两人|兩人)?(?:始终|一直)(?:目视前方|看向前方|直视镜头)[，。]?", "", picture)
-        prompt = prompt[:start] + picture + _FRIEND_WALK + "\n" + prompt[voice.start():]
+    """Deprecated: frontal friend two-shots trigger Seedance identity cloning; leave prompt unchanged."""
     return prompt
 
 
@@ -3959,6 +4069,12 @@ def bind_advisor_shots(prompt: str) -> str:
             picture = re.sub(r"(?:[画畫]面[中内內])?(?:无人|無人|所有人都不)[开開]口[。！]?", "", picture)
             direction, label = _HOST_DIRECTION, "花花同步对白"
         else:
+            if (
+                "画外音" in voice[0]
+                and re.search(r"[后後]方|背景|[远遠][景处處]|静候|靜候", visual)
+                and re.search(r"(?:[画畫]面[中内內])?(?:无人|無人|所有人都不)[开開]口", visual)
+            ):
+                continue  # Background silent staff in an explicit voiceover wide shot needs no redundant suffix.
             direction, label = _PRODUCT_DIRECTION, "花花画外音"
         prompt = (prompt[:start] + picture.rstrip() + " " + direction + "\n"
                   + label + "：「" + voice["text"] + "」" + prompt[voice.end():])
