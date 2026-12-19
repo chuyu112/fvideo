@@ -309,7 +309,8 @@ private struct VoiceCaptionMonitor: View {
                    String(vm.postRecognizedCues.hashValue), vm.postSubtitleZhScript]) {
             let pair = vm.resolveCompanionSubtitlePaths(for: job?.outputPath, job: job)
             let config = SubtitlePreviewConfig(enabled: true, zhText: vm.postSubtitleText,
-                zhScript: vm.postSubtitleZhScript, enText: "", bilingual: false,
+                zhScript: vm.postSubtitleZhScript, sourceScript: SubtitleScript.defaultScript(for: job?.region ?? ""),
+                enText: "", bilingual: false,
                 zhFontSize: 13, enFontSize: 10, zhYPos: 0, enYPos: 0, maskBottom: false,
                 zhSrtPath: pair.zh, enSrtPath: nil, recognized: vm.postRecognizedCues)
             cues = SubtitlePreviewEngine.cues(for: config, durationSec: playhead.duration)

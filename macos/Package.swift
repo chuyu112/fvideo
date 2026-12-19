@@ -13,6 +13,7 @@ let package = Package(
         .executableTarget(
             name: "FVideoApp",
             path: "Sources/FVideoApp"
-        )
+        ),
+        .testTarget(name: "FVideoAppTests", dependencies: ["FVideoApp"])
     ]
 )

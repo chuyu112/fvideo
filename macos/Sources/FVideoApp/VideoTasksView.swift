@@ -2076,13 +2076,6 @@ private struct VideoPostEditSheet: View {
         vm.postEditBatch?.jobs.first(where: { $0.id == jobId })
     }
 
-    private var previewSubtitleText: String {
-        if vm.postSubtitleZhScript == "zh_hant", vm.postSubtitleText == job?.subtitleCopywriting {
-            return vm.postSubtitleText
-        }
-        return SubtitleScript.preview(vm.postSubtitleText, script: vm.postSubtitleZhScript)
-    }
-
     private var hasVideo: Bool {
         if let path = job?.outputPath {
             return FileManager.default.fileExists(atPath: path)
@@ -2277,8 +2270,9 @@ private struct VideoPostEditSheet: View {
             let showLiveSub = vm.postSubtitleLivePreview && (saveCaptions || vm.postActiveTab == 1 || vm.postActiveTab == 2)
             let subPreviewCfg = SubtitlePreviewConfig(
                 enabled: showLiveSub,
-                zhText: previewSubtitleText,
+                zhText: vm.postSubtitleText,
                 zhScript: vm.postSubtitleZhScript,
+                sourceScript: SubtitleScript.defaultScript(for: job?.region ?? ""),
                 enText: vm.postSubtitleEnglishText,
                 bilingual: vm.postSubtitleBilingual,
                 zhFontSize: vm.postSubtitleFontSize,
@@ -3486,6 +3480,7 @@ struct SubtitlePreviewConfig: Equatable {
     var enabled: Bool
     var zhText: String
     var zhScript: String
+    var sourceScript: String
     var enText: String
     var bilingual: Bool
     var zhFontSize: Int
@@ -3535,16 +3530,20 @@ enum SubtitlePreviewEngine {
 
     static func cues(for cfg: SubtitlePreviewConfig, durationSec: Double) -> [PreviewSubtitleCue] {
         let dur = max(1.5, durationSec)
+        // Compare the editor's unconverted copy. Even a traditional-to-traditional
+        // transform can change 着 to 著 and invalidate timing for the entire movie.
+        let curFlat = normalizeForCompare(cfg.zhText)
+        let timedScript = cfg.zhScript == cfg.sourceScript ? "original" : cfg.zhScript
         // Preserve the actual in/out times returned by speech recognition, including pauses.
         if !cfg.recognized.isEmpty {
-            let recognized = cfg.recognized.map { SubtitleScript.preview($0.zh, script: cfg.zhScript) }
-            if normalizeForCompare(recognized.joined()) == normalizeForCompare(cfg.zhText) {
-                let en = alignSecondary(count: recognized.count, lines: cfg.enText.components(separatedBy: "\n"),
+            if normalizeForCompare(cfg.recognized.map(\.zh).joined()) == curFlat {
+                let en = alignSecondary(count: cfg.recognized.count, lines: cfg.enText.components(separatedBy: "\n"),
                                         rawText: cfg.enText)
                 return cfg.recognized.enumerated().compactMap { i, cue in
                     let end = min(durationSec, cue.endSec)
                     guard cue.startSec < end else { return nil }
-                    return PreviewSubtitleCue(startSec: cue.startSec, endSec: end, zh: recognized[i],
+                    return PreviewSubtitleCue(startSec: cue.startSec, endSec: end,
+                                              zh: SubtitleScript.preview(cue.zh, script: timedScript),
                                               en: cfg.bilingual && i < en.count ? en[i] : "")
                 }
             }
@@ -3554,7 +3553,6 @@ enum SubtitlePreviewEngine {
            let zhSrt = parseSrt(path: zhPath),
            !zhSrt.isEmpty {
             let srtFlat = normalizeForCompare(zhSrt.map(\.text).joined())
-            let curFlat = normalizeForCompare(cfg.zhText)
             if curFlat.isEmpty || srtFlat == curFlat {
                 let enSrt = cfg.enSrtPath.flatMap { parseSrt(path: $0) } ?? []
                 let enEditLines = cfg.enText
@@ -3571,7 +3569,7 @@ enum SubtitlePreviewEngine {
                     PreviewSubtitleCue(
                         startSec: item.start,
                         endSec: item.end,
-                        zh: curFlat.isEmpty ? SubtitleScript.preview(item.text, script: cfg.zhScript) : item.text,
+                        zh: SubtitleScript.preview(item.text, script: timedScript),
                         en: cfg.bilingual && idx < alignedEn.count ? alignedEn[idx] : ""
                     )
                 }
@@ -3579,7 +3577,7 @@ enum SubtitlePreviewEngine {
         }
 
         // 2. Real-time segmentation + proportional timeline matching backend MediaProcessPool
-        let zhChunks = segmentChinese(cfg.zhText)
+        let zhChunks = segmentChinese(SubtitleScript.preview(cfg.zhText, script: cfg.zhScript))
         guard !zhChunks.isEmpty else { return [] }
         let enLines = cfg.bilingual
             ? alignSecondary(

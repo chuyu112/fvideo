@@ -747,7 +747,8 @@ struct TaskFilmstrip: View {
             let job = vm.postEditBatch?.jobs.first(where: { $0.id == vm.postEditJobId })
             let pair = vm.resolveCompanionSubtitlePaths(for: url.path, job: job)
             let cfg = SubtitlePreviewConfig(enabled: true, zhText: vm.postSubtitleText,
-                zhScript: vm.postSubtitleZhScript, enText: vm.postSubtitleEnglishText,
+                zhScript: vm.postSubtitleZhScript, sourceScript: SubtitleScript.defaultScript(for: job?.region ?? ""),
+                enText: vm.postSubtitleEnglishText,
                 bilingual: vm.postSubtitleBilingual || pair.en != nil || !vm.postSubtitleEnglishText.isEmpty,
                 zhFontSize: vm.postSubtitleFontSize,
                 enFontSize: vm.postSubtitleEnFontSize, zhYPos: vm.postSubtitleZhY, enYPos: vm.postSubtitleEnY,
