@@ -1355,27 +1355,25 @@ enum PronunciationMode: String, CaseIterable {
     }
 }
 
-enum SpeechPace: String, CaseIterable {
-    case standard, more, shorter
+enum SpokenTiming {
+    static let charactersPerSecond = 5
 
-    var title: String {
-        switch self {
-        case .standard: return "标准"
-        case .more: return "增加文字"
-        case .shorter: return "同稿缩时"
+    static func count(_ text: String) -> Int {
+        text.unicodeScalars.reduce(into: 0) { count, scalar in
+            switch scalar.value {
+            case 0x4E00...0x9FFF, 48...57, 65...90, 97...122: count += 1
+            default: break
+            }
         }
     }
 
-    var hint: String {
-        switch self {
-        case .standard: return "按默认字数和时长安排普通话口播。"
-        case .more: return "26 秒口播 130 字，平均每秒 5 字，含品牌收尾。"
-        case .shorter: return "保留普通话台词，缩短分镜和成片。例如 30 秒的稿子用约 26 秒讲完。"
-        }
+    static func minimumSeconds(_ characters: Int) -> Int {
+        (characters + charactersPerSecond - 1) / charactersPerSecond
     }
 
-    func forRegions(_ regions: [String], soundEnabled: Bool) -> Self {
-        soundEnabled && !PronunciationMode.isHongKongOnly(regions) ? self : .standard
+    static func summary(_ text: String, seconds: Int) -> String {
+        let characters = count(text)
+        return characters > 0 ? "\(characters) 字 · \(seconds) 秒" : "\(seconds) 秒"
     }
 }
 
@@ -1395,7 +1393,6 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var englishCopywriting: String?
     var videoPrompt: String
     var pronunciationMode: String?
-    var speechPace: String?
     var cloudCompleted: Bool?
     var status: String
     var progress: Int
@@ -1537,7 +1534,6 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
         case pronunciationMode = "pronunciation_mode"
-        case speechPace = "speech_pace"
         case cloudCompleted = "cloud_completed"
         case outputPath = "output_path"
         case savedMoviePath = "saved_movie_path"

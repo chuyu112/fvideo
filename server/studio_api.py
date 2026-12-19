@@ -86,7 +86,7 @@ from server.task_edits import (
 )
 from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
-from showroom_copy.pacing import speech_seconds
+from showroom_copy.pacing import minimum_seconds, spoken_limit
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
@@ -100,7 +100,6 @@ from workflows import jade_remix, libtv_reference, region_agents, studio_outfit,
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
-    assign_fast_15s_flags,
     assign_opening_shots,
     assign_role_modes,
     assign_showroom_beats,
@@ -137,7 +136,7 @@ from workflows.shihuaji_assets import (
     copy_issues,
     detect_prompt_ref_slots,
     ensure_mandarin_voice,
-    estimate_copywriting_duration_sec,
+    _count_spoken_chars,
     get_region_profile,
     list_llm_models,
     list_preset_regions,
@@ -148,7 +147,6 @@ from workflows.shihuaji_assets import (
     normalize_wardrobe_mode,
     pace_spoken_shots,
     replace_shot_dialogue,
-    resolve_effective_min_duration,
     resolve_llm_route,
     resolve_skeleton_pool,
     save_skeleton_library,
@@ -394,7 +392,6 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "min_duration": state.get("min_duration"),
         "auto_duration": bool(state.get("auto_duration", True)),
         "pronunciation_mode": saved_mode({}, state),
-        "speech_pace": state.get("speech_pace", "standard"),
         "resolution": str(state.get("resolution") or DEFAULT_VIDEO_RESOLUTION),
         "enable_sound": bool(state.get("enable_sound", DEFAULT_ENABLE_SOUND)),
         "count": int(state.get("count", 1)),
@@ -495,7 +492,6 @@ class CreateBatchReq(BaseModel):
     min_duration: int | None = None
     auto_duration: bool = True
     pronunciation_mode: PronunciationMode = "terms"
-    speech_pace: Literal["standard", "more", "shorter"] = "standard"
     ratio: str = DEFAULT_VIDEO_RATIO
     model_id: str = DEFAULT_VIDEO_MODEL_ID
     resolution: str = DEFAULT_VIDEO_RESOLUTION
@@ -697,16 +693,14 @@ def _invalidate_translation(job: dict[str, Any]) -> None:
 
 
 def _edited_duration(job: dict[str, Any], lower: int, upper: int) -> int:
-    fast = bool((job.get("skeleton_snapshot") or {}).get("fast_15s")) or upper <= 16
-    cap = upper
-    floor = resolve_effective_min_duration(min_duration=lower, max_duration=cap, is_fast_15s=fast)
-    pace = job.get("speech_pace", "standard")
-    if pace == "more":
-        return max(lower, min(cap, int(job.get("duration") or cap)))
-    return estimate_copywriting_duration_sec(
-        str(job.get("copywriting") or ""),
-        min_duration=lower if pace == "shorter" else floor, max_duration=cap, speech_pace=pace,
-    )
+    count = _count_spoken_chars(str(job.get("copywriting") or ""))
+    required = minimum_seconds(count)
+    if required > upper:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{count} 字至少需要 {required} 秒，当前模型最多 {upper} 秒，请精简至 {spoken_limit(upper)} 字以内",
+        )
+    return max(lower, required, min(upper, int(job.get("duration") or lower)))
 
 
 def _refresh_timeline(job: dict[str, Any]) -> None:
@@ -728,21 +722,20 @@ def _review_script(job: dict[str, Any]) -> list[str]:
 
 
 def _fit_prompt_duration(
-    prompt: str, previous_duration: int | None, duration: int, speech_pace: str = "standard",
+    prompt: str, previous_duration: int | None, duration: int,
 ) -> str:
     if isinstance(previous_duration, int) and previous_duration >= 4 and previous_duration != duration:
-        old_end = speech_seconds(previous_duration, speech_pace)
-        new_end = speech_seconds(duration, speech_pace)
-        if old_end == previous_duration or new_end == duration:
-            # Scale all existing shots together when switching into or out of continuous speech.
-            old_end, new_end = previous_duration, duration
+        # Keep an explicitly authored hold in imported, unstructured prompts.
+        old_hold = "花花连续口播至" not in prompt and bool(re.search(r"[闭閉]唇(?:微笑)?(?:定格)?[^\n]*\s*[无無]台[词詞]|闭唇定格", prompt))
+        old_end = previous_duration - int(old_hold)
+        new_end = duration - int(old_hold)
 
         def shift(value: str) -> str:
             seconds = float(value)
             if seconds <= old_end:
-                return f"{seconds * new_end / old_end:.1f}"
+                return str(round(seconds * new_end / old_end, 3))
             if seconds <= previous_duration:
-                return f"{seconds + duration - previous_duration:.1f}"
+                return str(seconds + duration - previous_duration)
             return value
 
         prompt = _PROMPT_TIME_RANGE_RE.sub(lambda m: f"{shift(m[1])}{m[2]}{shift(m[3])}", prompt)
@@ -751,7 +744,7 @@ def _fit_prompt_duration(
             r"((?:总长|總長|总时长|總時長)[：:\s]*)(\d+(?:\.\d+)?)(?=\s*秒)",
             lambda m: f"{m[1]}{shift(m[2])}", prompt,
         )
-    return sync_prompt_duration_spec(prompt, duration, speech_pace)
+    return sync_prompt_duration_spec(prompt, duration)
 
 
 def split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
@@ -911,14 +904,13 @@ def sync_prompt_voiceover_inplace(
     if SHOT_STORYBOARD_HEADING_RE.search(updated):
         duration = new_job.get("duration")
         if isinstance(duration, int) and duration >= 4:
-            updated = _fit_prompt_duration(updated, old_job.get("duration"), duration, new_job.get("speech_pace", "standard"))
+            updated = _fit_prompt_duration(updated, old_job.get("duration"), duration)
         if not script_edit and not validate_shot_dialogue(updated, new_copy):
             return updated, True
         synced = replace_shot_dialogue(updated, new_copy)
-        pace = new_job.get("speech_pace", "standard")
-        if synced and isinstance(duration, int) and speech_seconds(duration, pace) == duration:
+        if synced and isinstance(duration, int) and "花花连续口播至" in video_prompt:
             try:
-                synced = pace_spoken_shots(synced, duration, speech_pace=pace)
+                synced = pace_spoken_shots(synced, duration)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
         return (synced, True) if synced is not None else ((video_prompt or "").strip(), False)
@@ -1014,7 +1006,7 @@ def sync_prompt_voiceover_inplace(
 
     dur = new_job.get("duration")
     if isinstance(dur, int) and dur >= 4 and updated:
-        updated = _fit_prompt_duration(updated, old_job.get("duration"), dur, new_job.get("speech_pace", "standard"))
+        updated = _fit_prompt_duration(updated, old_job.get("duration"), dur)
     return updated, replaced and _prompt_has_copy(updated, new_copy, new_parts)
 
 
@@ -1297,7 +1289,6 @@ async def submit_studio_batch(
     task_showroom_beat: dict[str, str] | None = None,
     task_created_at: str | None = None,
     task_showroom_elements: list[dict[str, str]] | None = None,
-    task_fast_15s: bool = False,
     copy_group_id: str | None = None,
     pricing: dict | None = None,
 ) -> dict[str, Any]:
@@ -1310,7 +1301,7 @@ async def submit_studio_batch(
     model_max_dur = int(spec["max_duration"])
     clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
     if req.two_stage_copy and not req.use_fallback_planner and clamped_max_dur < 4:
-        raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒，包含末尾一秒静止定格")
+        raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒")
     clamped_min_dur = (
         max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
         if req.min_duration is not None
@@ -1372,7 +1363,6 @@ async def submit_studio_batch(
         "min_duration": clamped_min_dur,
         "auto_duration": req.auto_duration,
         "pronunciation_mode": req.pronunciation_mode,
-        "speech_pace": req.speech_pace,
         "ratio": ratio,
         "model_id": model_id,
         "resolution": resolution,
@@ -1395,7 +1385,7 @@ async def submit_studio_batch(
             task_index=task_slot[0], task_variant=task_slot[1], task_skeleton=task_skeleton,
             task_role_mode=task_role_mode, task_opening_shot=task_opening_shot,
             task_showroom_beat=task_showroom_beat, task_showroom_elements=task_showroom_elements,
-            task_fast_15s=task_fast_15s, copy_group_id=copy_group_id,
+            copy_group_id=copy_group_id,
             outputs_dir=str(_outputs_dir() / run_id),
         )
     graph = rt.scheduler.graphs["shihuaji"]
@@ -2542,7 +2532,6 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=422, detail="请至少选择 1 个目标地区")
         slots = [(region, variant) for region in regions for variant in range(1, variants + 1)]
         skeletons = [None] * len(slots)
-        fast_flags = [False] * len(slots)
         if req.two_stage_copy and not req.use_fallback_planner:
             workspace = skeleton_workspace()
             library = await asyncio.to_thread(load_skeleton_library, workspace)
@@ -2561,13 +2550,6 @@ def build_studio_router() -> APIRouter:
             if len(skeletons) != len(slots):
                 raise HTTPException(status_code=422, detail="叙事骨架库没有启用项")
 
-            spec = LIBTV_MODELS.get(req.model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
-            lo = max(int(spec["min_duration"]), req.min_duration or 0)
-            hi = min(int(spec["max_duration"]), req.duration)
-            if req.speech_pace == "standard" and req.auto_duration and lo <= 16 and hi >= 18:
-                fast_flags = assign_fast_15s_flags(
-                    len(slots), eligible_mask=[s.get("themeId", "showroom") == "showroom" for s in skeletons],
-                )
         else:
             role_modes = assign_role_modes(len(slots), req.host_share_tenths)
         elements = assign_showroom_element_sets(len(slots), pick_count=3)
@@ -2590,7 +2572,7 @@ def build_studio_router() -> APIRouter:
                 rt, task_req, task_slot=(index, variant), task_skeleton=skeleton,
                 task_role_mode=role_mode, task_opening_shot=opening_shot,
                 task_showroom_beat=showroom_beat, task_created_at=created_at,
-                task_showroom_elements=elements[index - 1], task_fast_15s=fast_flags[index - 1],
+                task_showroom_elements=elements[index - 1],
                 copy_group_id=group_id, pricing=pricing,
             )
             tasks.append(created["batch"])
@@ -2631,6 +2613,8 @@ def build_studio_router() -> APIRouter:
                 ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor), library, workspace,
             )
             engine.pronunciation_mode = saved_mode(job, state)
+            chosen_seconds = req.duration or job.get("duration") or engine.duration
+            engine.duration = max(4, min(engine.max_duration, int(chosen_seconds)))
             profile = get_region_profile(job["region"])
             current_id = job.get("skeleton_id")
             skeletons = normalize_skeleton_items(library["skeletons"])
@@ -2662,12 +2646,10 @@ def build_studio_router() -> APIRouter:
                 if req.title is not None and req.title.strip():
                     item["title"] = req.title.strip()
                 if req.duration is not None:
-                    if not engine.min_duration <= req.duration <= engine.duration:
-                        allowed = f"{engine.min_duration}–{engine.duration} 秒"
-                        raise ValueError(f"分镜时长须在当前批次范围内（{allowed}）")
+                    if not 4 <= req.duration <= engine.max_duration:
+                        raise ValueError(f"分镜时长须在 4–{engine.max_duration} 秒内")
                     item["duration"] = req.duration
-                elif engine.auto_duration and item["copywriting"] != job["copywriting"]:
-                    item["duration"] = _edited_duration(item, engine.min_duration, engine.duration)
+                item["duration"] = _edited_duration(item, 4, engine.max_duration)
                 if item["copywriting"] != job["copywriting"]:
                     _invalidate_translation(item)
                 item["hook"] = first_sentence(item["copywriting"])
@@ -2707,7 +2689,7 @@ def build_studio_router() -> APIRouter:
                                 if reuse_reference else None) or assign_opening_shots(1)[0]
                 sk_regen = dict(picked[0])
                 sk_regen["role_mode"] = role_mode
-                if (job.get("skeleton_snapshot") or {}).get("fast_15s") or state.get("task_fast_15s"):
+                if engine.duration <= 16:
                     sk_regen["fast_15s"] = True
                 draft["skeleton"] = sk_regen
                 draft["role_mode"] = role_mode
@@ -2844,7 +2826,6 @@ def build_studio_router() -> APIRouter:
             state["normalize_loudness"] = bool(req.normalize_loudness)
         min_dur = int(spec["min_duration"])
         max_dur = int(spec["max_duration"])
-        auto_dur = bool(state.get("auto_duration", True))
         cap_dur = max(min_dur, min(max_dur, int(state.get("duration", max_dur))))
         state["duration"] = cap_dur
         range_min = (
@@ -2926,8 +2907,8 @@ def build_studio_router() -> APIRouter:
                         job["duration"] = max(min_dur, min(max_dur, int(patch["duration"])))
                     except (TypeError, ValueError):
                         pass
-                if auto_dur and copy_changed_in_patch and job.get("duration") == before_duration:
-                    job["duration"] = _edited_duration(job, range_min, cap_dur)
+                if copy_changed_in_patch or "duration" in patch:
+                    job["duration"] = _edited_duration(job, min_dur, max_dur)
                 if copy_changed_in_patch and not prompt_manually_changed and str(job.get("video_prompt") or "").strip():
                     # 用户改了口播文案但未手动改提示词就点「生视频」：自动把最新台词与时长同步进提示词
                     synced_prompt, replaced_ok = sync_prompt_voiceover_inplace(
@@ -2940,7 +2921,7 @@ def build_studio_router() -> APIRouter:
                     job["video_prompt"] = synced_prompt
                 elif job.get("duration") and job.get("video_prompt") and not unchanged_replay(state, job):
                     job["video_prompt"] = _fit_prompt_duration(
-                        str(job["video_prompt"]), before_duration, int(job["duration"]), job.get("speech_pace", "standard"),
+                        str(job["video_prompt"]), before_duration, int(job["duration"]),
                     )
                 if copy_changed_in_patch or before_duration != job.get("duration"):
                     _refresh_timeline(job)
@@ -2974,11 +2955,13 @@ def build_studio_router() -> APIRouter:
                     )
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
+                    if not unchanged_replay(state, job):
+                        clamped_jd = _edited_duration(job, min_dur, max_dur)
                     if clamped_jd != int(job["duration"]):
                         job["duration"] = clamped_jd
                         if job.get("video_prompt"):
                             job["video_prompt"] = _fit_prompt_duration(
-                                str(job["video_prompt"]), before_duration, clamped_jd, job.get("speech_pace", "standard"),
+                                str(job["video_prompt"]), before_duration, clamped_jd,
                             )
                         _refresh_timeline(job)
                 if conflicts := studio_outfit.outfit_issues(job):
@@ -3216,7 +3199,7 @@ def build_studio_router() -> APIRouter:
         model = draft["model_id"]
         if source.get("duration") != job["duration"]:
             job["video_prompt"] = _fit_prompt_duration(
-                job["video_prompt"], source.get("duration"), job["duration"], job.get("speech_pace", "standard"),
+                job["video_prompt"], source.get("duration"), job["duration"],
             )
         _refresh_timeline(job)
         if not unchanged_replay(draft, job):
@@ -3294,13 +3277,7 @@ def build_studio_router() -> APIRouter:
         spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
         min_dur = int(spec["min_duration"])
         max_dur = int(spec["max_duration"])
-        auto_dur = bool(state.get("auto_duration", True))
         cap_dur = max(min_dur, min(max_dur, int(state.get("duration", max_dur))))
-        range_min = (
-            max(min_dur, min(cap_dur, int(state["min_duration"])))
-            if state.get("min_duration") is not None
-            else min_dur
-        )
 
         changed_fields: list[str] = []
         if req.pronunciation_mode is not None:
@@ -3312,7 +3289,6 @@ def build_studio_router() -> APIRouter:
                     state["pronunciation_mode"] = req.pronunciation_mode
                 changed_fields.append("注音")
         copy_changed = False
-        duration_explicitly_changed = False
         original_prompt = libtv_reference.clean_prompt(str(job.get("video_prompt") or "").strip())
         draft_prompt = (
             normalize_storyboard(libtv_reference.clean_prompt(req.video_prompt.strip()))
@@ -3380,15 +3356,15 @@ def build_studio_router() -> APIRouter:
             job["video_prompt"] = draft_prompt
             changed_fields.append("提示词")
 
-        if req.duration is not None:
-            clamped_dur = max(min_dur, min(max_dur, int(req.duration)))
+        if req.duration is not None or copy_changed:
+            requested = req.duration if req.duration is not None else (job.get("duration") or cap_dur)
+            clamped_dur = _edited_duration({**job, "duration": requested}, min_dur, max_dur)
             if clamped_dur != job.get("duration"):
-                duration_explicitly_changed = True
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
                 if not sync_prompt and str(job.get("video_prompt") or "").strip():
                     job["video_prompt"] = _fit_prompt_duration(
-                        str(job["video_prompt"]), old_job.get("duration"), clamped_dur, job.get("speech_pace", "standard"),
+                        str(job["video_prompt"]), old_job.get("duration"), clamped_dur,
                     )
                 _refresh_timeline(job)
 
@@ -3398,13 +3374,7 @@ def build_studio_router() -> APIRouter:
         if sync_prompt:
             if not str(job.get("copywriting") or "").strip():
                 raise HTTPException(status_code=422, detail="口播文案不能为空，请填好文案后再同步提示词")
-            if copy_changed and auto_dur and not duration_explicitly_changed:
-                est_dur = _edited_duration(job, range_min, cap_dur)
-                if est_dur != job.get("duration"):
-                    job["duration"] = est_dur
-                    if "时长" not in changed_fields:
-                        changed_fields.append("时长")
-            elif not job.get("duration"):
+            if not job.get("duration"):
                 job["duration"] = cap_dur
 
             if not all(str(job.get(k) or "").strip() for k in ("guest_copy", "pivot_line", "spokesperson_copy")):
@@ -5688,8 +5658,8 @@ def build_studio_router() -> APIRouter:
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, llm_model, "
-                "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
-                "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如30), "
+                "reasoning_effort, model_id, ratio, resolution, "
+                "duration(4-30，每秒5个发声字，时长可延长，最低为字数除以5向上取整), "
                 "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量), "
                 "host_share_tenths(1-9，默认5，主理人:访客视角比例), "
                 "wardrobe_mode('sequential'顺序轮换 或 'random'随机穿搭，控制花花衣柜每条视频切换一套衣服)。\n"

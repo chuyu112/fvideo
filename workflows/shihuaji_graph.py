@@ -373,7 +373,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                 item_dur = max_dur_cap
                             it["duration"] = item_dur
                             it["video_prompt"] = ensure_mandarin_voice(
-                                sync_prompt_duration_spec(str(it.get("video_prompt") or ""), item_dur, it.get("speech_pace", "standard")), profile,
+                                sync_prompt_duration_spec(str(it.get("video_prompt") or ""), item_dur), profile,
                                 pronunciation_mode=ctx.state.get("pronunciation_mode", "terms"),
                                 spoken_copy=str(it.get("copywriting") or ""),
                             )
@@ -1098,7 +1098,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
             final_prompt = libtv_reference.clean_prompt(job["video_prompt"]) if replay else normalize_prompt_audio_mentions(
                 sync_prompt_duration_spec(
                     libtv_reference.clean_prompt(str(job.get("video_prompt") or "")), job_duration,
-                    job.get("speech_pace", "standard"),
                 ),
                 model_id,
             )

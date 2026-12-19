@@ -7,10 +7,10 @@ from showroom_copy.wording import pronunciation_issue
 from workflows import shihuaji_assets as assets
 
 
-@pytest.mark.parametrize("seconds, target", [(15, (56, 60)), (20, (76, 82)), (25, (96, 103)), (30, (116, 125))])
+@pytest.mark.parametrize("seconds, target", [(15, (71, 75)), (20, (96, 100)), (25, (121, 125)), (30, (146, 150))])
 def test_spoken_targets(seconds, target):
     assert spoken_range(seconds) == target
-    assert spoken_limit(seconds) == target[1] + 2
+    assert spoken_limit(seconds) == target[1]
 
 
 def test_auto_duration_and_fixed_limit_include_closing(tmp_path):
@@ -19,18 +19,18 @@ def test_auto_duration_and_fixed_limit_include_closing(tmp_path):
     def line(n):
         return "字" * (n - 12) + " ！" + slogan
 
-    assert assets.estimate_copywriting_duration_sec(line(100)) == 25
-    assert assets.estimate_copywriting_duration_sec(line(122)) == 30
-    assert _edited_duration({"copywriting": line(74), "skeleton_snapshot": {"fast_15s": True}}, 15, 30) == 19
+    assert assets.estimate_copywriting_duration_sec(line(100)) == 20
+    assert assets.estimate_copywriting_duration_sec(line(122)) == 25
+    assert _edited_duration({"copywriting": line(74), "skeleton_snapshot": {"fast_15s": True}}, 15, 30) == 15
     assert _edited_duration({"copywriting": line(74)}, 15, 15) == 15
-    assert not assets.speech_capacity_issue({"copywriting": line(105)}, 25)
-    assert "最多 105" in assets.speech_capacity_issue({"copywriting": line(106)}, 25)
-    issues = assets.validate_sop_item({"copywriting": line(106)}, 1, profile, 25, auto_duration=True, max_duration=30)
-    assert any("最多 105" in e for e in issues)
+    assert not assets.speech_capacity_issue({"copywriting": line(125)}, 25)
+    assert "最多 125" in assets.speech_capacity_issue({"copywriting": line(126)}, 25)
+    issues = assets.validate_sop_item({"copywriting": line(126)}, 1, profile, 25, auto_duration=True, max_duration=30)
+    assert any("最多 125" in e for e in issues)
     library = assets.load_skeleton_library(tmp_path)
     prompt = assets.build_stage1_copywriter_prompt(
         profile=profile, skeleton=library["skeletons"][0], library_meta=library, duration=25, auto_duration=False)
-    assert "96–103 字" in prompt and "最多 105 字" in prompt
+    assert "125 个发声字" in prompt and "每秒 5 字" in prompt
 
 
 def test_adviser_cannot_take_over_a_tray_handoff_or_product_closeup():
@@ -70,7 +70,7 @@ def test_overcrowded_certificate_gets_more_time_without_touching_words():
     assert not assets.validate_shot_dialogue(paced, "手镯和吊坠放在一起看，" + line)
     shots = list(assets._SHOT_HEADING_RE.finditer(paced))
     assert float(shots[1]["end"]) - float(shots[1]["start"]) >= 3.5
-    assert float(shots[-1]["start"]) == 8
+    assert float(shots[-1]["end"]) == 9 and len(shots) == 2
     assert assets.pace_spoken_shots(paced, 9) == paced
 
 
@@ -84,10 +84,10 @@ def test_japan_blessing_keeps_full_dialogue_and_reading_separate():
     assert "shuāng" not in assets.ensure_mandarin_voice(guided.replace(line, "这只葫芦。"), jp)
 
 
-def test_more_26_seconds_limits_speech_to_130_including_slogan():
+def test_26_seconds_limits_speech_to_130_including_slogan():
     for n in (125, 130, 131):
         words = "字" * (n - 12) + "拾花集珠宝，拾花集里，拾美好。"
-        item = {"copywriting": words, "speech_pace": "more"}
+        item = {"copywriting": words}
         prompt = f"""【逐镜分镜】
 镜头 1（0.0–25.0 秒）：展厅。
 花花画外音：「{words}」
@@ -95,13 +95,13 @@ def test_more_26_seconds_limits_speech_to_130_including_slogan():
 无台词"""
         if n <= 130:
             assert not assets.speech_capacity_issue(item, 26)
-            retimed = assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+            retimed = assets.pace_spoken_shots(prompt, 26)
             assert "0.0–26.0" in retimed
             assert "定格" not in retimed and words in retimed
         else:
             assert "最多 130" in assets.speech_capacity_issue(item, 26)
             with pytest.raises(ValueError):
-                assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+                assets.pace_spoken_shots(prompt, 26)
 
 
 def test_friend_walk_keeps_the_only_voice_and_the_timing():

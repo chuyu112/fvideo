@@ -22,7 +22,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE, copy_language_rule, speech_language_issue
-from showroom_copy.pacing import TARGET_RATE, speech_budget, speech_ceiling, speech_range_label, speech_rate, speech_seconds, spoken_limit, spoken_range
+from showroom_copy.pacing import TARGET_RATE, minimum_seconds, spoken_limit, spoken_range
 from showroom_copy.wording import (
     BANGLE_FORM,
     BANGLE_TRAY,
@@ -1234,7 +1234,7 @@ SINGLE_REGION_SCHEMA: dict[str, Any] = {
                     "variant": {"type": "integer"},
                     "duration": {
                         "type": "integer",
-                        "description": "本条视频按口播文案自然语速+尾帧1秒定格规划的实际整数秒数（如 20、22、25，不得超过上限）。",
+                        "description": "按每秒 5 个发声字向上取整的实际秒数（如 20、22、25，不得超过上限）。",
                     },
                     "title": {"type": "string"},
                     "hook": {"type": "string"},
@@ -1260,30 +1260,21 @@ def estimate_copywriting_duration_sec(
     *,
     min_duration: int = 4,
     max_duration: int = 30,
-    speech_pace: str = "standard",
 ) -> int:
-    """Estimate natural speech plus the selected closing hold."""
-    min_duration = min(min_duration, max_duration)
-    chars = _count_spoken_chars(copywriting)
-    if chars <= 0:
-        return max(min_duration, min(max_duration, 21))
-    hold = max_duration - speech_seconds(max_duration, speech_pace)
-    est = chars / speech_rate(speech_pace, max_duration) + hold
-    return max(min_duration, min(max_duration, round(est)))
+    """Round partial spoken seconds up, respecting the selected duration floor."""
+    required = minimum_seconds(_count_spoken_chars(copywriting))
+    return min(max_duration, max(min_duration, required))
 
 
 _DURATION_HEADER_RE = re.compile(r"^【本条视频总时长：[^\n]*?】\s*")
 
 
-def _duration_header(duration: int, pace: str) -> str:
-    speak_end = max(2, speech_seconds(duration, pace))
-    if speak_end == duration:
-        return f"【本条视频总时长：{duration}秒｜花花连续口播至{duration:.1f}秒，平均每秒5个发声字，最后一句随画面自然结束】"
-    return f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end:.1f}秒前自然说完，最后1.0秒闭唇微笑定格】"
+def _duration_header(duration: int) -> str:
+    return f"【本条视频总时长：{duration}秒｜花花连续口播至{duration:.1f}秒，按全文均匀分配时间，最后一句随画面自然结束】"
 
 
-def sync_prompt_duration_spec(video_prompt: str, duration: int, speech_pace: str = "standard") -> str:
-    header = _duration_header(duration, speech_pace)
+def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
+    header = _duration_header(duration)
     stripped = (video_prompt or "").strip()
     if not stripped:
         return header
@@ -1293,8 +1284,6 @@ def sync_prompt_duration_spec(video_prompt: str, duration: int, speech_pace: str
 
 
 def _target_char_range(duration: int) -> tuple[int, int]:
-    if duration <= 8:
-        return max(12, round((duration - 1) * 3.8)), max(12, (duration - 1) * 6)
     return spoken_range(duration)
 
 
@@ -1302,10 +1291,7 @@ def speech_capacity_issue(item: dict[str, Any], duration: int) -> str | None:
     if duration <= 0:
         return None
     chars = _count_spoken_chars(str(item.get("copywriting") or ""))
-    theme = (item.get("skeleton_snapshot") or {}).get("themeId")
-    limit = (duration - 1) * 6 + 2 if theme in {"tvc", "drama"} else spoken_limit(
-        duration, item.get("speech_pace", "standard"),
-    )
+    limit = spoken_limit(duration)
     if chars > limit:
         return f"{duration} 秒口播最多 {limit} 个发声字，当前 {chars} 字（含品牌收尾），请精简后重写"
     return None
@@ -1598,7 +1584,6 @@ def validate_sop_item(
         issues.append(f"版本#{idx} 港式粵語出現錯別字「交界」，託付/交給請寫「交畀」。")
 
     eff_duration = min(duration, max_duration) if auto_duration else duration
-    lo_chars, hi_chars = _target_char_range(eff_duration)
 
     if issue := opening_issue(copy):
         issues.append(issue)
@@ -1612,17 +1597,6 @@ def validate_sop_item(
     chars = _count_spoken_chars(copy)
     if issue := speech_capacity_issue(item, eff_duration):
         issues.append(f"版本#{idx} {issue}")
-    elif auto_duration:
-        effective_min_dur = min(max_duration, max(min_duration, 16 if (min_duration <= 4 and max_duration >= 18) else min_duration))
-        min_natural_chars, _ = _target_char_range(effective_min_dur)
-        if chars < min_natural_chars:
-            issues.append(
-                f"版本#{idx} 口播纯发声字数仅 {chars} 字，低于动态区间 {effective_min_dur}–{max_duration} 秒最低要求（建议至少 {min_natural_chars} 字）"
-            )
-    elif chars < lo_chars:
-        issues.append(
-            f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧1秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
-        )
 
     if eff_duration >= 14:
         sentence_breaks = len(re.findall(r"[。！？?!]", copy))
@@ -1722,24 +1696,24 @@ def validate_sop_item(
 
 
 def build_shot_timeline_guide(duration: int) -> str:
-    speak_end = max(2.0, round(duration - 1.0, 1))
+    speak_end = float(duration)
     if duration <= 7:
         t1 = round(min(2.5, duration * 0.45), 1)
         return (
-            f"总时长 {duration} 秒（超短抓停版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
+            f"总时长 {duration} 秒（超短抓停版，花花连续口播至 {speak_end} 秒）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态开场 + 前3秒带地区标识强钩子；\n"
-            f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅俯拍满盘飘花手镯，沿盘面缓慢平移 + 花花拎无字莲花袋指向下方留言区闭唇定格。"
+            f"- 镜头2（{t1}–{duration}秒）：快切拱顶大展厅俯拍满盘飘花手镯，沿盘面缓慢平移 + 花花拎无字莲花袋指向下方留言区自然收尾。"
         )
     if duration <= 13:
         t1 = 2.8
         t2 = round(duration * 0.48, 1)
         t3 = round(duration * 0.74, 1)
         return (
-            f"总时长 {duration} 秒（紧凑高完播 4 镜版，全部口播在 {speak_end} 秒前说完，结尾留 1 秒闭唇微笑定格）：\n"
+            f"总时长 {duration} 秒（紧凑高完播 4 镜版，花花连续口播至 {speak_end} 秒）：\n"
             f"- 镜头1（0–{t1}秒）：目标地区地标强动态抓停 + 前3秒带地区标识钩子；\n"
             f"- 镜头2（{t1}–{t2}秒）：切入拱顶大展厅快推与人群融合赏翡翠；\n"
             f"- 镜头3（{t2}–{t3}秒）：1.5秒/镜 展柜远景切近景（近景俯拍整盘冰透飘花手镯，每只镯圈完整[最小50mm圈口，涵盖50–53mm小圈口/54–58mm常规款/59–62mm大圈口] + 有大有小按20–38mm真实梯次排布的光滑无凹槽高冰平安扣/各具适配真实尺寸的无隔断纯黑丝绒扁平观音笑佛与多色天然蛋面，全部物理静止绝不自转）；\n"
-            f"- 镜头4（{t3}–{duration}秒）：尾镜融合（{CATALOG_SPREAD} → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 结尾闭唇微笑定格）。"
+            f"- 镜头4（{t3}–{duration}秒）：尾镜融合（{CATALOG_SPREAD} → 纯净背景拎无字金色莲花手提袋指向下方留言区 + 品牌收尾）。"
         )
     t1 = round(min(3.0, max(2.5, duration * 0.13)), 1)
     t2 = round(min(6.5, t1 + max(2.8, duration * 0.15)), 1)
@@ -1751,13 +1725,13 @@ def build_shot_timeline_guide(duration: int) -> str:
     if t4 <= t3 + 1.5:
         t3 = round(t2 + (t4 - t2) * 0.58, 1)
     return (
-        f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，全部台词必须在 {speak_end} 秒前自然说完，最后 1 秒无台词闭唇微笑定格）：\n"
+        f"总时长 {duration} 秒（拾花集 2.1 完整 6 镜黄金漏斗，花花连续口播至 {speak_end} 秒）：\n"
         f"- 镜头1（0–{t1}秒｜前3秒当地视觉地标 + 强动态抓停开场，绝不站桩、绝不门前假排队）：{OPENING_LINE_RULE}\n"
         f"- 镜头2（{t1}–{t2}秒｜源头大展厅广角快推 + 7类真实顾客生态 + 花花同画质同光影融在人群中赏翡翠）；\n"
         f"- 镜头3（{t2}–{t3}秒｜中段 1.2–1.8秒/镜 展柜全景切到货盘近景，每件货各具真实适配尺寸、所有翡翠完全静止绝不自转）：① 近景俯拍整盘冰透白底飘花手镯，每只镯圈完整，彼此轮廓分明（**主打灵动飘蓝花与飘绿花/阳绿花**，搭配白冰、晴水、淡春彩、紫罗兰、粉紫、黄翡，绝无黑沉手镯，**必须有真实圈口大小区分，最小 50mm 圈口**：涵盖 50–53mm 秀气小圈口、54–58mm 常规女款圈口、59–62mm 大圈口，条形粗细与每只飘蓝花/飘绿花走向各不相同）；② 浅米绒展盘光滑无凹槽高冰平安扣（**可含灵动飘蓝花与飘绿花**，搭配白冰、晴水、满绿、黄翡、紫罗兰、粉紫，**必须按 20–38mm 真实规格有大有小梯次陈列**：20–24mm 秀气款、25–30mm 经典女款、32–38mm 大气厚庄款，尺寸对比自然清晰，绝不全盘一般大）；③ 平整无隔断纯黑丝绒盘扁平浅浮雕高冰净瓶观音、大肚笑佛公等雕刻件（白冰/晴水/满绿/黄翡/紫罗兰，**亦可少量点缀黑亮起胶的高档墨翠雕刻件**，精致挂件 25–35mm 与经典大气件 38–52mm 错落排布）与五六十枚高鼓纯色天然翡翠蛋面钻戒（**蛋面必须高度纯净无瑕、匀净纯色绝不飘花**，按 7–10mm 精致款与 11–16mm 饱满大蛋面错落陈列，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色，绝不出现黑沉或过艳失真杂色）；\n"
         f"- 镜头4（{t3}–{t4}秒｜核心信任与高光交互快切，配角可正面同框，花花画外音，画面中无人开口）：① 花花右腕保留手表，左腕已戴好一只完整纯玉手镯，手腕自然轻转，或与顾客同排举手机俯拍满盘翡翠；② 过肩侧后视角单手强光小手电动态打灯查验或花花双手缓缓打开无字深绿丝绒礼盒盖；\n"
         f"- 镜头5（{t4}–{t5}秒｜尾镜A · {CATALOG_SPREAD}）；\n"
-        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，最后 1 秒闭唇微笑点头定格）。"
+        f"- 镜头6（{t5}–{duration}秒｜尾镜B · 纯净柔和虚化展厅背景，完全无人或仅极远景模糊人影，花花一手轻提米金色无字金色莲花手提袋，另一手清晰做出手指轻点指向屏幕下方留言区动作，{speak_end}秒前说完正式 Slogan——注意「拾花集里，拾美好」逗号仅为约 0.1–0.2 秒极短轻气口小停顿、连贯自然带过绝不停顿过久，尾句随画面自然结束）。"
     )
 
 
@@ -1845,7 +1819,7 @@ def build_shihuaji_director_prompt(
         duration_rule_text = (
             f"画幅 {ratio}；**采用「随文案自动定秒」动态区间模式（{natural_lo}～{duration} 秒，严禁超过上限 {duration} 秒，也不必每条硬拉满 {duration} 秒！）**："
             f"请按每条钩子与内容节奏在 **{natural_lo}～{duration} 秒** 之间自然定秒，"
-            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（含品牌收尾，按约 {TARGET_RATE} 字/秒 + 尾帧 1 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
+            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（含品牌收尾，按每秒 {TARGET_RATE} 字向上取整计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = (
             f"（⚠️ 动态时长区间 {natural_lo}–{duration}s：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数并写清具体秒数！）\n"
@@ -1854,7 +1828,7 @@ def build_shihuaji_director_prompt(
     else:
         duration_rule_text = (
             f"成片固定 {duration} 秒（`duration` 字段填 {duration}），画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**"
-            f"（含品牌收尾，最多 {spoken_limit(duration)} 字，留最后 1 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
+            f"（含品牌收尾，最多 {spoken_limit(duration)} 字，全程口播）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = timeline_guide
 
@@ -1908,7 +1882,7 @@ def build_shihuaji_director_prompt(
 5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。面积用完整单位，唯一事实是展厅近千平米。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」）。品牌收尾必须带「{slogan_target}」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「{slogan_pause}」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**手镯直接拍已戴好的一只纯玉闭环，手表与手镯不戴在同一腕，后弧被腕部自然遮住**、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜花花连续口播至XX.0秒】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「{slogan_pause}」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**手镯直接拍已戴好的一只纯玉闭环，手表与手镯不戴在同一腕，后弧被腕部自然遮住**、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
 {voiceover_line_guide}
 {SPEECH_SCRIPT}
@@ -2009,7 +1983,7 @@ def build_fallback_sop_items(
             if auto_duration
             else duration
         )
-        speak_end = max(2.0, round(item_dur - 1.0, 1))
+        speak_end = float(item_dur)
         total = _count_spoken_chars(copy)
         t1, t2, t3 = (
             round(speak_end * _count_spoken_chars(part) / total, 1)
@@ -2021,7 +1995,7 @@ def build_fallback_sop_items(
             "全片由花花独播，台词只念每镜引号内的原话，逗号停顿约 0.1–0.2 秒。全程无背景音乐（no music）。\n\n"
         )
         prompt = (
-            f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1秒闭唇微笑定格】\n"
+            f"{_duration_header(item_dur)}\n"
             f"@图片1 严格锁定女性主角花花的高清锐利五官、发型、穿着、干净无麦克风领口、颈间同款满绿翡翠吊坠与自然淡雅妆容（完全遵循 @图片1 原貌，不做服装或饰品改动）；"
             f"@图片2 严格锁定{showroom_scene}的空间格局与浅米白香槟金展柜；"
             f"{voice_ctrl}"
@@ -2035,8 +2009,7 @@ def build_fallback_sop_items(
             f"镜头3（{t2}-{t3}秒）：展柜远景切近景。近景俯拍整盘冰透白底飘花手镯，每只镯圈完整，彼此轮廓分明（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；切到花花左腕已戴好一只纯玉飘花手镯，右腕保留手表。花花轻转左腕，镯身前弧清晰连续。\n"
             f"花花画外音：「{s3}」\n\n"
             f"镜头4（{t3}-{speak_end}秒）：{CATALOG_SPREAD}切回 @图片2 纯净虚化展厅背景。\n"
-            f"花花画外音：「{s4}」\n\n"
-            f"镜头5（{speak_end}-{item_dur}秒）：花花闭唇浅笑定格。\n无台词"
+            f"花花画外音：「{s4}」"
         )
         out.append(
             {
@@ -3195,7 +3168,6 @@ def build_stage1_copywriter_prompt(
     library_meta: dict[str, Any],
     recent_history: list[dict[str, Any]] | None = None,
     batch_used_briefs: list[dict[str, Any]] | None = None,
-    speech_pace: str = "standard",
     duration: int,
     auto_duration: bool = True,
     min_duration: int = 4,
@@ -3213,84 +3185,16 @@ def build_stage1_copywriter_prompt(
 
     region_agent = get_region_agent(profile.id)
     role_mode = "host" if (skeleton.get("role_mode") or skeleton.get("roleMode")) == "host" else "visitor"
-    theme_id = str(skeleton.get("themeId") or "showroom").strip()
-    is_fast_15s = duration <= 16 or (auto_duration and min_duration <= 16 and bool(skeleton.get("fast_15s")))
-    is_fast_15s = is_fast_15s and speech_pace == "standard"
-    if is_fast_15s:
-        fast_hi = min(duration, 16)
-        fast_lo = resolve_effective_min_duration(
-            min_duration=min_duration, max_duration=fast_hi, auto_duration=auto_duration, is_fast_15s=True,
-        )
-        target_hi = min(fast_hi, max(fast_lo, 15))
-        length = f"固定 {target_hi} 秒" if not auto_duration else f"总时长目标 {fast_lo}–{fast_hi} 秒"
-        # Allow 20 spoken characters for the complete opening even at four seconds.
-        lo_chars, hi_chars = spoken_range(target_hi)
-        if target_hi <= 6:
-            lo_chars, hi_chars = 20, max(20, int((target_hi - 1) * 5.4))
-        if 7 <= target_hi <= 8:
-            lo_chars, hi_chars = 34, (target_hi - 1) * 6
-        structure = (
-            "全篇只写一句完整短句，其中自然提一次拾花集，按短语拆成三段。"
-            if target_hi < 7 else
-            "从模板提取一个选购理由，首句给反差或好处，中段拿实物或展厅优势回答，收尾接住这个选择。"
-        )
-        word_target = f"{lo_chars}–{hi_chars}" if lo_chars < hi_chars else str(hi_chars)
-        duration_rule = f"【{target_hi} 秒短版】{length}，含品牌共约 {word_target} 字。{structure}"
-    elif auto_duration:
-        hard_floor = resolve_effective_min_duration(
-            min_duration=min_duration, max_duration=duration, auto_duration=True, is_fast_15s=False,
-        )
-        target_hi = min(duration, max(hard_floor, 28)) if theme_id in {"tvc", "drama"} else duration
-        target_lo = min(target_hi, max(hard_floor, 20))
-        if theme_id == "tvc":
-            duration_rule = (
-                f"电影级 TVC 留白节奏，总时长落在 {target_lo}–{target_hi} 秒"
-                f"（旁白精炼至约 45–85 字，给足自然光影与微距画面呼吸感，严禁塞满叫卖口播）"
-            )
-        elif theme_id == "drama":
-            duration_rule = (
-                f"故事短剧自然对白节奏，总时长落在 {target_lo}–{target_hi} 秒"
-                f"（按四幕戏剧节拍与情绪停顿自然演绎，约 80–{min(130, (target_hi - 1) * 6)} 字）"
-            )
-        else:
-            duration_rule = (
-                f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
-                f"（最高 {duration} 秒，约 {spoken_range(target_lo)[0]}–{spoken_range(target_hi)[1]} 字）"
-            )
-    else:
-        target_hi = duration
-        if theme_id == "tvc":
-            duration_rule = f"固定 {duration} 秒 TVC 留白节奏（精简旁白约 45–85 字，留足光影呼吸）"
-        elif theme_id == "drama":
-            duration_rule = f"固定 {duration} 秒（约 {round((duration - 1) * 3.8)}–{(duration - 1) * 6} 字）"
-        else:
-            lo_chars, hi_chars = _target_char_range(duration)
-            duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
-
-    if theme_id not in {"tvc", "drama"} and target_hi > 8:
-        if speech_pace == "more":
-            target = round(speech_seconds(target_hi, speech_pace) * speech_rate("more", target_hi))
-            duration_rule = (
-                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。"
-                "在原故事里多写试戴时的具体感受或与朋友的互动，像边挑边聊，不堆形容词，不虚构价格或承诺。"
-            )
-        elif speech_pace == "shorter":
-            duration_rule = (
-                f"按 {target_hi} 秒标准稿写约 {round((target_hi - 1) * TARGET_RATE)} 个发声字，含品牌收尾。"
-                "按普通稿组织完整故事，后续只压缩镜头时间，保留定稿。"
-            )
-        writing_pace = "more" if speech_pace == "more" else "standard"
-        if speech_seconds(target_hi, writing_pace) == target_hi:
-            timing = f"全程连续口播，写满 {spoken_limit(target_hi, writing_pace)} 个发声字"
-        else:
-            timing = "按实际片长预留最后 1 秒"
-            if writing_pace == "more":
-                duration_rule += "表达完整就收，不为凑上限堆词。"
-        duration_rule += (
-            f" 按每秒 {speech_range_label(writing_pace, target_hi)} 个发声字安排，{timing}。"
-            f"{target_hi} 秒最多 {spoken_limit(target_hi, writing_pace)} 字，含品牌收尾，标点空格不计。"
-            "每句只讲一个意思，给地名、品名和品牌留出清楚发音的时间，句间自然换气，超长删减卖点，禁止抢读。"
-        )
+    target = spoken_limit(duration)
+    duration_rule = (
+        f"固定 {duration} 秒，口播目标 {target} 个发声字，每秒 {TARGET_RATE} 字。"
+        "从首帧讲到末帧，按整篇计算，含品牌收尾，标点、空格和换行不计。"
+        "按目标字数安排信息量，写完核对字数。每句只讲一个意思，句间自然换气。"
+    )
+    if duration < 7:
+        duration_rule += "全篇只写一句完整短句，自然提一次拾花集，按短语拆成三段。"
+    elif duration <= 16:
+        duration_rule += "从模板提取一个选购理由，首句给反差或好处，中段用实物回答，收尾接住这个选择。"
 
     opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
@@ -3340,8 +3244,7 @@ def build_stage1_copywriter_prompt(
         agent_title=f"{profile.name}万事通 Agent" if profile.id.startswith("custom_") else region_agent.title,
         opening_markers=opening_markers,
         duration_rule=duration_rule,
-        target_seconds=target_hi,
-        speech_pace=speech_pace,
+        target_seconds=duration,
         suggested_cta=suggested_cta,
         slogan=slogan,
         recent_history=recent_history,
@@ -3648,9 +3551,9 @@ def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
     if not all(counts):
         raise ValueError("三段口播均须有发声字")
     duration = float(item["duration"])
-    speak_end = float(speech_seconds(int(duration), item.get("speech_pace", "standard")))
+    speak_end = duration
     if speak_end < 2.0:
-        raise ValueError("成片至少三秒，须预留一秒定格时间")
+        raise ValueError("成片时长过短")
     total = sum(counts)
     act1_end = round(speak_end * counts[0] / total, 1)
     act1_end = max(0.5, min(round(speak_end - 1.0, 1), act1_end))
@@ -3876,10 +3779,10 @@ _HOST_DIRECTION = "焦点落在花花正脸，花花看向镜头同步开口讲�
 _PRODUCT_DIRECTION = "花花本人在画外继续讲解，顾问闭唇，只展示实物。"
 
 
-def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standard") -> str:
-    """Allocate dialogue time by character count and keep the configured closing hold."""
+def pace_spoken_shots(prompt: str, duration: int) -> str:
+    """Use the full clip for dialogue and allocate time in proportion to spoken characters."""
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
-    if duration <= 8 or not heading:
+    if not heading:
         return prompt
     shots = list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))
     if len(shots) < 2 or any(s["start"] is None for s in shots):
@@ -3889,30 +3792,20 @@ def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standar
         stop = shots[i + 1].start() if i + 1 < len(shots) else len(prompt)
         voice = _SHOT_SPEECH_RE.search(prompt, shot.end(), stop)
         counts.append(_count_spoken_chars(voice["text"]) if voice else 0)
-    full_narration = speech_seconds(duration, speech_pace) == duration
-    if not sum(counts) or (counts[-1] and not full_narration):
+    if not sum(counts):
         return prompt
-    if full_narration and not counts[-1] and re.search(r"定格|闭唇微笑|閉唇微笑", prompt[shots[-1].start():]):
-        # Earlier storyboard writers sometimes append a dedicated silent hold.
+    # Older writers may still append a dedicated silent hold.
+    if not counts[-1] and re.search(r"定格|闭唇微笑|閉唇微笑", prompt[shots[-1].start():]):
         prompt = prompt[:shots.pop().start()].rstrip()
         counts.pop()
-    if full_narration and not all(counts):
-        raise ValueError("26 秒连续口播的每个镜头都要有台词，商品镜头请接花花画外音")
-    # Allocate milliseconds, keeping silent product cutaways where possible.
-    lengths = [round((float(s["end"]) - float(s["start"])) * 1000) for s in shots]
-    rate = speech_ceiling(speech_pace, duration)
-    if (speech_pace == "standard" and lengths[-1] == 1000
-            and all(n * 1000 <= length * rate for n, length in zip(counts, lengths))):
-        return prompt
     total_chars = sum(counts)
-    available = speech_seconds(duration, speech_pace) * 1000
-    silent = sum(length for n, length in zip(counts[:-1], lengths[:-1]) if not n)
-    speech = available - silent
-    if speech <= 0 or total_chars > speech_budget(speech / 1000, speech_pace, duration):
-        if full_narration:
-            raise ValueError("26 秒口播最多 130 个发声字，含品牌收尾")
-        raise ValueError("无台词镜头占时过长，请缩短空镜或让花花用画外音接续，保留片尾一秒定格")
-    # Round cumulative boundaries, not individual lines, to avoid drifting past the hold.
+    if total_chars > spoken_limit(duration):
+        raise ValueError(f"{total_chars} 字至少需要 {minimum_seconds(total_chars)} 秒，请延长时长或精简文案")
+    lengths = [round((float(s["end"]) - float(s["start"])) * 1000) for s in shots]
+    silent = sum(length for length, count in zip(lengths, counts) if not count)
+    speech = duration * 1000 - silent
+    if total_chars * 1000 > speech * TARGET_RATE:
+        raise ValueError("空镜占用口播时间，请让花花在商品镜头继续画外音")
     cuts = [0]
     spoken = pause = 0
     for n, length in zip(counts[:-1], lengths[:-1]):
@@ -3925,10 +3818,6 @@ def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standar
         shot = shots[i]
         times = f"{cuts[i] / 1000}–{cuts[i + 1] / 1000}"
         prompt = prompt[:shot.start("start")] + times + prompt[shot.end("end"):]
-    if speech_pace in {"more", "shorter"} and "【口播节奏】" not in prompt:
-        direction = "像跟朋友边逛边聊，语速轻快，收短句间空白，连贯地分享试戴感受" if speech_pace == "more" else "接着朋友的话往下聊，句间紧凑"
-        cue = f"【口播节奏】花花{direction}，整句有快有慢，品名说清楚，别在每个词后等画面。\n"
-        prompt = prompt[:heading.start()] + cue + prompt[heading.start():]
     return prompt
 
 
@@ -4059,7 +3948,7 @@ def build_stage2_storyboard_prompt(
     )
     # With 2–3 showcase refs attached, total images >= 4, so audio is universally @音频1
     audio_tag = "@音频1" if refs_200 or not is_three_ref or model_id in _WAN_AUDIO_ONE_MODELS else "@音频3"
-    duration_header = _duration_header(duration, item.get("speech_pace", "standard"))
+    duration_header = _duration_header(duration)
     return build_clean_stage2_prompt(
         profile=profile,
         item=item,
@@ -4290,7 +4179,7 @@ def _spoken_turns(copy: str) -> list[tuple[str, str]]:
 
 
 def validate_shot_dialogue(
-    prompt: str, copy: str, *, keep_opening: bool = False, require_hold: bool = False,
+    prompt: str, copy: str, *, keep_opening: bool = False,
 ) -> list[str]:
     """Check only the written shot dialogue, not a rendered video's audio."""
     prompt = storyboard_format.normalize_storyboard(prompt)
@@ -4316,8 +4205,6 @@ def validate_shot_dialogue(
         silent = list(_SHOT_NO_SPEECH_RE.finditer(body))
         if len(voices) + len(silent) != 1:
             return [f"镜头 {index + 1} 须有一行对应的对白、画外音或无台词"]
-        if require_hold and index == len(blocks) - 1 and voices:
-            return ["结尾定格镜头请写无台词"]
         if voices:
             spoken.append((voices[0]["speaker"], voices[0]["text"]))
 
@@ -4490,7 +4377,7 @@ def validate_stage2_storyboard(
     expected = list(dict.fromkeys([0.0, *points.values(), float(item["duration"])]))
     if not _timeline_covers_checkpoints(_storyboard_time_windows(video_prompt), expected):
         checkpoints = " → ".join(f"{point:.1f}" for point in expected)
-        issues.append(f"镜头时间须连续、无明显重叠，并依次经过第一段、第二段、第三段和定格切点（{checkpoints} 秒）")
+        issues.append(f"镜头时间须连续、无明显重叠，并依次经过开场、转场和收尾切点（{checkpoints} 秒）")
     hits = [term for term in PROMPT_FORBIDDEN_TERMS if term in video_prompt]
     hits.extend(term for term in PROMPT_FORBIDDEN_UNNEGATED_TERMS if _has_unnegated_term(video_prompt, term))
     if hits:

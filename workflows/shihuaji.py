@@ -18,7 +18,7 @@ from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from kernel.store import StateStore
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
-from showroom_copy.pacing import speech_rate, speech_seconds
+from showroom_copy.pacing import minimum_seconds
 from showroom_copy.wording import (
     draft_wording_issue,
     first_sentence,
@@ -28,7 +28,6 @@ from showroom_copy.wording import (
 )
 from workflows import studio_outfit
 from workflows.clean_script_engine import (
-    assign_fast_15s_flags,
     assign_opening_shots,
     assign_role_modes,
     assign_showroom_beats,
@@ -61,7 +60,6 @@ from workflows.shihuaji_assets import (
     complete_stage2_storyboard_voice,
     copy_issues,
     ensure_mandarin_voice,
-    estimate_copywriting_duration_sec,
     get_ad_format_spec,
     get_region_profile,
     get_skeleton_ad_format,
@@ -71,7 +69,6 @@ from workflows.shihuaji_assets import (
     normalize_skeleton_mode,
     pace_spoken_shots,
     reserve_skeletons_for_batch,
-    resolve_effective_min_duration,
     resolve_llm_route,
     sanitize_stage1_copy,
     showroom_fact_issue,
@@ -85,7 +82,6 @@ from workflows.shihuaji_assets import (
 from workflows.storyboard_format import normalize_storyboard, render_storyboard
 
 SKELETON_JOB_FIELDS = (
-    "speech_pace",
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
     "act2_proof_id", "act2_proof_name", "act2_proof_family",
     "pivot_device", "focus_category", "role_mode",
@@ -340,11 +336,10 @@ class NarrativeEngine:
         floor, ceiling = int(model["min_duration"]), int(model["max_duration"])
         self.duration = max(floor, min(ceiling, int(state.get("duration", 28))))
         if self.duration < 4:
-            raise ValueError("两阶段分镜至少需要四秒，包含末尾一秒静止定格")
+            raise ValueError("两阶段分镜至少需要四秒")
         self.min_duration = max(4, floor, min(self.duration, int(state.get("min_duration") or floor)))
-        self.speech_pace = state.get("speech_pace", "standard")
+        self.max_duration = ceiling
         self.pronunciation_mode = state.get("pronunciation_mode", "terms")
-        self.auto_duration = bool(state.get("auto_duration", True))
         self.model_name = str(model["name"])
         self.ratio = normalize_ratio(self.model_id, str(state.get("ratio") or "9:16"))
         self.is_three_ref = not any(ref["slot"] == "storefront" for ref in state.get("locked_refs") or [])
@@ -476,12 +471,7 @@ class NarrativeEngine:
             )
             t0 = time.monotonic()
             draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
-            fast = self.duration <= 16 or (bool(skeleton.get("fast_15s")) and self.min_duration <= 16)
-            # A short slot is a writing target, not a reason to rush a longer take.
             cap = self.duration
-            pace = self.speech_pace
-            if profile.id == "hk" or cap <= 8 or skeleton.get("themeId") in {"tvc", "drama"}:
-                pace = "standard"
             if cap > 8 and draft.get("opening_shot") and topic is None:
                 draft["opening_shot"] = template_opening(skeleton, draft["opening_shot"])
             role = draft.get("role_mode") or skeleton.get("role_mode") or skeleton.get("roleMode") or "visitor"
@@ -502,17 +492,13 @@ class NarrativeEngine:
 
             def clean_and_check(candidate: dict[str, Any]) -> list[str]:
                 merged = sanitize_stage1_copy({**candidate, **(topic or {})}, profile, add_slogan=self.duration >= 7)
-                merged["speech_pace"] = pace
+                merged["duration"] = max(cap, minimum_seconds(_count_spoken_chars(merged["copywriting"])))
                 candidate.update(merged)
                 if not all(str(merged.get(f) or "").strip() for f in ("guest_copy", "pivot_line", "spokesperson_copy")):
                     return ["三段口播（guest_copy / pivot_line / spokesperson_copy）均须有内容"]
                 # The template is assigned by Studio, not supplied by the writer's JSON.
                 review = {**merged, "skeleton_id": skeleton["id"], "skeleton_snapshot": skeleton}
-                issues = copy_issues(review, profile, role_mode=role, max_duration=cap)
-                if pace == "more":
-                    minimum = round(speech_seconds(cap, pace) * speech_rate(pace, cap))
-                    if _count_spoken_chars(merged["copywriting"]) < minimum:
-                        issues.append(f"加字模式需要至少 {minimum} 个发声字，补一句具体的试戴感受")
+                issues = copy_issues(review, profile, role_mode=role, max_duration=self.max_duration)
                 if issue := pronunciation_issue(merged["copywriting"]):
                     issues.append(issue)
                 issues.extend(studio_outfit.outfit_issues({**merged, **{k: draft.get(k) for k in studio_outfit.FIELDS}}))
@@ -527,8 +513,7 @@ class NarrativeEngine:
                 STAGE1_COPY_SCHEMA if topic is None else NARRATIVE_COPY_SCHEMA,
                 lambda feedback: build_stage1_copywriter_prompt(
                     profile=profile, skeleton=skeleton, library_meta=self.library, recent_history=recent,
-                    batch_used_briefs=batch_used_briefs, duration=self.duration, speech_pace=pace,
-                    auto_duration=self.auto_duration, min_duration=self.min_duration,
+                    batch_used_briefs=batch_used_briefs, duration=cap,
                     brand_brief=self.brand_brief, revision_feedback=feedback, topic=topic,
                     opening_shot=draft.get("opening_shot"),
                     showroom_beat=draft.get("showroom_beat"),
@@ -562,22 +547,7 @@ class NarrativeEngine:
                 draft["topic"] = {key: item[key] for key in NARRATIVE_TOPIC_SCHEMA["required"]}
             _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
             item["copywriting"] = combine_skeleton_copy(item)
-            effective_min_duration = resolve_effective_min_duration(
-                min_duration=self.min_duration,
-                max_duration=cap,
-                auto_duration=self.auto_duration,
-                is_fast_15s=fast,
-            )
-            item["speech_pace"] = pace
-            if pace == "more":
-                item["duration"] = cap
-            elif self.auto_duration or pace == "shorter":
-                floor = self.min_duration if pace == "shorter" else effective_min_duration
-                item["duration"] = estimate_copywriting_duration_sec(
-                    item["copywriting"], min_duration=floor, max_duration=cap, speech_pace=pace,
-                )
-            else:
-                item["duration"] = cap
+            item["duration"] = max(cap, minimum_seconds(_count_spoken_chars(item["copywriting"])))
             ad_format = get_skeleton_ad_format(skeleton)
             act2_proof = skeleton.get("assigned_act2_proof") or {}
             role_mode = str(role)
@@ -704,8 +674,7 @@ class NarrativeEngine:
             if issue := huahua_speaker_issue(copy, raw):
                 return [issue]
             duration = int(item["duration"])
-            hold = speech_seconds(duration, item.get("speech_pace", "standard")) < duration
-            if issues := validate_shot_dialogue(raw, copy, keep_opening=True, require_hold=hold):
+            if issues := validate_shot_dialogue(raw, copy, keep_opening=True):
                 return issues
             if issue := storyboard_time_issue(raw, int(item["duration"])):
                 return [issue]
@@ -713,7 +682,7 @@ class NarrativeEngine:
                 return [issue]
             if skeleton.get("themeId") not in {"tvc", "drama"}:
                 raw = bind_friend_walk(raw)
-                raw = pace_spoken_shots(raw, int(item["duration"]), speech_pace=item.get("speech_pace", "standard"))
+            raw = pace_spoken_shots(raw, duration)
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 bind_bangle_demo(raw, copy, subject=f"{item.get('title', '')} {item.get('focus_category', '')}"),
                 profile,
@@ -739,7 +708,7 @@ class NarrativeEngine:
         )
         _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {
-            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"], item.get("speech_pace", "standard")),
+            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
             "storyboard_timeline": calculate_stage2_timeline(item),
             "showcase_refs": showcase_refs,
             "opening_shot": opening_shot,
@@ -813,8 +782,7 @@ def ready_copy_issues(job: dict[str, Any]) -> list[str]:
     if issue := storyboard_time_issue(prompt, duration):
         issues.append(issue)
     if SHOT_STORYBOARD_HEADING_RE.search(prompt):
-        hold = speech_seconds(duration, job.get("speech_pace", "standard")) < duration
-        issues.extend(validate_shot_dialogue(prompt, copy, require_hold=hold))
+        issues.extend(validate_shot_dialogue(prompt, copy))
     return list(dict.fromkeys(issues))
 
 
@@ -879,22 +847,13 @@ async def plan_narrative_batch(
             showroom_element_sets = [[dict(el) for el in pinned_elements]]
         else:
             showroom_element_sets = assign_showroom_element_sets(len(slots), pick_count=3)
-        single_showroom_mask = [
-            str(sk.get("themeId") or "showroom").strip() == "showroom"
-            for sk in picked
-        ]
-        fast_15s_flags = (
-            assign_fast_15s_flags(len(slots), eligible_mask=single_showroom_mask)
-            if (engine.speech_pace == "standard" and engine.auto_duration and engine.min_duration <= 16 and engine.duration >= 18)
-            else [engine.duration <= 16] * len(slots)
-        )
         draft_records: list[dict[str, Any]] = []
-        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat, showroom_elements, want_fast_15s in zip(
-            slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, fast_15s_flags, strict=True
+        for (region_idx, profile, variant), skeleton, role_mode, opening_shot, showroom_beat, showroom_elements in zip(
+            slots, picked, role_modes, opening_shots, showroom_beats, showroom_element_sets, strict=True
         ):
             sk_copy = dict(skeleton)
             sk_copy["role_mode"] = role_mode
-            if want_fast_15s or (task_skeleton and state.get("task_fast_15s")):
+            if engine.duration <= 16:
                 sk_copy["fast_15s"] = True
             draft_records.append(
                 {

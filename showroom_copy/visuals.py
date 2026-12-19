@@ -139,7 +139,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         if re.search(r"[盘盤]|成排|[陈陳]列", "".join(shots)):
             intro.append(BANGLE_TRAY)
     # Use fewer dialogue groups for very short copy without discarding any shot directions.
-    lines = _lines(copy, min(len(shots), max(1, (seconds - 1) // 2)))
+    lines = _lines(copy, min(len(shots), max(1, seconds // 2)))
     ends = [round(len(shots) * i / len(lines)) for i in range(len(lines) + 1)]
     elapsed = 0
     accents = [sum(c.isalnum() for c in line) or 1 for line in lines]
@@ -147,7 +147,7 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
     for i, line in enumerate(lines):
         start = elapsed
         elapsed += accents[i]
-        a, b = (round(x * (seconds - 1) / total, 1) for x in (start, elapsed))
+        a, b = (round(x * seconds / total, 1) for x in (start, elapsed))
         actions = "".join(shots[ends[i] : ends[i + 1]])
         spoken = line.translate(SIMPLIFY).translate(NORMALIZE)
         if "手镯" in spoken and re.search(r"[兩两二]([只隻款个支種种])?手镯", spoken):
@@ -158,5 +158,4 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
             actions += "焦点从浓色款移到浅色款，保留清晰的色差。"
 
         intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{line}」")
-    intro.append(f"{seconds - 1}–{seconds} 秒　保持末镜构图，花花闭唇自然微笑，无台词。")
     return check_wording("\n\n".join(intro))

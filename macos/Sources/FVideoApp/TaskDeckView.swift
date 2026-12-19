@@ -208,7 +208,7 @@ struct TaskDeckView: View {
                         .clipShape(Capsule())
                         .lineLimit(1)
                     if !job.isDrafting || job.duration != nil {
-                        Text("\(settings.duration)s")
+                        Text(SpokenTiming.summary(row.run.isRunway ? "" : job.copywriting, seconds: settings.duration))
                             .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
                             .foregroundColor(.purple)
                     }
@@ -1086,27 +1086,9 @@ struct TaskDeckView: View {
                             .textFieldStyle(.roundedBorder)
                             .font(.callout)
 
-                        HStack {
-                            Text("口播文案").font(.caption.bold()).foregroundColor(.secondary)
-                            Spacer()
-                            Stepper(
-                                "时长：\(settings.duration)s",
-                                value: Binding(
-                                    get: { settings.duration },
-                                    set: { newVal in
-                                        let clamped = min(spec.maxDuration, max(spec.minDuration, newVal))
-                                        var updated = binding.wrappedValue
-                                        updated.duration = clamped
-                                        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: clamped, speechPace: updated.speechPace)
-                                        binding.wrappedValue = updated
-                                    }
-                                ),
-                                in: spec.minDuration...spec.maxDuration
-                            )
+                        Text("口播文案").font(.caption.bold()).foregroundColor(.secondary)
+                        JobSpeechTiming(job: binding, seconds: settings.duration, minimum: spec.minDuration, maximum: spec.maxDuration)
                             .disabled(isSaving)
-                            .font(.caption2.monospacedDigit())
-                            .controlSize(.small)
-                        }
 
                         TextEditor(text: binding.copywriting)
                             .disabled(isSaving)

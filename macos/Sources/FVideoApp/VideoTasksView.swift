@@ -36,13 +36,34 @@ func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body:
     return (lead.trimmingCharacters(in: .newlines), parts.body)
 }
 
-func syncDurationLineInPrompt(_ prompt: String, duration: Int, speechPace: String? = nil) -> String {
-    let speakEnd = max(2, duration - 1)
-    let header = duration == 26 && speechPace == "more"
-        ? "【本条视频总时长：26秒｜花花连续口播至26.0秒，平均每秒5个发声字，最后一句随画面自然结束】"
-        : "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
+func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+    let header = "【本条视频总时长：\(duration)秒｜花花连续口播至\(duration).0秒，按全文均匀分配时间，最后一句随画面自然结束】"
     let parts = durationParts(prompt)
     return parts.body.isEmpty ? parts.lead : "\(parts.lead)\(header)\n\(parts.body)"
+}
+
+struct JobSpeechTiming: View {
+    @Binding var job: BatchJob
+    let seconds: Int
+    let minimum: Int
+    let maximum: Int
+
+    private func setSeconds(_ value: Int) {
+        var updated = job
+        updated.duration = value
+        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: value)
+        job = updated
+    }
+
+    var body: some View {
+        let count = SpokenTiming.count(job.copywriting)
+        SpokenDurationPicker(seconds: Binding(get: { seconds }, set: setSeconds),
+                             minimum: minimum, maximum: maximum, characters: count)
+            .onChange(of: count) { newCount in
+                let required = SpokenTiming.minimumSeconds(newCount)
+                if required > seconds && required <= maximum { setSeconds(required) }
+            }
+    }
 }
 
 enum TaskDisplayMode: String, CaseIterable, Identifiable {
@@ -171,7 +192,7 @@ struct VideoTasksView: View {
             if updated.duration != submitted.duration {
                 draft.duration = updated.duration
                 if let duration = updated.duration {
-                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration, speechPace: draft.speechPace)
+                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration)
                 }
             }
             let pending = TaskEdit(original: saved, updated: draft)
@@ -470,11 +491,12 @@ struct VideoTasksView: View {
                 TableColumn("模型 / 参数") { row in
                     taskTableModels(row)
                 }.width(min: hasRunway ? 165 : 115, ideal: hasRunway ? 235 : 150)
-                TableColumn("时长") { row in
+                TableColumn("字数 / 时长") { row in
                     let job = editableJob(row)
                     let settings = vm.videoSettings(for: row.run, job: job)
-                    Text(job.isDrafting && job.duration == nil ? "—" : "\(settings.duration)s").monospacedDigit()
-                }.width(42)
+                    Text(job.isDrafting && job.duration == nil ? "—" : SpokenTiming.summary(row.run.isRunway ? "" : job.copywriting, seconds: settings.duration))
+                        .monospacedDigit()
+                }.width(112)
                 TableColumn("操作") { row in
                     HStack(spacing: 7) {
                         if row.run.isHistory {
@@ -1198,7 +1220,7 @@ private struct JobCardView: View {
                     .foregroundColor(.accentColor)
                     .clipShape(Capsule())
                 if !job.isDrafting || job.duration != nil {
-                    Text("\(effectiveDuration)s")
+                    Text(SpokenTiming.summary(job.copywriting, seconds: effectiveDuration))
                         .font(.caption2.bold().monospacedDigit())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -1613,27 +1635,9 @@ private struct JobCardView: View {
                             .font(.callout)
                     }
 
-                    HStack {
-                        Text("口播文案（可直接修改）")
-                            .font(.caption.bold())
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Stepper(
-                            "本条时长：\(effectiveDuration)s（写入提示词）",
-                            value: Binding(
-                                get: { effectiveDuration },
-                                set: { newVal in
-                                    let clamped = min(maxDuration, max(minDuration, newVal))
-                                    job.duration = clamped
-                                    job.videoPrompt = syncDurationLineInPrompt(job.videoPrompt, duration: clamped, speechPace: job.speechPace)
-                                }
-                            ),
-                            in: minDuration...maxDuration
-                        )
+                    Text("口播文案（可直接修改）").font(.caption.bold()).foregroundColor(.secondary)
+                    JobSpeechTiming(job: $job, seconds: effectiveDuration, minimum: minDuration, maximum: maxDuration)
                         .disabled(isSaving)
-                        .font(.caption2.monospacedDigit())
-                        .controlSize(.small)
-                    }
                     if let guest = job.guestCopy, let pivot = job.pivotLine, let spokesperson = job.spokespersonCopy {
                         VStack(alignment: .leading, spacing: 4) {
                             copySegment("第一段 · 开场", guest)

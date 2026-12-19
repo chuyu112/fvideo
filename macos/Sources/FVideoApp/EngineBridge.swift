@@ -139,11 +139,7 @@ final class AppViewModel: ObservableObject {
     @Published var ratio: String = "9:16" {
         didSet { persistSeparatedModelSelections() }
     }
-    @Published var minDurationSetting: Int = 15
     @Published var duration: Int = 26 {
-        didSet { persistSeparatedModelSelections() }
-    }
-    @Published var autoDuration: Bool = true {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var resolution: String = "480P" {
@@ -157,14 +153,6 @@ final class AppViewModel: ObservableObject {
     ) ?? .full {
         didSet {
             UserDefaults.standard.set(pronunciationMode.rawValue, forKey: "fvideo.pronunciationMode")
-            persistSeparatedModelSelections()
-        }
-    }
-    @Published var speechPace = SpeechPace(
-        rawValue: UserDefaults.standard.string(forKey: "fvideo.speechPace") ?? ""
-    ) ?? .more {
-        didSet {
-            UserDefaults.standard.set(speechPace.rawValue, forKey: "fvideo.speechPace")
             persistSeparatedModelSelections()
         }
     }
@@ -812,12 +800,7 @@ final class AppViewModel: ObservableObject {
         selectedTemplateId = templateId
         if let tpl = selectedTemplate {
             let clamped = min(currentModelSpec.maxDuration, max(currentModelSpec.minDuration, tpl.duration))
-            if autoDuration {
-                if minDurationSetting > clamped { minDurationSetting = clamped }
-                if duration < clamped { duration = clamped }
-            } else {
-                duration = clamped
-            }
+            duration = clamped
         }
     }
 
@@ -919,10 +902,9 @@ final class AppViewModel: ObservableObject {
                 "ratio": ratio,
                 "resolution": resolution,
                 "duration": duration,
-                "min_duration": min(duration, minDurationSetting),
-                "auto_duration": autoDuration,
+                "min_duration": duration,
+                "auto_duration": false,
                 "pronunciation_mode": pronunciationMode.forRegions(orderedSelectedRegions).rawValue,
-                "speech_pace": speechPace.forRegions(orderedSelectedRegions, soundEnabled: spokenAudioEnabled).rawValue,
                 "model_id": selectedModelId,
                 "llm_model": selectedLLMModel,
                 "reasoning_effort": reasoningEffort,
@@ -965,9 +947,7 @@ final class AppViewModel: ObservableObject {
         if !spec.ratios.contains(ratio) {
             ratio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
         }
-        duration = min(max(26, spec.minDuration), spec.maxDuration)
-        minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 15 ? 15 : spec.minDuration))
-        autoDuration = true
+        duration = min(max(duration, max(4, spec.minDuration)), spec.maxDuration)
         generateCount = 1
         variantsPerRegion = min(20, max(1, variantsPerRegion))
     }
@@ -3332,10 +3312,9 @@ final class AppViewModel: ObservableObject {
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
             "duration": duration,
-            "min_duration": min(duration, minDurationSetting),
-            "auto_duration": autoDuration,
+            "min_duration": duration,
+            "auto_duration": false,
             "pronunciation_mode": pronunciationMode.forRegions(regions).rawValue,
-            "speech_pace": speechPace.forRegions(regions, soundEnabled: spokenAudioEnabled).rawValue,
             "ratio": ratio,
             "model_id": selectedModelId,
             "resolution": resolution,

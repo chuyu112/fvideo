@@ -383,7 +383,7 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
     assert assets.is_cantonese_profile(profile)
     item = _copy(skeleton, market="hk")
     timeline = assets.calculate_stage2_timeline(item)
-    assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 25.0
+    assert 0 < timeline["guest_end_sec"] < timeline["pivot_end_sec"] < timeline["speak_end_sec"] == 26.0
     assert timeline["pivot_end_sec"] - timeline["guest_end_sec"] >= 2.0
     for is_three_ref, model_id, audio in [(True, "", "@音频3"), (True, "wan_3_0", "@音频1"), (False, "", "@音频1")]:
         prompt = assets.build_stage2_storyboard_prompt(
@@ -420,7 +420,6 @@ def test_stage2_charts_timeline_preserves_exact_spoken_segments_and_reference_ta
         f"镜头3（{t['guest_end_sec']:.1f}-{t['pivot_end_sec']:.1f}秒）：转身正面看镜头。画外音：{item['pivot_line']}\n"
         f"镜头4（{t['pivot_end_sec']:.1f}-{s_mid:.1f}秒）：展厅近景。画外音：{item['spokesperson_copy'][:end_cut]}\n"
         f"镜头5（{s_mid:.1f}-{t['speak_end_sec']:.1f}秒）：翻画册指向留言区。画外音：{item['spokesperson_copy'][end_cut:]}\n"
-        f"镜头6（{t['speak_end_sec']:.1f}-{float(item['duration']):.1f}秒）：闭唇微笑定格。"
     )
     assert assets.validate_stage2_storyboard(fast_cut_prompt, item, profile, is_three_ref=False) == []
     implicit_voice = fast_cut_prompt.replace("跨语种 100% 复刻花花本人音色演绎地道香港粤语。", "沿用花花本人音色講香港粵語。")
@@ -941,7 +940,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
         assert job["copywriting"] == assets.combine_skeleton_copy(job)
         assert "参考绑定：" in job["video_prompt"]
         assert "转身镜头" not in job["video_prompt"]
-        assert job["storyboard_timeline"]["speak_end_sec"] == 25.0
+        assert job["storyboard_timeline"]["speak_end_sec"] == 26.0
         assert len(job.get("showcase_refs") or []) in (2, 3)
         assert job["role_mode"] == selected["roleMode"]
         assert job.get("opening_shot_name")
@@ -1355,7 +1354,7 @@ def test_ad_format_compatibility_and_short_storyboard(library: dict) -> None:
         profile=sg, item=item, skeleton=sk_punch, model_name="Seedance 2.5", ratio="9:16", is_three_ref=True,
     )
     assert "第一段（0.0–" in prompt and "第二段（" in prompt and "转身镜头" not in prompt
-    assert "结尾定格（14.0–15.0秒）" in prompt
+    assert "花花连续口播至15.0秒" in prompt and "结尾定格" not in prompt
     assert not assets.validate_shot_dialogue(_storyboard_from_prompt(prompt), item["copywriting"])
 
 

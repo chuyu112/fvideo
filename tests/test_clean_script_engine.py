@@ -85,7 +85,7 @@ def test_stage1_prompt_regional_languages_and_no_unrequested_bans() -> None:
     assert "顺其自然" in hk_prompt
     assert "严禁提及展厅" not in hk_prompt
     assert "严禁设计逛展厅" not in hk_prompt
-    assert "末尾 1 秒微笑定格" in hk_prompt
+    assert "末尾 1 秒微笑定格" not in hk_prompt
 
     tw_prompt = build_clean_stage1_prompt(
         profile=tw,
@@ -170,7 +170,7 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
         "spokesperson_copy": "喜歡翡翠的姐姐留言加一，發你最新翡翠畫冊，拾花集珠寶，拾花集裡，拾美好。",
     }
     timeline = calculate_stage2_timeline(item)
-    assert timeline["speak_end_sec"] == 23.0  # 1s smile ending
+    assert timeline["speak_end_sec"] == 24.0
     refs = select_showcase_ref_images_200(count=3, copywriting=item["copywriting"], seed=3)
 
     prompt = build_stage2_storyboard_prompt(
@@ -196,11 +196,11 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     assert HUAHUA_INTERACTION in prompt
     assert "配角的嘴部必须在画外" not in prompt
     assert "不自转、不发光" in prompt
-    assert "末尾留 1 秒微笑定格" in prompt
+    assert "花花从首帧说到末帧" in prompt
     assert "展厅互动重心" in prompt
 
     synced = sync_prompt_duration_spec(prompt, 24)
-    assert "23.0秒前自然说完，最后1.0秒闭唇微笑定格" in synced
+    assert "花花连续口播至24.0秒" in synced
 
     # Verify storefront_direct & street_landmark render cleanly too
     p_sf = build_clean_stage2_prompt(
@@ -214,7 +214,7 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
         showcase_refs=refs[:2],
         timeline=timeline,
         audio_tag="@音频1",
-        duration_header="【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】",
+        duration_header="【本条视频总时长：24秒｜全部口播台词在花花连续口播至24.0秒】",
         opening_shot=OPENING_SHOT_SKELETONS[2],
     )
     assert "花花直接迎镜开口·背后是门头" in p_sf
@@ -505,12 +505,12 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     assert "顾问与花花同框" in p_s33_s2 and "顾问不说话，由花花讲解" in p_s33_s2
     assert item["pivot_line"] in p_s33_s2
 
-    # Universal 15s short mode works on ANY template (56–60 chars) & random roll applies to single-speaker batches (n >= 3)
+    # A legacy short-slot flag must not override the duration selected by the user.
     from workflows.shihuaji_assets import resolve_effective_min_duration
     p_fast_15 = build_stage1_copywriter_prompt(
         profile=sg, skeleton={**s02, "fast_15s": True}, library_meta=lib, duration=26, auto_duration=True, min_duration=15,
     )
-    assert "15 秒短版" in p_fast_15 and "56–60 字" in p_fast_15
+    assert "固定 26 秒" in p_fast_15 and "130 个发声字" in p_fast_15
     assert assign_fast_15s_flags(1) == [False]
     assert assign_fast_15s_flags(2) == [False, False]
     # Only eligible showroom slots are picked.
@@ -550,7 +550,7 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     assert "S30 · 度假老客连线留货｜故事短剧类 → 送礼传家剧" in p_s30
     assert "花花转述当地老客" in p_s30 and "富婆：" not in p_s30
 
-    # TVC template (S24) uses its own 4-shot cinema slots & sparse-narration pacing (NOT showroom broadcast!)
+    # TVC template (S24) uses its own 4-shot cinema slots and the shared speech rate
     s24 = next(s for s in sks if s["id"] == "S24")
     p_tvc = build_stage1_copywriter_prompt(
         profile=get_region_profile("英国"), skeleton=s24, library_meta=lib, duration=24,
@@ -558,7 +558,7 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     assert "TVC类 → 品牌形象大片" in p_tvc
     assert "英德瑞欧洲华人池" in p_tvc
     assert "第一镜 · 开篇视觉意象与氛围定调" in p_tvc and "第四镜 · 克制落版与品牌印记" in p_tvc
-    assert "电影级 TVC 留白节奏" in p_tvc and "TVC 风格要求" in p_tvc
+    assert "口播目标 120 个发声字" in p_tvc and "TVC 风格要求" in p_tvc
     assert "0–3s 抓停钩子" not in p_tvc
 
     # HK Cantonese pool includes S15 pool-specific Cantonese adaptation note
@@ -757,7 +757,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
 
     # Format 1: GPT 逐字口播「...」 with Stage-2 inner quote normalization (「八八八」 -> 『八八八』)
     gpt_prompt = (
-        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "【本条视频总时长：24秒｜全部口播台词在花花连续口播至24.0秒】\n"
         "0.0–7.0 秒，逐字口播「泰国有位老客来挑第二只，说刷到我太晚啦！」花花在大厅迎镜开口。\n"
         "7.0–11.0 秒，逐字口播「我们用自然光看底子，实物看着更冰润。」自然光特写。\n"
         "11.0–23.0 秒，逐字口播「来拾花集珠宝展厅，顾问一对一陪你比水头。留言『八八八』，发你最新翡翠图册。拾花集珠宝，拾花集里，拾美好。」手捧图册收口。"
@@ -776,7 +776,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
 
     # Format 2: GPT colon + Chinese double quotes + verb prefixes (同步对白：“...” / 画外音：「...」 / 从容说完：「...」)
     colon_prompt = (
-        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "【本条视频总时长：24秒｜全部口播台词在花花连续口播至24.0秒】\n"
         "0.0–5.0秒，花花同步对白：“旧开场台词。”\n"
         "5.0–13.0秒，此段全程为花花画外音：「旧中段台词，含『嵌套词』内容。」\n"
         "13.0–23.0秒，在23.0秒前从容说完：「旧收口台词。」"
@@ -794,7 +794,7 @@ def test_sync_prompt_voiceover_inplace_all_stage2_formats_and_full_rewrite() -> 
 
     # Format 3: Gemini Neon bullet labeled lines (- 声音与口播（...）：... / - 本段完整口播（...）：...)
     neon_prompt = (
-        "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+        "【本条视频总时长：24秒｜全部口播台词在花花连续口播至24.0秒】\n"
         "- 声音与口播（@音频1 花花迎镜）：旧的第一段口播。\n"
         "- 本段完整口播（@音频1 花花画外音）：旧的第二段口播。\n"
         "- 本段完整口播（@音频1 花花收口）：旧的第三段口播。"
@@ -828,7 +828,7 @@ def test_studio_api_edit_and_direct_produce_sync_prompt(tmp_path: Path, offline_
     with TestClient(app) as client:
         rt = app.state.runtime
         orig_prompt = (
-            "【本条视频总时长：24秒｜全部口播台词在23.0秒前自然说完，最后1.0秒闭唇微笑定格】\n"
+            "【本条视频总时长：24秒｜全部口播台词在花花连续口播至24.0秒】\n"
             "0.0–6.0 秒，逐字口播「我在新加坡挑翡翠手镯，看到一排排黑绒盘才发现同圈口也有这么多选择。」花花迎镜开场。\n"
             "6.0–13.0 秒，逐字口播「在拾花集珠宝展厅用自然光看底子和通透。」柜前试戴。\n"
             "13.0–23.0 秒，逐字口播「留言『八八八』领图册。拾花集珠宝，拾花集里，拾美好。」展厅收口。"

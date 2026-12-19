@@ -74,7 +74,7 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     if ratio != state.get("ratio", ratio) or resolution.lower() != str(state.get("resolution", resolution)).lower():
         warnings.append(f"当前模型支持的画幅或分辨率已变，已调整为 {ratio}、{resolution}")
     job = {k: original[k] for k in (
-        "speech_pace", "title", "hook", "copywriting", "english_copywriting", "video_prompt", "adk_stage",
+        "title", "hook", "copywriting", "english_copywriting", "video_prompt", "adk_stage",
         "skeleton_id", "skeleton_name", "skeleton_family", "skeleton_short_tag", "skeleton_snapshot",
         "template_id", "role_mode", "opening_shot_id", "opening_shot_name", "is_three_ref", "opening_shot",
         "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "focus_category", "showroom_beat",
@@ -120,7 +120,6 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     job["showcase_refs"] = products
     draft: dict[str, Any] = {
         "pronunciation_mode": job["pronunciation_mode"],
-        "speech_pace": job.get("speech_pace", "standard"),
         "batch_name": "历史重做 · " + str(job["title"] or region)[:65],
         "recreated_from": {"run_id": source_run, "job_id": original["id"]},
         "task_index": 1, "task_variant": 1, "batch_status": "planned", "plan_only": True,

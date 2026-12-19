@@ -1,36 +1,23 @@
 import XCTest
 @testable import FVideoApp
 
-final class SpeechPaceTests: XCTestCase {
-    func testPickerOrderAndRequestValues() {
-        XCTAssertEqual(SpeechPace.allCases.map(\.title), ["标准", "增加文字", "同稿缩时"])
-        XCTAssertEqual(SpeechPace.allCases.map(\.rawValue), ["standard", "more", "shorter"])
+final class SpokenTimingTests: XCTestCase {
+    func testCountsOnlySpokenCharacters() {
+        XCTAssertEqual(SpokenTiming.count(" 台灣，翡翠！ 666 A1\n"), 9)
+        XCTAssertEqual(SpokenTiming.count("拾花集珠寶，拾花集裡，拾美好。"), 12)
     }
 
-    func testMoreBudgetHint() {
-        XCTAssertTrue(SpeechPace.more.hint.contains("26 秒口播 130 字，平均每秒 5 字，含品牌收尾。"))
-    }
-
-    func testFullLengthSpeechHeader() {
-        let prompt = syncDurationLineInPrompt("台词", duration: 26, speechPace: "more")
-        XCTAssertTrue(prompt.contains("口播至26.0秒"))
-        XCTAssertFalse(prompt.contains("定格"))
-        XCTAssertTrue(syncDurationLineInPrompt("台词", duration: 26).contains("25.0秒前"))
-    }
-
-    func testMandarinAndMixedBatchesKeepSelectedPace() {
-        for pace in SpeechPace.allCases {
-            for regions in [["台湾"], ["香港", "台湾"], []] {
-                XCTAssertEqual(pace.forRegions(regions, soundEnabled: true), pace)
-            }
-        }
-    }
-
-    func testHiddenControlsUseStandardWithoutChangingPreference() {
-        for pace in SpeechPace.allCases {
-            XCTAssertEqual(pace.forRegions(["香港", "zh-HK", "Hong Kong"], soundEnabled: true), .standard)
-            XCTAssertEqual(pace.forRegions(["台湾"], soundEnabled: false), .standard)
-            XCTAssertEqual(pace.forRegions(["台湾"], soundEnabled: true), pace)
+    func testRoundUpAndExtend() {
+        XCTAssertEqual(SpokenTiming.minimumSeconds(125), 25)
+        XCTAssertEqual(SpokenTiming.minimumSeconds(128), 26)
+        XCTAssertEqual(SpokenTiming.minimumSeconds(130), 26)
+        XCTAssertEqual(SpokenTiming.minimumSeconds(131), 27)
+        let copy = String(repeating: "字", count: 128)
+        for seconds in 26...30 {
+            XCTAssertEqual(SpokenTiming.summary(copy, seconds: seconds), "128 字 · \(seconds) 秒")
+            let prompt = syncDurationLineInPrompt("台词", duration: seconds)
+            XCTAssertTrue(prompt.contains("口播至\(seconds).0秒"))
+            XCTAssertFalse(prompt.contains("定格"))
         }
     }
 }

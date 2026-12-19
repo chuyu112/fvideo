@@ -142,26 +142,39 @@ struct PronunciationPicker: View {
     }
 }
 
-private struct SpeechPacePicker: View {
-    @Binding var selection: SpeechPace
+struct SpokenDurationPicker: View {
+    @Binding var seconds: Int
+    let minimum: Int
+    let maximum: Int
+    var characters: Int? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Label("语速", systemImage: "speedometer")
-                .font(.caption.bold())
-            Picker("语速", selection: $selection) {
-                ForEach(SpeechPace.allCases, id: \.self) { pace in
-                    Text(pace.title).tag(pace)
+        let required = SpokenTiming.minimumSeconds(characters ?? 0)
+        let lower = min(maximum, max(minimum, required))
+        let current = min(maximum, max(lower, seconds))
+        let value = Binding(get: { current }, set: { seconds = min(maximum, max(lower, $0)) })
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let characters {
+                    Text("\(characters) 字 · \(current) 秒").fontWeight(.semibold)
+                } else {
+                    Text("时长 \(current) 秒 · 目标 \(current * SpokenTiming.charactersPerSecond) 字")
                 }
+                Spacer()
+                Stepper("时长", value: value, in: lower...maximum)
+                    .labelsHidden().controlSize(.small)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .accessibilityHint(selection.hint)
-            Text(selection.hint)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if lower < maximum {
+                Slider(value: Binding(get: { Double(current) }, set: { value.wrappedValue = Int($0.rounded()) }),
+                       in: Double(lower)...Double(maximum), step: 1)
+                    .accessibilityLabel("视频时长")
+            }
+            if required > maximum {
+                Text("需 \(required) 秒，当前模型最多 \(maximum) 秒，请精简至 \(maximum * SpokenTiming.charactersPerSecond) 字以内。")
+                    .foregroundStyle(.red)
+            }
         }
+        .font(.caption.monospacedDigit())
     }
 }
 
@@ -184,7 +197,7 @@ struct ControlPanel: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: "bitcoinsign.circle.fill").foregroundStyle(.orange)
-                Text((vm.autoDuration ? "按上限" : "预估") + " \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
+                Text("预估 \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
                 Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, cny))
                     .fontWeight(.semibold)
                 Spacer(minLength: 0)
@@ -357,6 +370,9 @@ struct ControlPanel: View {
                     }
                 }
 
+                SpokenDurationPicker(seconds: $vm.duration, minimum: max(4, vm.currentModelSpec.minDuration),
+                                     maximum: vm.currentModelSpec.maxDuration)
+
                 // Enable Sound (mirrors LibTV 开启 / 关闭 when supported)
                 if vm.currentModelSpec.supportsSoundToggle {
                     VStack(alignment: .leading, spacing: 5) {
@@ -385,7 +401,6 @@ struct ControlPanel: View {
                                 ? "只为普通话注音，香港粤语和字幕保持原文。"
                                 : "注音仅用于视频提示词，字幕保留原文。"
                         )
-                        SpeechPacePicker(selection: $vm.speechPace)
                     }
                 }
 

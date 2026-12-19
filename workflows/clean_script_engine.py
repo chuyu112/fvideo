@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
-from showroom_copy.pacing import speech_range_label, speech_seconds
+from showroom_copy.pacing import TARGET_RATE
 from showroom_copy.wording import (
     BANGLE_COPY_GUIDE,
     BANGLE_TRAY,
@@ -426,7 +426,6 @@ def _format_archetype_block(
     corpus_count: int = 0,
     total_types: int = 20,
     target_seconds: int | None = None,
-    speech_pace: str = "standard",
 ) -> str:
     cluster_id, cluster_spec = resolve_corpus_cluster(profile_id)
     source_label = (
@@ -489,7 +488,7 @@ def _format_archetype_block(
                 if brief and len(slot_defs) == 4 and index == 3:
                     continue  # Use only the short closing instruction below.
                 if target_seconds and not brief and theme_id == "showroom" and len(slot_defs) == 4:
-                    end = speech_seconds(target_seconds, speech_pace)
+                    end = target_seconds
                     cuts = (0, 3, round(end * 0.4), round(end * 0.76), end)
                     label = f"{cuts[index]}–{cuts[index + 1]}s {label}"
                 lines.append(f"- {label}：{val}")
@@ -928,7 +927,6 @@ def build_clean_stage1_prompt(
     suggested_cta: str,
     slogan: str,
     target_seconds: int | None = None,
-    speech_pace: str = "standard",
     region_agent_rules: str = "",
     agent_title: str = "",
     recent_history: list[dict[str, Any]] | None = None,
@@ -1043,10 +1041,7 @@ def build_clean_stage1_prompt(
         corpus_count=corpus_count,
         total_types=total_types,
         target_seconds=target_seconds,
-        speech_pace=speech_pace,
     )
-    full_narration = target_seconds is not None and speech_seconds(target_seconds, speech_pace) == target_seconds
-    ending = "全程口播" if full_narration else "含末尾 1 秒微笑定格"
     prefix_section = f"\n\n{prefix}" if prefix else ""
     opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
     if target_seconds is not None and target_seconds <= 10:
@@ -1112,7 +1107,7 @@ def build_clean_stage1_prompt(
 语言口吻：{lang_line}
 {role_line}
 全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。产地、品名和证书分两句讲，切勿把几个名词连成一串。比较款式时用完整短句，例如「柜台只摆了几只，很难放在一起比较」。
-时长节奏：{duration_rule}（{ending}）{extra_block}
+时长节奏：{duration_rule}{extra_block}
 
 【写作抓手与极简底线（仅此一次）】
 {rule1}
@@ -1121,7 +1116,7 @@ def build_clean_stage1_prompt(
 原料为缅甸天然翡翠。模板和地区示例只提供讲法。{closing}
 除上述品牌事实外，具体售价、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据。缺少数字就用可比较的实物说明优势。
 3. 输出 JSON。标题 title 和非台词说明用简体中文。对白和旁白（含口播、画外音）直接用{script_type}写作。先写整篇口播 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
-三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒，{ending}）。
+三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒）。
 english_copywriting 为逐句对应的精简英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry。"""
     return prompt
 
@@ -1150,16 +1145,6 @@ def build_clean_stage2_prompt(
     t1 = timeline["guest_end_sec"]
     t2 = timeline["pivot_end_sec"]
     speak_end = timeline["speak_end_sec"]
-    if speak_end == duration:
-        closing = "花花从首帧说到末帧，品牌尾句随画面自然结束。"
-        last_cut = f"末镜在 {duration} 秒结束，每镜按发声字数除以 5 分配秒数。"
-        voice_rule = "每镜均有台词，商品和环境镜头接花花画外音。"
-        final_hold = ""
-    else:
-        closing = "末尾留 1 秒微笑定格（无台词）。"
-        last_cut = f"倒数第二镜在 {speak_end:.1f} 秒结束，末镜在 {duration} 秒结束。"
-        voice_rule = "无台词时 speech 填空字符串。末镜闭唇定格一秒，无台词。"
-        final_hold = f"\n结尾定格（{speak_end:.1f}–{duration:.1f}秒）：无台词，花花闭唇微笑定格 1 秒。"
 
     copy_text = str(item.get("copywriting") or "".join(str(item.get(k) or "") for k in (
         "guest_copy", "pivot_line", "spokesperson_copy"
@@ -1345,10 +1330,10 @@ def build_clean_stage2_prompt(
         interaction_line = "让华人顾客或花花用一次可拍的选货动作兑现开头的问题，保持物件、光线和手部连续。"
         template_visual_block = "\n" + jade_remix.instruction(ref, visual=True)
     if duration < 7:
-        opening_line = f"前 {duration - 1} 秒只用一个清楚的选款动作承接整句口播，留最后一秒无台词定格。"
+        opening_line = f"全程 {duration} 秒用一个清楚的选款动作承接整句口播。"
         if not sk_meta.get("jadeReference"):
             template_visual_block = ""
-        interaction_line = "只安排与该句直接相关的动作，定格前不中断台词。"
+        interaction_line = "只安排与该句直接相关的动作，口播随动作自然衔接。"
 
     showcase_guide = (
         f"货品参考图同框：已抽选 {len(showcase_tags)} 张货品参考图（{'、'.join(showcase_tags)}），可直接与展厅（{lobby_tag}）同框展示；其余货品镜头用文生视频描写，全片保持统一的真实自然滤镜与纪实美术风格。"
@@ -1417,23 +1402,23 @@ def build_clean_stage2_prompt(
 3. 翡翠静止摆放，不自转、不发光；描写翡翠质感与飘花时严禁使用「纹理 / 纹路 / 内部纹理 / 丝状 / 丝络 / 脉络 / 纹裂 / 裂纹 / 石纹」等字眼（极易让视频模型生成满身纹裂），改用「水头清透、玉质纯净细腻、底子干净匀净、表面光洁如镜、色韵如云雾柔和晕开」；
 4. 在 setup 锁定主角翡翠的器型、底色、飘花分布和镶嵌。拿起、试戴、鉴定和收尾都保持同一件。手镯保留原有圈口和条宽比例，白底局部飘绿不能变成通体满绿；
 5. 模板或参考片中的证面特写改为同一件实物的检视镜头。整盘手镯近景写清每只手镯完整闭环、边界分明，实体画册镜头写清左右两页各一整张翡翠实物全貌照，画面铺满到页边。画面描述只写要拍的实物与动作，不把禁令或后期说明抄进分镜；
-6. {closing}
+6. 花花从首帧说到末帧，品牌尾句随画面自然结束。
 
 {duration_header}
 【逐镜写法】
 - 第一句口播是一整句，保留在同一段台词里，按实际长度安排时间，不在逗号处截断，不要求三秒说完。
 - video_prompt 请返回含 setup 和 shots 的 JSON 对象。setup 用自然语言概括内容、参考用途和全片画面与声音设定。shots 是按播放顺序排列的镜头数组。FVideo 会自动写入【逐镜分镜】、镜头编号、时间范围和台词标签，不要自己排版。
 - 以下是最终成片的格式要求，编号、起止时间和引号由 FVideo 自动排版。{model_notes}
-- 每镜只填 end_sec、visual、voice、speech。end_sec 是从视频开始算起的结束秒数，逐镜递增，起点由上一镜结束时间确定。{last_cut}
+- 每镜只填 end_sec、visual、voice、speech。end_sec 是从视频开始算起的结束秒数，逐镜递增，起点由上一镜结束时间确定。末镜在 {duration} 秒结束，每镜时长按该镜发声字数占全文的比例分配。
 - 门头外景和展厅内景各用独立的 shots 元素。
 - visual 只写本镜画面、动作、运镜、说话口气和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
 - 有配角的每个口播镜头都在 visual 写清谁开口。花花同步对白时写「花花开口讲解，配角只做无声反应」，花花画外音时写「花花画外音，画面中无人开口」。顾问的建议由花花转述。花花和顾问一起出镜递盘或选货时，花花面朝镜头同步说话，顾问在侧边闭唇递盘。只有商品或手部特写时用花花画外音。
-- 只在各镜头写一遍台词，speech 填定稿原文，不加说话人或外层引号。{voice_rule}
-- 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，按每秒约 {speech_range_label(item.get("speech_pace", "standard"), duration)} 个发声字分配镜头，开场和品牌收尾也要留足换气时间。
+- 只在各镜头写一遍台词，speech 填定稿原文，不加说话人或外层引号。每镜均有台词，商品和环境镜头接花花画外音。
+- 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，以每秒 {TARGET_RATE} 个发声字为上限，时长有余时自然放慢，开场和品牌收尾也要留足换气时间。
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：
 第一段（0.0–{t1:.1f}秒）｜台词：{item['guest_copy']}
 第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{item['pivot_line']}
-第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{item['spokesperson_copy']}{final_hold}{fb}"""
+第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{item['spokesperson_copy']}{fb}"""
     return prompt

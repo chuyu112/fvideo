@@ -327,8 +327,8 @@ def test_duration_only_edits_retime_body_and_stored_timeline(desktop):
     result = client.patch(url, json={"duration": 15, "video_prompt": new_header, "sync_prompt": False})
     assert result.status_code == 200, result.text
     stored = result.json()["job"]
-    assert stored["storyboard_timeline"]["speak_end_sec"] == 14.0
-    assert "14.0–15.0秒" in stored["video_prompt"]
+    assert stored["storyboard_timeline"]["speak_end_sec"] == 15.0
+    assert "口播至15.0秒" in stored["video_prompt"] and "定格" not in stored["video_prompt"]
     assert assets.storyboard_time_issue(stored["video_prompt"], 15) is None
     assert not stored["copy_review_pending"]
 
@@ -355,7 +355,7 @@ def test_minimum_duration_and_fallback_diversity(desktop):
     assert provider.call_count == 2
 
 
-def test_120_tasks_keep_planned_roles_short_slots_and_stable_pagination(desktop, monkeypatch):
+def test_120_tasks_keep_planned_roles_selected_duration_and_stable_pagination(desktop, monkeypatch):
     client, runtime, provider = desktop
     monkeypatch.setattr(runtime.scheduler, "submit_background", lambda rid: None)
     response = client.post(STUDIO + "/tasks", json={
@@ -374,7 +374,7 @@ def test_120_tasks_keep_planned_roles_short_slots_and_stable_pagination(desktop,
     states = [client.portal.call(runtime.store.get_run, t["id"])["state"] for t in tasks]
     assert Counter(s["task_role_mode"] for s in states) == {"host": 60, "visitor": 60}
     assert all(s["task_skeleton"]["roleMode"] == s["task_role_mode"] for s in states)
-    assert sum(s["task_fast_15s"] for s in states) == round(120 * 0.22)
+    assert all(s["duration"] == 28 and not s.get("task_fast_15s") for s in states)
     assert not provider.call_count
 
 

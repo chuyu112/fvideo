@@ -634,11 +634,11 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
     assert "翡翠界全联" not in us_codes
 
-    # Prompt duration header sync is explicit & idempotent (1s closed-lip smile ending)
+    # Prompt duration header sync is explicit & idempotent for full-length speech
     p1 = sync_prompt_duration_spec("@图片1 花花 镜头1（0-3.0秒）", 25)
-    assert p1.startswith("【本条视频总时长：25秒｜全部口播台词在24.0秒前自然说完")
+    assert p1.startswith("【本条视频总时长：25秒｜花花连续口播至25.0秒")
     p2 = sync_prompt_duration_spec(p1, 21)
-    assert p2.startswith("【本条视频总时长：21秒｜全部口播台词在20.0秒前自然说完")
+    assert p2.startswith("【本条视频总时长：21秒｜花花连续口播至21.0秒")
     assert p2.count("【本条视频总时长：") == 1
 
     # 20 distinct viral hook archetypes + 1..20 fallback items all pass 2.1 SOP gates
@@ -741,7 +741,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert "0.1–0.2 秒" in it["video_prompt"]
         assert validate_shot_dialogue(it["video_prompt"], it["copywriting"]) == []
         assert storyboard_time_issue(it["video_prompt"], it["duration"]) is None
-        assert it["video_prompt"].endswith("无台词")
+        assert it["video_prompt"].endswith("」") and "定格" not in it["video_prompt"]
         assert "@音频1/@音频3" not in it["video_prompt"]
         assert (
             validate_sop_item(
@@ -968,7 +968,9 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert [j["variant"] for j in multi_batch["jobs"]] == [1, 2, 3, 4, 5]
         assert len({j["title"] for j in multi_batch["jobs"]}) == 5
         durs = [int(j["duration"]) for j in multi_batch["jobs"]]
-        assert all(18 <= d < 30 for d in durs)
+        assert all(4 <= d < 30 for d in durs)
+        for entry in multi_batch["jobs"]:
+            assert entry["duration"] * 5 >= len(re.findall(r"[\u4e00-\u9fffA-Za-z0-9]", entry["copywriting"]))
         assert len(set(durs)) >= 2  # Distinct durations per script (e.g. 21s & 25s)!
         for j in multi_batch["jobs"]:
             assert f"【本条视频总时长：{j['duration']}秒" in j["video_prompt"]
