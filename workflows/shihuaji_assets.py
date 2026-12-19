@@ -50,7 +50,14 @@ from showroom_copy.wording import (
     taiwan_voice_issue,
 )
 from workflows import storyboard_format
-from workflows.pronunciation import GUIDE_LINE, PronunciationMode, reading_guide
+from workflows.pronunciation import (
+    GUIDE_LINE,
+    SHOT_CUE_LINE_RE,
+    PronunciationMode,
+    apply_inline_reading_guide,
+    reading_guide,
+    strip_reading_guides,
+)
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
@@ -3597,8 +3604,8 @@ def ensure_mandarin_voice(
     video_prompt: str, profile: RegionProfile, *,
     pronunciation_mode: PronunciationMode = "terms", spoken_copy: str = "",
 ) -> str:
-    """Rebuild only the managed pronunciation line. Keep all shot dialogue intact."""
-    video_prompt = GUIDE_LINE.sub("", video_prompt)
+    """Rebuild managed pronunciation cues (per-shot inline above each voice line). Keep all shot dialogue intact."""
+    video_prompt = strip_reading_guides(video_prompt)
     if profile.id == "hk" or not video_prompt.strip():
         return video_prompt
     if profile.id == "jp":
@@ -3614,12 +3621,9 @@ def ensure_mandarin_voice(
         header = _DURATION_HEADER_RE.match(video_prompt)
         start = header.end() if header else 0
         video_prompt = f"{video_prompt[:start]}【口播语言】{MANDARIN_VOICE}\n{video_prompt[start:]}"
-    cue = reading_guide(video_prompt, pronunciation_mode, spoken_copy, expand_numbers=_arabic_digits_to_chinese)
-    if cue:
-        heading = SHOT_STORYBOARD_HEADING_RE.search(video_prompt)
-        offset = heading.start() if heading else 0
-        video_prompt = video_prompt[:offset] + cue + "\n" + video_prompt[offset:]
-    return video_prompt
+    return apply_inline_reading_guide(
+        video_prompt, pronunciation_mode, spoken_copy, expand_numbers=_arabic_digits_to_chinese,
+    )
 
 
 _TRY_ON_GUEST = re.compile(
@@ -3745,7 +3749,7 @@ def mixed_bangle_cabochon_tray_issue(prompt: str) -> str | None:
         start = block.end()
         end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
         voice = _SHOT_SPEECH_RE.search(pictures, start, end)
-        visual = pictures[start:(voice.start() if voice else end)]
+        visual = SHOT_CUE_LINE_RE.sub("", pictures[start:(voice.start() if voice else end)])
         if not _MIXED_TRAY_CONTEXT_RE.search(visual) or _MIXED_TRAY_EXEMPT_RE.search(visual):
             continue
         if re.search(r"手[镯鐲]|[镯鐲]子|圆[镯鐲]|圓[镯鐲]", visual) and re.search(r"蛋面|戒[指面托]|钻戒|鑽戒", visual):
@@ -3778,7 +3782,7 @@ def storyboard_conciseness_issue(prompt: str) -> str | None:
         start = block.end()
         end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
         voice = _SHOT_SPEECH_RE.search(pictures, start, end)
-        visual = pictures[start:(voice.start() if voice else end)].strip()
+        visual = SHOT_CUE_LINE_RE.sub("", pictures[start:(voice.start() if voice else end)]).strip()
         num = block.group("number") or str(i + 1)
         visuals.append((num, visual))
         is_storefront = bool(re.search(r"@[图圖]片2(?!\d)|[门門][头頭]外[立景]|[门門][头頭]外立面", visual))
@@ -3836,7 +3840,8 @@ def _shows_paper_catalogue(prompt: str) -> bool:
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return False
-    for line in _SHOT_SPEECH_RE.sub("", prompt[heading.end():]).splitlines():
+    body = SHOT_CUE_LINE_RE.sub("", _SHOT_SPEECH_RE.sub("", prompt[heading.end():]))
+    for line in body.splitlines():
         if re.search(r"[电電]子|手机|手機|平板|屏幕|螢幕", line):
             continue
         picture = re.sub(r"(?:不拍|不出[现現]|不展示|不[带帶]入)[^，。；]*", "", line)
@@ -3953,7 +3958,7 @@ def storyboard_voice_and_pacing_issue(prompt: str, duration: int) -> str | None:
         voice = _SHOT_SPEECH_RE.search(pictures, start, end)
         if not voice or voice["speaker"] != "花花":
             continue
-        visual = pictures[start:voice.start()].strip()
+        visual = SHOT_CUE_LINE_RE.sub("", pictures[start:voice.start()]).strip()
         num = block.group("number") or str(idx + 1)
         is_sync = "同步" in voice[0]
         if is_sync:
@@ -4026,7 +4031,7 @@ def companion_clone_risk_issue(prompt: str) -> str | None:
         start = shot.end()
         stop = shots[idx + 1].start() if idx + 1 < len(shots) else len(prompt)
         voice = _SHOT_SPEECH_RE.search(prompt, start, stop)
-        picture = prompt[start:(voice.start() if voice else stop)].rstrip()
+        picture = SHOT_CUE_LINE_RE.sub("", prompt[start:(voice.start() if voice else stop)]).rstrip()
         if not picture or _SOLO_CLOSEUP_OR_BLUR.search(picture):
             continue
         cast = _COMPANION_TONE_SPLIT.split(picture, maxsplit=1)[0]
@@ -4087,10 +4092,10 @@ def complete_stage2_storyboard_voice(
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
+    video_prompt = bind_advisor_shots(video_prompt)
     video_prompt = ensure_pendant_continuity(
         ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile, pronunciation_mode=pronunciation_mode))
     )
-    video_prompt = bind_advisor_shots(video_prompt)
     video_prompt = video_prompt.replace("同步对白只对花花的口型，画面只露出花花的嘴部。", _HUAHUA_FRAMING)
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
@@ -4297,7 +4302,7 @@ def wrist_accessory_issue(prompt: str) -> str | None:
     """Block explicit same-wrist or fused props, not two objects sharing a frame or spoken words."""
     if not re.search(r"[镯鐲]", prompt) or not re.search(r"[表錶]", prompt):
         return None
-    pictures = _SHOT_SPEECH_RE.sub("", storyboard_format.normalize_storyboard(prompt))
+    pictures = SHOT_CUE_LINE_RE.sub("", _SHOT_SPEECH_RE.sub("", storyboard_format.normalize_storyboard(prompt)))
     number = ""
     for line in pictures.splitlines():
         if shot := _SHOT_HEADING_RE.match(line):
@@ -4344,8 +4349,8 @@ def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:
         blocks = list(_SHOT_HEADING_RE.finditer(shots))
         for index, block in enumerate(blocks):
             end = blocks[index + 1].start() if index + 1 < len(blocks) else len(shots)
-            # Do not treat Huahua recounting a customer's words as a second speaker.
-            picture = _SHOT_SPEECH_RE.sub("", shots[block.end():end])
+            # Do not treat Huahua recounting a customer's words or inline pinyin cues as a second speaker.
+            picture = SHOT_CUE_LINE_RE.sub("", _SHOT_SPEECH_RE.sub("", shots[block.end():end]))
             label = _SUPPORTING_SPEECH_LABEL_RE.search(picture)
             if _SUPPORTING_SPEAKS.search(picture) or (label and (label["voice"] or label["quote"])):
                 return f"镜头 {block['number']} 安排了配角开口或跟读。配角可同框露脸，只有花花说话。"

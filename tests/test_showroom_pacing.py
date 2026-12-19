@@ -79,11 +79,13 @@ def test_overcrowded_certificate_gets_more_time_without_touching_words():
 
 
 def test_japan_blessing_keeps_full_dialogue_and_reading_separate():
+    from workflows.pronunciation import strip_reading_guides
     jp = assets.get_region_profile("jp")
     line = "这只黄翡葫芦，祝你福禄双全。"
     source = f"【逐镜分镜】\n镜头 1（0–3 秒）：葫芦特写。\n花花画外音：「{line}」"
     guided = assets.ensure_mandarin_voice(source, jp)
-    assert guided.count("fú lù shuāng quán") == 1 and guided.endswith(source)
+    assert guided.count("fú lù shuāng quán") == 1 and strip_reading_guides(guided).endswith(source)
+    assert "（本镜读音不念：葫芦读 hú lu / 福禄双全读 fú lù shuāng quán）\n花花画外音：「这只黄翡葫芦，祝你福禄双全。」" in guided
     assert assets.ensure_mandarin_voice(guided, jp) == guided
     assert "shuāng" not in assets.ensure_mandarin_voice(guided.replace(line, "这只葫芦。"), jp)
 

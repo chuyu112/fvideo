@@ -24,21 +24,27 @@ def _script(*, cantonese=False):
 
 
 def _check_prompt(job, mode, copy, *, expected=PENDANT, cantonese=False):
+    from workflows.pronunciation import SHOT_CUE_PREFIX, strip_reading_guides
     prompt = job["video_prompt"]
     assert job["copywriting"] == copy
     assert not assets.validate_shot_dialogue(prompt, copy, keep_opening=True)
     if mode == "off" or cantonese:
-        assert GUIDE not in prompt and PENDANT not in prompt
+        assert GUIDE not in prompt and SHOT_CUE_PREFIX not in prompt and PENDANT not in prompt
     else:
         assert prompt.count(GUIDE) == 1
         before, shots = prompt.split("【逐镜分镜】", 1)
         [guide] = [line for line in before.splitlines() if line.startswith(GUIDE)]
         if mode == "full":
             expected = expected.replace(" ā", "'ā").replace(" ", "")
-        assert expected in guide and expected not in shots
+        # Top guide stays short (no wall-of-pinyin); actual pinyin sits right above each shot's dialogue outside quotes.
+        assert "各镜台词正上方括号内的拼音" in guide and expected not in guide
+        cue_lines = "\n".join(line for line in shots.splitlines() if line.startswith(SHOT_CUE_PREFIX))
+        assert expected in cue_lines
+        # Stripped dialogue lines never contain pinyin inside quotes.
+        assert expected not in strip_reading_guides(shots)
         # Full mode also covers ordinary words in the opening and closing.
         for part in ("xīnjiāpō", "liúyán"):
-            assert (part in guide) == (mode == "full")
+            assert (part in cue_lines) == (mode == "full")
     if not cantonese:
         assert job["pronunciation_mode"] == mode
 
@@ -67,13 +73,14 @@ def test_switch_mode_locally_then_edit_speech_and_regenerate_shots(desktop):
     [(job, url)] = submit(client)
     assert job["status"] == "planned", job.get("error")
     original = job["copywriting"]
-    shots = job["video_prompt"].split("【逐镜分镜】", 1)[1]
+    from workflows.pronunciation import strip_reading_guides
+    shots = strip_reading_guides(job["video_prompt"]).split("【逐镜分镜】", 1)[1]
     for mode in ("off", "full"):
         response = client.patch(url, json={"pronunciation_mode": mode})
         assert response.status_code == 200, response.text
         saved = response.json()["job"]
         _check_prompt(saved, mode, original)
-        assert saved["video_prompt"].split("【逐镜分镜】", 1)[1] == shots
+        assert strip_reading_guides(saved["video_prompt"]).split("【逐镜分镜】", 1)[1] == shots
         assert provider.call_count == 2
 
     updated = original.replace(PIVOT, "我喜欢福禄双全的寓意。")
@@ -165,15 +172,15 @@ def test_full_covers_every_spoken_shot_without_adding_visual_or_silent_cues():
 镜头 3（3–7 秒）：畫冊內頁。
 花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」"""
     profile = assets.get_region_profile("tw")
+    from workflows.pronunciation import strip_reading_guides
     full = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
-    assert full.endswith(script)
-    guide = full.split(GUIDE)[1].splitlines()[0]
-    assert "qǐngkàn zhèběn fěicuì túcè。" in guide
-    assert "miǎndiàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。" in guide
-    assert "第2镜" not in guide and "shǒuzhuó" not in guide and "huàcè" not in guide
+    assert strip_reading_guides(full).endswith(script)
+    assert "（本镜读音不念：qǐngkàn zhèběn fěicuì túcè。）\n花花同步對白：「請看這本翡翠圖冊。」" in full
+    assert "（本镜读音不念：miǎndiàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。）\n花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」" in full
+    assert "第2镜" not in full and "shǒuzhuó" not in full and "huàcè" not in full
     assert assets.ensure_mandarin_voice(full, profile, pronunciation_mode="full") == full
     terms = assets.ensure_mandarin_voice(full, profile, pronunciation_mode="terms")
-    assert "tú cè" in terms and "qǐng kàn" not in terms
+    assert "tú cè" in terms and "qǐng kàn" not in terms and "qǐngkàn" not in terms
     assert assets.ensure_mandarin_voice(terms, profile, pronunciation_mode="off").endswith(script)
 
 
@@ -189,16 +196,18 @@ def test_conversation_cues_keep_words_and_replace_legacy_reading_rhythm():
 
     lines = '【逐镜分镜】\n镜头 1（0–4 秒）：特写。\n花花画外音：「朋友說，我都不好意思多試。」'
     old = f"【口播语言】{LEGACY_MANDARIN_VOICE}\n{lines}"
+    from workflows.pronunciation import strip_reading_guides
     profile = assets.get_region_profile("tw")
     updated = assets.ensure_mandarin_voice(old, profile, pronunciation_mode="full")
-    assert updated.endswith(lines)
-    assert "péngyou" in updated and "bùhǎoyìsi" in updated
+    assert strip_reading_guides(updated).endswith(lines)
+    assert "（本镜读音不念：péngyou shuō，wǒ dōu bùhǎoyìsi duōshì。）\n花花画外音：「朋友說，我都不好意思多試。」" in updated
     assert "逗号稍停" not in updated and "逐字说" not in updated
     assert updated.count(MANDARIN_VOICE) == 1 and "自然连读" in updated
     assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
 
 
 def test_full_pronunciation_flows_across_cuts_without_changing_the_script():
+    from workflows.pronunciation import strip_reading_guides
     script = """自然亲切的台湾国语逐字说完定稿。
 【逐镜分镜】
 镜头 1（0–2 秒）：顾问闭唇。
@@ -209,9 +218,10 @@ def test_full_pronunciation_flows_across_cuts_without_changing_the_script():
 无台词"""
     profile = assets.get_region_profile("tw")
     updated = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
-    assert "shǒuzhuó，qīngtòu yòu xiùqi，shàngbān dài gānghǎo。" in updated
+    assert "（本镜读音不念：wǒ kànshàng zhèzhī gāobīng shǒuzhuó，）\n花花画外音：「我看上這只高冰手鐲，」" in updated
+    assert "（本镜读音不念：qīngtòu yòu xiùqi，shàngbān dài gānghǎo。）\n花花同步对白：「清透又秀氣，上班戴剛好。」" in updated
     assert "逐字" not in updated and "第2镜" not in updated
-    assert updated.split("【逐镜分镜】")[1] == script.split("【逐镜分镜】")[1]
+    assert strip_reading_guides(updated).split("【逐镜分镜】")[1] == script.split("【逐镜分镜】")[1]
     assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
 
 
