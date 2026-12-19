@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.97,0:00:02.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}For daily commutes in Japan
+Dialogue: 0,0:00:00.97,0:00:02.24,Default,,0,0,0,,{\an5\pos(540,1390)}日本通勤留只翡翠手
+Dialogue: 0,0:00:02.24,0:00:03.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}a jadeite bangle outlasts department store trends
+Dialogue: 0,0:00:02.24,0:00:03.46,Default,,0,0,0,,{\an5\pos(540,1390)}镯比百货新款耐看
+Dialogue: 0,0:00:03.72,0:00:05.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}gentle flattering and made for life
+Dialogue: 0,0:00:03.72,0:00:05.22,Default,,0,0,0,,{\an5\pos(540,1390)}温润显白能戴一辈子
+Dialogue: 0,0:00:05.64,0:00:06.53,Secondary,,0,0,0,,{\an5\pos(540,1520)}Trends fade fast
+Dialogue: 0,0:00:05.64,0:00:06.53,Default,,0,0,0,,{\an5\pos(540,1390)}新款会过季
+Dialogue: 0,0:00:06.76,0:00:08.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}but natural Burmese jadeite only grows richer with wear
+Dialogue: 0,0:00:06.76,0:00:08.38,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然翡翠越戴越润
+Dialogue: 0,0:00:08.69,0:00:09.70,Secondary,,0,0,0,,{\an5\pos(540,1520)}bringing quiet peace at every glance
+Dialogue: 0,0:00:08.69,0:00:09.70,Default,,0,0,0,,{\an5\pos(540,1390)}低头看特安稳
+Dialogue: 0,0:00:10.14,0:00:11.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}Today at the Shihuaji Jewelry showroom
+Dialogue: 0,0:00:10.14,0:00:11.48,Default,,0,0,0,,{\an5\pos(540,1390)}今天来拾花集珠宝展厅
+Dialogue: 0,0:00:11.76,0:00:12.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}many local ladies are browsing while a consultant
+Dialogue: 0,0:00:11.76,0:00:12.84,Default,,0,0,0,,{\an5\pos(540,1390)}不少本地姐妹在挑
+Dialogue: 0,0:00:12.84,0:00:15.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}brings trays tailored to my wrist size and budget
+Dialogue: 0,0:00:12.84,0:00:15.24,Default,,0,0,0,,{\an5\pos(540,1390)}顾问一对一按手围预算拿货盘
+Dialogue: 0,0:00:15.24,0:00:16.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}Direct-from-source pricing means better value
+Dialogue: 0,0:00:15.24,0:00:16.44,Default,,0,0,0,,{\an5\pos(540,1390)}源头直营更实在
+Dialogue: 0,0:00:16.63,0:00:18.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}trying same-size bangles side by side shows which flatters most
+Dialogue: 0,0:00:16.63,0:00:18.08,Default,,0,0,0,,{\an5\pos(540,1390)}同圈口上手一比就懂哪只显白
+Dialogue: 0,0:00:18.08,0:00:19.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}checking texture and clarity in natural
+Dialogue: 0,0:00:18.08,0:00:19.46,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:19.46,0:00:20.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}light with one certificate per piece
+Dialogue: 0,0:00:19.46,0:00:20.04,Default,,0,0,0,,{\an5\pos(540,1390)}一物一证
+Dialogue: 0,0:00:20.27,0:00:21.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 888 for our latest jadeite catalog
+Dialogue: 0,0:00:20.27,0:00:21.24,Default,,0,0,0,,{\an5\pos(540,1390)}评论区留八八八
+Dialogue: 0,0:00:21.46,0:00:23.25,Secondary,,0,0,0,,{\an5\pos(540,1520)}to find the one that speaks to you
+Dialogue: 0,0:00:21.46,0:00:23.25,Default,,0,0,0,,{\an5\pos(540,1390)}发你最新翡翠画册找眼缘
+Dialogue: 0,0:00:23.38,0:00:24.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.38,0:00:24.20,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:24.39,0:00:25.15,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather
+Dialogue: 0,0:00:24.39,0:00:25.15,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:25.22,0:00:25.74,Secondary,,0,0,0,,{\an5\pos(540,1520)}beauty within
+Dialogue: 0,0:00:25.22,0:00:25.74,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

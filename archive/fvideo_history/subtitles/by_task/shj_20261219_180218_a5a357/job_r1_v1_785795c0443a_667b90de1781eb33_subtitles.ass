@@ -1,0 +1,44 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}Sisters in Vietnam don't settle at ordinary jewelry shops
+Dialogue: 0,0:00:00.00,0:00:02.20,Default,,0,0,0,,{\an5\pos(540,1390)}越南姐妹别在金银珠宝店将就
+Dialogue: 0,0:00:02.56,0:00:03.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}try these two radiant
+Dialogue: 0,0:00:02.56,0:00:03.96,Default,,0,0,0,,{\an5\pos(540,1390)}展厅柜前这两组翡翠
+Dialogue: 0,0:00:03.96,0:00:05.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}authentic jadeite sets right at our showroom counter
+Dialogue: 0,0:00:03.96,0:00:05.36,Default,,0,0,0,,{\an5\pos(540,1390)}上手显白还保真
+Dialogue: 0,0:00:05.36,0:00:07.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}First
+Dialogue: 0,0:00:05.36,0:00:07.68,Default,,0,0,0,,{\an5\pos(540,1390)}先试这套冰透手镯配平安扣
+Dialogue: 0,0:00:07.68,0:00:08.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}this icy bangle and peace buckle set fits smoothly on the wrist
+Dialogue: 0,0:00:07.68,0:00:08.94,Default,,0,0,0,,{\an5\pos(540,1390)}上手圈口服帖
+Dialogue: 0,0:00:09.21,0:00:11.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}glowing fine and translucent in natural light
+Dialogue: 0,0:00:09.21,0:00:11.62,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透冰润耐看
+Dialogue: 0,0:00:11.88,0:00:13.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}Next this bold apple-green statement bangle commands the room
+Dialogue: 0,0:00:11.88,0:00:13.60,Default,,0,0,0,,{\an5\pos(540,1390)}再单拎这只阳绿大货手镯
+Dialogue: 0,0:00:13.89,0:00:14.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}no wonder showroom shoppers trust Shihuaji Jewelry
+Dialogue: 0,0:00:13.89,0:00:14.80,Default,,0,0,0,,{\an5\pos(540,1390)}上手更压场
+Dialogue: 0,0:00:15.06,0:00:17.38,Secondary,,0,0,0,,{\an5\pos(540,1520)}with tens of thousands of
+Dialogue: 0,0:00:15.06,0:00:17.38,Default,,0,0,0,,{\an5\pos(540,1390)}展柜前挑货的姐妹就认拾花集珠宝
+Dialogue: 0,0:00:17.51,0:00:18.66,Secondary,,0,0,0,,{\an5\pos(540,1520)}natural Burmese jadeite pieces in stock
+Dialogue: 0,0:00:17.51,0:00:18.66,Default,,0,0,0,,{\an5\pos(540,1390)}几万件翡翠现货任挑
+Dialogue: 0,0:00:18.66,0:00:20.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}each with an authoritative certificate
+Dialogue: 0,0:00:18.66,0:00:20.14,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸天然配权威证书
+Dialogue: 0,0:00:20.14,0:00:22.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 新款 below for
+Dialogue: 0,0:00:20.14,0:00:22.28,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言新款发你最新翡翠图册
+Dialogue: 0,0:00:22.53,0:00:23.28,Secondary,,0,0,0,,{\an5\pos(540,1520)}our latest jadeite lookbook
+Dialogue: 0,0:00:22.53,0:00:23.28,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:23.28,0:00:24.23,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.28,0:00:24.23,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:24.30,0:00:24.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather beauty in Shihuaji
+Dialogue: 0,0:00:24.30,0:00:24.80,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

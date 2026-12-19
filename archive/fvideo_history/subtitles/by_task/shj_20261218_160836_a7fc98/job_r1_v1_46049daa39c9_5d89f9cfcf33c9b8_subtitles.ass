@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}No wonder jadeite lovers in Taiwan browse our grand showroom
+Dialogue: 0,0:00:00.00,0:00:02.50,Default,,0,0,0,,{\an5\pos(540,1390)}難怪臺灣姐妹愛逛大展廳成排挑
+Dialogue: 0,0:00:02.50,0:00:04.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}a few counter pieces can't compare
+Dialogue: 0,0:00:02.50,0:00:04.54,Default,,0,0,0,,{\an5\pos(540,1390)}專櫃就幾隻翡翠沒法比
+Dialogue: 0,0:00:04.85,0:00:06.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}Consultants match your wrist size and budget
+Dialogue: 0,0:00:04.85,0:00:06.24,Default,,0,0,0,,{\an5\pos(540,1390)}顧問按手圍預算挑
+Dialogue: 0,0:00:06.24,0:00:07.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}and trying them on shows the glow and fit
+Dialogue: 0,0:00:06.24,0:00:07.72,Default,,0,0,0,,{\an5\pos(540,1390)}試戴顯白又舒服
+Dialogue: 0,0:00:07.98,0:00:09.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}Check texture and clarity in natural light
+Dialogue: 0,0:00:07.98,0:00:09.56,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:09.81,0:00:10.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}each with a certificate
+Dialogue: 0,0:00:09.81,0:00:10.52,Default,,0,0,0,,{\an5\pos(540,1390)}還配證書
+Dialogue: 0,0:00:10.81,0:00:12.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 888 below
+Dialogue: 0,0:00:10.81,0:00:12.44,Default,,0,0,0,,{\an5\pos(540,1390)}底下打八八八發畫冊
+Dialogue: 0,0:00:12.46,0:00:13.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}for the catalog
+Dialogue: 0,0:00:12.46,0:00:13.34,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:13.34,0:00:14.14,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:13.34,0:00:14.14,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:14.14,0:00:14.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}discover beauty at Shihuaji
+Dialogue: 0,0:00:14.14,0:00:14.72,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

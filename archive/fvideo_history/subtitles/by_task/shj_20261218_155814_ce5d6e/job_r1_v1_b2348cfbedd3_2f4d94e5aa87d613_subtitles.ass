@@ -1,0 +1,34 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}In Vietnam the same budget gets a brighter icy bangle
+Dialogue: 0,0:00:00.00,0:00:02.80,Default,,0,0,0,,{\an5\pos(540,1390)}越南姐妹同预算就能戴上冰透手镯
+Dialogue: 0,0:00:02.80,0:00:04.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}direct from Myanmar
+Dialogue: 0,0:00:02.80,0:00:04.72,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸源头直营水头更亮
+Dialogue: 0,0:00:05.28,0:00:06.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}Guests browse while advisors
+Dialogue: 0,0:00:05.28,0:00:06.54,Default,,0,0,0,,{\an5\pos(540,1390)}展厅顾客都在挑
+Dialogue: 0,0:00:06.54,0:00:08.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}bring trays by wrist size
+Dialogue: 0,0:00:06.54,0:00:08.12,Default,,0,0,0,,{\an5\pos(540,1390)}顾问按手围端盘
+Dialogue: 0,0:00:08.42,0:00:09.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}flattering on the wrist
+Dialogue: 0,0:00:08.42,0:00:09.30,Default,,0,0,0,,{\an5\pos(540,1390)}一试就显白
+Dialogue: 0,0:00:09.30,0:00:11.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}certified natural jade
+Dialogue: 0,0:00:09.30,0:00:11.18,Default,,0,0,0,,{\an5\pos(540,1390)}天然真货带权威证书
+Dialogue: 0,0:00:11.45,0:00:12.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment New Arrivals
+Dialogue: 0,0:00:11.45,0:00:12.92,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言新款发画册
+Dialogue: 0,0:00:12.92,0:00:13.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}below for our catalog
+Dialogue: 0,0:00:12.92,0:00:13.40,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:13.40,0:00:14.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:13.40,0:00:14.18,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:14.18,0:00:14.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather beauty in Shihuaji
+Dialogue: 0,0:00:14.18,0:00:14.88,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

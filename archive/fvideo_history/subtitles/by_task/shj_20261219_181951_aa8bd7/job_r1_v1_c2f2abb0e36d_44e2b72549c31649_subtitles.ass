@@ -1,0 +1,32 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}No counter pressure at this Taiwan showroom
+Dialogue: 0,0:00:00.00,0:00:02.24,Default,,0,0,0,,{\an5\pos(540,1390)}臺灣逛展廳沒專櫃壓力櫃前試
+Dialogue: 0,0:00:02.24,0:00:04.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}this Burmese sky-green bangle looks so brightening and fits just right
+Dialogue: 0,0:00:02.24,0:00:04.34,Default,,0,0,0,,{\an5\pos(540,1390)}這隻緬甸晴水鐲顯白又服帖
+Dialogue: 0,0:00:04.34,0:00:06.40,Secondary,,0,0,0,,{\an5\pos(540,1520)}Advisors bring trays for your wrist size and budget
+Dialogue: 0,0:00:04.34,0:00:06.40,Default,,0,0,0,,{\an5\pos(540,1390)}顧問按手圍預算拿貨盤
+Dialogue: 0,0:00:06.44,0:00:08.26,Secondary,,0,0,0,,{\an5\pos(540,1520)}you check its clarity in natural light
+Dialogue: 0,0:00:06.44,0:00:08.26,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:08.72,0:00:09.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}and direct-source value is great
+Dialogue: 0,0:00:08.72,0:00:09.90,Default,,0,0,0,,{\an5\pos(540,1390)}源頭直營蠻划算
+Dialogue: 0,0:00:10.14,0:00:11.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment Catalog below
+Dialogue: 0,0:00:10.14,0:00:11.96,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言圖冊發你畫冊
+Dialogue: 0,0:00:12.00,0:00:12.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}for our lookbook
+Dialogue: 0,0:00:12.00,0:00:12.90,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:12.90,0:00:13.79,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:12.90,0:00:13.79,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:13.79,0:00:14.42,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather beauty at Shihuaji
+Dialogue: 0,0:00:13.79,0:00:14.42,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.15,0:00:01.46,Secondary,,0,0,0,,{\an5\pos(540,1520)}Vietnam's Pang Donglai of jade gives
+Dialogue: 0,0:00:00.15,0:00:01.46,Default,,0,0,0,,{\an5\pos(540,1390)}越南这家翡翠界胖东
+Dialogue: 0,0:00:01.46,0:00:03.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}brighter translucency for the same budget
+Dialogue: 0,0:00:01.46,0:00:03.12,Default,,0,0,0,,{\an5\pos(540,1390)}来同预算水头更透亮
+Dialogue: 0,0:00:03.30,0:00:05.64,Secondary,,0,0,0,,{\an5\pos(540,1520)}no wonder sisters shopping for bangles and peace buckles love it here
+Dialogue: 0,0:00:03.30,0:00:05.64,Default,,0,0,0,,{\an5\pos(540,1390)}难怪挑手镯平安扣的姐妹全认这儿
+Dialogue: 0,0:00:05.64,0:00:07.54,Secondary,,0,0,0,,{\an5\pos(540,1520)}After visiting Shihuaji Jewelry myself
+Dialogue: 0,0:00:05.64,0:00:07.54,Default,,0,0,0,,{\an5\pos(540,1390)}亲自逛完拾花集珠宝才懂
+Dialogue: 0,0:00:07.74,0:00:08.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}I get it dedicated jade showrooms are rare here
+Dialogue: 0,0:00:07.74,0:00:08.88,Default,,0,0,0,,{\an5\pos(540,1390)}当地翡翠展厅少
+Dialogue: 0,0:00:08.88,0:00:11.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}and everything is natural Myanmar jade straight from the source
+Dialogue: 0,0:00:08.88,0:00:11.20,Default,,0,0,0,,{\an5\pos(540,1390)}全是缅甸源头直营天然货
+Dialogue: 0,0:00:11.28,0:00:12.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}Sip tea at the tea table while comparing full
+Dialogue: 0,0:00:11.28,0:00:12.18,Default,,0,0,0,,{\an5\pos(540,1390)}坐茶台喝杯茶
+Dialogue: 0,0:00:12.18,0:00:13.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}trays of icy bangles in
+Dialogue: 0,0:00:12.18,0:00:13.82,Default,,0,0,0,,{\an5\pos(540,1390)}满盘同圈口冰透手镯自
+Dialogue: 0,0:00:13.82,0:00:15.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}your size under natural light
+Dialogue: 0,0:00:13.82,0:00:15.20,Default,,0,0,0,,{\an5\pos(540,1390)}然光下看底子和通透
+Dialogue: 0,0:00:15.20,0:00:17.02,Secondary,,0,0,0,,{\an5\pos(540,1520)}you can tell at a glance which brightens your skin
+Dialogue: 0,0:00:15.20,0:00:17.02,Default,,0,0,0,,{\an5\pos(540,1390)}上手显白一眼分明
+Dialogue: 0,0:00:17.02,0:00:18.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}With on-site gemologists and an authoritative certificate for every piece
+Dialogue: 0,0:00:17.02,0:00:18.22,Default,,0,0,0,,{\an5\pos(540,1390)}鉴定师现场评估
+Dialogue: 0,0:00:18.22,0:00:20.16,Secondary,,0,0,0,,{\an5\pos(540,1520)}it feels completely reassuring
+Dialogue: 0,0:00:18.22,0:00:20.16,Default,,0,0,0,,{\an5\pos(540,1390)}权威证书一物一证超踏实
+Dialogue: 0,0:00:20.16,0:00:20.98,Secondary,,0,0,0,,{\an5\pos(540,1520)}Want to see current pieces
+Dialogue: 0,0:00:20.16,0:00:20.98,Default,,0,0,0,,{\an5\pos(540,1390)}想看现货
+Dialogue: 0,0:00:20.98,0:00:22.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment Catalog below for our latest jade lookbook
+Dialogue: 0,0:00:20.98,0:00:22.94,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言画册发你最新图册
+Dialogue: 0,0:00:23.26,0:00:24.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.26,0:00:24.12,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:24.12,0:00:25.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}gathering beauty
+Dialogue: 0,0:00:24.12,0:00:25.08,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:25.08,0:00:25.74,Secondary,,0,0,0,,{\an5\pos(540,1520)}in every piece
+Dialogue: 0,0:00:25.08,0:00:25.74,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

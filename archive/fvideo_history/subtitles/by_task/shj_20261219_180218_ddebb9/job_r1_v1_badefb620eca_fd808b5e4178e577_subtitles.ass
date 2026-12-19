@@ -1,0 +1,44 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}In Thailand I found clearer
+Dialogue: 0,0:00:00.00,0:00:01.88,Default,,0,0,0,,{\an5\pos(540,1390)}在泰国同样泰铢预算
+Dialogue: 0,0:00:01.88,0:00:03.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}more luminous jadeite on the same Baht budget
+Dialogue: 0,0:00:01.88,0:00:03.44,Default,,0,0,0,,{\an5\pos(540,1390)}能挑清透水润的翡翠
+Dialogue: 0,0:00:03.44,0:00:05.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}all thanks to my bestie bringing me here
+Dialogue: 0,0:00:03.44,0:00:05.32,Default,,0,0,0,,{\an5\pos(540,1390)}全靠闺蜜带路找到这里
+Dialogue: 0,0:00:05.52,0:00:07.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}I used to feel pressured at regular counters
+Dialogue: 0,0:00:05.52,0:00:07.52,Default,,0,0,0,,{\an5\pos(540,1390)}以前逛专柜总怕被盯
+Dialogue: 0,0:00:07.52,0:00:10.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}but walking into the Shihuaji Jewelry showroom feels completely relaxed
+Dialogue: 0,0:00:07.52,0:00:10.34,Default,,0,0,0,,{\an5\pos(540,1390)}走进拾花集珠宝展厅完全没压力
+Dialogue: 0,0:00:10.63,0:00:12.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Many local jadeite lovers are browsing here
+Dialogue: 0,0:00:10.63,0:00:12.04,Default,,0,0,0,,{\an5\pos(540,1390)}不少本地爱翠客人在挑
+Dialogue: 0,0:00:12.04,0:00:13.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}sourced directly from Myanmar at honest value
+Dialogue: 0,0:00:12.04,0:00:13.72,Default,,0,0,0,,{\an5\pos(540,1390)}缅甸源头直营很实在
+Dialogue: 0,0:00:13.72,0:00:15.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}and you can inspect the texture and clarity in natural light
+Dialogue: 0,0:00:13.72,0:00:15.78,Default,,0,0,0,,{\an5\pos(540,1390)}能在自然光下看底子和通透
+Dialogue: 0,0:00:15.78,0:00:17.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}On-site gemologists appraise pieces with authoritative certificates
+Dialogue: 0,0:00:15.78,0:00:17.96,Default,,0,0,0,,{\an5\pos(540,1390)}鉴定师现场评估配权威证书
+Dialogue: 0,0:00:18.16,0:00:19.62,Secondary,,0,0,0,,{\an5\pos(540,1520)}and resident setting masters can fine-tune or customize to your wrist size
+Dialogue: 0,0:00:18.16,0:00:19.62,Default,,0,0,0,,{\an5\pos(540,1390)}驻场镶嵌师傅还能按手围微调定制
+Dialogue: 0,0:00:19.62,0:00:20.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}Good finds are meant to be shared
+Dialogue: 0,0:00:19.62,0:00:20.82,Default,,0,0,0,,{\an5\pos(540,1390)}好地方不藏私
+Dialogue: 0,0:00:20.82,0:00:22.88,Secondary,,0,0,0,,{\an5\pos(540,1520)}comment 新款 for the latest jadeite catalog
+Dialogue: 0,0:00:20.82,0:00:22.88,Default,,0,0,0,,{\an5\pos(540,1390)}留言新款发你最新翡翠画册
+Dialogue: 0,0:00:23.12,0:00:23.96,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.12,0:00:23.96,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠宝
+Dialogue: 0,0:00:23.96,0:00:24.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}gathering beauty
+Dialogue: 0,0:00:23.96,0:00:24.92,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集里
+Dialogue: 0,0:00:24.98,0:00:25.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}in every piece
+Dialogue: 0,0:00:24.98,0:00:25.52,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好
