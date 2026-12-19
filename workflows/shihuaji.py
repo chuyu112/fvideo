@@ -18,7 +18,7 @@ from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from kernel.store import StateStore
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
-from showroom_copy.pacing import speech_rate
+from showroom_copy.pacing import speech_rate, speech_seconds
 from showroom_copy.wording import (
     draft_wording_issue,
     first_sentence,
@@ -510,7 +510,7 @@ class NarrativeEngine:
                 review = {**merged, "skeleton_id": skeleton["id"], "skeleton_snapshot": skeleton}
                 issues = copy_issues(review, profile, role_mode=role, max_duration=cap)
                 if pace == "more":
-                    minimum = round((cap - 1) * speech_rate(pace))
+                    minimum = round(speech_seconds(cap, pace) * speech_rate(pace, cap))
                     if _count_spoken_chars(merged["copywriting"]) < minimum:
                         issues.append(f"加字模式需要至少 {minimum} 个发声字，补一句具体的试戴感受")
                 if issue := pronunciation_issue(merged["copywriting"]):
@@ -703,7 +703,9 @@ class NarrativeEngine:
                 return conflicts
             if issue := huahua_speaker_issue(copy, raw):
                 return [issue]
-            if issues := validate_shot_dialogue(raw, copy, keep_opening=True):
+            duration = int(item["duration"])
+            hold = speech_seconds(duration, item.get("speech_pace", "standard")) < duration
+            if issues := validate_shot_dialogue(raw, copy, keep_opening=True, require_hold=hold):
                 return issues
             if issue := storyboard_time_issue(raw, int(item["duration"])):
                 return [issue]
@@ -737,7 +739,7 @@ class NarrativeEngine:
         )
         _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {
-            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"]),
+            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], item["duration"], item.get("speech_pace", "standard")),
             "storyboard_timeline": calculate_stage2_timeline(item),
             "showcase_refs": showcase_refs,
             "opening_shot": opening_shot,
@@ -811,7 +813,8 @@ def ready_copy_issues(job: dict[str, Any]) -> list[str]:
     if issue := storyboard_time_issue(prompt, duration):
         issues.append(issue)
     if SHOT_STORYBOARD_HEADING_RE.search(prompt):
-        issues.extend(validate_shot_dialogue(prompt, copy))
+        hold = speech_seconds(duration, job.get("speech_pace", "standard")) < duration
+        issues.extend(validate_shot_dialogue(prompt, copy, require_hold=hold))
     return list(dict.fromkeys(issues))
 
 

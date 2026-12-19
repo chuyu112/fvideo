@@ -86,6 +86,7 @@ from server.task_edits import (
 )
 from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
+from showroom_copy.pacing import speech_seconds
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
@@ -145,6 +146,7 @@ from workflows.shihuaji_assets import (
     normalize_skeleton_mode,
     normalize_wardrobe_items,
     normalize_wardrobe_mode,
+    pace_spoken_shots,
     replace_shot_dialogue,
     resolve_effective_min_duration,
     resolve_llm_route,
@@ -725,9 +727,15 @@ def _review_script(job: dict[str, Any]) -> list[str]:
     return issues
 
 
-def _fit_prompt_duration(prompt: str, previous_duration: int | None, duration: int) -> str:
+def _fit_prompt_duration(
+    prompt: str, previous_duration: int | None, duration: int, speech_pace: str = "standard",
+) -> str:
     if isinstance(previous_duration, int) and previous_duration >= 4 and previous_duration != duration:
-        old_end, new_end = previous_duration - 1, duration - 1
+        old_end = speech_seconds(previous_duration, speech_pace)
+        new_end = speech_seconds(duration, speech_pace)
+        if old_end == previous_duration or new_end == duration:
+            # Scale all existing shots together when switching into or out of continuous speech.
+            old_end, new_end = previous_duration, duration
 
         def shift(value: str) -> str:
             seconds = float(value)
@@ -743,7 +751,7 @@ def _fit_prompt_duration(prompt: str, previous_duration: int | None, duration: i
             r"((?:总长|總長|总时长|總時長)[：:\s]*)(\d+(?:\.\d+)?)(?=\s*秒)",
             lambda m: f"{m[1]}{shift(m[2])}", prompt,
         )
-    return sync_prompt_duration_spec(prompt, duration)
+    return sync_prompt_duration_spec(prompt, duration, speech_pace)
 
 
 def split_copy_into_three_acts(copy_text: str) -> tuple[str, str, str]:
@@ -903,10 +911,16 @@ def sync_prompt_voiceover_inplace(
     if SHOT_STORYBOARD_HEADING_RE.search(updated):
         duration = new_job.get("duration")
         if isinstance(duration, int) and duration >= 4:
-            updated = _fit_prompt_duration(updated, old_job.get("duration"), duration)
+            updated = _fit_prompt_duration(updated, old_job.get("duration"), duration, new_job.get("speech_pace", "standard"))
         if not script_edit and not validate_shot_dialogue(updated, new_copy):
             return updated, True
         synced = replace_shot_dialogue(updated, new_copy)
+        pace = new_job.get("speech_pace", "standard")
+        if synced and isinstance(duration, int) and speech_seconds(duration, pace) == duration:
+            try:
+                synced = pace_spoken_shots(synced, duration, speech_pace=pace)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
         return (synced, True) if synced is not None else ((video_prompt or "").strip(), False)
     new_parts = [
         str(new_job.get("guest_copy") or "").strip(),
@@ -1000,7 +1014,7 @@ def sync_prompt_voiceover_inplace(
 
     dur = new_job.get("duration")
     if isinstance(dur, int) and dur >= 4 and updated:
-        updated = _fit_prompt_duration(updated, old_job.get("duration"), dur)
+        updated = _fit_prompt_duration(updated, old_job.get("duration"), dur, new_job.get("speech_pace", "standard"))
     return updated, replaced and _prompt_has_copy(updated, new_copy, new_parts)
 
 
@@ -2926,7 +2940,7 @@ def build_studio_router() -> APIRouter:
                     job["video_prompt"] = synced_prompt
                 elif job.get("duration") and job.get("video_prompt") and not unchanged_replay(state, job):
                     job["video_prompt"] = _fit_prompt_duration(
-                        str(job["video_prompt"]), before_duration, int(job["duration"]),
+                        str(job["video_prompt"]), before_duration, int(job["duration"]), job.get("speech_pace", "standard"),
                     )
                 if copy_changed_in_patch or before_duration != job.get("duration"):
                     _refresh_timeline(job)
@@ -2963,7 +2977,9 @@ def build_studio_router() -> APIRouter:
                     if clamped_jd != int(job["duration"]):
                         job["duration"] = clamped_jd
                         if job.get("video_prompt"):
-                            job["video_prompt"] = _fit_prompt_duration(str(job["video_prompt"]), before_duration, clamped_jd)
+                            job["video_prompt"] = _fit_prompt_duration(
+                                str(job["video_prompt"]), before_duration, clamped_jd, job.get("speech_pace", "standard"),
+                            )
                         _refresh_timeline(job)
                 if conflicts := studio_outfit.outfit_issues(job):
                     raise HTTPException(status_code=422, detail=conflicts[0])
@@ -3199,7 +3215,9 @@ def build_studio_router() -> APIRouter:
         job = draft["jobs"][0]
         model = draft["model_id"]
         if source.get("duration") != job["duration"]:
-            job["video_prompt"] = _fit_prompt_duration(job["video_prompt"], source.get("duration"), job["duration"])
+            job["video_prompt"] = _fit_prompt_duration(
+                job["video_prompt"], source.get("duration"), job["duration"], job.get("speech_pace", "standard"),
+            )
         _refresh_timeline(job)
         if not unchanged_replay(draft, job):
             job.update(copy_review_pending=True, quality_notes="时长已变，请按当前规则核对分镜")
@@ -3369,7 +3387,9 @@ def build_studio_router() -> APIRouter:
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
                 if not sync_prompt and str(job.get("video_prompt") or "").strip():
-                    job["video_prompt"] = _fit_prompt_duration(str(job["video_prompt"]), old_job.get("duration"), clamped_dur)
+                    job["video_prompt"] = _fit_prompt_duration(
+                        str(job["video_prompt"]), old_job.get("duration"), clamped_dur, job.get("speech_pace", "standard"),
+                    )
                 _refresh_timeline(job)
 
         prompt_synced = False

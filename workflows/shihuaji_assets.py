@@ -22,7 +22,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE, copy_language_rule, speech_language_issue
-from showroom_copy.pacing import TARGET_RATE, speech_budget, speech_ceiling, speech_range_label, speech_rate, spoken_limit, spoken_range
+from showroom_copy.pacing import TARGET_RATE, speech_budget, speech_ceiling, speech_range_label, speech_rate, speech_seconds, spoken_limit, spoken_range
 from showroom_copy.wording import (
     BANGLE_FORM,
     BANGLE_TRAY,
@@ -1262,22 +1262,28 @@ def estimate_copywriting_duration_sec(
     max_duration: int = 30,
     speech_pace: str = "standard",
 ) -> int:
-    """Estimate natural speech plus the storyboard's one-second hold."""
+    """Estimate natural speech plus the selected closing hold."""
     min_duration = min(min_duration, max_duration)
     chars = _count_spoken_chars(copywriting)
     if chars <= 0:
         return max(min_duration, min(max_duration, 21))
-    est = (chars / speech_rate(speech_pace)) + 1.0
+    hold = max_duration - speech_seconds(max_duration, speech_pace)
+    est = chars / speech_rate(speech_pace, max_duration) + hold
     return max(min_duration, min(max_duration, round(est)))
 
 
 _DURATION_HEADER_RE = re.compile(r"^【本条视频总时长：[^\n]*?】\s*")
 
 
-def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
-    """Ensure the exact per-video duration and speaking cutoff are stated explicitly at the top of `video_prompt`."""
-    speak_end = max(2.0, round(float(duration) - 1.0, 1))
-    header = f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end}秒前自然说完，最后1.0秒闭唇微笑定格】"
+def _duration_header(duration: int, pace: str) -> str:
+    speak_end = max(2, speech_seconds(duration, pace))
+    if speak_end == duration:
+        return f"【本条视频总时长：{duration}秒｜花花连续口播至{duration:.1f}秒，平均每秒5个发声字，最后一句随画面自然结束】"
+    return f"【本条视频总时长：{duration}秒｜全部口播台词在{speak_end:.1f}秒前自然说完，最后1.0秒闭唇微笑定格】"
+
+
+def sync_prompt_duration_spec(video_prompt: str, duration: int, speech_pace: str = "standard") -> str:
+    header = _duration_header(duration, speech_pace)
     stripped = (video_prompt or "").strip()
     if not stripped:
         return header
@@ -3263,9 +3269,9 @@ def build_stage1_copywriter_prompt(
 
     if theme_id not in {"tvc", "drama"} and target_hi > 8:
         if speech_pace == "more":
-            target = round((target_hi - 1) * speech_rate("more"))
+            target = round(speech_seconds(target_hi, speech_pace) * speech_rate("more", target_hi))
             duration_rule = (
-                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。表达完整就收，不为凑上限堆词。"
+                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。"
                 "在原故事里多写试戴时的具体感受或与朋友的互动，像边挑边聊，不堆形容词，不虚构价格或承诺。"
             )
         elif speech_pace == "shorter":
@@ -3274,8 +3280,14 @@ def build_stage1_copywriter_prompt(
                 "按普通稿组织完整故事，后续只压缩镜头时间，保留定稿。"
             )
         writing_pace = "more" if speech_pace == "more" else "standard"
+        if speech_seconds(target_hi, writing_pace) == target_hi:
+            timing = f"全程连续口播，写满 {spoken_limit(target_hi, writing_pace)} 个发声字"
+        else:
+            timing = "按实际片长预留最后 1 秒"
+            if writing_pace == "more":
+                duration_rule += "表达完整就收，不为凑上限堆词。"
         duration_rule += (
-            f" 按每秒 {speech_range_label(writing_pace)} 个发声字安排，按实际片长预留最后 1 秒。"
+            f" 按每秒 {speech_range_label(writing_pace, target_hi)} 个发声字安排，{timing}。"
             f"{target_hi} 秒最多 {spoken_limit(target_hi, writing_pace)} 字，含品牌收尾，标点空格不计。"
             "每句只讲一个意思，给地名、品名和品牌留出清楚发音的时间，句间自然换气，超长删减卖点，禁止抢读。"
         )
@@ -3329,6 +3341,7 @@ def build_stage1_copywriter_prompt(
         opening_markers=opening_markers,
         duration_rule=duration_rule,
         target_seconds=target_hi,
+        speech_pace=speech_pace,
         suggested_cta=suggested_cta,
         slogan=slogan,
         recent_history=recent_history,
@@ -3635,7 +3648,7 @@ def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
     if not all(counts):
         raise ValueError("三段口播均须有发声字")
     duration = float(item["duration"])
-    speak_end = round(duration - 1.0, 1)
+    speak_end = float(speech_seconds(int(duration), item.get("speech_pace", "standard")))
     if speak_end < 2.0:
         raise ValueError("成片至少三秒，须预留一秒定格时间")
     total = sum(counts)
@@ -3864,7 +3877,7 @@ _PRODUCT_DIRECTION = "花花本人在画外继续讲解，顾问闭唇，只展�
 
 
 def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standard") -> str:
-    """Rebalance crowded lines on a new, continuous storyboard. Preserve cut order and the final hold."""
+    """Allocate dialogue time by character count and keep the configured closing hold."""
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if duration <= 8 or not heading:
         return prompt
@@ -3876,19 +3889,28 @@ def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standar
         stop = shots[i + 1].start() if i + 1 < len(shots) else len(prompt)
         voice = _SHOT_SPEECH_RE.search(prompt, shot.end(), stop)
         counts.append(_count_spoken_chars(voice["text"]) if voice else 0)
-    if counts[-1] or not sum(counts):
+    full_narration = speech_seconds(duration, speech_pace) == duration
+    if not sum(counts) or (counts[-1] and not full_narration):
         return prompt
+    if full_narration and not counts[-1] and re.search(r"定格|闭唇微笑|閉唇微笑", prompt[shots[-1].start():]):
+        # Earlier storyboard writers sometimes append a dedicated silent hold.
+        prompt = prompt[:shots.pop().start()].rstrip()
+        counts.pop()
+    if full_narration and not all(counts):
+        raise ValueError("26 秒连续口播的每个镜头都要有台词，商品镜头请接花花画外音")
     # Allocate milliseconds, keeping silent product cutaways where possible.
     lengths = [round((float(s["end"]) - float(s["start"])) * 1000) for s in shots]
-    rate = speech_ceiling(speech_pace)
+    rate = speech_ceiling(speech_pace, duration)
     if (speech_pace == "standard" and lengths[-1] == 1000
             and all(n * 1000 <= length * rate for n, length in zip(counts, lengths))):
         return prompt
     total_chars = sum(counts)
-    available = (duration - 1) * 1000
+    available = speech_seconds(duration, speech_pace) * 1000
     silent = sum(length for n, length in zip(counts[:-1], lengths[:-1]) if not n)
     speech = available - silent
-    if speech <= 0 or total_chars > speech_budget(speech / 1000, speech_pace):
+    if speech <= 0 or total_chars > speech_budget(speech / 1000, speech_pace, duration):
+        if full_narration:
+            raise ValueError("26 秒口播最多 130 个发声字，含品牌收尾")
         raise ValueError("无台词镜头占时过长，请缩短空镜或让花花用画外音接续，保留片尾一秒定格")
     # Round cumulative boundaries, not individual lines, to avoid drifting past the hold.
     cuts = [0]
@@ -4037,9 +4059,7 @@ def build_stage2_storyboard_prompt(
     )
     # With 2–3 showcase refs attached, total images >= 4, so audio is universally @音频1
     audio_tag = "@音频1" if refs_200 or not is_three_ref or model_id in _WAN_AUDIO_ONE_MODELS else "@音频3"
-    duration_header = (
-        f"【本条视频总时长：{duration}秒｜全部口播台词在{timeline['speak_end_sec']:.1f}秒前自然说完，最后1.0秒闭唇微笑定格】"
-    )
+    duration_header = _duration_header(duration, item.get("speech_pace", "standard"))
     return build_clean_stage2_prompt(
         profile=profile,
         item=item,
@@ -4269,7 +4289,9 @@ def _spoken_turns(copy: str) -> list[tuple[str, str]]:
     ]
 
 
-def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False) -> list[str]:
+def validate_shot_dialogue(
+    prompt: str, copy: str, *, keep_opening: bool = False, require_hold: bool = False,
+) -> list[str]:
     """Check only the written shot dialogue, not a rendered video's audio."""
     prompt = storyboard_format.normalize_storyboard(prompt)
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
@@ -4292,8 +4314,10 @@ def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False
             return [f"镜头 {index + 1} 有额外或无法识别的镜头或台词行，请逐镜核对"]
         voices = list(_SHOT_SPEECH_RE.finditer(body))
         silent = list(_SHOT_NO_SPEECH_RE.finditer(body))
-        if len(voices) + len(silent) != 1 or (index == len(blocks) - 1 and voices):
-            return [f"镜头 {index + 1} 须有一行对应的对白、画外音或无台词，结尾定格写无台词"]
+        if len(voices) + len(silent) != 1:
+            return [f"镜头 {index + 1} 须有一行对应的对白、画外音或无台词"]
+        if require_hold and index == len(blocks) - 1 and voices:
+            return ["结尾定格镜头请写无台词"]
         if voices:
             spoken.append((voices[0]["speaker"], voices[0]["text"]))
 
@@ -4463,7 +4487,7 @@ def validate_stage2_storyboard(
         else:
             position = next_pos
     points = calculate_stage2_timeline(item)
-    expected = [0.0, *points.values(), float(item["duration"])]
+    expected = list(dict.fromkeys([0.0, *points.values(), float(item["duration"])]))
     if not _timeline_covers_checkpoints(_storyboard_time_windows(video_prompt), expected):
         checkpoints = " → ".join(f"{point:.1f}" for point in expected)
         issues.append(f"镜头时间须连续、无明显重叠，并依次经过第一段、第二段、第三段和定格切点（{checkpoints} 秒）")

@@ -8,7 +8,14 @@ final class SpeechPaceTests: XCTestCase {
     }
 
     func testMoreBudgetHint() {
-        XCTAssertTrue(SpeechPace.more.hint.contains("26 秒目标 133 字，最多 140 字"))
+        XCTAssertTrue(SpeechPace.more.hint.contains("26 秒口播 130 字，平均每秒 5 字，含品牌收尾。"))
+    }
+
+    func testFullLengthSpeechHeader() {
+        let prompt = syncDurationLineInPrompt("台词", duration: 26, speechPace: "more")
+        XCTAssertTrue(prompt.contains("口播至26.0秒"))
+        XCTAssertFalse(prompt.contains("定格"))
+        XCTAssertTrue(syncDurationLineInPrompt("台词", duration: 26).contains("25.0秒前"))
     }
 
     func testMandarinAndMixedBatchesKeepSelectedPace() {

@@ -1097,7 +1097,7 @@ struct TaskDeckView: View {
                                         let clamped = min(spec.maxDuration, max(spec.minDuration, newVal))
                                         var updated = binding.wrappedValue
                                         updated.duration = clamped
-                                        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: clamped)
+                                        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: clamped, speechPace: updated.speechPace)
                                         binding.wrappedValue = updated
                                     }
                                 ),

@@ -36,9 +36,11 @@ func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body:
     return (lead.trimmingCharacters(in: .newlines), parts.body)
 }
 
-func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
+func syncDurationLineInPrompt(_ prompt: String, duration: Int, speechPace: String? = nil) -> String {
     let speakEnd = max(2, duration - 1)
-    let header = "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
+    let header = duration == 26 && speechPace == "more"
+        ? "【本条视频总时长：26秒｜花花连续口播至26.0秒，平均每秒5个发声字，最后一句随画面自然结束】"
+        : "【本条视频总时长：\(duration)秒｜全部口播台词在\(speakEnd).0秒前自然说完，最后1.0秒闭唇微笑定格】"
     let parts = durationParts(prompt)
     return parts.body.isEmpty ? parts.lead : "\(parts.lead)\(header)\n\(parts.body)"
 }
@@ -169,7 +171,7 @@ struct VideoTasksView: View {
             if updated.duration != submitted.duration {
                 draft.duration = updated.duration
                 if let duration = updated.duration {
-                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration)
+                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration, speechPace: draft.speechPace)
                 }
             }
             let pending = TaskEdit(original: saved, updated: draft)
@@ -1623,7 +1625,7 @@ private struct JobCardView: View {
                                 set: { newVal in
                                     let clamped = min(maxDuration, max(minDuration, newVal))
                                     job.duration = clamped
-                                    job.videoPrompt = syncDurationLineInPrompt(job.videoPrompt, duration: clamped)
+                                    job.videoPrompt = syncDurationLineInPrompt(job.videoPrompt, duration: clamped, speechPace: job.speechPace)
                                 }
                             ),
                             in: minDuration...maxDuration

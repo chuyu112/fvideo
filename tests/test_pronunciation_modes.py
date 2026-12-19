@@ -215,15 +215,13 @@ def test_full_pronunciation_flows_across_cuts_without_changing_the_script():
     assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
 
 
-@pytest.mark.parametrize("pace,seconds,n", [("shorter", 26, 121), ("more", 26, 133), ("more", 26, 140)])
-def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
+@pytest.mark.parametrize("pace,seconds,n", [("shorter", 26, 121), ("more", 26, 130)])
+def test_desktop_speech_pace_preserves_text_and_timing(desktop, pace, seconds, n):
     client, _, provider = desktop
     script = short_copy()
     extra = "以前逛专柜，我都不好意思多试。顾问陪我在自然光下看底子和通透。我看上这只高冰手镯，清透又秀气，上班戴刚好。每件都附鉴定证书。我真的很喜欢。"
     if pace == "more":
-        extra += "我试了好几只，最后还是挑它。"
-        if n == 140:
-            extra += "越看越觉得好看。"
+        extra += "戴着舒服。越看越喜欢。"
     script["spokesperson_copy"] = extra + script["spokesperson_copy"]
     script["copywriting"] = script["guest_copy"] + script["pivot_line"] + script["spokesperson_copy"]
     assert assets._count_spoken_chars(script["copywriting"]) == n
@@ -231,8 +229,8 @@ def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
     duration = 26 if pace == "more" else 30
     [(job, url)] = submit(client, speech_pace=pace, pronunciation_mode="full", duration=duration, auto_duration=True)
     if pace == "more":
-        assert "保持 26 秒片长，口播目标 133 个发声字" in provider.calls[0].payload["prompt"]
-        assert "26 秒最多 140 字" in provider.calls[0].payload["prompt"]
+        assert "保持 26 秒片长，口播目标 130 个发声字" in provider.calls[0].payload["prompt"]
+        assert "26 秒最多 130 字" in provider.calls[0].payload["prompt"]
     assert job["status"] == "planned", job.get("error")
     assert job["duration"] == seconds and job["speech_pace"] == pace
     assert client.get(url.split("/jobs/")[0]).json()["batch"]["speech_pace"] == pace
@@ -240,7 +238,22 @@ def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
     assert not assets.validate_shot_dialogue(job["video_prompt"], script["copywriting"])
     assert not assets.storyboard_time_issue(job["video_prompt"], seconds)
     last = list(SHOT_RE.finditer(job["video_prompt"]))[-1]
-    assert (float(last["start"]), float(last["end"])) == (seconds - 1, seconds)
+    if pace == "more":
+        assert "预留最后 1 秒" not in provider.calls[0].payload["prompt"]
+        assert "结尾定格" not in provider.calls[1].payload["prompt"]
+        assert "平均每秒5个发声字" in job["video_prompt"]
+        assert "定格" not in job["video_prompt"]
+        assert float(last["end"]) == 26
+        revised = job["copywriting"].replace("戴着舒服", "戴着合手")
+        response = client.patch(url, json={"copywriting": revised, "sync_prompt": True, "sync_mode": "inplace"})
+        assert response.status_code == 200, response.text
+        saved = response.json()["job"]
+        assert "口播至26.0秒" in saved["video_prompt"] and "定格" not in saved["video_prompt"]
+        assert not assets.validate_shot_dialogue(saved["video_prompt"], revised)
+        for shot, field in zip(SHOT_RE.finditer(job["video_prompt"]), assets.SKELETON_COPY_FIELDS, strict=True):
+            assert float(shot["end"]) - float(shot["start"]) == pytest.approx(assets._count_spoken_chars(script[field]) / 5)
+    else:
+        assert (float(last["start"]), float(last["end"])) == (seconds - 1, seconds)
     assert job["video_prompt"].count("【口播节奏】") == 1
     assert "shǒuzhuó" in job["video_prompt"] and job["video_prompt"].count(GUIDE) == 1
     assert not assets.speech_capacity_issue(job, seconds)

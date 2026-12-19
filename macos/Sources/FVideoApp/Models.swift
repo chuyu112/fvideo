@@ -1369,7 +1369,7 @@ enum SpeechPace: String, CaseIterable {
     var hint: String {
         switch self {
         case .standard: return "按默认字数和时长安排普通话口播。"
-        case .more: return "26 秒目标 133 字，最多 140 字，含品牌收尾。最后 1 秒闭唇定格。"
+        case .more: return "26 秒口播 130 字，平均每秒 5 字，含品牌收尾。"
         case .shorter: return "保留普通话台词，缩短分镜和成片。例如 30 秒的稿子用约 26 秒讲完。"
         }
     }
@@ -1395,6 +1395,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var englishCopywriting: String?
     var videoPrompt: String
     var pronunciationMode: String?
+    var speechPace: String?
     var cloudCompleted: Bool?
     var status: String
     var progress: Int
@@ -1536,6 +1537,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
         case pronunciationMode = "pronunciation_mode"
+        case speechPace = "speech_pace"
         case cloudCompleted = "cloud_completed"
         case outputPath = "output_path"
         case savedMoviePath = "saved_movie_path"

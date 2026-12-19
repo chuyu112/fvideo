@@ -84,8 +84,8 @@ def test_japan_blessing_keeps_full_dialogue_and_reading_separate():
     assert "shuāng" not in assets.ensure_mandarin_voice(guided.replace(line, "这只葫芦。"), jp)
 
 
-def test_more_26_seconds_limits_speech_to_140_including_slogan():
-    for n in (133, 140, 141):
+def test_more_26_seconds_limits_speech_to_130_including_slogan():
+    for n in (125, 130, 131):
         words = "字" * (n - 12) + "拾花集珠宝，拾花集里，拾美好。"
         item = {"copywriting": words, "speech_pace": "more"}
         prompt = f"""【逐镜分镜】
@@ -93,11 +93,13 @@ def test_more_26_seconds_limits_speech_to_140_including_slogan():
 花花画外音：「{words}」
 镜头 2（25.0–26.0 秒）：闭唇微笑。
 无台词"""
-        if n <= 140:
+        if n <= 130:
             assert not assets.speech_capacity_issue(item, 26)
-            assert "25.0–26.0" in assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+            retimed = assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+            assert "0.0–26.0" in retimed
+            assert "定格" not in retimed and words in retimed
         else:
-            assert "最多 140" in assets.speech_capacity_issue(item, 26)
+            assert "最多 130" in assets.speech_capacity_issue(item, 26)
             with pytest.raises(ValueError):
                 assets.pace_spoken_shots(prompt, 26, speech_pace="more")
 
