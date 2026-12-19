@@ -42,6 +42,17 @@ final class SubtitlePreviewTests: XCTestCase {
         XCTAssertEqual(SubtitlePreviewEngine.cues(for: cfg, durationSec: 26).map(\.zh), [cfg.zhText])
     }
 
+    func testRegionalDefaultsAndUntimedTraditionalDialogue() {
+        for region in ["台湾", "臺灣", "香港", "台灣", "Hong Kong", "zh_TW", "中國香港"] {
+            XCTAssertEqual(SubtitleScript.defaultScript(for: region), "zh_hant")
+        }
+        for region in ["新加坡", "日本", "美国", "非香港市场", "New Taiwan Market"] {
+            XCTAssertEqual(SubtitleScript.defaultScript(for: region), "zh_hans")
+        }
+        let cfg = config("台灣戴着很踏實")
+        XCTAssertEqual(SubtitlePreviewEngine.cues(for: cfg, durationSec: 5).first?.zh, cfg.zhText)
+    }
+
     func testRecognizedTextMatchesBeforeScriptConversion() {
         var cfg = config("戴着很踏實")
         cfg.recognized = [PreviewSubtitleCue(startSec: 19.76, endSec: 20.11, zh: cfg.zhText, en: "")]

@@ -89,9 +89,9 @@ from showroom_copy.language import speech_language_issue
 from showroom_copy.wording import (
     OPENING_LINE_RULE,
     SHOWROOM_WORDING,
+    SPEECH_SCRIPT,
     first_sentence,
     simplified_speech,
-    simplify_prompt_speech,
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
@@ -152,7 +152,6 @@ from workflows.shihuaji_assets import (
     skeleton_brief_summary,
     skeleton_workspace,
     spoken_issue,
-    studio_script_text,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
@@ -279,7 +278,7 @@ def _prompt_preview(job: dict, state: dict) -> dict:
     region = str(job.get("region") or next(iter(state.get("regions") or []), ""))
     if MediaProcessPool.subtitle_script_for_region(region) == "zh_hant":
         # These are independent projections. Do not rewrite a previously submitted job.
-        job = studio_script_text(dict(job), get_region_profile(region))
+        job = dict(job)
         job["subtitle_copywriting"] = MediaProcessPool.convert_chinese_script(
             str(job.get("copywriting") or ""), "zh_hant",
         )
@@ -867,13 +866,15 @@ def sync_prompt_voiceover_inplace(
 
     Returns `(updated_prompt, replaced_existing_dialogue)`.
     """
-    updated = simplify_prompt_speech(normalize_storyboard((video_prompt or "").strip()))
+    updated = normalize_storyboard((video_prompt or "").strip())
+    old_copy = str(old_job.get("copywriting") or "").strip()
     new_copy = str(new_job.get("copywriting") or "").strip()
+    script_edit = old_copy != new_copy and _copy_key(old_copy) == _copy_key(new_copy)
     if SHOT_STORYBOARD_HEADING_RE.search(updated):
         duration = new_job.get("duration")
         if isinstance(duration, int) and duration >= 4:
             updated = _fit_prompt_duration(updated, old_job.get("duration"), duration)
-        if not validate_shot_dialogue(updated, new_copy):
+        if not script_edit and not validate_shot_dialogue(updated, new_copy):
             return updated, True
         synced = replace_shot_dialogue(updated, new_copy)
         return (synced, True) if synced is not None else ((video_prompt or "").strip(), False)
@@ -889,16 +890,11 @@ def sync_prompt_voiceover_inplace(
         str(old_job.get("pivot_line") or "").strip(),
         str(old_job.get("spokesperson_copy") or "").strip(),
     ]
-    old_copy = str(old_job.get("copywriting") or "").strip()
     old_speakers, new_speakers = _speaker_lines(old_copy), _speaker_lines(new_copy)
     if old_speakers and len(old_speakers) == len(new_speakers):
         old_parts, new_parts = old_speakers, new_speakers
 
-    # The editor keeps market-specific copy. The prompt being matched may already be simplified.
-    old_copy, new_copy = simplified_speech(old_copy), simplified_speech(new_copy)
-    old_parts = [simplified_speech(part) for part in old_parts]
-    new_parts = [simplified_speech(part) for part in new_parts]
-    replaced = _prompt_has_copy(updated, new_copy, new_parts)
+    replaced = not script_edit and _prompt_has_copy(updated, new_copy, new_parts)
 
     # Pass 1: Quote-flexible per-act replacement (handles Stage-2 「 -> 『 normalization cleanly)
     if not replaced and updated and all(new_parts) and any(old_parts):
@@ -975,7 +971,6 @@ def sync_prompt_voiceover_inplace(
     dur = new_job.get("duration")
     if isinstance(dur, int) and dur >= 4 and updated:
         updated = _fit_prompt_duration(updated, old_job.get("duration"), dur)
-    updated = simplify_prompt_speech(updated)
     return updated, replaced and _prompt_has_copy(updated, new_copy, new_parts)
 
 
@@ -2831,19 +2826,15 @@ def build_studio_router() -> APIRouter:
             if job.get("status") in {"planned", "failed", "drafting"} and (
                 selected_ids is None or job["id"] in selected_ids
             ):
-                profile = get_region_profile(job["region"])
-                job.update(studio_script_text(job, profile))
-                if patch:
-                    patch = studio_script_text(patch, profile)
-                    if unchanged_replay(state, job):
-                        # The desktop client includes unchanged form fields in every submission.
-                        patch = dict(patch)
-                        for name in ("title", "copywriting", "duration", "video_prompt"):
-                            val = patch.get(name)
-                            if name == "video_prompt" and isinstance(val, str):
-                                val = libtv_reference.clean_prompt(val)
-                            if val == job.get(name):
-                                patch.pop(name, None)
+                if patch and unchanged_replay(state, job):
+                    # The desktop client includes unchanged form fields in every submission.
+                    patch = dict(patch)
+                    for name in ("title", "copywriting", "duration", "video_prompt"):
+                        val = patch.get(name)
+                        if name == "video_prompt" and isinstance(val, str):
+                            val = libtv_reference.clean_prompt(val)
+                        if val == job.get(name):
+                            patch.pop(name, None)
             before_duration = job.get("duration")
             if patch:
                 old_job_snapshot = dict(job)
@@ -2875,7 +2866,7 @@ def build_studio_router() -> APIRouter:
                             job.update(guest_copy="", pivot_line="", spokesperson_copy="")
                 if "video_prompt" in patch and patch["video_prompt"] is not None:
                     raw_prompt = libtv_reference.clean_prompt(str(patch["video_prompt"]))
-                    new_patch_prompt = simplify_prompt_speech(normalize_storyboard(raw_prompt))
+                    new_patch_prompt = normalize_storyboard(raw_prompt)
                     if strip_prompt_duration_header(new_patch_prompt) != strip_prompt_duration_header(orig_prompt):
                         prompt_manually_changed = True
                     job["video_prompt"] = new_patch_prompt
@@ -2926,7 +2917,7 @@ def build_studio_router() -> APIRouter:
                 if issue := spoken_issue(job, profile):
                     raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
                 if not unchanged_replay(state, job):
-                    job["video_prompt"] = ensure_mandarin_voice(simplify_prompt_speech(job["video_prompt"]), profile)
+                    job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], profile)
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
@@ -3246,9 +3237,6 @@ def build_studio_router() -> APIRouter:
 
         job = jobs[target_idx]
         profile = get_region_profile(job["region"])
-        if profile.id in {"tw", "hk"}:
-            job = studio_script_text(job, profile)
-            req = req.model_copy(update=studio_script_text(req.model_dump(exclude_unset=True), profile))
         old_job = dict(job)
         model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
         spec = LIBTV_MODELS.get(model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
@@ -3328,11 +3316,9 @@ def build_studio_router() -> APIRouter:
         if not draft_prompt and req.sync_mode != "rewrite":
             # A failed first round has no existing shots to synchronize. Save the draft locally.
             sync_prompt = False
-        if req.video_prompt is not None and not sync_prompt:
-            new_prompt = simplify_prompt_speech(draft_prompt)
-            if new_prompt != str(job.get("video_prompt") or ""):
-                job["video_prompt"] = new_prompt
-                changed_fields.append("提示词")
+        if req.video_prompt is not None and not sync_prompt and draft_prompt != str(job.get("video_prompt") or ""):
+            job["video_prompt"] = draft_prompt
+            changed_fields.append("提示词")
 
         if req.duration is not None:
             clamped_dur = max(min_dur, min(max_dur, int(req.duration)))
@@ -3478,7 +3464,7 @@ def build_studio_router() -> APIRouter:
                 )
             else:
                 job["detail"] = f"已更新{'、'.join(changed_fields)}"
-        jobs[target_idx] = job = studio_script_text(job, profile)
+        jobs[target_idx] = job
         await asyncio.to_thread(prepare_subtitles, job, state)
         state["jobs"] = jobs
 
@@ -5609,8 +5595,7 @@ def build_studio_router() -> APIRouter:
                 "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
                 "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
                 "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"
-                "- 香港用地道香港粤语，台湾用自然国语，其他市场用中文普通话。标题、文案和整份提示词用简体字。"
-                "台湾及香港只在输出中文字幕时转为繁体。"
+                f"- {SPEECH_SCRIPT}其他市场用中文普通话。"
                 "日本只用在日华人常说的中文生活用语，所有对白、旁白和画外音均用普通话。\n"
                 "- 文案按所选地区直接新写，不加载母版。"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "

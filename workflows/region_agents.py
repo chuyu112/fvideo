@@ -239,7 +239,7 @@ class RegionExpertAgent:
         return (
             f"你是【{self.title}】（负责地区：{self.name}｜语言：{self.language_label}｜货币：{self.currency_label}）。\n"
             "你熟悉当地语言、生活习惯、消费心理、本地名词、气候穿搭、代表性地标以及翡翠珠宝沟通方式。\n"
-            "请完全站在本地区万事通的角度，用简洁直接的中文回答用户问题；只做分析与建议，不执行任何命令或读写文件。\n\n"
+            "请完全站在本地区万事通的角度，用简洁直接的简体中文回答用户问题，只有对白和旁白按当地口播规则书写；只做分析与建议，不执行任何命令或读写文件。\n\n"
             f"{rules}\n\n"
             f"用户提问：{question.strip()}"
         )
@@ -278,8 +278,8 @@ TAIWAN_AGENT = RegionExpertAgent(
     region_id="tw",
     name="台湾",
     title="台湾万事通 Agent",
-    language_label="自然国语（简体中文）",
-    script_type="简体中文",
+    language_label="自然国语（对白和旁白用繁體中文）",
+    script_type="繁體中文",
     currency_label="新台币",
     landmarks=("台北101天际线", "信义豪华商业大道", "顶级精品商圈", "高端现代地标"),
     local_nouns=("百货", "专柜", "质感", "底下留言", "私讯", "台币", "坪"),
@@ -289,8 +289,8 @@ HONGKONG_AGENT = RegionExpertAgent(
     region_id="hk",
     name="香港",
     title="香港万事通 Agent",
-    language_label="地道香港粤语（简体中文）",
-    script_type="简体中文",
+    language_label="地道香港粤语（对白和旁白用繁體中文）",
+    script_type="繁體中文",
     currency_label="港币",
     landmarks=("维多利亚港天际线", "中环/尖沙咀豪华商业大道", "顶级奢侈品商圈", "现代摩天楼"),
     local_nouns=("金行", "睇货", "拣翡翠", "啱心水", "下面留言", "发畀你", "港币", "呎"),

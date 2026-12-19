@@ -118,7 +118,7 @@ def test_region_profile_6_pillar_localization_and_default_promo_mode(tmp_path: P
     sg = get_region_profile("新加坡")
     assert "严禁大衣" in sg.wardrobe_guide
     hk = get_region_profile("香港")
-    assert "粤语" in hk.dialogue_language and "简体字" in hk.dialogue_language
+    assert "粤语" in hk.dialogue_language and hk.script_type == "繁體中文"
 
     cfg = CopyBrainConfig(db_path=tmp_path / "cb.db", workspace_dir=tmp_path / "ws")
     store = CopyBrainStore(cfg)

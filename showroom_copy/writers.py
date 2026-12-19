@@ -8,7 +8,6 @@ import tempfile
 from pathlib import Path
 
 from .engine import MARKETS
-from .wording import simplified_speech
 
 
 def codex_write(prompt, count):
@@ -75,19 +74,19 @@ def offline_write(task, shape, rng, seen):
     locale = task.market if task.market in ("tw", "hk") else "zh"
     sample = shape["examples"][locale]
     market = MARKETS[task.market][1]
-    brand = "拾花集珠宝"
+    brand = "拾花集珠寶" if locale in {"tw", "hk"} else "拾花集珠宝"
     clause = ("喺" if locale == "hk" else "在") + market + brand + "，"
     opening = sample[task.role].replace("{地}", market)
     if market in opening:
         clause = ("喺" if locale == "hk" else "在") + brand + "，"
-    labels = list(task.products)
+    labels = list(task.spoken_products)
     rng.shuffle(labels)
     names = "、".join(labels)
     body = sample["body"].replace("{款}", names)
     if task.role == "host":
-        prefix = "我带你睇" if locale == "hk" else "我带你看"
+        prefix = {"hk": "我帶你睇", "tw": "我帶你看"}.get(locale, "我带你看")
     else:
-        prefix = "我嚟睇" if locale == "hk" else "我来看"
+        prefix = {"hk": "我嚟睇", "tw": "我來看"}.get(locale, "我来看")
     lead = f"{brand}，{prefix}{names}。"
     for text in (
         opening + clause + body + sample["end"],
@@ -95,8 +94,6 @@ def offline_write(task, shape, rng, seen):
         opening + lead + sample["end"],
         opening + lead,
     ):
-        if locale in {"tw", "hk"}:
-            text = simplified_speech(text)
         if re.sub(r"\W", "", text) not in seen and len(text) <= task.seconds * 5.6:
             return text
     raise ValueError("离线试写无法在当前时长内覆盖所选款式并保持差异，请延长时长或切换到模型生成。")

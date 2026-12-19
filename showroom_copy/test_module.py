@@ -13,7 +13,7 @@ from .build_library import compile_library, validate_links
 from .catalog import COPY, VISUAL
 from .engine import MARKETS, ROOT, _check, _intro, _select
 from .visuals import video_prompt, visual_choice
-from .wording import simplified_speech
+from .styles import SIMPLIFY
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())
 LINKS = json.loads((ROOT / "case_links.json").read_text())
@@ -77,7 +77,7 @@ class ShowroomTests(unittest.TestCase):
             self.assertIn(sum(x["role"] == "host" for x in rows), [2, 3])
             for row in rows:
                 self.assertEqual(set(row), {"region", "variant", "role", "copywriting"})
-                self.assertTrue(all(s in row["copywriting"] for s in SIMPLE["styles"]))
+                self.assertTrue(all(s in row["copywriting"].translate(SIMPLIFY) for s in SIMPLE["styles"]))
 
     def test_distribution(self):
         for n in [1, 2, 3, 5, 10, 20]:
@@ -190,21 +190,21 @@ class ShowroomTests(unittest.TestCase):
         plain = generate(EXAMPLE, seed=8)
         for row in rows:
             prompt = row.pop("video_prompt")
-            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), simplified_speech(row["copywriting"]))
+            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), row["copywriting"])
             self.assertIn(row["region"] + "当前展厅", prompt)
             self.assertNotRegex(prompt, r"窗边|[CVPZON]\d{2}|@图片|@音频")
             self.assertNotIn("、」", prompt)
         self.assertEqual(plain, rows)
 
-    def test_tw_hk_simplified_copy_and_prompts_keep_local_wording(self):
-        for region, sample, expected in (
-            ("台灣", "在台灣拾花集珠寶挑翡翠手鐲時，兩隻一起試戴才看得出哪隻更襯膚色。",
+    def test_tw_hk_write_traditional_and_keep_approved_words(self):
+        for region, sample, legacy in (
+            ("台灣", "在台灣拾花集珠寶挑翡翠手鐲時，兩隻一起試戴才看得出哪隻更襯膚色。戴着很踏實。",
              "在台湾拾花集珠宝挑翡翠手镯时，两只一起试戴才看得出哪只更衬肤色。"),
             ("香港", "喺香港拾花集珠寶揀翡翠手鐲，兩隻擺埋一齊睇先知邊隻襯衫。",
              "喺香港拾花集珠宝拣翡翠手镯，两只摆埋一齐睇先知边只衬衫。"),
         ):
             req = {"regions": [region], "styles": ["手鐲"]}
-            for source in (sample, expected):
+            for source in (sample, legacy):
                 prompts = []
 
                 def fake(prompt, count):
@@ -213,14 +213,28 @@ class ShowroomTests(unittest.TestCase):
 
                 [row] = generate(req, writer=fake, with_prompts=True, seed=6)
                 self.assertEqual(len(prompts), 1)
-                self.assertIn("简体中文", prompts[0])
-                self.assertEqual(prompts[0], simplified_speech(prompts[0]))
-                self.assertEqual(row["copywriting"], expected)
-                self.assertEqual(row["video_prompt"], simplified_speech(row["video_prompt"]))
+                self.assertIn("直接用繁体中文写", prompts[0])
+                self.assertIn("镜头指示、声音指示和其他说明用简体中文", prompts[0])
+                self.assertIn('"必讲款式": ["手鐲"]', prompts[0])
+                self.assertEqual(row["copywriting"], source)
+                self.assertEqual("".join(re.findall("花花「(.*)」", row["video_prompt"])), source)
                 self.assertEqual("全片只说香港粤语" in row["video_prompt"], region == "香港")
+                self.assertEqual("全片只说台湾自然国语" in row["video_prompt"], region == "台灣")
             [offline] = generate(req, with_prompts=True, seed=6)
-            for key in ("copywriting", "video_prompt"):
-                self.assertEqual(offline[key], simplified_speech(offline[key]))
+            self.assertIn("拾花集珠寶", offline["copywriting"])
+            self.assertIn("手鐲", offline["copywriting"])
+            self.assertEqual("".join(re.findall("花花「(.*)」", offline["video_prompt"])), offline["copywriting"])
+
+    def test_only_tw_and_hk_generate_traditional(self):
+        from .language import copy_language_rule
+
+        for market in MARKETS:
+            [row] = generate({"regions": [market], "styles": ["手镯"]}, with_prompts=True, seed=6)
+            traditional = market in {"tw", "hk"}
+            self.assertEqual("繁体中文" in copy_language_rule(market), traditional)
+            self.assertIn("手鐲" if traditional else "手镯", row["copywriting"])
+            self.assertIn("本条展示手镯", row["video_prompt"])
+            self.assertEqual("".join(re.findall("花花「(.*)」", row["video_prompt"])), row["copywriting"])
 
     def test_visual_follows_approved_words(self):
         copy = "看这只手镯。自然光下看底子和通透。你喜欢哪一种颜色？"
@@ -243,9 +257,8 @@ class ShowroomTests(unittest.TestCase):
                 seconds=20,
                 visual_id=code,
             )
-            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)),
-                             "我在拾花集珠宝看手镯。吊坠、戒指也带来一起配。这套你觉得怎么样？")
-            self.assertEqual(prompt, simplified_speech(prompt))
+            self.assertEqual("".join(re.findall("花花「(.*)」", prompt)), copy)
+            self.assertIn("本条展示手镯、吊坠、戒指", prompt)
             self.assertNotIn("、」", prompt)
             sequences.add(prompt)
         self.assertEqual(len(sequences), len(VISUAL))

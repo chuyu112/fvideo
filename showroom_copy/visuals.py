@@ -16,7 +16,6 @@ from .wording import (
     check_capacity,
     check_wording,
     first_sentence,
-    simplified_speech,
 )
 
 # The actual platform supplies attachment indices when it binds files.
@@ -83,6 +82,8 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
     ):
         raise ValueError("分镜需要定稿、身份、款式和有效时长")
     check_wording(copy)
+    region = region.translate(SIMPLIFY)
+    products = tuple(label.translate(SIMPLIFY) for label in products)
     is_hk = region in {"香港", "hk"}
     if issue := speech_language_issue(copy, cantonese=is_hk):
         raise ValueError(issue)
@@ -100,7 +101,12 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         if role == "host"
         else "花花是到店访客，在柜台外侧挑选，不扮演店员。"
     )
-    audio = "全片只说香港粤语。" if is_hk else MANDARIN_VOICE
+    if is_hk:
+        audio = "全片只说香港粤语，按定稿逐字说。"
+    elif region in {"tw", "台湾"}:
+        audio = "全片只说台湾自然国语（中文普通话），按定稿逐字说。参考音频只取花花的音色，画面中的文字不朗读。"
+    else:
+        audio = MANDARIN_VOICE
     positions = {
         "手镯": "手腕",
         "戒指": "手指",
@@ -151,9 +157,6 @@ def video_prompt(copy, *, region, role, products, seconds, seed=None, used=None,
         if "手镯" in spoken and ("浅" in spoken or "淡" in spoken) and "浓" in spoken:
             actions += "焦点从浓色款移到浅色款，保留清晰的色差。"
 
-        intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{simplified_speech(line)}」")
+        intro.append(f"{a:g}–{b:g} 秒　{actions}\n花花「{line}」")
     intro.append(f"{seconds - 1}–{seconds} 秒　保持末镜构图，花花闭唇自然微笑，无台词。")
-    prompt = "\n\n".join(intro)
-    if is_hk or region in {"tw", "台湾", "台灣", "臺灣"}:
-        prompt = simplified_speech(prompt)
-    return check_wording(prompt)
+    return check_wording("\n\n".join(intro))

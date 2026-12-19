@@ -22,7 +22,6 @@ from showroom_copy.wording import (
     draft_wording_issue,
     first_sentence,
     opening_issue,
-    simplify_prompt_speech,
     wording_issue,
 )
 from workflows import studio_outfit
@@ -75,7 +74,6 @@ from workflows.shihuaji_assets import (
     skeleton_workspace,
     spoken_issue,
     storyboard_time_issue,
-    studio_script_text,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
 )
@@ -575,7 +573,7 @@ class NarrativeEngine:
             draft["copy"] = item
             await checkpoint()
 
-        item = draft["copy"] = studio_script_text(draft["copy"], profile)
+        item = draft["copy"]
         if issue := draft_wording_issue(item):
             raise NarrativeDraftError(issue)
         if not draft.get("history_written"):
@@ -600,7 +598,7 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         profile = studio_outfit.writing_profile(get_region_profile(draft["region"]), draft)
-        item = draft["copy"] = studio_script_text(draft["copy"], profile)
+        item = draft["copy"]
         for key in studio_outfit.FIELDS:
             draft.setdefault(key, item.get(key))
         if conflicts := studio_outfit.outfit_issues({**item, **{k: draft.get(k) for k in studio_outfit.FIELDS}, "video_prompt": ""}):
@@ -614,7 +612,7 @@ class NarrativeEngine:
         if "storyboard" in draft:
             if issue := draft_wording_issue(draft["storyboard"]):
                 raise NarrativeDraftError(issue)
-            saved_prompt = simplify_prompt_speech(normalize_storyboard(str(saved.get("video_prompt") or "")))
+            saved_prompt = normalize_storyboard(str(saved.get("video_prompt") or ""))
             if conflicts := studio_outfit.outfit_issues({**draft, "video_prompt": saved_prompt}):
                 raise NarrativeDraftError(conflicts[0])
             saved["video_prompt"] = ensure_mandarin_voice(saved_prompt, profile)

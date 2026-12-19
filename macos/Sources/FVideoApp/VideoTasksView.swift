@@ -2795,7 +2795,7 @@ private struct VideoPostEditSheet: View {
                         if job?.usesTraditionalSubtitles == true {
                             Text("繁体中文")
                                 .font(.caption.bold())
-                                .help("台湾和香港的中文字幕使用繁体。文案和提示词保留简体。")
+                                .help("台湾和香港的对白、旁白及字幕用繁体，标题和镜头说明用简体。")
                         } else {
                             Picker("", selection: $vm.postSubtitleZhScript) {
                                 Text("原样").tag("original")
@@ -3577,7 +3577,7 @@ enum SubtitlePreviewEngine {
         }
 
         // 2. Real-time segmentation + proportional timeline matching backend MediaProcessPool
-        let zhChunks = segmentChinese(SubtitleScript.preview(cfg.zhText, script: cfg.zhScript))
+        let zhChunks = segmentChinese(SubtitleScript.preview(cfg.zhText, script: timedScript))
         guard !zhChunks.isEmpty else { return [] }
         let enLines = cfg.bilingual
             ? alignSecondary(

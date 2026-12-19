@@ -554,9 +554,9 @@ struct RegionOption: Identifiable, Codable, Hashable {
     }
 
     static let fallbackPresets: [RegionOption] = [
-        RegionOption(id: "tw", name: "台湾", flag: "🏮", scriptType: "简体中文", currency: "新台币", toneGuide: "台湾亲切自然国语，繁体字幕", localCues: "台北101/骑楼 · 三百坪展厅", defaultSelected: false),
+        RegionOption(id: "tw", name: "台湾", flag: "🏮", scriptType: "繁體中文", currency: "新台币", toneGuide: "台湾亲切自然国语，繁体字幕", localCues: "台北101/骑楼 · 三百坪展厅", defaultSelected: false),
         RegionOption(id: "sg", name: "新加坡", flag: "🇸🇬", scriptType: "简体中文", currency: "新币", toneGuide: "新加坡华语干脆真诚", localCues: "滨海湾/乌节路 · 源头直发", defaultSelected: false),
-        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "简体中文", currency: "港币", toneGuide: "地道香港粤语（广东话）口播，繁体字幕", localCues: "维港/中环 · 几千呎源头直发", defaultSelected: false),
+        RegionOption(id: "hk", name: "香港", flag: "🇭🇰", scriptType: "繁體中文", currency: "港币", toneGuide: "地道香港粤语（广东话）口播，繁体字幕", localCues: "维港/中环 · 几千呎源头直发", defaultSelected: false),
         RegionOption(id: "my", name: "马来西亚", flag: "🇲🇾", scriptType: "简体中文", currency: "马币", toneGuide: "大马华人热情接地气", localCues: "吉隆坡双峰塔/槟城 · 包清关", defaultSelected: false),
         RegionOption(id: "vn", name: "越南", flag: "🇻🇳", scriptType: "简体中文", currency: "美金锚点", toneGuide: "直击假货痛点强调真货", localCues: "胡志明市/河内 · 权威证书", defaultSelected: false),
         RegionOption(id: "th", name: "泰国", flag: "🇹🇭", scriptType: "简体中文", currency: "泰铢", toneGuide: "温和真诚重护身寓意", localCues: "曼谷暹罗/湄南河 · 观音佛公", defaultSelected: false),
@@ -1225,7 +1225,8 @@ enum SubtitleScript {
     static func defaultScript(for region: String) -> String {
         let key = region.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
         let aliases = ["台湾", "台灣", "臺湾", "臺灣", "香港", "taiwan", "hongkong"]
-        if ["tw", "hk", "zhtw", "zhhk"].contains(key) || aliases.contains(where: key.contains) {
+        if ["tw", "hk", "zhtw", "zhhk"].contains(key) ||
+            aliases.contains(where: { key == $0 || key == "中国" + $0 || key == "中國" + $0 }) {
             return "zh_hant"
         }
         return key.isEmpty ? "original" : "zh_hans"
@@ -1367,7 +1368,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var usesTraditionalSubtitles: Bool { SubtitleScript.defaultScript(for: region) == "zh_hant" }
     var initialSubtitleText: String {
         guard usesTraditionalSubtitles else { return copywriting }
-        return subtitleCopywriting ?? SubtitleScript.preview(copywriting, script: "zh_hant")
+        return subtitleCopywriting ?? copywriting
     }
 
     var conditionalCreditLabel: String? {

@@ -1,6 +1,6 @@
 """GPT visual inference. Use the official, signed-in CLI with ephemeral read-only calls."""
 from __future__ import annotations
-import os, sys, json, tempfile, subprocess, re, shutil, math, time, datetime
+import os, json, tempfile, subprocess, re, shutil, math, time, datetime
 from pathlib import Path
 from runpy import run_path
 from lab import unique, ROOT, DATA, MEDIA, LIB, NOTES, DRAFTS, read, save, info, spoken, ids
@@ -78,22 +78,6 @@ if not _studio_rules.is_file():
 _wording = run_path(str(_studio_rules))
 _front = _wording.get("STOREFRONT_SPACE", "")
 _bangle = _wording.get("BANGLE_DEMO", "")
-_spoken = _wording.get("simplified_speech", str)
-_prompt_speech = _wording.get("simplify_prompt_speech", str)
-# The separate desktop companion may run under macOS Python. Load only FVideo's
-# pure Python converter, keeping its other packages out of this interpreter.
-if "simplified_speech" in _wording:
-    try:
-        import zhconv
-    except ModuleNotFoundError:
-        modules = _studio_rules.parents[1] / ".venv-platform" / "lib"
-        package = next(modules.glob("python*/site-packages/zhconv"), None)
-        if package:
-            sys.path.append(str(package.parent))
-            try:
-                import zhconv
-            finally:
-                sys.path.remove(str(package.parent))
 WRITE = _wording["OPENING_LINE_RULE"] + _wording.get("TAIWAN_VOICE_RULE", "") + (
     f"新稿若拍门头，{_front}室内开场不加门头，外景不用展厅图或货品图。" if _front else ""
 ) + _wording.get("BANGLE_COPY_GUIDE", "") + _bangle + _wording.get("SPEECH_SCRIPT", "") + """
@@ -114,15 +98,20 @@ def prepare(draft,seconds,host='花花',brand='拾花集珠宝',region='台湾')
     style=f'9:16 竖屏纪实短片，{region}。品牌为{brand}，主讲人为{host}。人物、场景、产品与音色以本次选择的参考素材为准，不沿用对标片商标及人像。主体形态和比例稳定，保持手部、饰物与光向连贯。只保留清晰人声和现场环境声，无配乐、无字幕、无水印。'
     draft['direction']=draft['direction'].replace('@圖片','@图片').replace('@音頻','@音频')
     binding='FVideo 素材映射。@图片1 锁定花花形象，@图片2 用于门头，@图片3 用于展厅，@音频1 用于花花干声。只在镜头需要时使用场景图，服饰以人物参考为准。'
-    language='花花全片用地道香港粤语（广东话）自然口播。' if region in {'香港','hk'} else '花花全片用中文普通话自然口播。'
-    parts=[head,style,binding,language,_prompt_speech(draft['direction'])]
+    if region in {'香港','hk'}:
+        language='花花全片用地道香港粤语（广东话）自然口播。'
+    elif region in {'台湾','台灣','臺灣','tw'}:
+        language='花花全片用台湾自然国语（中文普通话）口播。'
+    else:
+        language='花花全片用中文普通话自然口播。'
+    parts=[head,style,binding,language,draft['direction']]
     if _bangle and re.search(r"[镯鐲]|圈口",draft['copy'] + ''.join(s['visual'] for s in shots)):
         parts.append(_bangle)
     for i,s in enumerate(shots):
         point=round(end*sum(weights[:i+1])/sum(weights),1)
         if point<=last:raise ValueError('分镜时长过短')
         s.update(start=last,end=point)
-        parts.append(f"{last:.1f}–{point:.1f}秒｜{_prompt_speech(s['visual'])}\n{host}：「{_spoken(s['speech'])}」")
+        parts.append(f"{last:.1f}–{point:.1f}秒｜{s['visual']}\n{host}：「{s['speech']}」")
         last=point
     tail='保持末镜构图，动作自然停稳，人物闭唇，留足剪辑余量。'
     shots.append(dict(start=last,end=seconds,visual=tail,speech=''))

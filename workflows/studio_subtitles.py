@@ -26,7 +26,7 @@ def _inputs(job: dict, state: dict) -> dict[str, Any]:
 
 def _key(values: dict) -> str:
     # Bump when the styled subtitle defaults change. Existing video sidecars stay untouched.
-    inputs = {"style": "lanting-tc-demibold-13-10-no-punctuation", **values}
+    inputs = {"style": "lanting-tc-demibold-13-10-preserve-dialogue", **values}
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 

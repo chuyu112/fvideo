@@ -9,7 +9,6 @@ from typing import Any
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio, normalize_resolution
 from workflows import libtv_reference
 from workflows.shihuaji import replay_signature
-from workflows.shihuaji_assets import get_region_profile, studio_script_text
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
 
@@ -80,8 +79,6 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
         "template_id", "role_mode", "opening_shot_id", "opening_shot_name", "is_three_ref", "opening_shot",
         "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "focus_category", "showroom_beat",
     ) if k in original}
-    profile = get_region_profile(region)
-    job = studio_script_text(job, profile)
     prompt = libtv_reference.clean_prompt(str(job.get("video_prompt") or ""))
     if not prompt.strip() or not str(job.get("copywriting") or "").strip():
         raise ValueError("这条历史记录没有完整的文案和分镜")

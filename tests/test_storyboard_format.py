@@ -201,24 +201,23 @@ def test_visible_bangle_with_pronoun_only_in_presenters_line():
     assert assets.complete_stage2_storyboard_voice(legacy, profile, is_three_ref=False) == final
 
 
-@pytest.mark.parametrize(("region", "original", "spoken"), [
-    ("香港", "我喺香港揀咗呢隻翡翠手鐲，妳睇吓係咪幾靚呀？", "我喺香港拣咗呢只翡翠手镯，你睇吓系咪几靓呀？"),
-    ("台湾", "在台灣試戴這只飄綠手鐲，妳看是不是更顯白？", "在台湾试戴这只飘绿手镯，你看是不是更显白？"),
-    ("越南", "在越南挑翡翠手鐲，妳把這兩只放一起就看懂了。", "在越南挑翡翠手镯，你把这两只放一起就看懂了。"),
+@pytest.mark.parametrize(("region", "original"), [
+    ("香港", "我喺香港揀咗呢隻翡翠手鐲，妳睇吓係咪幾靚呀？"),
+    ("台湾", "在台灣試戴這只飄綠手鐲，妳看是不是更顯白？"),
+    ("越南", "在越南挑翡翠手镯，你把这两只放一起就看懂了。"),
 ])
-def test_spoken_characters_and_regional_prompt_script_preserve_language(region, original, spoken):
+def test_spoken_characters_and_regional_prompt_script_preserve_language(region, original):
     data = staged()
-    data["shots"][0].update(speech=original, visual="花花在店內，品牌招牌顯示「拾花集珠寶」。")
+    data["shots"][0].update(speech=original, visual="花花在店内，品牌招牌显示「拾花集珠宝」。")
     raw = render_storyboard(data)
     final = assets.complete_stage2_storyboard_voice(raw, assets.get_region_profile(region), is_three_ref=False)
-    assert f"花花同步对白：「{spoken}」" in final
-    sign = "品牌招牌显示「拾花集珠宝」" if region in {"台湾", "香港"} else "品牌招牌顯示「拾花集珠寶」"
-    assert sign in final
+    assert f"花花同步对白：「{original}」" in final
+    assert "品牌招牌显示「拾花集珠宝」" in final
     assert ("地道香港粤语" in final) == (region == "香港")
     assert ("普通话" in final) != (region == "香港")
     assert "繁体粤语" not in final
     assert not assets.validate_shot_dialogue(final, original, keep_opening=True)
-    assert assets.validate_shot_dialogue(final.replace("翡翠", "黄金").replace("手镯", "手链"), original)
+    assert assets.validate_shot_dialogue(final.replace(original, "我換了另一句。"), original)
     assert data["shots"][0]["speech"] == original
 
 

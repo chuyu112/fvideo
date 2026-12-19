@@ -14,13 +14,14 @@ JAPAN_COPY = (
 
 
 def copy_language_rule(market: str) -> str:
+    traditional = "口播文案、对白、旁白和画外音直接用繁体中文写。标题、画面描述、镜头指示、声音指示和其他说明用简体中文。"
     if market in {"hk", "香港"}:
-        return "全篇说地道香港粤语（广东话），保留粤语用词和语气。标题、文案和全部提示词均用简体中文。"
+        return "全篇说地道香港粤语（广东话），保留粤语用词和语气。" + traditional
     if market in {"tw", "台湾", "台灣", "臺灣"}:
-        return "全篇说台湾自然国语（中文普通话），保留台湾日常用语。标题、文案和全部提示词均用简体中文。"
+        return "全篇说台湾自然国语（中文普通话），保留台湾日常用语。" + traditional
     if market in {"jp", "日本"}:
         return JAPAN_COPY
-    return "面向全球华人，全篇说中文普通话（国语）。当地生活习惯和消费场景均用中文表达。"
+    return "面向全球华人，全篇说中文普通话（国语）。口播、对白及当地生活和消费场景用简体中文表达。"
 
 
 # Kana are checked in spoken content only. Japanese signage in the shot description

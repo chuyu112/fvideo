@@ -32,7 +32,6 @@ from showroom_copy.wording import (
     TAIWAN_VOICE_RULE,
     bangle_demo_for,
     bangle_wrist,
-    simplified_speech,
     visual_guidance,
     wording_issue,
 )
@@ -162,7 +161,7 @@ REGIONAL_CORPUS_CLUSTERS: dict[str, dict[str, Any]] = {
     "hk_cantonese": {
         "name": "香港粤语专属池",
         "members": ("hk",),
-        "tone_hint": "香港说粤语单独一池，重点学地道香港粤语口语与气口，保留粤语用词，用简体写作。",
+        "tone_hint": "香港说粤语单独一池，重点学地道香港粤语口语与气口，保留粤语用词，口播直接用繁體中文写作。",
     },
     "asia_mandarin": {
         "name": "台新马泰日韩亚洲池",
@@ -909,9 +908,9 @@ def select_showcase_ref_images_200(
 
 def _language_instruction(profile_id: str, script_type: str) -> str:
     if profile_id == "hk":
-        return "地道香港粤语（简体中文），像香港本地人自然倾偈，保留粤语用词和语气"
+        return f"地道香港粤语（对白和旁白用{script_type}），像香港本地人自然倾偈，保留粤语用词和语气"
     if profile_id == "tw":
-        return "华人听得懂的自然国语（中文普通话，简体中文），可适当带台湾日常习惯用语，亲切顺口不拗腔"
+        return f"华人听得懂的自然国语（中文普通话，对白和旁白用{script_type}），可适当带台湾日常习惯用语，亲切顺口不拗腔"
     if profile_id == "sg":
         return "新加坡华人日常说的中文普通话（自然华语，简体中文），亲切顺口"
     return f"{copy_language_rule(profile_id)}使用{script_type}。"
@@ -1006,8 +1005,7 @@ def build_clean_stage1_prompt(
     if private_show:
         role_line = "视角：花花以拾花集珠宝主理人的身份，帮顾客挑适合正式场合的翡翠。" if is_host else "视角：花花作为访客分享挑选宴会款翡翠的理由。"
 
-    # Saved regional profiles may still name the subtitle script here.
-    script_type = "简体中文" if profile.id in {"tw", "hk"} else profile.script_type
+    script_type = profile.script_type
     lang_line = _language_instruction(profile.id, script_type)
     region_rules = (region_agent_rules or load_region_agent_profile(profile.id, section="copy")).strip()
     currency = profile.currency.partition("（")[0] if profile.id != "vn" else "越南盾"
@@ -1074,7 +1072,8 @@ def build_clean_stage1_prompt(
     elif compact:
         closing = f"结尾用「{slogan}」，收口留口令「{suggested_cta}」发画册。"
     else:
-        closing = f"品牌「拾花集珠宝」提两处，结尾落「{slogan}」，收口留口令「{suggested_cta}」发最新翡翠图册/画册。"
+        brand = "拾花集珠寶" if script_type == "繁體中文" else "拾花集珠宝"
+        closing = f"品牌「{brand}」提两处，结尾落「{slogan}」，收口留口令「{suggested_cta}」发最新翡翠图册/画册。"
     follow_reference = False
     if active_archetype and active_archetype.get("jadeReference"):
         from workflows import jade_remix
@@ -1104,7 +1103,7 @@ def build_clean_stage1_prompt(
 {angle_block}{showroom_pool_block}
 
 【本次任务】
-目标市场：{profile.name}（{script_type}｜{currency}｜自然带出国家/地区名：{opening_markers}。{region_scope}）
+目标市场：{profile.name}（对白和旁白用{script_type}｜{currency}｜自然带出国家/地区名：{opening_markers}。{region_scope}）
 语言口吻：{lang_line}
 {role_line}
 全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。
@@ -1116,11 +1115,10 @@ def build_clean_stage1_prompt(
 {BANGLE_COPY_GUIDE}
 原料为缅甸天然翡翠。模板和地区示例只提供讲法。{closing}
 除上述品牌事实外，具体售价、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据。缺少数字就用可比较的实物说明优势。
-3. 输出 JSON。中文标题、口播和文案统一用简体字。先写 title 和整篇 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
+3. 输出 JSON。标题 title 和非台词说明用简体中文。对白和旁白（含口播、画外音）直接用{script_type}写作。先写整篇口播 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
 三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒，含末尾 1 秒微笑定格）。
 english_copywriting 为逐句对应的精简英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry。"""
-    # Normalize the assembled examples, not the saved reference library.
-    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
+    return prompt
 
 
 def build_clean_stage2_prompt(
@@ -1367,7 +1365,7 @@ def build_clean_stage2_prompt(
         model_notes = "Kling 按镜头编号分块，每镜只写一个主动作，并写明切镜和说话人。平台支持自定义分镜时再按接口设置镜头时长。"
     fb = f"\n上轮反馈：{revision_feedback}" if revision_feedback.strip() else ""
     prompt = f"""第 3 步 视频提示词。你是【{profile.name}万事通 Agent】，为定稿口播写 {model_name} 的分镜提示词，画幅 {ratio}，目标市场 {profile.name}。仅输出 JSON video_prompt，不执行命令或读写文件。
-整份提示词使用简体中文，包括全片设定、画面描述、声音指示与逐镜台词。保留原有语言、措辞和语气。
+标题、全片设定、画面描述、声音指示等非台词说明用简体中文。只有 speech 字段写对白和旁白（含口播、画外音），逐字引用下方定稿，保留原有字形、措辞和语气。
 {region_block}
 {SHOWROOM_WORDING}
 【参考图与声音绑定】
@@ -1411,8 +1409,8 @@ def build_clean_stage2_prompt(
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：
-第一段（0.0–{t1:.1f}秒）｜台词：{simplified_speech(item['guest_copy'])}
-第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{simplified_speech(item['pivot_line'])}
-第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{simplified_speech(item['spokesperson_copy'])}
+第一段（0.0–{t1:.1f}秒）｜台词：{item['guest_copy']}
+第二段（{t1:.1f}–{t2:.1f}秒）｜台词：{item['pivot_line']}
+第三段（{t2:.1f}–{speak_end:.1f}秒）｜台词：{item['spokesperson_copy']}
 结尾定格（{speak_end:.1f}–{duration:.1f}秒）：无台词，花花闭唇微笑定格 1 秒。{fb}"""
-    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
+    return prompt

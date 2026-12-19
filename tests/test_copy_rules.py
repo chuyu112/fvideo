@@ -83,7 +83,7 @@ def test_taiwan_names_the_audience_broadly_and_the_place_precisely():
         "台灣的哥哥逛台北饒河街夜市時看中一枚翡翠戒指，想知道怎麼量戒圍。",
     ):
         assert not assets.copy_issues({"copywriting": copy}, profile)
-        assert assets.sanitize_stage1_copy({"copywriting": copy}, profile)["copywriting"] == assets.simplified_speech(copy)
+        assert assets.sanitize_stage1_copy({"copywriting": copy}, profile)["copywriting"] == copy
     for who in ("台北姐姐", "高雄哥哥", "臺中的姐姐", "台南的哥哥"):
         copy = f"{who}找我買翡翠，第一個要求竟然是手鐲不能卡在袖口。"
         assert assets.copy_issues({"copywriting": copy}, profile)

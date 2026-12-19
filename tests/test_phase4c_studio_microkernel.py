@@ -31,7 +31,6 @@ from plugins.custom.libtv_cli import (
 )
 from server.app import create_control_plane_app
 from server.studio_api import _format_batch_record, director_workbench_selection
-from showroom_copy.wording import simplified_speech
 from transports.base import BaseProvider, NonRetryableTransportError
 from transports.media_pool import resolve_media_binary
 from workflows.shihuaji_assets import (
@@ -623,8 +622,8 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
         assert not re.search(r"[0-9A-Za-z]", vc.trad)
     tw_codes = {c["name"] for c in get_region_codenames(tw)}
     us_codes = {c["name"] for c in get_region_codenames(get_region_profile("美国"))}
-    assert {"翡翠界蜜雪冰城", "翡翠界胖东来", "翡翠界好市多", "翡翠界全联", "翡翠界奥特莱斯"}.issubset(tw_codes)
-    assert "翡翠界免税店" not in tw_codes
+    assert {"翡翠界蜜雪冰城", "翡翠界胖東來", "翡翠界好市多", "翡翠界全聯", "翡翠界奧特萊斯"}.issubset(tw_codes)
+    assert "翡翠界免稅店" not in tw_codes
     assert {"翡翠界蜜雪冰城", "翡翠界山姆", "翡翠界好市多", "翡翠界免税店", "翡翠界迪卡侬"}.issubset(us_codes)
     assert "翡翠界全联" not in us_codes
 
@@ -703,7 +702,7 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert len(hk_items_20) == 20
     for idx, it in enumerate(hk_items_20, start=1):
         assert 25 <= int(it["duration"]) <= 28
-        assert "香港展厅精致好逛" in it["copywriting"]
+        assert "香港展廳精緻好逛" in it["copywriting"]
         assert "三万二千呎" not in it["copywriting"]
         assert "粤语" in it["video_prompt"] or "粵語" in it["video_prompt"]
         assert "白冰、晴水、满绿、黄翡、紫罗兰、粉紫" in it["video_prompt"]
@@ -1098,8 +1097,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert sync_resp.json()["prompt_synced"] is True
         assert sync_resp.json()["sync_mode_used"] == "inplace"
         synced_job = next(j for j in sync_resp.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "满盘飘花手镯任拣" in synced_job["video_prompt"]
-        assert "满盘飘花手镯任拣" in synced_job["copywriting"]
+        assert "滿盤飄花手鐲任揀" in synced_job["video_prompt"]
+        assert "滿盤飄花手鐲任揀" in synced_job["copywriting"]
         assert "滿盤飄花手鐲任揀" in synced_job["subtitle_copywriting"]
 
         # Subsequent copywriting edit replaces the prior spoken text cleanly without leaving stale copy behind
@@ -1114,7 +1113,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert sync_resp_2.status_code == 200
         assert sync_resp_2.json()["prompt_synced"] is True
         synced_job_2 = next(j for j in sync_resp_2.json()["batch"]["jobs"] if j["id"] == edit_target_id)
-        assert "冰透晴水手镯" in synced_job_2["video_prompt"]
+        assert "冰透晴水手鐲" in synced_job_2["video_prompt"]
         assert "满盘飘花手镯任拣" not in synced_job_2["video_prompt"]
         assert "滿盤飄花手鐲任揀" not in synced_job_2["video_prompt"]
 
@@ -1327,20 +1326,20 @@ def test_save_copy_syncs_existing_storyboard(tmp_path: Path, edit_case: str) -> 
         stored = client.get(batch_url).json()["batch"]["jobs"][0]
         if edit_case == "unmatched":
             assert response.status_code == 422
-            assert stored["copywriting"] == simplified_speech(old_copy)
-            assert stored["video_prompt"] == simplified_speech(prompt)
+            assert stored["copywriting"] == old_copy
+            assert stored["video_prompt"] == prompt
             return
 
         assert response.status_code == 200, response.text
         assert response.json()["prompt_synced"] is True
-        assert stored["copywriting"] == simplified_speech(new_copy)
-        assert all(simplified_speech(part) in stored["video_prompt"] for part in new_parts)
-        assert all(simplified_speech(part) not in stored["video_prompt"] for part in old_parts)
-        assert "我发畀你" in stored["video_prompt"] and "我發畀你" not in stored["video_prompt"]
-        assert "手腕特写" in stored["video_prompt"]
-        assert "窗边" not in stored["video_prompt"]
+        assert stored["copywriting"] == new_copy
+        assert all(part in stored["video_prompt"] for part in new_parts)
+        assert all(part not in stored["video_prompt"] for part in old_parts)
+        assert "我發畀你" in stored["video_prompt"] and "我发畀你" not in stored["video_prompt"]
+        assert "手腕特寫" in stored["video_prompt"]
+        assert "窗邊" not in stored["video_prompt"]
         if edit_case == "both":
-            assert "柜前跟拍" in stored["video_prompt"]
+            assert "櫃前跟拍" in stored["video_prompt"]
             assert "23.0–24.0 秒｜闭唇定格" in stored["video_prompt"]
 
 

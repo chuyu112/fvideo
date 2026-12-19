@@ -35,7 +35,6 @@ from plugins.custom.libtv_cli import (
 )
 from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_credits, video_estimate
 from server.studio_settings import load_studio_settings
-from showroom_copy.wording import simplify_prompt_speech
 from workflows import libtv_reference, studio_outfit
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
@@ -72,7 +71,6 @@ from workflows.shihuaji_assets import (
     select_wardrobe_outfits,
     spoken_issue,
     storefront_scene_issue,
-    studio_script_text,
     sync_prompt_duration_spec,
     validate_sop_item,
     wrist_accessory_issue,
@@ -517,8 +515,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     }
                 )
 
-        for entry in jobs:
-            entry.update(studio_script_text(entry, get_region_profile(entry["region"])))
         wardrobe_refs = list(ctx.state.get("wardrobe_refs") or [])
         wardrobe_mode = normalize_wardrobe_mode(ctx.state.get("wardrobe_mode") or DEFAULT_WARDROBE_MODE)
         if len(wardrobe_refs) > 1 and jobs:
@@ -646,8 +642,6 @@ def build_shihuaji_graph() -> WorkflowGraph:
         for job in jobs:
             if job.get("status") != "done":
                 profile = get_region_profile(job["region"])
-                if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
-                    job.update(studio_script_text(job, profile))
                 if issue := spoken_issue(job, profile):
                     job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
                     continue
@@ -1119,7 +1113,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         return
                     # Guard older and edited drafts too, without changing the identity of a submitted node.
                     if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
-                        final_prompt = job["video_prompt"] = ensure_storefront_space(simplify_prompt_speech(final_prompt))
+                        final_prompt = job["video_prompt"] = ensure_storefront_space(final_prompt)
                 # The offer may expire while assets upload or this job waits for a slot.
                 # A previously submitted node must keep its original inputs on recovery.
                 offers = await batch_pricing() if video_platform == "libtv" and not has_cloud_ckpt else {}

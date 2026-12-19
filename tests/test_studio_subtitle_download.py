@@ -41,7 +41,7 @@ def api():
 def test_plan_and_legacy_download_do_not_mutate_jobs_or_need_a_render(api):
     client, job, rec = api
     preview = _prompt_preview(job, rec["state"])
-    assert preview["title"] == "台湾试戴手镯" and "手鐲" not in preview["video_prompt"]
+    assert preview["title"] == job["title"] and preview["video_prompt"] == job["video_prompt"]
     assert "手鐲" in preview["subtitle_copywriting"] and "draft_subtitles" not in preview
     before = deepcopy(rec)
     response = client.get(URL)
@@ -161,3 +161,31 @@ def test_reopening_manually_corrected_srt_keeps_its_own_timeline(api, tmp_path):
     assert data["timing"] == "saved"
     for lang, text in lines.items():
         assert f"00:00:03,240 --> 00:00:04,840\n{text.rstrip('.')}\n" in data["files"][lang + ".srt"]
+
+
+@pytest.mark.parametrize(("region", "line"), [
+    ("台湾", "台灣的妳戴着很踏實"),
+    ("香港", "我喺香港揀咗呢隻手鐲妳睇吓"),
+])
+def test_native_dialogue_is_unchanged_in_preview_and_export(region, line):
+    from server.studio_api import sync_prompt_voiceover_inplace
+
+    heading = "【逐镜分镜】\n镜头 1（0–5 秒）：镜头推近柜台。\n花花画外音："
+    original = heading + f"「{line}」\n镜头 2（5–6 秒）：闭唇定格。\n无台词"
+    job = dict(region=region, copywriting=line, video_prompt=original, duration=6, status="planned")
+    preview = _prompt_preview(job, {})
+    assert preview["copywriting"] == preview["subtitle_copywriting"] == line
+    assert preview["video_prompt"] == original
+    assert line in download_subtitles(job, {})["files"]["zh.srt"]
+    edited = line + "再看一次"
+    updated, ok = sync_prompt_voiceover_inplace(original, job, dict(job, copywriting=edited))
+    assert ok and heading in updated and f"「{edited}」" in updated
+
+
+def test_script_only_correction_updates_spoken_line_without_touching_instructions():
+    from server.studio_api import sync_prompt_voiceover_inplace
+
+    old, new = "台湾柜台就几件没法比", "台灣櫃檯就幾件沒法比"
+    prompt = f"画面：镜头推近柜台。\n花花旁白：「{old}」"
+    updated, ok = sync_prompt_voiceover_inplace(prompt, {"copywriting": old}, {"copywriting": new})
+    assert ok and updated == prompt.replace(old, new)

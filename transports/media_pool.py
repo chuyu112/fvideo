@@ -3089,9 +3089,10 @@ class MediaProcessPool:
     def subtitle_script_for_region(region: str | None, requested: str | None = None) -> str:
         """Resolve caption script independently of the spoken script and prompt."""
         name = re.sub(r"[\s_-]+", "", str(region or "").lower()).replace("臺", "台").replace("灣", "湾")
-        if name in {"tw", "hk", "zhtw", "zhhk"} or any(
-            alias in name for alias in ("台湾", "香港", "taiwan", "hongkong")
-        ):
+        if name in {
+            "tw", "hk", "zhtw", "zhhk", "台湾", "香港", "taiwan", "hongkong",
+            "中国台湾", "中國台湾", "中国香港", "中國香港",
+        }:
             return "zh_hant"
         return str(requested or "original").strip().lower()
 
@@ -3108,6 +3109,10 @@ class MediaProcessPool:
         if mode in {"zh_hans", "zh-cn", "sc", "simplified", "简体"}:
             return str(zhconv.convert(text, "zh-cn"))
         if mode in {"zh_hant", "zh-tw", "zh-hk", "tc", "traditional", "繁体", "繁體"}:
+            # Legacy simplified copy still needs a caption projection. Re-converting
+            # native dialogue can change the author's spelling (e.g. 台灣 -> 臺灣).
+            if zhconv.issimp(text, full=True) is not True:
+                return text
             return str(zhconv.convert(text, "zh-hant", _CANTONESE_CAPTION_FORMS))
         return text
 

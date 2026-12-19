@@ -19,11 +19,22 @@ class CorpusTests(unittest.TestCase):
         reason.prepare(draft, 12, region="香港")
         self.assertEqual(draft["copy"], first + last)
         self.assertEqual(draft["shots"][0]["speech"], first)
-        self.assertIn("喺香港拣翡翠，你睇吓边只更衬手？", draft["prompt"])
-        self.assertIn("呢只几靓呀！", draft["prompt"])
+        self.assertIn(f"花花：「{first}」", draft["prompt"])
+        self.assertIn(f"花花：「{last}」", draft["prompt"])
         self.assertIn("地道香港粤语", draft["prompt"])
         self.assertNotIn("普通话", draft["prompt"])
-        self.assertIn("左手若戴表", draft["prompt"])
+        self.assertIn("花花右腕保留手表，左腕只戴一只完整的纯玉手镯。", draft["prompt"])
+
+    def test_tw_dialogue_preserves_approved_characters(self):
+        first, last = "是櫃檯就幾件沒法比。", "戴着很踏實。"
+        draft = dict(direction="按旁白「戴着很踏實」切镜。", shots=[
+            dict(visual="陈列近景。", speech=first), dict(visual="展示试戴。", speech=last),
+        ])
+        reason.prepare(draft, 12, region="台湾")
+        self.assertEqual(draft["copy"], first + last)
+        for line in (first, last):
+            self.assertIn(f"花花：「{line}」", draft["prompt"])
+        self.assertIn(draft["direction"], draft["prompt"])
 
     def test_new_opening_keeps_spoken_sentence(self):
         first = "在台灣逛夜市一攤接一攤，妳試過坐著挑翡翠也能一盤接一盤嗎？"

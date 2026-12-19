@@ -44,7 +44,6 @@ from showroom_copy.wording import (
     private_show_issues,
     role_issue,
     simplified_speech,
-    simplify_prompt_speech,
     taiwan_voice_issue,
 )
 from workflows import storyboard_format
@@ -95,7 +94,7 @@ class RegionProfile:
     id: str
     name: str
     flag: str
-    script_type: str  # 繁體中文 / 简体中文
+    script_type: str  # 仅用于对白和旁白，标题与非台词说明使用简体中文
     currency: str
     tone_guide: str
     local_cues: str
@@ -145,10 +144,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         id="tw",
         name="台湾",
         flag="🏮",
-        script_type="简体中文",
+        script_type="繁體中文",
         currency="新台币（口播自然说「几千块 / 几万块台币」）",
         tone_guide=(
-            "正常通用大白话（简体中文，不刻意说方言或装台湾腔，说话爽快直接有带货冲击力）。"
+            "正常通用大白话（口播用繁體中文，不刻意说方言或装台湾腔，说话爽快直接有带货冲击力）。"
             "用肯定句把信任说死，不要质疑、不要反问、不要写问号，绝不把翡翠混称为玉。"
         ),
         local_cues="台北/新北/桃园/台中/台南/高雄生活圈。台湾有实体门市与展厅，缅甸翡翠源头直营、公司在广东四会专业做翡翠二十年，嫌百货专柜差价高。",
@@ -162,15 +161,15 @@ PRESET_REGIONS: list[RegionProfile] = [
             "同样预算能挑到更透的翡翠 / 缅甸源头直营、广东四会二十年、自然光实拍 / 几千块台币就能入手天然翡翠。"
             "不要把原版改成「有没有处理过，光看水头哪看得出来」。"
         ),
-        cta_style="底下留言「画册」，我发给你。",
+        cta_style="底下留言「畫冊」，我發給你。",
         region_markers=(
-            "台湾", "台灣", "台北", "臺北", "新北", "桃园", "桃園", "台中", "臺中",
+            "台湾", "台灣", "臺灣", "台北", "臺北", "新北", "桃园", "桃園", "台中", "臺中",
             "台南", "臺南", "高雄", "基隆", "台币", "台幣", "宝岛", "寶島",
         ),
         is_overseas_direct_ship=False,
         showroom_location="台湾",
         showroom_scale_note="展厅近千平米。台湾口播不要写死坪数；确需提面积时把近千平米换算成坪来说。",
-        dialogue_language="正常通用普通话自然口播（不刻意装台湾腔或方言，100% 保留花花本人清晰普通话原声），口播文案和整份视频提示词用简体字",
+        dialogue_language="正常通用普通话自然口播（不刻意装台湾腔或方言，100% 保留花花本人清晰普通话原声），对白和旁白（含口播、画外音）直接用繁體中文，标题和非台词说明用简体中文",
         hairstyle_guide="温婉精致自然微卷长发、俐落低盘发或质感锁骨发，偏日台系柔和光泽层次与自然黑棕发色，端庄讲究不邋遢",
         wardrobe_guide="台系亚热带轻奢、低调贵气、务实稳重的高端珠宝客群穿搭（轻薄高档面料为主）：剪裁俐落的重磅桑蚕丝衬衫配高腰垂感西装裤、收腰醋酸/真丝连衣裙、细腻冰丝/精纺薄针织开衫、精致小香风薄款外套或真丝提花轻新中式，搭配精致耳饰、小号皮质手袋与低跟鞋/乐福鞋（男士为高支棉商务衬衫或精纺针织 POLO 衫配西裤）；严禁宽松皱感棉麻/亚麻家居服、睡衣感套装与平底拖鞋，杜绝厚重冬装",
         street_and_scenes="台北信义区 101 豪华商业大道、敦南/仁爱顶级精品商圈、现代高端百货与甲级商厦大堂、开阔大气的豪华旗舰展厅与私享珠宝会所（严禁老旧小巷与窄骑楼）",
@@ -210,10 +209,10 @@ PRESET_REGIONS: list[RegionProfile] = [
         id="hk",
         name="香港",
         flag="🇭🇰",
-        script_type="简体中文",
+        script_type="繁體中文",
         currency="港币（口播用「几千港币起 / 源头直营价」）",
         tone_guide=(
-            "地道香港粤语（简体中文），像香港本地姐妹自然倾偈，口气真诚爽快（严禁混称玉/玉石）。"
+            "地道香港粤语（口播用繁體中文），像香港本地姐妹自然倾偈，口气真诚爽快（严禁混称玉/玉石）。"
         ),
         local_cues="港岛/九龙/新界/中环/尖沙咀/铜锣湾/沙田，商场金行铺租天价搞到差价翻倍，与缅甸源头一关之隔。",
         default_selected=False,
@@ -224,7 +223,7 @@ PRESET_REGIONS: list[RegionProfile] = [
             "香港铺租天价搞到金行珠宝行价高；主打「同缅甸源头一关之隔，拾花集珠宝源头供货送到香港屋企，"
             "平过香港珠宝行一半以上、自然光实拍、跟权威证书」。"
         ),
-        cta_style="底下留言「画册 / 加一 / 翡翠」，我发给你最新翡翠画册（不用刻意留言要地址）",
+        cta_style="下面留言「畫冊 / 加一 / 翡翠」，我發畀你最新翡翠畫冊（不用刻意留言要地址）",
         region_markers=(
             "香港", "港岛", "港島", "九龙", "九龍", "新界", "中环", "中環",
             "尖沙咀", "铜锣湾", "銅鑼灣", "沙田", "维港", "維港", "港币", "港幣", "港紙", "港纸",
@@ -232,7 +231,7 @@ PRESET_REGIONS: list[RegionProfile] = [
         is_overseas_direct_ship=True,
         showroom_location="香港",
         showroom_scale_note="展厅近千平米。香港口播用近千平米，或把近千平米换算成平方呎，禁止再写三万二千呎。",
-        dialogue_language="地道香港粤语（广东话）自然口播（跨语种复刻花花本人清亮音色讲粤语），口播文案和整份视频提示词用简体字",
+        dialogue_language="地道香港粤语（广东话）自然口播（跨语种复刻花花本人清亮音色讲粤语），对白和旁白（含口播、画外音）直接用繁體中文，标题和非台词说明用简体中文",
         hairstyle_guide="贵气精致港风名媛发型：饱满光泽波浪大卷发、优雅高定低盘发或俐落立体锁骨发，妆容精致明艳有高级气场",
         wardrobe_guide="香港富婆/名媛贵妇奢华穿搭（高定质感面料为主）：精致粗花呢小香风套装、重磅真丝/缎面优雅洋装、剪裁挺括的高定浅色/香槟色西装外套或羊绒披肩、华雅重磅真丝/宋锦盘扣新中式，搭配精致钻石/珍珠耳环、顶级质感小号皮质手袋与尖头高跟鞋/精致低跟鞋（男士为高定西装或挺括高支商务衬衫）；严禁休闲居家感、宽松皱感棉麻或平底拖鞋",
         street_and_scenes="维多利亚港璀璨天际线、中环置地广场与尖沙咀海港城一线豪华商业大道、顶级奢侈品商圈摩天楼、气派奢华的香港商业区旗舰珠宝展厅与高层私享会所（严禁老旧窄巷与社区小街铺）",
@@ -1451,9 +1450,9 @@ _EXPLICIT_SHOWROOM_LOCATION = re.compile(
 def _area_speech_example(profile: RegionProfile) -> str:
     """Return a region-accurate natural split-sentence area example without leaking other cities."""
     if profile.id == "tw":
-        return "例：「表姐帶我去拾花集珠寶，展廳近千平米」。台灣口播不要寫死坪數，把近千平米換算成坪來說"
+        return "例：「表姐帶我去拾花集珠寶，展廳近千平米」。台湾口播不要写死坪数，把近千平米换算成坪来说"
     if profile.id == "hk":
-        return "例：「表姐帶我去拾花集珠寶，展廳近千平米」（或把近千平米換算成平方呎，絕不寫三萬二千呎）"
+        return "例：「表姐帶我去拾花集珠寶，展廳近千平米」（或把近千平米换算成平方呎，绝不写三万二千呎）"
     if profile.id == "th":
         return "例：「表姐带我去拾花集珠宝，展厅近千平米」「我专程去了拾花集珠宝，展厅就在曼谷，近千平米」"
     return f"例：「表姐带我去拾花集珠宝，展厅{SHIHUAJI_SHOWROOM_AREA}」"
@@ -1790,26 +1789,27 @@ def build_shihuaji_director_prompt(
     if profile.id == "th":
         market_guard = f"展厅在{profile.showroom_location}，访客视角主打曼谷到店逛展。"
     elif profile.id in {"tw", "hk"}:
-        market_guard = f"展廳在{profile.showroom_location}。"
+        market_guard = f"展厅在{profile.showroom_location}。"
         if profile.id == "tw":
             market_guard += TAIWAN_COPY_RULE
     else:
         market_guard = f"拾花集珠宝可以在{profile.name}开展厅，按所选地区描写当地的展厅和选款体验。" if profile.id != "global" else "面向全球华人，介绍拾花集珠宝展厅和顾客的选款体验。"
     slogan_target = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
+    slogan_pause = slogan_target.split("，", 1)[1].rstrip("。")
     timeline_guide = build_shot_timeline_guide(duration)
     marker_examples = "、".join((profile.region_markers or (profile.name,))[:6])
 
     cantonese_rule_line = (
-        "\n- **【香港粵語（廣東話）口播與花花音色強鎖鐵律】**：全片口播必須使用**地道香港粵語（廣東話）**！"
-        "`copywriting`、`hook`、`title` 一律用純正港式粵語口語（自然運用 係/唔使/喺呢度/揀/睇啱/好抵/平過/畀你/嘅/啲/啦/呀/喎 等字詞，絕不寫成普通話書面語或台灣腔）；"
-        f"並且在 `video_prompt` 聲音總控與每個鏡頭末尾畫外音行**嚴格鎖定唯一精確標籤 `{audio_ref_tag}`（絕不寫 `@音频1/@音频3` 斜杠混寫）**，顯式寫明「**跨語種 100% 復刻 {audio_ref_tag} 主播花花本人音色、清亮聲線、音高、共鳴與親切尾音質感，僅將語言切換為地道香港粵語（廣東話）自然口播，嚴禁漂移或替換成陌生粵語配音員/標準港配女聲，全程 no music**」！"
+        "\n- **【香港粤语（广东话）口播与花花音色强锁铁律】**：全片口播必须使用**地道香港粤语（广东话）**！"
+        "`copywriting`、`hook` 一律用纯正港式粤语口语（自然运用 係/唔使/喺呢度/揀/睇啱/好抵/平過/畀你/嘅/啲/啦/呀/喎 等字词，绝不写成普通话书面语或台湾腔）；"
+        f"并且在 `video_prompt` 声音总控与每个镜头末尾画外音行**严格锁定唯一精确标签 `{audio_ref_tag}`（绝不写 `@音频1/@音频3` 斜杠混写）**，显式写明「**跨语种 100% 复刻 {audio_ref_tag} 主播花花本人音色、清亮声线、音高、共鸣与亲切尾音质感，仅将语言切换为地道香港粤语（广东话）自然口播，严禁漂移或替换成陌生粤语配音员/标准港配女声，全程 no music**」！"
         if is_cantonese
         else ""
     )
     voiceover_line_guide = (
-        f"每个镜头末尾必须附纯粤语画外音台词行（标明「【純粵語畫外音旁白｜地道香港廣東話｜100%復刻 {audio_ref_tag} 主播花花本人音色與聲線，絕不換陌生港配女聲｜畫面內所有人物均無對白】」，尾镜加注「『拾花集珠寶，拾花集裡，拾美好』中『拾花集裡，拾美好』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
+        f"每个镜头末尾必须附纯粤语画外音台词行（标明「【纯粤语画外音旁白｜地道香港广东话｜100%复刻 {audio_ref_tag} 主播花花本人音色与声线，绝不换陌生港配女声｜画面内所有人物均无对白】」，尾镜加注「『拾花集珠寶，拾花集裡，拾美好』中『拾花集裡，拾美好』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
         if is_cantonese
-        else f"每个镜头末尾必须附纯画外音台词行（固定使用单一精确标签 `{audio_ref_tag}`，绝不写斜杠混写；尾镜加注「『拾花集里，拾美好』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
+        else f"每个镜头末尾必须附纯画外音台词行（固定使用单一精确标签 `{audio_ref_tag}`，绝不写斜杠混写；尾镜加注「『{slogan_pause}』逗号仅为约0.1至0.2秒极短轻气口小停顿、紧凑连贯说完，不要停顿太久」），拼接后与 `copywriting` 完全一致！"
     )
 
     ref_section = (
@@ -1862,7 +1862,7 @@ def build_shihuaji_director_prompt(
 {ref_section}
 
 ================ 二、目标地区【{profile.name}】全域本土化契约（⚠️地区决定文案、决定提示词、决定生成视频内容！） ================
-- 文字体系：{profile.script_type}（`copywriting`、`title`、`hook` 严格统一{profile.script_type}）
+- 标题 `title`、画面和声音指示等非台词说明用简体中文。对白和旁白（含口播、画外音、`copywriting` 和 `hook`）直接用{profile.script_type}写作。
 {profile.localization_block(include_wardrobe=False)}
 {copy_language_rule(profile.id)}
 - 货币与预算锚点：{profile.currency}
@@ -1885,17 +1885,17 @@ def build_shihuaji_director_prompt(
    - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/源头价”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
-4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「拾花集里，拾美好」/「拾花集裡，拾美好」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
+4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「{slogan_pause}」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
 5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。面积用完整单位，唯一事实是展厅近千平米。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」）。品牌收尾必须带「{slogan_target}」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
-每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「拾花集里，拾美好」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**手镯直接拍已戴好的一只纯玉闭环，手表与手镯不戴在同一腕，后弧被腕部自然遮住**、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
+每条 `video_prompt` 写成高密度导演脚本（建议 1600–2800 字），**第一行必须写明该条具体总时长与口播截止秒数**（格式：`【本条视频总时长：XX秒｜全部口播台词在XX.0秒前自然说完，最后1秒闭唇微笑定格】`），并严格包含：① 参考资产与声音总控（全程 `no music`，严格绑定单一精确音频标签 `{audio_ref_tag}` 100% 复刻花花本人音色，并明确写明「{slogan_pause}」逗号仅为 0.1–0.2 秒极短小停顿、绝不停顿过久）；② `【真实顾客探店纪实与 2.1 快切零穿帮规范】`（微单 35–50mm 手持纪实、三大光学融合铁律、禁降质词与嘴部否定词、翡翠起量满盘静止不自转且**每件品类按真实行业尺寸各有大小、绝不全盘一般大**（手镯必有真实圈口梯次、最小 50mm 圈口，涵盖 50–53mm 小圈口 / 54–58mm 常规款 / 59–62mm 大圈口；光滑无凹槽平安扣按 20–38mm 有大有小梯次陈列：20–24mm 秀气款 / 25–30mm 经典款 / 32–38mm 厚庄大扣；无隔断黑绒盘扁平观音笑佛 25–52mm 有大小差异；蛋面钻戒 7–16mm 错落饱满）、**品类色系与花色铁律（video_prompt 须用纯正向描写，不要把任何禁项词写进反向否定句里）**：手镯与平安扣均可带灵动飘花（飘蓝花、飘绿花，花色自然各异）及白冰、晴水、淡春彩、满绿、紫罗兰、粉紫、黄翡（手镯只呈现浅亮透润色系、不出现深黑发暗料）；雕刻件（观音/笑佛等）可用白冰/晴水/满绿/黄翡/紫罗兰，亦可少量点缀黑亮高档墨翠雕刻件；多色翡翠蛋面钻戒必须高度纯净起荧光、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫六类温润显白纯色（video_prompt 中勿出现多色彩虹词、刺眼深红或深黑蛋面等反向字眼，避免视频模型反向出红出黑）、**手镯直接拍已戴好的一只纯玉闭环，手表与手镯不戴在同一腕，后弧被腕部自然遮住**、配角可正面同框，安静互动，只有花花发声、无字金色莲花袋）；③ 逐秒分镜 `镜头1（0-3.0秒）` ~ `镜头N（…-XX.0秒）`（每个镜头起止秒数严格对齐该条 `duration`）：
 {timeline_header}
-{simplified_speech(voiceover_line_guide)}
-{SPEECH_SCRIPT} 对照原稿时忽略繁简字形差异。
+{voiceover_line_guide}
+{SPEECH_SCRIPT}
 {feedback_block}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
-    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
+    return prompt
 
 
 def _compact_preview(market: str, locale: str, host: bool, variant: int) -> tuple[str, str, str, str]:
@@ -1947,7 +1947,7 @@ def build_fallback_sop_items(
     host = role_mode == "host"
     speaker_scene = "主理人身份在展厅帮助顾客挑货" if host else "访客身份在柜台外侧逛展分享"
     locale = "hk" if is_cantonese else "tw" if profile.id == "tw" else "zh"
-    market = "海外" if profile.id == "global" else profile.name
+    market = {"global": "海外", "tw": "台灣"}.get(profile.id, profile.name)
     capacity = (duration - 1) * 6 + 2
 
     for v in range(variant_start, variant_start + variants):
@@ -1976,8 +1976,6 @@ def build_fallback_sop_items(
             s1, s2, s3, s4 = _compact_preview(market, locale, host, v)
             if duration >= 7:
                 s4 += slogan
-        if profile.id in {"tw", "hk"}:
-            s1, s2, s3, s4 = map(simplified_speech, (s1, s2, s3, s4))
         copy = s1 + s2 + s3 + s4
         if _count_spoken_chars(copy) > capacity:
             raise ValueError(f"{market}的完整预览口播无法放进 {duration} 秒，请延长时长。")
@@ -2024,7 +2022,7 @@ def build_fallback_sop_items(
                 "hook": first_sentence(copy),
                 "role_mode": role_mode,
                 "copywriting": copy,
-                "video_prompt": simplify_prompt_speech(prompt),
+                "video_prompt": prompt,
             }
         )
     return out
@@ -2883,7 +2881,7 @@ def build_narrative_topic_prompt(
         from workflows.region_agents import get_region_agent
         mode_hint += f"\n{PRIVATE_SHOW_GUIDE}\n{SHOWROOM_VALUE_GUIDE}\n{get_region_agent(profile.id).copy_rules()}"
     prompt = f"""第 1 步 选题。为拾花集珠宝的{profile.name}版选定一个具体拍摄切口。最高准则：写文案要带脑子，懂常识，懂人性，不浮夸，且前 3 秒必须狠狠抓住刷视频的人。仅输出 title 和 creative_brief 的 JSON，不写口播或分镜，不执行命令或读写文件。
-市场：{profile.name}（{profile.script_type}，货币：{profile.currency}，城市：{profile.cities}）
+市场：{profile.name}（标题和创意简报用简体中文，货币：{profile.currency}，城市：{profile.cities}）
 本地线索：{profile.local_cues}｜语气：{profile.tone_guide}
 {mode_hint}
 {SHOWROOM_WORDING}
@@ -2901,7 +2899,7 @@ def build_narrative_topic_prompt(
 本批指定重点：{brand_brief or '无'}
 上轮反馈：{revision_feedback or '无'}
 标题用当地说法，十至十八字，自带反差/警告或悬念，避免问号和空泛大词。简报写清人物、场景、诱因、亲眼证据、情绪变化、转身理由和代言承诺。CTA 意图选骨架的 ctaIntent 原值。"""
-    return simplified_speech(prompt) if profile.id in {"tw", "hk"} else prompt
+    return prompt
 
 
 MIN_AD_DURATION_SEC = 14
@@ -3011,9 +3009,9 @@ def get_ad_format_spec(skeleton: dict[str, Any]) -> dict[str, Any]:
 
 def _short_voice_style(profile: RegionProfile) -> str:
     if is_cantonese_profile(profile):
-        return "地道香港粤语口吻，简体字书写（敢讲、爽快、有冲击力，自然用唔使/做水鱼/平一半/发畀你）"
+        return "地道香港粤语口吻，口播直接用繁體中文（敢讲、爽快、有冲击力，自然用唔使/做水鱼/平一半/发畀你）"
     if profile.id == "tw":
-        return "台湾自然国语（简体字，不刻意拗方言），口气亲切爽快，有冲击力"
+        return "台湾自然国语（口播直接用繁體中文，不刻意拗方言），口气亲切爽快，有冲击力"
     if profile.id == "sg":
         return "正常通用大白话（可自然带新币、狮城、逛Mall等大家都懂的说法），像爆款投流带货主播一样爽快有冲击力"
     return f"正常通用大白话（{profile.script_type}，不刻意拗方言），像爆款投流带货主播一样爽快有冲击力"
@@ -3129,7 +3127,7 @@ def load_copy_brain_playbook_notes(
 
 
 _PRIMARY_REGION_OPENERS: dict[str, str] = {
-    "tw": "台湾",
+    "tw": "台灣",
     "hk": "香港",
     "sg": "新加坡、狮城",
     "my": "马来西亚、大马",
@@ -3353,7 +3351,7 @@ def _arabic_digits_to_chinese(text: str) -> str:
     return re.sub(r"\d+", _num_repl, text)
 
 
-def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
+def _sanitize_spoken_field(text: str) -> str:
     if not text:
         return text
     out = text
@@ -3366,8 +3364,6 @@ def _sanitize_spoken_field(text: str, *, is_trad: bool) -> str:
     for old, new in replacements:
         if old in out:
             out = out.replace(old, new)
-    if is_trad:
-        out = out.replace("姐姐们", "姐姐們").replace("画册", "畫冊")
     return out
 
 
@@ -3402,30 +3398,21 @@ def _smooth_region_comma_prefix(text: str, profile: RegionProfile) -> str:
     return f"{region}{rest}"
 
 
-def studio_script_text(item: dict[str, Any], profile: RegionProfile) -> dict[str, Any]:
-    """Use one writing system for Studio text, without modifying media, source cases, or captions."""
-    if profile.id not in {"tw", "hk"}:
-        return item
-    result = dict(item)
-    for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword", "copywriting", "video_prompt"):
-        value = result.get(field)
-        if isinstance(value, str) and value:
-            result[field] = simplified_speech(value)
-    return result
-
-
 def sanitize_stage1_copy(
     item: dict[str, Any], profile: RegionProfile, *, add_slogan: bool = True,
 ) -> dict[str, Any]:
     """Deterministically repair mechanical typos (digits, ?, banned word slips) so great try=1 copy never retries."""
-    cleaned = dict(studio_script_text(item, profile))
+    cleaned = dict(item)
     is_trad = profile.script_type == "繁體中文"
     for field in ("title", "hook", *SKELETON_COPY_FIELDS, "cta_keyword"):
         if isinstance(cleaned.get(field), str) and cleaned[field].strip():
-            cleaned[field] = _sanitize_spoken_field(cleaned[field], is_trad=is_trad)
+            cleaned[field] = _sanitize_spoken_field(cleaned[field])
     for field in ("title", "hook", "guest_copy"):
         if isinstance(cleaned.get(field), str) and cleaned[field].strip():
             cleaned[field] = _smooth_region_comma_prefix(cleaned[field], profile)
+    # The generated title is metadata, never a spoken line.
+    if is_trad and isinstance(cleaned.get("title"), str):
+        cleaned["title"] = simplified_speech(cleaned["title"])
     # Silently ensure closing brand slogan if LLM omitted it while writing naturally
     spokes = str(cleaned.get("spokesperson_copy") or "").strip()
     if add_slogan and _count_spoken_chars(spokes) and "拾美好" not in spokes:
@@ -3436,7 +3423,7 @@ def sanitize_stage1_copy(
         cleaned["copywriting"] = combine_skeleton_copy(cleaned)
     elif isinstance(cleaned.get("copywriting"), str):
         cleaned["copywriting"] = _smooth_region_comma_prefix(
-            _sanitize_spoken_field(cleaned["copywriting"], is_trad=is_trad),
+            _sanitize_spoken_field(cleaned["copywriting"]),
             profile,
         )
     # The hook follows the complete spoken sentence, not a character count or a comma.
@@ -3446,7 +3433,7 @@ def sanitize_stage1_copy(
     if isinstance(cleaned.get("english_copywriting"), str):
         en_lines = [re.sub(r"\s+", " ", ln.strip()) for ln in cleaned["english_copywriting"].splitlines() if ln.strip()]
         cleaned["english_copywriting"] = "\n".join(en_lines)
-    return studio_script_text(cleaned, profile)
+    return cleaned
 
 
 def combine_skeleton_copy(item: dict[str, Any]) -> str:
@@ -3634,7 +3621,7 @@ _STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物�
 花花右腕保留手表，左腕戴一只完整纯玉手镯。如要改用右腕戴镯，先在镜外摘下手表。代言/收口段可俯拍图册，左右两页各一张满版无字翡翠实物全貌照。末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
 _CANTONESE_VOICE_LOCK = (
     "跨语种 100% 复刻花花本人清亮音色、声线、音高、共鸣和亲切尾音，"
-    "用地道香港粤语（广东话）自然口播，台词用简体字。"
+    "用地道香港粤语（广东话）自然口播，台词照定稿原文念。"
 )
 _HUAHUA_FRAMING = "同步对白拍清花花正脸和正在演示的动作。"
 _HUAHUA_SPEAKER_LOCK = (
@@ -3648,8 +3635,6 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
 
 def ensure_mandarin_voice(video_prompt: str, profile: RegionProfile) -> str:
     """Also bind manually edited and legacy prompts before computing the video fingerprint."""
-    if profile.id in {"tw", "hk"}:
-        video_prompt = simplified_speech(video_prompt)
     if profile.id == "hk" or not video_prompt.strip():
         return video_prompt
     if profile.id == "jp":
@@ -3793,7 +3778,7 @@ def complete_stage2_storyboard_voice(
     if not video_prompt.strip():
         return video_prompt
     video_prompt = ensure_pendant_continuity(
-        ensure_storefront_space(ensure_mandarin_voice(simplify_prompt_speech(video_prompt), profile))
+        ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile))
     )
     video_prompt = video_prompt.replace("同步对白只对花花的口型，画面只露出花花的嘴部。", _HUAHUA_FRAMING)
     voice_notes = []
@@ -4059,7 +4044,7 @@ def huahua_speaker_issue(copy: str, prompt: str = "") -> str | None:
 
 
 def _shot_dialogue_text(text: str) -> str:
-    return "".join(char for char in simplified_speech(text) if unicodedata.category(char)[0] in "LMN")
+    return "".join(char for char in text if unicodedata.category(char)[0] in "LMN")
 
 
 def _spoken_turns(copy: str) -> list[tuple[str, str]]:
@@ -4120,13 +4105,13 @@ def validate_shot_dialogue(prompt: str, copy: str, *, keep_opening: bool = False
 
 def replace_shot_dialogue(prompt: str, copy: str) -> str | None:
     """Project edits onto existing shot boundaries, preserving the speaker in each shot."""
-    prompt = simplify_prompt_speech(storyboard_format.normalize_storyboard(prompt))
+    prompt = storyboard_format.normalize_storyboard(prompt)
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return None
     lines = itertools.groupby(_SHOT_SPEECH_RE.finditer(prompt, heading.end()), key=lambda line: line["speaker"])
     groups = [(role, list(group)) for role, group in lines]
-    turns = _spoken_turns(simplified_speech(copy))
+    turns = _spoken_turns(copy)
     if [role for role, _ in groups] != [role for role, _ in turns]:
         return None
     replacements: list[tuple[int, int, str]] = []
@@ -4262,10 +4247,10 @@ def validate_stage2_storyboard(
     actual_refs = set(re.findall(r"@(?:图片|音频)\d+", normalized))
     if actual_refs != set(_storyboard_ref_tags(is_three_ref, model_id)):
         issues.append("参考素材标签缺失或混用了其他标签")
-    script = re.sub(r"\s+", "", simplified_speech(video_prompt))
+    script = re.sub(r"\s+", "", video_prompt)
     position = 0
     for field in SKELETON_COPY_FIELDS:
-        line = re.sub(r"\s+", "", simplified_speech(str(item.get(field) or "")))
+        line = re.sub(r"\s+", "", str(item.get(field) or ""))
         next_pos = _find_line_or_clauses_in_order(script, line, position) if line else -1
         if next_pos < 0:
             issues.append(f"分镜必须顺序逐字保留定稿 {field}")

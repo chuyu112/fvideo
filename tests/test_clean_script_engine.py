@@ -6,7 +6,7 @@ import itertools
 import random
 from pathlib import Path
 
-from showroom_copy.wording import HUAHUA_INTERACTION, simplified_speech
+from showroom_copy.wording import HUAHUA_INTERACTION
 from workflows.clean_script_engine import (
     OPENING_SHOT_SKELETONS,
     SHOWROOM_INTERACTION_BEATS,
@@ -99,9 +99,9 @@ def test_stage1_prompt_regional_languages_and_no_unrequested_bans() -> None:
     )
     assert "自然国语" in tw_prompt
     for prompt in (tw_prompt, hk_prompt):
-        assert "简体中文" in prompt
-        assert "繁体中文" not in prompt
-        assert prompt == simplified_speech(prompt)
+        assert "标题 title 和非台词说明用简体中文" in prompt
+        assert "对白和旁白（含口播、画外音）直接用繁體中文写作" in prompt
+        assert "拾花集珠寶，拾花集裡，拾美好。" in prompt
     assert "访客" in tw_prompt
 
     sg_prompt = build_clean_stage1_prompt(
@@ -114,8 +114,45 @@ def test_stage1_prompt_regional_languages_and_no_unrequested_bans() -> None:
         suggested_cta="加一",
         slogan="拾花集珠宝，拾花集里，拾美好。",
     )
+    assert "对白和旁白（含口播、画外音）直接用简体中文写作" in sg_prompt
     assert "新加坡" in sg_prompt
     assert "主理人" in sg_prompt
+
+
+def test_taiwan_spoken_text_survives_cleanup_storyboard_and_manual_edits() -> None:
+    from workflows.shihuaji_assets import (
+        complete_stage2_storyboard_voice,
+        replace_shot_dialogue,
+        sanitize_stage1_copy,
+        validate_shot_dialogue,
+    )
+
+    profile = get_region_profile("臺灣")
+    original = {
+        "title": "在台湾挑显气色手镯",
+        "guest_copy": "在台灣挑顯氣色的手鐲。",
+        "pivot_line": "這隻戴着很襯膚色。",
+        "spokesperson_copy": "拾花集珠寶，拾花集裡，拾美好。",
+    }
+    copy = original["guest_copy"] + original["pivot_line"] + original["spokesperson_copy"]
+    cleaned = sanitize_stage1_copy(original, profile)
+    assert cleaned["title"] == original["title"]
+    assert cleaned["copywriting"] == copy
+    assert "copywriting" not in original
+    prompt = (
+        "【逐镜分镜】\n镜头 1（0–3 秒）：花花在展厅介绍手镯。\n"
+        f"花花同步对白：「{original['guest_copy']}」\n"
+        "镜头 2（3–9 秒）：手镯特写。\n"
+        f"花花画外音：「{original['pivot_line']}{original['spokesperson_copy']}」\n"
+        "镜头 3（9–10 秒）：闭唇微笑。\n无台词"
+    )
+    final = complete_stage2_storyboard_voice(prompt, profile, is_three_ref=False)
+    assert not validate_shot_dialogue(final, copy)
+    assert validate_shot_dialogue(final.replace("戴着", "戴著"), copy)
+    assert validate_shot_dialogue(final.replace("手鐲", "手镯"), copy)
+    edited = copy.replace("這隻戴着", "這只戴着")
+    updated = replace_shot_dialogue(final, edited)
+    assert updated == final.replace("這隻戴着", "這只戴着")
 
 
 def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() -> None:
@@ -148,7 +185,9 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
         opening_shot=OPENING_SHOT_SKELETONS[1],
     )
     assert "展厅热闹人气·花花在人群中" in prompt
-    assert prompt == simplified_speech(prompt)
+    assert "标题、全片设定、画面描述、声音指示等非台词说明用简体中文" in prompt
+    for field in ("guest_copy", "pivot_line", "spokesperson_copy"):
+        assert item[field] in prompt
     assert "@图片1=" in prompt and "@图片2=门头" in prompt and "@图片3=展厅" in prompt
     assert "@图片4=货品参考图" in prompt and "@图片5=货品参考图" in prompt and "@图片6=货品参考图" in prompt
     assert "@音频1=花花纯净干声" in prompt
@@ -180,7 +219,8 @@ def test_stage2_prompt_has_confirmed_audio_visual_rules_opening_shot_and_refs() 
     )
     assert "花花直接迎镜开口·背后是门头" in p_sf
     assert "香港粤语" in p_sf
-    assert p_sf == simplified_speech(p_sf)
+    for field in ("guest_copy", "pivot_line", "spokesperson_copy"):
+        assert item[field] in p_sf
     assert "@图片3=货品参考图" in p_sf and "@图片4=货品参考图" in p_sf
 
 
@@ -484,9 +524,9 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     s01 = next(s for s in sks if s["id"] == "S01")
     assert s01["allowSuperCodename"] is True
     p_s01_tw = build_stage1_copywriter_prompt(profile=get_region_profile("台湾"), skeleton=s01, library_meta=lib, duration=26)
-    assert "翡翠界蜜雪冰城" in p_s01_tw and "翡翠界全联" in p_s01_tw and "翡翠界胖东来" in p_s01_tw
+    assert "翡翠界蜜雪冰城" in p_s01_tw and "翡翠界全聯" in p_s01_tw and "翡翠界胖東來" in p_s01_tw
     p_s01_hk = build_stage1_copywriter_prompt(profile=get_region_profile("香港"), skeleton=s01, library_meta=lib, duration=26)
-    assert "翡翠界山姆" in p_s01_hk and "翡翠界胖东来" in p_s01_hk and "胖東來" not in p_s01_hk
+    assert "翡翠界山姆" in p_s01_hk and "翡翠界胖東來" in p_s01_hk and "翡翠界胖东来" not in p_s01_hk
     p_s01_jp = build_stage1_copywriter_prompt(profile=get_region_profile("日本"), skeleton=s01, library_meta=lib, duration=26)
     assert "翡翠界唐吉诃德" in p_s01_jp
     p_s01_us = build_stage1_copywriter_prompt(profile=get_region_profile("美国"), skeleton=s01, library_meta=lib, duration=26)
@@ -536,8 +576,8 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     )
     assert "今日抽中批量内容模板：S15 · 专程奔赴也值回票价｜展厅类 → 访客类" in p_hk
     assert "香港粤语专属池" in p_hk
-    assert "专程过海" in p_hk
-    assert p_hk == simplified_speech(p_hk)
+    assert "專程過海" in p_hk
+    assert "对白和旁白（含口播、画外音）直接用繁體中文写作" in p_hk
 
     # AU belongs to Anglo Diaspora pool
     au = get_region_profile("澳大利亚")
@@ -910,7 +950,7 @@ def test_sanitize_stage1_copy_smooths_bare_region_comma_opening() -> None:
         tw,
     )
     assert out_tw["title"] == "在台湾买翡翠先看自然光"
-    assert out_tw["guest_copy"] == "在台湾买翡翠先看自然光！"
+    assert out_tw["guest_copy"] == "在台灣買翡翠先看自然光！"
 
     out_th = sanitize_stage1_copy(
         {
@@ -934,7 +974,7 @@ def test_sanitize_stage1_copy_smooths_bare_region_comma_opening() -> None:
         },
         hk,
     )
-    assert out_hk["guest_copy"] == "喺香港买翡翠唔好乱拣！"
+    assert out_hk["guest_copy"] == "喺香港買翡翠唔好亂揀！"
 
     # Natural openings like "新加坡姐妹，..." remain completely untouched
     out_keep = sanitize_stage1_copy(

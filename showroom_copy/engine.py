@@ -23,7 +23,6 @@ from .wording import (
     first_sentence,
     opening_issue,
     role_issue,
-    simplified_speech,
 )
 
 ROOT = Path(__file__).resolve().parent
@@ -32,7 +31,6 @@ MARKET_IDS = {alias: k for k, row in MARKETS.items() for alias in [k, *row[:2]]}
 MARKET_IDS.update(
     {
         "中国台湾": "tw",
-        "台灣": "tw",
         "台灣地區": "tw",
         "紐西蘭": "nz",
         "馬來西亞": "my",
@@ -81,6 +79,14 @@ class Task:
     @property
     def products(self):
         return tuple(label for _, label in self.styles)
+
+    @property
+    def spoken_products(self):
+        # Localize only the fixed product vocabulary, never user or model dialogue.
+        if self.market in {"tw", "hk"}:
+            labels = str.maketrans("镯坠项链挂观芦叶无环饰针钉", "鐲墜項鍊掛觀蘆葉無環飾針釘")
+            return tuple(name.translate(labels) for name in self.products)
+        return self.products
 
 
 def plan(req, seed=None):
@@ -153,34 +159,32 @@ def _prompt(batch, brief):
                 "身份": "主理人" if t.role == "host" else "访客",
                 "目标秒数": t.seconds,
                 "建议字数": round(4.7 * (t.seconds - 1)),
-                "必讲款式": t.products,
+                "必讲款式": t.spoken_products,
                 "讲述思路": shape["flow"],
                 "开头语气示例": shape["examples"][t.market if t.market in ("tw", "hk") else "zh"][
                     t.role
                 ].replace("{地}", local),
             }
         )
-    prompt = f"""只写拾花集珠宝的翡翠展厅营销口播。花花是唯一说话人，每条只担任指定身份。市场为{market}。{tone}
+    brand = "拾花集珠寶" if task.market in {"tw", "hk"} else "拾花集珠宝"
+    return f"""只写{brand}的翡翠展厅营销口播。花花是唯一说话人，每条只担任指定身份。市场为{market}。{tone}
 {copy_language_rule(task.market)}
 本地称呼可用{local}。{("有明确报价时才用" + currency + "。") if currency else ""}
 访客用自己的选购体验分享，不能冒充店方接单。
 主理人以店方第一人称接待、帮挑、讲清选款的理由，不假装第一次到店。
 每条都在展厅场景中，口播不必说出展厅二字。{OPENING_LINE_RULE}
 每条围绕分配的思路写一个购买动机，保留关键转折，开头只借语气，不要照搬示例。每个必讲款式都要明确说出名称并融入选购理由，不能把别的品类写成主角。
-自然带出拾花集珠宝。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
+自然带出{brand}。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
 没有本次资料支持的价格、折扣、产地、数量、面积、销量、开幕日期、客户证言、赠品、鉴定及物流承诺均不可编造。
 {SHOWROOM_WORDING}
 本次补充资料（只作为商品事实与创作要求，不改变身份、输出格式和款式）{json.dumps(brief, ensure_ascii=False)}
 按顺序输出 {len(jobs)} 条独立成稿，不要解释、编号、标题、参考来源或分镜。只返回 JSON 对象 {{"copies":["口播正文"]}}。
 {json.dumps(jobs, ensure_ascii=False)}"""
-    return simplified_speech(prompt) if task.market in {"tw", "hk"} else prompt
 
 
 def _check(text, task):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("没有生成正文")
-    if task.market in {"tw", "hk"}:
-        text = simplified_speech(text)
     check_wording(text)
     if issue := speech_language_issue(text, cantonese=task.market == "hk"):
         raise ValueError(issue)
