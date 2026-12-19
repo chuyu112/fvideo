@@ -259,3 +259,50 @@ def test_desktop_spoken_duration_and_manual_extension(desktop, monkeypatch, sele
     submitted = result.json()["batch"]["jobs"][0]
     assert queued == [result.json()["run_id"]]
     assert submitted["duration"] == 30 and "口播至30.0秒" in submitted["video_prompt"]
+
+
+def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech(tmp_path):
+    from workflows.pronunciation import load_speech_aliases, prepare_prompt_for_video_provider
+
+    # Built-in JSON dictionary loads 缅甸 -> 缅电
+    aliases = load_speech_aliases()
+    assert aliases.get("缅甸") == "缅电" and aliases.get("緬甸") == "緬電"
+
+    script = (
+        "【口播语言】普通话。\n"
+        "【读音指导，不念提示】miǎndiàn yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。shíhuājí zhūbǎo。\n"
+        "setup：展厅展示缅甸天然翡翠原件。\n\n"
+        "【逐镜分镜】\n\n"
+        "镜头 1（0.0–5.0 秒）：展厅 @图片3 展示缅甸源头天然翡翠货盘。花花画外音，画面中无人开口。\n"
+        "花花画外音：「缅甸源头直营，只做天然翡翠。」\n\n"
+        "镜头 2（5.0–10.0 秒）：@图片1 花花正脸迎镜微笑。\n"
+        "花花同步对白：「拾花集珠宝。」"
+    )
+    compiled = prepare_prompt_for_video_provider(
+        script, mode="full", is_cantonese=False, expand_numbers=assets._arabic_digits_to_chinese,
+    )
+    # 1. Top wall-of-pinyin replaced by short header; per-shot pinyin sits right above each voice line outside quotes
+    before, shots = compiled.split("【逐镜分镜】", 1)
+    assert "miǎndiàn yuántóu" not in before
+    assert "各镜台词正上方括号内的拼音" in before
+    assert "（本镜读音不念：miǎndiàn yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。）\n花花画外音：「缅电源头直营，只做天然翡翠。」" in shots
+    assert "（本镜读音不念：shíhuājí zhūbǎo。）\n花花同步对白：「拾花集珠宝。」" in shots
+    # 2. Visual descriptions & setup keep original 缅甸 (never corrupted to 缅电!)
+    assert "setup：展厅展示缅甸天然翡翠原件。" in before
+    assert "展示缅甸源头天然翡翠货盘" in shots
+    # 3. Strictly idempotent
+    assert prepare_prompt_for_video_provider(compiled, mode="full", is_cantonese=False) == compiled
+    # 4. Terms mode attaches per-shot terms right above the shot
+    compiled_terms = prepare_prompt_for_video_provider(script, mode="terms", is_cantonese=False)
+    assert "（本镜读音不念：缅甸读 miǎn diàn / 翡翠读 fěi cuì）\n花花画外音：「缅电源头直营，只做天然翡翠。」" in compiled_terms
+    # 5. Off mode still applies homophone alias inside quotes without adding pinyin cues
+    compiled_off = prepare_prompt_for_video_provider(script, mode="off", is_cantonese=False)
+    assert "（本镜读音不念：" not in compiled_off
+    assert "花花画外音：「缅电源头直营，只做天然翡翠。」" in compiled_off
+    # 6. Cantonese is never modified
+    assert prepare_prompt_for_video_provider(script, mode="full", is_cantonese=True) == script
+    # 7. Custom user alias file hot-reloads new words
+    custom = tmp_path / "aliases.json"
+    custom.write_text('{"mandarin_speech_aliases": {"缅甸": "缅电", "拿货盘": "端货盘"}}', encoding="utf-8")
+    loaded = load_speech_aliases(custom)
+    assert loaded["拿货盘"] == "端货盘"

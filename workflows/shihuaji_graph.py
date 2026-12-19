@@ -37,7 +37,7 @@ from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_cred
 from server.studio_settings import load_studio_settings
 from showroom_copy.language import contains_kana
 from workflows import libtv_reference, studio_outfit
-from workflows.pronunciation import saved_mode
+from workflows.pronunciation import prepare_prompt_for_video_provider, saved_mode
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
@@ -57,6 +57,7 @@ from workflows.shihuaji_assets import (
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
     SINGLE_REGION_SCHEMA,
+    _arabic_digits_to_chinese,
     build_fallback_sop_items,
     build_shihuaji_director_prompt,
     detect_prompt_ref_slots,
@@ -1188,7 +1189,16 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     final_prompt, selected=bool(active_ref), video_index=video_index,
                 )
                 job["video_prompt"] = final_prompt
-                fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{final_prompt}|{'|'.join(ref_files)}"
+                job_profile = get_region_profile(str(job.get("region") or ""))
+                provider_prompt = prepare_prompt_for_video_provider(
+                    final_prompt,
+                    mode=saved_mode(job, ctx.state),
+                    is_cantonese=is_cantonese_profile(job_profile),
+                    expand_numbers=_arabic_digits_to_chinese,
+                )
+                if provider_prompt != final_prompt:
+                    job["provider_prompt_sent"] = provider_prompt
+                fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{provider_prompt}|{'|'.join(ref_files)}"
                 if active_ref:
                     fp_src += "|" + active_ref["sha256"]
                 job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
@@ -1224,7 +1234,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         "project_id": project_id,
                         "node_name": f"FVideo-{safe_region}-{job_fp[:6]}",
                         "model_id": model_id,
-                        "prompt": final_prompt,
+                        "prompt": provider_prompt,
                         "resolution": resolution,
                         "ratio": ratio,
                         "duration": job_duration,

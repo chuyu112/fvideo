@@ -1,16 +1,23 @@
 """Deterministic Mandarin pronunciation hints, separate from speech and captions."""
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 from showroom_copy.wording import simplified_speech
-from workflows.storyboard_format import SILENT_RE, VOICE_RE
+from workflows.storyboard_format import HEADING_RE, SILENT_RE, VOICE_RE
 
 PronunciationMode = Literal["off", "terms", "full"]
 GUIDE = "【读音指导，不念提示】"
 GUIDE_LINE = re.compile(r"(?m)^[ \t]*" + re.escape(GUIDE) + r"[^\n]*(?:\n|$)")
+SHOT_CUE_PREFIX = "（本镜读音不念："
+_SHOT_CUE_LINE_RE = re.compile(r"(?m)^[ \t]*（本镜读音不念：[^\n]*）\n?")
+_DEFAULT_ALIASES_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "pronunciation_aliases.json"
+_BUILTIN_SPEECH_ALIASES: dict[str, str] = {"缅甸": "缅电", "緬甸": "緬電"}
+_ALIAS_CACHE: tuple[str, int, dict[str, str]] | None = None
 
 
 def saved_mode(job: dict, state: dict) -> PronunciationMode:
@@ -114,3 +121,130 @@ def reading_guide(
         GUIDE + "拼音只供核对读音，空格不代表停顿。只说一次中文台词，按意思自然连读，"
         "虚词轻带，重点稍重，整句有起伏。只在意思说完时短换气，切镜时语气接上。" + cues
     )
+
+
+def load_speech_aliases(aliases_path: Path | None = None) -> dict[str, str]:
+    """Hot-reload Mandarin homophone alias table from `assets_library/pronunciation_aliases.json`."""
+    global _ALIAS_CACHE
+    path = aliases_path or _DEFAULT_ALIASES_PATH
+    if not path.is_file():
+        return dict(_BUILTIN_SPEECH_ALIASES)
+    key = str(path.resolve())
+    try:
+        mtime_ns = path.stat().st_mtime_ns
+    except OSError:
+        return dict(_BUILTIN_SPEECH_ALIASES)
+    if _ALIAS_CACHE is not None and _ALIAS_CACHE[0] == key and _ALIAS_CACHE[1] == mtime_ns:
+        return dict(_ALIAS_CACHE[2])
+    merged = dict(_BUILTIN_SPEECH_ALIASES)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        entries = raw.get("mandarin_speech_aliases") if isinstance(raw, dict) else None
+        if isinstance(entries, dict):
+            merged = {}
+            for src, dst in entries.items():
+                s, d = str(src or "").strip(), str(dst or "").strip()
+                if s and d:
+                    merged[s] = d
+    except (OSError, ValueError):
+        pass
+    _ALIAS_CACHE = (key, mtime_ns, merged)
+    return dict(merged)
+
+
+def _apply_aliases(text: str, aliases: dict[str, str]) -> str:
+    if not aliases or not text:
+        return text
+    pat = re.compile("|".join(re.escape(k) for k in sorted(aliases, key=len, reverse=True)))
+    return pat.sub(lambda m: aliases[m[0]], text)
+
+
+def _shot_pinyin_cue(
+    speech_text: str,
+    mode: PronunciationMode,
+    *,
+    expand_numbers: Callable[[str], str] | None = None,
+) -> str:
+    clean = simplified_speech(" ".join(speech_text.split()))
+    if not clean:
+        return ""
+    if mode == "full":
+        expanded = expand_numbers(clean) if expand_numbers else clean
+        return _HAN.sub(_syllables, expanded) if _HAN.search(expanded) else ""
+    if mode == "terms":
+        terms = dict.fromkeys(m[0] for m in _TERM_RE.finditer(clean))
+        return " / ".join(f"{word}读 {_TERMS[word]}" for word in terms)
+    return ""
+
+
+def prepare_prompt_for_video_provider(
+    prompt: str,
+    *,
+    mode: PronunciationMode = "terms",
+    is_cantonese: bool = False,
+    expand_numbers: Callable[[str], str] | None = None,
+    aliases: dict[str, str] | None = None,
+) -> str:
+    """Compile a clean stored storyboard into the final prompt sent to the video provider:
+
+    1. Move top-of-prompt wall-of-pinyin right above each shot's dialogue line (outside quotes)
+       so the video model attends to the exact 10–15 syllables right before speaking them.
+    2. Apply Mandarin homophone aliases (e.g. 缅甸 -> 缅电) ONLY inside spoken dialogue quotes,
+       leaving UI copywriting, saved storyboards, visuals, and subtitles untouched.
+    """
+    if not prompt or is_cantonese:
+        return prompt
+    active_aliases = load_speech_aliases() if aliases is None else aliases
+    # Strip any prior inline shot cues to keep compilation strictly idempotent.
+    working = _SHOT_CUE_LINE_RE.sub("", prompt)
+    heading = HEADING_RE.search(working)
+    if not heading:
+        return working
+
+    before = working[:heading.start()]
+    body = working[heading.start():]
+
+    attached_inline = False
+    reverse_aliases = {v: k for k, v in active_aliases.items() if v != k}
+    if mode in ("full", "terms"):
+        def _annotate_voice(match: re.Match[str]) -> str:
+            nonlocal attached_inline
+            original_line = match[0]
+            raw_speech = match["text"]
+            canonical_speech = _apply_aliases(raw_speech, reverse_aliases)
+            cue = _shot_pinyin_cue(canonical_speech, mode, expand_numbers=expand_numbers)
+            spoken_for_model = _apply_aliases(canonical_speech, active_aliases)
+            if spoken_for_model != raw_speech:
+                # Replace only the quoted speech payload inside this voice line.
+                start_rel = match.start("text") - match.start()
+                end_rel = match.end("text") - match.start()
+                original_line = original_line[:start_rel] + spoken_for_model + original_line[end_rel:]
+            if cue:
+                attached_inline = True
+                return f"{SHOT_CUE_PREFIX}{cue}）\n{original_line}"
+            return original_line
+
+        body = VOICE_RE.sub(_annotate_voice, body)
+    elif active_aliases:
+        def _alias_only(match: re.Match[str]) -> str:
+            original_line = match[0]
+            raw_speech = match["text"]
+            spoken_for_model = _apply_aliases(raw_speech, active_aliases)
+            if spoken_for_model == raw_speech:
+                return original_line
+            start_rel = match.start("text") - match.start()
+            end_rel = match.end("text") - match.start()
+            return original_line[:start_rel] + spoken_for_model + original_line[end_rel:]
+
+        body = VOICE_RE.sub(_alias_only, body)
+
+    if attached_inline:
+        short_guide = (
+            GUIDE + "各镜台词正上方括号内的拼音只供核对本镜读音，绝不念出拼音，空格不代表停顿；"
+            "仅按意思自然连读中文台词，虚词轻带，重点稍重，切镜时语气接上。\n"
+        )
+        if GUIDE_LINE.search(before):
+            before = GUIDE_LINE.sub(short_guide, before, count=1)
+        else:
+            before = before.rstrip() + "\n" + short_guide
+    return before + body
