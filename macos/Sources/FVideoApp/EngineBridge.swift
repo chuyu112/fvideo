@@ -573,7 +573,7 @@ final class AppViewModel: ObservableObject {
     }()
 
     nonisolated static func migrateCopyModelPreferences(in prefs: UserDefaults) {
-        let key = "fvideo.heliumHighCopyDefaultApplied"
+        let key = "fvideo.neonHighCopyDefaultApplied"
         guard !prefs.bool(forKey: key) else { return }
         prefs.set(LLMModelSpec.copyDefault.id, forKey: "fvideo.selectedLLMModel")
         prefs.set(LLMModelSpec.copyDefault.defaultEffort, forKey: "fvideo.reasoningEffort")

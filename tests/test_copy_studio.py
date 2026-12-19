@@ -18,8 +18,8 @@ def desktop(offline_studio, tmp_path):
     app = _create_app(tmp_path)
     with TestClient(app) as client:
         rt = app.state.runtime
-        provider = MockSuccessProvider("agy.helium", cost_usd=0)
-        rt.router.register_provider("agy.helium", provider)
+        provider = MockSuccessProvider("agy.neon4", cost_usd=0)
+        rt.router.register_provider("agy.neon4", provider)
         rt.router.reload_from_yaml()
         yield client, rt, provider
 
@@ -36,7 +36,7 @@ def writer(make_copy, *, broken_time=False):
             if broken_time:
                 text = text.replace("镜头 1（0.0", "镜头 1（2.0")
             data = {"video_prompt": text}
-        return CapabilityResult(provider="agy.helium", status="completed", data=data)
+        return CapabilityResult(provider="agy.neon4", status="completed", data=data)
     return respond
 
 
@@ -135,7 +135,7 @@ def test_failed_card_can_retry_and_keep_identity(desktop, failure):
     [(job, url)] = submit(client, duration=15)
     assert job["status"] == "failed" and job["skeleton_id"] == "S01", job
     assert job["error"] and job["variant"] == 1
-    assert provider.call_count == 2
+    assert provider.call_count == (3 if failure == "bad_shots" else 2)
     if failure == "bad_shots":
         assert job["copywriting"] == invalid["copywriting"]
     else:
@@ -196,7 +196,7 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
     base = writer(lambda _: _copy({}))
     bad = "花花站在门头前，入口旁的工作台上摆满手镯。"
     good = "花花在门头外迎镜开口，3秒硬切到展厅内，顾客在展柜前挑货，配角嘴部在画外。"
-    pictures = iter((bad, good, good))
+    pictures = iter((bad, bad, good, good))
 
     async def respond(req):
         result = await base(req)
@@ -207,11 +207,11 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
     provider.response_factory = respond
     [(job, url)] = submit(client, skeleton_pool=["S18"])
     assert job["status"] == "failed" and "把门头和「工作台」" in (job.get("error") or "")
-    assert provider.call_count == 2
+    assert provider.call_count == 3
     regenerated = client.post(url + "/regenerate-copy", json={"only_stage2": True})
     assert regenerated.status_code == 200, regenerated.text
     job = regenerated.json()["job"]
-    assert job["status"] == "planned" and provider.call_count == 3
+    assert job["status"] == "planned" and provider.call_count == 4
     assert job["video_prompt"].count(assets.STOREFRONT_SPACE) == 1 and good in job["video_prompt"]
     assert not assets.validate_shot_dialogue(job["video_prompt"], job["copywriting"], keep_opening=True)
     edited = client.patch(url, json={"video_prompt": job["video_prompt"].replace(good, bad), "sync_prompt": False})
@@ -222,7 +222,7 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
     assert regenerated.status_code == 200, regenerated.text
     fixed = regenerated.json()["job"]
     assert fixed["copywriting"] == job["copywriting"] and good in fixed["video_prompt"]
-    assert not fixed.get("copy_review_pending") and provider.call_count == 4
+    assert not fixed.get("copy_review_pending") and provider.call_count == 5
 
 
 @pytest.mark.parametrize(("region", "template", "duration", "parts"), [

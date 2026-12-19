@@ -171,3 +171,42 @@ async def test_generated_wording_retries_once_and_blocks_bad_rewrites(tmp_path, 
     with pytest.raises(shihuaji.NarrativeDraftError, match="禁用词"):
         await run_stage()
     assert execute.await_count == 4
+
+
+def test_wording_issue_reports_exact_term_and_storyboard_cleans_window_light_visuals():
+    from showroom_copy.wording import wording_issue
+
+    assert "「窗边」" in (wording_issue("切至@图片3展厅窗边柔和自然光近景") or "")
+    assert "「落地窗」" in (wording_issue("展厅落地窗前试戴手镯") or "")
+
+    cleaned = shihuaji._clean_window_light_visuals({
+        "setup": "展厅窗边柔和自然光实拍。",
+        "shots": [
+            {
+                "end_sec": 6.0,
+                "visual": "切至@图片3展厅窗边柔和自然光近景，托起手镯。",
+                "voice": "花花画外音",
+                "speech": "自然光下看底子和通透。",
+            },
+            {
+                "end_sec": 12.0,
+                "visual": "切至@图片3展厅靠窗自然光近中景，花花迎镜微笑。",
+                "voice": "花花同步对白",
+                "speech": "上手试戴显白。",
+            },
+        ],
+    })
+    assert cleaned["setup"] == "展厅柔和自然光实拍。"
+    assert cleaned["shots"][0]["visual"] == "切至@图片3展厅柔和自然光近景，托起手镯。"
+    assert cleaned["shots"][1]["visual"] == "切至@图片3展厅自然光近中景，花花迎镜微笑。"
+    assert wording_issue(str(cleaned)) is None
+
+    # Non-lighting window scenes and speech must NOT be silently stripped.
+    untouched = shihuaji._clean_window_light_visuals({
+        "setup": "展厅实拍。",
+        "shots": [
+            {"end_sec": 5.0, "visual": "花花站在落地窗前。", "voice": "花花画外音", "speech": "窗边自然光看货。"},
+        ],
+    })
+    assert "落地窗" in untouched["shots"][0]["visual"]
+    assert "窗边" in untouched["shots"][0]["speech"]

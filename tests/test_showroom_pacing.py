@@ -72,6 +72,10 @@ def test_overcrowded_certificate_gets_more_time_without_touching_words():
     assert float(shots[1]["end"]) - float(shots[1]["start"]) >= 3.5
     assert float(shots[-1]["end"]) == 9 and len(shots) == 2
     assert assets.pace_spoken_shots(paced, 9) == paced
+    # Non-5x spoken counts must still produce clean 0.1s timestamps (never 3-decimal ms like 3.832).
+    import re
+    for s in shots:
+        assert not re.search(r"\.\d{2,}", f"{s['start']}–{s['end']}"), f"{s['start']}–{s['end']}"
 
 
 def test_japan_blessing_keeps_full_dialogue_and_reading_separate():

@@ -57,7 +57,13 @@ BANGLE_COPY_GUIDE = (
     "只有同一只镯子换个角度能看见具体色带变化时，才口头解释这个变化。"
 )
 BANGLE_FORM = (
-    "每只手镯都是一整块翡翠磨成的独立闭环，内圈和外圈各自连续一周，镯身圆润，条宽均匀。"
+    "每只手镯都是一整块翡翠磨成的独立素面闭环，通体纯玉无金属、无钻圈、无戒托或蛋面附着，"
+    "内圈和外圈各自连续一周，镯身圆润，条宽均匀。"
+)
+BANGLE_SEPARATION = (
+    "手镯与蛋面戒指、吊坠、耳饰等镶嵌件始终独立分开陈列，绝不紧贴、重叠或融合。"
+    "微距或检视托盘特写一次只拍单一品类（手镯只拍纯玉手镯，蛋面戒指只拍蛋面戒指）；"
+    "不同品类绝不放进同一微距托盘贴放，避免戒托、钻圈或蛋面嵌入手镯镯身。"
 )
 BANGLE_TRAY = (
     "整盘手镯占据画面主体，镜头从托盘正上方俯拍，四周留出窄边，最外排的镯圈也完整入画。"
@@ -139,7 +145,7 @@ STORYBOARD_GUIDELINES = (
     f"- {SHOWROOM_CAST}\n"
     f"- 全片只有花花说话。{HUAHUA_INTERACTION}\n"
     f"- 凡画面有手镯，{BANGLE_WRISTS}默认{_LEFT_BANGLE}若指定右腕戴镯或摘表换镯，{_RIGHT_BANGLE}"
-    f"全片只写选定的一种戴法，不在镜头里变换腕饰。{BANGLE_FORM}\n"
+    f"全片只写选定的一种戴法，不在镜头里变换腕饰。{BANGLE_FORM}{BANGLE_SEPARATION}\n"
     f"- 近景可以拍整盘手镯，数量按实物陈列。{BANGLE_TRAY}拿起试戴另切一镜，避免断圈、粘连或扭曲。\n"
     "- 口播明确介绍某件为高冰时，同步拍该件近景。用柔和侧光和正常曝光交代厚处的透光层次，"
     "手镯让内外弧和镯身厚处同时清晰，轻转后仍能看清底子。表面亮斑、绿色浓淡都不能代替通透感。"
@@ -210,8 +216,8 @@ _SPACING = re.compile(r"[\s\u200b-\u200d\ufeff]+")
 
 
 def wording_issue(text):
-    if _FORBIDDEN.search(_SPACING.sub("", text)):
-        return "出现禁用词，请改写。" + SHOWROOM_WORDING
+    if m := _FORBIDDEN.search(_SPACING.sub("", text)):
+        return f"出现禁用词「{m.group(0)}」，请改写。" + SHOWROOM_WORDING
     return None
 
 

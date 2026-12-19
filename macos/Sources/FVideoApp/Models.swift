@@ -508,7 +508,7 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     static let agyHighEfforts: [String] = ["low", "medium", "high"]
 
     static let copyDefault = LLMModelSpec(
-        id: "agy:gemini-helium", provider: "agy", name: "AG 反重力 · Gemini Helium（快速）",
+        id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon（推荐）",
         efforts: agyGeminiXHighEfforts, defaultEffort: "high"
     )
 
@@ -521,7 +521,7 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
         LLMModelSpec(id: "gpt-6-sol", provider: "codex", name: "GPT-6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-5.6-sol", provider: "codex", name: "GPT-5.6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         copyDefault,
-        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "agy:gemini-helium", provider: "agy", name: "AG 反重力 · Gemini Helium（快速）", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-opus-5-5", provider: "agy", name: "AG 反重力 · Claude Opus 5.5（活人口播强）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-sonnet-5-5", provider: "agy", name: "AG 反重力 · Claude Sonnet 5.5（快写）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-hydrogen", provider: "agy", name: "AG 反重力 · Gemini 4 Hydrogen", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),

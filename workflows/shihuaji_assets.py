@@ -25,6 +25,7 @@ from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE, copy_l
 from showroom_copy.pacing import TARGET_RATE, minimum_seconds, spoken_limit, spoken_range
 from showroom_copy.wording import (
     BANGLE_FORM,
+    BANGLE_SEPARATION,
     BANGLE_TRAY,
     BANGLE_WRISTS,
     CATALOG_SPREAD,
@@ -547,26 +548,26 @@ def list_preset_regions() -> list[dict[str, Any]]:
 # =============================================================================
 
 DEFAULT_CODEX_MODEL = "gpt-6.3-astra"
-DEFAULT_LLM_MODEL = "agy:gemini-helium"
+DEFAULT_LLM_MODEL = "agy:gemini-4-neon"
 DEFAULT_REASONING_EFFORT = "high"
 CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
 AGY_MODEL_CATALOG: list[dict[str, Any]] = [
     {
         "id": DEFAULT_LLM_MODEL,
-        "family": "gemini-helium",
-        "provider_key": "agy.helium",
+        "family": "gemini-4-neon",
+        "provider_key": "agy.neon4",
         "provider": "agy",
-        "name": "AG 反重力 · Gemini Helium（快速）",
+        "name": "AG 反重力 · Gemini 4 Neon（推荐）",
         "efforts": ["low", "medium", "high", "xhigh"],
         "default_effort": "high",
     },
     {
-        "id": "agy:gemini-4-neon",
-        "family": "gemini-4-neon",
-        "provider_key": "agy.neon4",
+        "id": "agy:gemini-helium",
+        "family": "gemini-helium",
+        "provider_key": "agy.helium",
         "provider": "agy",
-        "name": "AG 反重力 · Gemini 4 Neon",
+        "name": "AG 反重力 · Gemini Helium（快速）",
         "efforts": ["low", "medium", "high", "xhigh"],
         "default_effort": "high",
     },
@@ -3724,7 +3725,79 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
         return setup[:existing.start()] + guide + setup[existing.end():] + heading[0] + pictures
     if re.search(r"[盘盤]|[绒絨]格|成排|[陈陳]列|[阵陣]列", visuals) and BANGLE_TRAY not in prompt:
         guide += f"\n【整盘手镯近景】{BANGLE_TRAY}"
+    if re.search(r"蛋面|戒[指面托]|钻戒|鑽戒|吊[坠墜]|耳[饰飾坠墜]|[镶鑲]嵌", visuals + copy) and BANGLE_SEPARATION not in prompt:
+        guide += f"\n【品类隔离】{BANGLE_SEPARATION}"
     return setup + guide + "\n\n" + heading[0] + pictures
+
+
+_MIXED_TRAY_CONTEXT_RE = re.compile(r"微距|特写|特寫|[检檢][视視][托]?[盘盤垫墊]|[检檢][测測](?:工作)?台|[浅淺黑][色绒絨]?[托]?[盘盤]|绒盒|絨盒")
+_MIXED_TRAY_EXEMPT_RE = re.compile(r"[图圖画畫][册冊]|跨[页頁]|上手[试試叠疊]戴|[叠疊]戴|无名指|無名指|[左右]手?[腕背]|手指|手腕")
+
+
+def mixed_bangle_cabochon_tray_issue(prompt: str) -> str | None:
+    """Block placing a jade bangle and a cabochon ring together in a single tray/macro close-up."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    pictures = prompt[heading.end():]
+    blocks = list(_SHOT_HEADING_RE.finditer(pictures))
+    for i, block in enumerate(blocks):
+        start = block.end()
+        end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
+        voice = _SHOT_SPEECH_RE.search(pictures, start, end)
+        visual = pictures[start:(voice.start() if voice else end)]
+        if not _MIXED_TRAY_CONTEXT_RE.search(visual) or _MIXED_TRAY_EXEMPT_RE.search(visual):
+            continue
+        if re.search(r"手[镯鐲]|[镯鐲]子|圆[镯鐲]|圓[镯鐲]", visual) and re.search(r"蛋面|戒[指面托]|钻戒|鑽戒", visual):
+            num = block.group("number") or str(i + 1)
+            return (
+                f"镜头 {num} 在同一微距/检视托盘中同时放了手镯和蛋面戒指，极易导致戒托与手镯融合变形；"
+                "请改为单一品类特写（只拍纯玉手镯，或分镜单独拍蛋面戒指）。"
+            )
+    return None
+
+
+def storyboard_conciseness_issue(prompt: str) -> str | None:
+    """Keep raw Stage-2 storyboards concise so Seedance/Wan do not drop late shots or swallow words."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return None
+    setup = prompt[:heading.start()].strip()
+    if len(setup) > 680:
+        return (
+            f"setup 全片设定过长（{len(setup)} 字），容易导致视频模型在后半段吞字或漏镜头；"
+            "请精简到 250–400 字以内，不要重复抄写系统规则。"
+        )
+    pictures = prompt[heading.end():]
+    blocks = list(_SHOT_HEADING_RE.finditer(pictures))
+    if not blocks:
+        return None
+    visuals: list[tuple[str, str]] = []
+    seen_indoor = False
+    for i, block in enumerate(blocks):
+        start = block.end()
+        end = blocks[i + 1].start() if i + 1 < len(blocks) else len(pictures)
+        voice = _SHOT_SPEECH_RE.search(pictures, start, end)
+        visual = pictures[start:(voice.start() if voice else end)].strip()
+        num = block.group("number") or str(i + 1)
+        visuals.append((num, visual))
+        is_storefront = bool(re.search(r"@[图圖]片2(?!\d)|[门門][头頭]外[立景]|[门門][头頭]外立面", visual))
+        is_indoor = bool(re.search(r"@[图圖]片3(?!\d)|展[厅廳]室[内內]|展[厅廳][内內]景|展[厅廳]大[厅廳]", visual)) and not is_storefront
+        if seen_indoor and is_storefront:
+            return (
+                f"镜头 {num} 在室内展厅镜头之后又切回室外门头，空间跳切容易打乱节奏；"
+                "请把门头安排在进厅之前（街景→门头→室内展厅），不要室内拍一半再回门头。"
+            )
+        if is_indoor:
+            seen_indoor = True
+    longest_num, longest_vis = max(visuals, key=lambda pair: len(pair[1]))
+    avg_len = sum(len(v) for _, v in visuals) / len(visuals)
+    if len(longest_vis) > 220 or avg_len > 155:
+        return (
+            f"分镜画面描述过于冗长（镜头 {longest_num} 达 {len(longest_vis)} 字，均长 {round(avg_len)} 字），"
+            "容易导致视频模型后半段漏执行或吞字；请把每镜 visual 精简到 70–130 字以内，只写景别、核心动作和必要现场声。"
+        )
+    return None
 
 
 _PENDANT_TRYON_RE = re.compile(r"吊[坠墜]|[项項][链鏈]|[挂掛]件|佛公|[观觀]音|平安扣|如意|福瓜|[叶葉]子|[无無]事牌")
@@ -3808,15 +3881,20 @@ def pace_spoken_shots(prompt: str, duration: int) -> str:
         raise ValueError("空镜占用口播时间，请让花花在商品镜头继续画外音")
     cuts = [0]
     spoken = pause = 0
-    for n, length in zip(counts[:-1], lengths[:-1]):
+    total_ms = duration * 1000
+    for idx, (n, length) in enumerate(zip(counts[:-1], lengths[:-1]), start=1):
         spoken += n
         if not n:
             pause += length
-        cuts.append(pause + round(speech * spoken / total_chars))
-    cuts.append(duration * 1000)
+        raw_ms = pause + round(speech * spoken / total_chars)
+        remaining = len(counts) - idx
+        cut_ms = round(raw_ms / 100) * 100
+        cut_ms = max(cuts[-1] + 100, min(total_ms - remaining * 100, cut_ms))
+        cuts.append(cut_ms)
+    cuts.append(total_ms)
     for i in reversed(range(len(shots))):
         shot = shots[i]
-        times = f"{cuts[i] / 1000}–{cuts[i + 1] / 1000}"
+        times = f"{cuts[i] / 1000:.1f}–{cuts[i + 1] / 1000:.1f}"
         prompt = prompt[:shot.start("start")] + times + prompt[shot.end("end"):]
     return prompt
 

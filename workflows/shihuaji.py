@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -66,6 +67,7 @@ from workflows.shihuaji_assets import (
     huahua_speaker_issue,
     load_recent_skeleton_history,
     load_skeleton_library,
+    mixed_bangle_cabochon_tray_issue,
     normalize_skeleton_mode,
     pace_spoken_shots,
     reserve_skeletons_for_batch,
@@ -75,6 +77,7 @@ from workflows.shihuaji_assets import (
     skeleton_brief_summary,
     skeleton_workspace,
     spoken_issue,
+    storyboard_conciseness_issue,
     storyboard_time_issue,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
@@ -317,6 +320,33 @@ async def track_opening(
             else:
                 records.pop(slot, None)
             await store.put_fact("studio.copy_openings", group_key, records)
+
+
+_WINDOW_LIGHT_VISUAL_RE = re.compile(
+    r"(?:[靠临臨近挨][着著]?窗[边邊邉旁畔前]?|窗[边邊邉旁畔前])(?=(?:柔和|通透|清亮|漫射)?自然光)"
+)
+
+
+def _clean_window_light_visuals(vp: Any) -> Any:
+    """Strip redundant window-position prefixes before '自然光' in visual descriptions only (never speech)."""
+    if isinstance(vp, str) and vp.lstrip().startswith("{"):
+        try:
+            vp = json.loads(vp)
+        except ValueError:
+            return vp
+    if isinstance(vp, dict):
+        cleaned = dict(vp)
+        if isinstance(cleaned.get("setup"), str):
+            cleaned["setup"] = _WINDOW_LIGHT_VISUAL_RE.sub("", cleaned["setup"])
+        if isinstance(cleaned.get("shots"), list):
+            cleaned["shots"] = [
+                {**s, "visual": _WINDOW_LIGHT_VISUAL_RE.sub("", s["visual"])}
+                if isinstance(s, dict) and isinstance(s.get("visual"), str)
+                else s
+                for s in cleaned["shots"]
+            ]
+        return cleaned
+    return vp
 
 
 class NarrativeEngine:
@@ -665,7 +695,10 @@ class NarrativeEngine:
         t0 = time.monotonic()
 
         def _clean_and_accept_storyboard(result: dict[str, Any]) -> list[str]:
-            raw = render_storyboard(result.get("video_prompt") or "", duration=int(item["duration"]))
+            raw = render_storyboard(
+                _clean_window_light_visuals(result.get("video_prompt") or ""),
+                duration=int(item["duration"]),
+            )
             if not raw:
                 return ["video_prompt 不能为空"]
             copy = str(item.get("copywriting") or combine_skeleton_copy(item))
@@ -679,6 +712,10 @@ class NarrativeEngine:
             if issue := storyboard_time_issue(raw, int(item["duration"])):
                 return [issue]
             if issue := showroom_fact_issue({"video_prompt": raw}, profile):
+                return [issue]
+            if issue := mixed_bangle_cabochon_tray_issue(raw):
+                return [issue]
+            if issue := storyboard_conciseness_issue(raw):
                 return [issue]
             if skeleton.get("themeId") not in {"tvc", "drama"}:
                 raw = bind_friend_walk(raw)
@@ -704,7 +741,7 @@ class NarrativeEngine:
             _clean_and_accept_storyboard,
             draft.setdefault("stage2", {}),
             checkpoint,
-            max_attempts=1, outfit=draft,
+            outfit=draft,
         )
         _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
         storyboard = {

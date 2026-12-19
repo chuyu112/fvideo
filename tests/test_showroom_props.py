@@ -241,3 +241,57 @@ def test_same_wrist_and_fusion_are_blocked_before_production(visual):
 def test_wrist_guard_allows_separate_items_and_does_not_scan_dialogue(visual):
     prompt = f"【逐镜分镜】\n镜头 1：{visual}\n花花画外音：「手镯和手表戴在一起会磕碰。」"
     assert assets.wrist_accessory_issue(prompt) is None
+
+
+def test_bangle_and_cabochon_ring_separation_guard():
+    from showroom_copy.wording import BANGLE_SEPARATION
+
+    mixed = (
+        "【逐镜分镜】\n"
+        "镜头 1（0.0–3.0 秒）：切至@图片3展厅浅色检视托盘近景微距，静置刚才试戴的同一只阳绿翡翠手镯与同色阳绿蛋面戒。\n"
+        "花花画外音：「都是缅甸天然翡翠。」"
+    )
+    issue = assets.mixed_bangle_cabochon_tray_issue(mixed)
+    assert issue and "镜头 1" in issue and "融合变形" in issue
+
+    # Wearing on hand/wrist and catalog spreads remain allowed
+    wearing = (
+        "【逐镜分镜】\n"
+        "镜头 1（0.0–3.0 秒）：切至@图片3展厅柜前上手叠戴微距特写，左腕只戴阳绿翡翠手镯，左手无名指佩戴阳绿蛋面戒。\n"
+        "花花画外音：「上手试戴显白。」\n"
+        "镜头 2（3.0–6.0 秒）：展厅台面俯拍特写，摊开的翡翠图册左页手镯、右页绿蛋面戒指。\n"
+        "花花画外音：「留言领图册。」"
+    )
+    assert assets.mixed_bangle_cabochon_tray_issue(wearing) is None
+
+    bound = assets.bind_bangle_demo(wearing, "阳绿手镯配同色蛋面戒显白。")
+    assert BANGLE_SEPARATION in bound and "通体纯玉无金属" in bound
+
+
+def test_storyboard_conciseness_and_storefront_order_guard():
+    # Overlong setup (like gemini-helium's 800-1100 char setups) is rejected
+    long_setup = "设定。" * 240 + "\n【逐镜分镜】\n镜头 1（0.0–4.0 秒）：展厅近景。\n花花画外音：「挑翡翠。」"
+    issue = assets.storyboard_conciseness_issue(long_setup)
+    assert issue and "setup 全片设定过长" in issue
+
+    # Overlong per-shot visual is rejected
+    long_shot = "【逐镜分镜】\n镜头 1（0.0–4.0 秒）：" + "画面细节。" * 50 + "\n花花画外音：「挑翡翠。」"
+    issue = assets.storyboard_conciseness_issue(long_shot)
+    assert issue and "画面描述过于冗长" in issue
+
+    # Outdoor storefront after indoor showroom shot is rejected
+    jumped = (
+        "全片设定简洁。\n【逐镜分镜】\n"
+        "镜头 1（0.0–4.0 秒）：硬切至 @图片3 展厅室内挑货。\n花花画外音：「展厅挑货。」\n"
+        "镜头 2（4.0–8.0 秒）：硬切至 @图片2 门头外立面。\n花花画外音：「拾花集珠宝。」"
+    )
+    issue = assets.storyboard_conciseness_issue(jumped)
+    assert issue and "室内展厅镜头之后又切回室外门头" in issue
+
+    # Concise, properly ordered storyboard passes
+    clean = (
+        "9:16 竖屏实拍，总时长 8 秒。\n【逐镜分镜】\n"
+        "镜头 1（0.0–4.0 秒）：@图片2 门头外立面中景微推。\n花花画外音：「来到拾花集珠宝。」\n"
+        "镜头 2（4.0–8.0 秒）：硬切至 @图片3 展厅室内，花花微笑展示手镯。\n花花同步对白：「自然光下看底子和通透。」"
+    )
+    assert assets.storyboard_conciseness_issue(clean) is None

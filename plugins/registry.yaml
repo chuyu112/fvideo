@@ -162,17 +162,17 @@ providers:
 routes:
   llm.structured:
     - codex.local
-    - agy.helium
-    - agy.claude_opus
     - agy.neon4
+    - agy.claude_opus
+    - agy.helium
     - grok.build
     - kimi.k2
     - glm.4
   llm.chat:
     - codex.local
-    - agy.helium
-    - agy.claude_opus
     - agy.neon4
+    - agy.claude_opus
+    - agy.helium
     - grok.build
     - kimi.k2
     - grok.3

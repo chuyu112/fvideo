@@ -597,7 +597,7 @@ def test_storyboard_timing_rejects_real_shot_errors(timed_shots: str, original: 
 
 
 def _mock_narrative(
-    *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03, provider: str = "agy.helium",
+    *, fail_first_copy: bool = False, fail_storyboard: bool = False, delay_sec: float = 0.03, provider: str = "agy.neon4",
 ) -> MockSuccessProvider:
     copy_calls = 0
 
@@ -637,7 +637,7 @@ def _mock_narrative(
 
 def _create_app(tmp_path: Path) -> Any:
     registry = tmp_path / "registry.yaml"
-    registry.write_text("routes:\n  llm.structured: [agy.helium, codex.local]\n", encoding="utf-8")
+    registry.write_text("routes:\n  llm.structured: [agy.neon4, codex.local]\n", encoding="utf-8")
     return create_control_plane_app(
         db_path=tmp_path / "runs.db", registry_path=registry,
         memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
@@ -730,7 +730,7 @@ async def test_ready_job_can_produce_while_other_storyboard_is_running(
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
         rt = app.state.runtime
-        rt.router.register_provider("agy.helium", mock)
+        rt.router.register_provider("agy.neon4", mock)
         rt.router.reload_from_yaml()
         execute = rt.executor.execute
         video_calls = []
@@ -812,7 +812,7 @@ async def test_nine_ready_videos_allow_concurrent_single_submissions(
         transport=ASGITransport(app=app), base_url="http://test",
     ) as client:
         rt = app.state.runtime
-        rt.router.register_provider("agy.helium", mock)
+        rt.router.register_provider("agy.neon4", mock)
         rt.router.reload_from_yaml()
         execute = rt.executor.execute
         targets: list[str] = []
@@ -903,7 +903,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
     app = _create_app(tmp_path)
     with TestClient(app) as client:
         runtime = app.state.runtime
-        runtime.router.register_provider("agy.helium", mock)
+        runtime.router.register_provider("agy.neon4", mock)
         runtime.router.reload_from_yaml()
         library = client.get(f"{STUDIO}/skeletons").json()
         assert client.get(f"{STUDIO}/bootstrap").json()["skeleton_library"]["version"] == "2.0"
@@ -930,7 +930,7 @@ def test_narrative_api_and_regeneration(tmp_path: Path, isolated_library: Path) 
             key = f"r1_v{idx}"
             names = [req.node_name for req in mock.calls[:8] if f"_{key}_" in req.node_name]
             assert names == [f"copy_{key}_try1", f"prompt_{key}_try1"]
-        assert all(req.preferred_provider == "agy.helium" and req.payload["model"] == "gemini-helium-high" for req in mock.calls[:8])
+        assert all(req.preferred_provider == "agy.neon4" and req.payload["model"] == "gemini-4-neon-high" for req in mock.calls[:8])
         assert all(req.payload["reasoning_effort"] == "high" for req in mock.calls[:8])
         job = batch["jobs"][0]
         assert job["creative_brief"]["evidence"]
@@ -984,7 +984,7 @@ async def test_legacy_copy_checkpoint_only_generates_the_missing_prompt(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative()
         rt = app.state.runtime
-        rt.router.register_provider("agy.helium", mock)
+        rt.router.register_provider("agy.neon4", mock)
         rt.router.reload_from_yaml()
         run_id = await rt.store.create_run("shihuaji", "draft_and_gate_regions", {
             "plan_only": True, "regions": ["sg"], "skeleton_drafts": [{
@@ -1007,7 +1007,7 @@ async def test_stage2_failure_is_bounded_and_stage1_remains_in_sqlite(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative(fail_storyboard=True)
         rt = app.state.runtime
-        rt.router.register_provider("agy.helium", mock)
+        rt.router.register_provider("agy.neon4", mock)
         rt.router.reload_from_yaml()
         graph = rt.scheduler.graphs["shihuaji"]
         run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
@@ -1033,7 +1033,7 @@ async def test_stage1_feedback_retries_before_storyboard_and_history_write(
     async with app.router.lifespan_context(app):
         mock = _mock_narrative(fail_first_copy=True)
         rt = app.state.runtime
-        rt.router.register_provider("agy.helium", mock)
+        rt.router.register_provider("agy.neon4", mock)
         rt.router.reload_from_yaml()
         graph = rt.scheduler.graphs["shihuaji"]
         run_id = await rt.store.create_run("shihuaji", graph.entry_node, {
@@ -1188,12 +1188,12 @@ def test_repeated_opening_rewrites_only_the_duplicate(
             data = {key: item[key] for key in assets.STAGE1_COPY_SCHEMA["required"]}
         else:
             data = {"video_prompt": _storyboard_from_prompt(req.payload["prompt"])}
-        return CapabilityResult(status="completed", provider="agy.helium", data=data)
+        return CapabilityResult(status="completed", provider="agy.neon4", data=data)
 
     app = _create_app(tmp_path)
-    mock = MockSuccessProvider("agy.helium", delay_sec=0.02, response_factory=respond)
+    mock = MockSuccessProvider("agy.neon4", delay_sec=0.02, response_factory=respond)
     with TestClient(app) as client:
-        app.state.runtime.router.register_provider("agy.helium", mock)
+        app.state.runtime.router.register_provider("agy.neon4", mock)
         result = client.post(f"{STUDIO}/{endpoint}", json={
             "regions": ["sg"], "variants_per_region": 2, "auto_duration": False, "duration": 26,
         })
@@ -1217,12 +1217,12 @@ def test_legacy_incomplete_batch_stops_after_two_attempts(tmp_path: Path, isolat
         items = assets.build_fallback_sop_items(assets.get_region_profile("sg"), 1, 26, "9:16")
         fields = assets.SINGLE_REGION_SCHEMA["properties"]["items"]["items"]["required"]
         data = {"items": [{key: items[0][key] for key in fields}]}
-        return CapabilityResult(status="completed", provider="agy.helium", data=data)
+        return CapabilityResult(status="completed", provider="agy.neon4", data=data)
 
     app = _create_app(tmp_path)
-    mock = MockSuccessProvider("agy.helium", response_factory=respond)
+    mock = MockSuccessProvider("agy.neon4", response_factory=respond)
     with TestClient(app) as client:
-        app.state.runtime.router.register_provider("agy.helium", mock)
+        app.state.runtime.router.register_provider("agy.neon4", mock)
         result = client.post(f"{STUDIO}/batches", json={
             "regions": ["sg"], "variants_per_region": 2, "duration": 26, "two_stage_copy": False,
         })
