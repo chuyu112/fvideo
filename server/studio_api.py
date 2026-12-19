@@ -74,6 +74,7 @@ from server.director_tasks import (
     read_json,
     release_director_queue,
 )
+from server.color_fix_api import register_color_fix_routes
 from server.libtv_pricing import get_libtv_pricing, video_estimate
 from server.runway_api import build_runway_router
 from server.runway_tasks import RunwayTasks
@@ -5831,5 +5832,14 @@ def build_studio_router() -> APIRouter:
     async def studio_director_release(request: Request) -> dict[str, Any]:
         released = await release_director_queue(_rt(request))
         return released or {"ok": True, "run_id": None}
+
+    register_color_fix_routes(
+        router,
+        project_root=_project_root,
+        outputs_dir=_outputs_dir,
+        runtime_getter=_rt,
+        runway=runway,
+        format_batch=_format_batch_record,
+    )
 
     return router

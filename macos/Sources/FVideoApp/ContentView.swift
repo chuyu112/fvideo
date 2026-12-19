@@ -170,6 +170,15 @@ struct ContentView: View {
                 .controlSize(.small)
                 .help("打开独立 Seed Audio 1.5 视频配乐与音效工具（大模型拆解时间戳 → 声画分离 → 静音视频配乐 → 合回原语音）")
 
+                Button(action: { vm.openColorFix(videoPath: vm.previewVideoPath ?? "") }) {
+                    Label("局部改色", systemImage: "eyedropper.halffull")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.purple)
+                .controlSize(.small)
+                .help("打开本地局部改色工具（零算力 CIE Lab 色彩限定 · 点选 1 帧自动修复整段偏色翡翠）")
+
                 Button(action: { vm.openSettings() }) {
                     Label("设置", systemImage: "gearshape.fill")
                         .font(.caption.bold())
@@ -275,6 +284,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $vm.showSeedScoringPlugin) {
             SeedScoringPluginView(vm: vm)
+        }
+        .sheet(isPresented: $vm.showColorFixPlugin) {
+            ColorFixPluginView(vm: vm)
         }
         .sheet(isPresented: $vm.showSettings) {
             SettingsSheet(vm: vm)

@@ -324,6 +324,12 @@ final class AppViewModel: ObservableObject {
     // Standalone Seed Audio 1.5 Video Scoring & SFX Mini-Tool state
     let runwayScoringOnly: Bool
     @Published var showSeedScoringPlugin: Bool = false
+    // Standalone & task-linked Local Video Partial Color-Fix Mini-Tool state
+    @Published var showColorFixPlugin: Bool = false
+    @Published var colorFixInitialVideoPath: String = ""
+    @Published var colorFixRunId: String = ""
+    @Published var colorFixJobId: String = ""
+    @Published var colorFixExpectedOutputPath: String = ""
     @Published var seedScoringVideoPath: String = ""
     @Published var seedScoringRunId: String = ""
     @Published var seedScoringJobId: String = ""
@@ -5598,6 +5604,26 @@ final class AppViewModel: ObservableObject {
             urls = [URL(fileURLWithPath: path)]
         }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    func openColorFix(videoPath: String = "", runId: String = "", jobId: String = "", expectedOutputPath: String = "") {
+        colorFixInitialVideoPath = videoPath
+        colorFixRunId = runId
+        colorFixJobId = jobId
+        colorFixExpectedOutputPath = expectedOutputPath.isEmpty ? videoPath : expectedOutputPath
+        showColorFixPlugin = true
+    }
+
+    func applyExternalBatchUpdate(_ rawBatch: Any, updatedOutputPath: String) {
+        guard let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
+              let decoded = try? JSONDecoder().decode(BatchRecord.self, from: bData)
+        else { return }
+        upsertBatch(decoded)
+        if currentBatch?.id == decoded.id { currentBatch = decoded }
+        if !updatedOutputPath.isEmpty {
+            previewVideoPath = updatedOutputPath
+        }
+        showNotice("局部改色完成，已更新任务成片", isError: false)
     }
 
     func showNotice(_ text: String, isError: Bool) {

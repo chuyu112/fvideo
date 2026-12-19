@@ -1035,7 +1035,7 @@ struct VideoTasksView: View {
                     commands: vm.previewCommands,
                     stageWidth: stageW,
                     stageHeight: stageH,
-                    isPausedExternally: zoomedVideoPath != nil || vm.postEditJobId != nil || vm.preparingEditroom,
+                    isPausedExternally: zoomedVideoPath != nil || vm.postEditJobId != nil || vm.preparingEditroom || vm.showColorFixPlugin,
                     onRequestZoom: { zoomedVideoPath = videoPath }
                 )
                 .id(vidURL.path)
@@ -1069,6 +1069,31 @@ struct VideoTasksView: View {
                         (EditroomBridge.application != nil && matchedRow.availableScoredVideo == videoPath) {
                         editButton(matchedRow, path: videoPath)
                     }
+
+                    Button(action: {
+                        vm.openColorFix(
+                            videoPath: videoPath,
+                            runId: matchedRow?.run.id ?? "",
+                            jobId: matchedRow?.job.id ?? "",
+                            expectedOutputPath: matchedRow?.job.outputPath ?? videoPath
+                        )
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "eyedropper.halffull")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("改色")
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.purple)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(Color.purple.opacity(0.14)))
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(.plain)
+                    .help("用本地「局部改色」工具修复视频中的偏色翡翠（零算力）")
 
                     Button(action: { vm.revealInFinder(path: videoPath) }) {
                         HStack(spacing: 4) {
