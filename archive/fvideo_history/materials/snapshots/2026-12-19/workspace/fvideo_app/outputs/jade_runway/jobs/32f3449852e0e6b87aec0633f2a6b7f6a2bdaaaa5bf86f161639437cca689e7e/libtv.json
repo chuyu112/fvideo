@@ -1,0 +1,22 @@
+{
+  "inputs": {
+    "cache_key": "32f3449852e0e6b87aec0633f2a6b7f6a2bdaaaa5bf86f161639437cca689e7e",
+    "model_id": "wan_3_0",
+    "duration": 26,
+    "ratio": "16:9",
+    "resolution": "480P",
+    "count": 1,
+    "ref_kinds": [
+      "image"
+    ],
+    "enable_sound": false,
+    "enable_portrait_check": true,
+    "reference_sha256": "67b616284c0cf47ccfa80cd49d4a1767d520828c0e110a528d013dd8fc0f1a6c",
+    "prompt_sha256": "0f7d7ac3ed1c7e7fcf0dacd1837e1fdc7b4bb12d8b17ea4a945d3dcebf9ac102"
+  },
+  "ref_node": "af284cc0-8b3a-4dcf-9f27-41f6c58502d2",
+  "status": "completed",
+  "node_name": "TVC-2f47101a114b",
+  "output": "clip.mp4",
+  "output_sha256": "83ad1808e0e548ef415c728157820b405951820878009292054c5654373d5685"
+}

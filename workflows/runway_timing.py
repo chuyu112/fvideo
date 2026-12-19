@@ -51,12 +51,16 @@ def _colour(r: int, g: int, b: int) -> int:
 def _scores(frame: bytes, wide: bool) -> list[float]:
     # Sample the garment, favouring the lower half over faces, lights and the backdrop.
     votes = [0] * 10
+    centre = [0] * 10
     mono = size = 0
     for y in range(12, 30):
         for x in range(5, 19):
             p = (y * _W + x) * 3
             r, g, b = frame[p:p+3]
-            votes[_colour(r, g, b)] += 1
+            colour = _colour(r, g, b)
+            votes[colour] += 1
+            if wide and 9 <= x < 15:
+                centre[colour] += 1
             if (8 <= x < 16) if wide else (y >= 21):
                 mono += max(r, g, b) - min(r, g, b) <= 6
                 size += 1
@@ -67,6 +71,11 @@ def _scores(frame: bytes, wide: bool) -> list[float]:
         )
         if sum(max(pixel)-min(pixel) > 22 for pixel in zip(*[iter(outside)]*3)) > len(outside) / 30:
             votes[0] = 300
+    if wide and not votes[0]:
+        # A long shot on a black stage used to outvote the coloured outfit
+        # and keep the previous 墨翠 caption up. Weight the central six of
+        # fourteen columns threefold, retaining the original score scale.
+        return [min(1.2, (v + 2*c) * 14 / (26*160)) for v, c in zip(votes[:9], centre[:9], strict=True)]
     return [min(1.2, count / 160) for count in votes[:9]]
 
 
@@ -143,7 +152,33 @@ def _layout(cues: list[Cue], frames: list[bytes]) -> Layout:
     return Layout(first_cut, sides, title_stops)
 
 
-def analyse(source: Path, order: list[int], duration: int, wide: bool) -> tuple[list[Cue], Layout]:
+def _portrait_cuts(cues: list[Cue], frames: list[bytes], scores: list[list[float]]) -> list[Cue]:
+    """Prefer visible cuts to a few frames of uncertain colour at the edge of a shot."""
+    result = cues.copy()
+    for i in range(1, len(result)):
+        previous, start, cut = result[i-1]
+        following, _, stop = result[i]
+        if not previous or not following:
+            continue
+        # A tinted outfit can be assigned just one placeholder frame. Recover
+        # its end only at a hard cut with sustained evidence for the next look.
+        collapsed = cut - start == 1
+        limit = min(stop - 3, cut + (len(frames) // 10 if collapsed else 4))
+        for t in range(max(start+1, cut-4), limit+1):
+            if not all(s[following] >= .5 for s in scores[t:t+3]):
+                continue
+            if collapsed and t > cut and scores[t-1][following] >= .4:
+                continue
+            change = sum(abs(a-b) for a, b in zip(frames[t-1], frames[t], strict=True))
+            if change > 36 * len(frames[t]):
+                result[i-1] = previous, start, t
+                result[i] = following, t, stop
+                break
+    return result
+
+
+def analyse(source: Path, order: list[int], duration: int, wide: bool, *,
+            tall: bool = False) -> tuple[list[Cue], Layout]:
     cues = planned(order, duration)
     # Match the exact source clock and final hold used by runway_media.finish.
     freeze = round(25 * 24 * (duration / 26))
@@ -163,6 +198,8 @@ def analyse(source: Path, order: list[int], duration: int, wide: bool) -> tuple[
         return cues, _layout(cues, frames)
     scores = [_scores(frame, wide) for frame in frames]
     aligned = _align(cues, scores)
+    if tall:
+        aligned = _portrait_cuts(aligned, frames, scores)
     # On the last two frames of a tinted split-screen dissolve, the monochrome
     # detector can switch off before the next costume is actually visible.
     for i, (look, start, stop) in enumerate(aligned):

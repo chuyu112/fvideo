@@ -65,6 +65,10 @@ def _titles(
     unit = 1080 / min(width, height)
     w, h = round(width * unit), round(height * unit)
     cx, cy = w // 2, h // 2
+    # Use the final display shape, including adaptive, rotated and rounded 854×480 takes.
+    wide = w >= 1.6 * h
+    tall = layout is not None and h >= 1.6 * w
+    rail = int(w * 0.24)
     font = {"darwin": "Songti SC", "win32": "SimSun"}.get(sys.platform, "Noto Serif CJK SC")
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {w}", f"PlayResY: {h}", "ScaledBorderAndShadow: yes",
@@ -87,6 +91,11 @@ def _titles(
         role: str, start: float, end: float, x: int, y: int, size: int, rgb: str, text: str, extra: str = "",
     ) -> None:
         bgr = rgb[4:] + rgb[2:4] + rgb[:2]
+        if wide:
+            # Guard against oversized fallback glyphs and English issue numbers.
+            # Positions and font sizes below fit the rails without relying on clipping.
+            lo, hi = (0, rail) if x < cx else (w - rail, w)
+            extra += rf"\clip({lo},0,{hi},{h})"
         lines.append(
             f"Dialogue: 0,{timestamp(start)},{timestamp(end)},Cover,{role},0,0,0,,"
             rf"{{\pos({x},{y})\fs{size}\1c&H{bgr}&{extra}}}{text}"
@@ -96,9 +105,11 @@ def _titles(
         gold = "987535" if look_id in (1, 3, 5, 6, 7) else "C2A060"
         bgr = gold[4:] + gold[2:4] + gold[:2]
         stroke = rf"\an7\p1\1a&HFF&\bord1.6\3c&H{bgr}&\3a&H00&"
-        place("lotus", start, end, 56, 70, 40, gold, _LOTUS, stroke)
+        # Only the interlude has no look. Its left panel is a jewellery close-up.
+        x, y = (w-206, 87) if wide and look_id is None else (35 if tall else 56, 70)
+        place("lotus", start, end, x, y, 40, gold, _LOTUS, stroke)
         if look_id is not None:
-            place("brand", start, end, 111, 90, 32, gold, "拾花集珠宝", r"\an4\fsp1")
+            place("brand", start, end, x+55, y+20, 32, gold, "拾花集珠宝", r"\an4\fsp1")
 
     def column(role: str, text: str, a: float, b: float, x: int, y: int, size: int,
                colour: str, *, gap: int = 3, weight: int = 900) -> None:
@@ -133,7 +144,7 @@ def _titles(
         if number == 8:
             b = min(b, a + 1.2 * scale)
         edge = r"\bord1.6\3c&H251A11&\3a&H64&" if ink == "F9FCFF" else ""
-        stacked = number in (1, 4, 8)
+        stacked = tall or number in (1, 4, 8)
         if stacked:
             align = 8
         narrow = r"\fscx82" if number == 8 and x < 100 else ""
@@ -143,8 +154,18 @@ def _titles(
         elif label.isalpha():
             # English words take up to five times the width of one Chinese numeral.
             digits = min(digits, letters+9)
+        if tall:
+            # Keep both lines inside the side margin, including LOOK / THREE.
+            letters = min(letters, 63)
+            if label.isascii() and label.isalpha():
+                digits = min(digits, 250 // len(label))
+            narrow = r"\fscx92"
+        if wide and not stacked:
+            # Keep even LOOK SEVEN inside the outer column.
+            advance = letters * 3.4 + digits * (len(label) * 0.75 if label.isascii() else 1)
+            narrow = rf"\fscx{min(100, int((w * .235 - 72) * 100 / advance))}"
         slant = r"\i1" if number == 5 else ""
-        turn = r"\frz-90" if number == 6 and portrait and x != cx else ""
+        turn = r"\frz-90" if number == 6 and portrait and not tall and x != cx else ""
         separator = r"\N" if stacked else " "
         caption = rf"LOOK{separator}{{\i0\fn{numeral}\fsp0\fs{digits}}}{label}"
         place("issue", a, b, x, y, letters, ink, caption,
@@ -165,7 +186,46 @@ def _titles(
     cover_end = min(2.0 * scale, cues[0][2] / _FPS)
     jade_end = min(1.8 * scale, cover_end, layout.first_cut / _FPS if layout else duration)
     black, ivory, seal = "100F0F", "FFFAEE", "AB211F"
-    if duration >= 13:
+    if tall and duration >= 13:
+        # Read the actual backdrop, not the garment swatch. The cover must
+        # disappear as a unit before a close-up, including the masthead.
+        cover_end = min(cover_end, layout.first_cut / _FPS)
+        paper = ivory if layout.sides[0][0] < 135 else black
+        corners(jade_end)
+        place("masthead", 0, cover_end, cx, 118, 110, paper, "「东方霓裳」", r"\b900\fsp-3")
+        place("stamp", 0, cover_end, 79, 69, 1, seal, "m 0 0 l 96 0 96 96 0 96", r"\an7\p1")
+        for x, word in ((148, "东方"), (106, "霓裳")):
+            column("stamp", word, 0, cover_end, x, 96, 41, ivory, gap=1)
+        place("lotus", 0, cover_end, 72, 200, 1, "C6A360", _LOTUS,
+              r"\an7\p1\1a&HFF&\bord2.4\3a&H00&\3c&H68ACCE&")
+        place("brand", 0, cover_end, 126, 220, 36, "FAE4AE", "拾花集珠宝",
+              r"\an4\b700\fsp1\bord1.4\3c&H273744&\3a&H55&")
+        folio(1, 0, jade_end, w-128, 54, paper)
+        verse_column(timeline.COVER_VERSE, 0, jade_end, 102, 611, order[0], paper)
+        place("footer", 0, jade_end, cx, h-72, 39, black, "BEYOND ORDINARY", r"\fnTimes New Roman\fsp8")
+        rule(0, jade_end, cx-426, h-72, 122, black)
+        rule(0, jade_end, cx+304, h-72, 122, black)
+    elif wide and duration >= 13:
+        # The model's face can reach the top of a wide shot. Bind the masthead
+        # and square seal to the left edge, and the folio and verse to the right.
+        paper = ivory if order[0] in (2, 4, 5, 8) else black
+        if layout:
+            paper = ivory if layout.sides[0][0] < 142 else black
+            cover_end = min(cover_end, layout.first_cut / _FPS)
+        corners(jade_end)
+        place("stamp", 0, cover_end, 68, 72, 1, seal, "m 0 0 l 76 0 76 76 0 76", r"\an7\p1")
+        for x, word in ((123, "东方"), (89, "霓裳")):
+            column("stamp", word, 0, cover_end, x, 93, 33, ivory, gap=1)
+        place("masthead", 0, cover_end, 143, 110, min(56, (rail-146)//6), paper,
+              "「东方霓裳」", r"\an4\b900\fsp-2")
+        place("lotus", 0, cover_end, 70, h-114, 1, "C6A360", _LOTUS,
+              r"\an7\p1\1a&HFF&\bord2.4\3a&H00&\3c&H68ACCE&")
+        place("brand", 0, cover_end, 126, h-94, 36, paper, "拾花集珠宝", r"\an4\b700\fsp2")
+        folio(1, 0, jade_end, w-173, 63, paper)
+        verse_column(timeline.COVER_VERSE, 0, cover_end, w-169, 316, order[0], paper)
+        place("footer", 0, jade_end, w-74, h-94, 30, paper,
+              "BEYOND ORDINARY", r"\an6\fnTimes New Roman\fsp4")
+    elif duration >= 13:
         # The masthead, the two columns of type and the seals share one baseline grid.
         paper = ivory if order[0] in (2, 4, 5, 8) else black
         corners(jade_end)
@@ -199,11 +259,13 @@ def _titles(
         if not look_id:
             stamp_start = max(first / _FPS, min(12.5 * scale, stop / _FPS - 0.6 * scale))
             stamp_end = stop / _FPS
-            brand(stamp_start, stamp_end)
-            place("seal", stamp_start, stamp_end, cx-34, cy-34, 1, "271F19", _SEAL,
+            if not tall:
+                brand(stamp_start, stamp_end)
+            sx, sy = (w-109, 108) if wide else (cx, cy)
+            place("seal", stamp_start, stamp_end, sx-34, sy-34, 1, "271F19", _SEAL,
                   r"\an7\p1\fscx50\fscy50\bord2\3a&H00&\3c&H7BB6D7&")
             for char, dx, dy in (("东", -21, -22), ("方", 21, -22), ("霓", -21, 22), ("裳", 21, 22)):
-                place("seal", stamp_start, stamp_end, cx+dx//2, cy+dy//2, 22, "ECC979", char)
+                place("seal", stamp_start, stamp_end, sx+dx//2, sy+dy//2, 22, "ECC979", char)
             continue
         index = min(count, len(order) - 1)
         count += 1
@@ -223,6 +285,69 @@ def _titles(
             dark_ink = "".join(f"{round(c*.44):02X}" for c in rgb)
         else:
             light_ink, dark_ink = pale[look_id-1], dark[look_id-1]
+        if tall:
+            # In a walking shot the sleeves and skirt widen towards the foot
+            # of the page. Keep type high, and clear it before the approach.
+            if stop - first == 1 and duration >= 13:
+                continue
+            if first == 0 and duration >= 13:
+                tone = light_ink if left < 135 else dark_ink
+                size = min(218, 622 // max(1, len(jade)-1))
+                column("jade", jade[0], 0, jade_end, 148, 391, size, tone)
+                column("jade", jade[1:], 0, jade_end, w-148, 391, size, tone, gap=-4)
+                column("dress", costume, 0, jade_end, w-103, 385+size*max(1, len(jade)-1), 84, tone)
+                continue
+            number = index + 1
+            mirror = number in (3, 5)
+            name_x, issue_x = (w-128, 120) if mirror else (128, w-120)
+            ink = light_ink if (right if mirror else left) < 115 else dark_ink
+            other = light_ink if (left if mirror else right) < 115 else dark_ink
+            # Clear the finale's text together with the folio, before the
+            # hands lift the skirt into the lower ends of the two columns.
+            end = min(end, start + (min(1.2 * scale, 1.2) if number == 8 else 1.85))
+            # Short clips have a standalone brand at the top of the first column.
+            top = 162 if first == 0 else 70
+            size = min(178 if busy else 202, (590-top) // len(jade))
+            column("jade", jade, start, end, name_x, top+size//2, size, ink, gap=-3)
+            baseline = top + size * len(jade)
+            rule(start, end, name_x-42, baseline+18, 84, ink)
+            column("dress", costume, start, end, name_x, baseline+90, 77, ink, gap=5)
+            folio(number, start, end, issue_x, 64, other)
+            verse_column(timeline.VERSES.get(jade, look.verse), start, end, issue_x, 366, look_id, other)
+            continue
+        if wide:
+            # Alignment reserves at least one frame for each requested outfit,
+            # even when the take omits it. Never flash that placeholder label.
+            if layout and stop - first == 1 and duration >= 13:
+                continue
+            cover = first == 0 and duration >= 13
+            number = index + 1
+            # Anchor the two text groups independently. Never run the footer
+            # through the dress, or split a name across the model's head.
+            ink = light_ink if left < 121 else dark_ink
+            other = light_ink if right < 121 else dark_ink
+            name_end = jade_end if cover else end
+            stack_dress = not cover and len(jade) <= 2
+            size = min(216 if busy else 244, (680 if cover else 774) // len(jade))
+            top = cy - (len(jade)-1) * (size-3) // 2 - (102 if stack_dress else 0)
+            column("jade", jade, start, name_end, 165, top, size, ink, gap=-3)
+            if stack_dress:
+                rule(start, name_end, 120, 703, 90, ink)
+                column("dress", costume, start, name_end, 165, 784, 76, ink, gap=5)
+            else:
+                dress_top = cy + size // 2 - 77 * (len(costume)-1) // 2
+                column("dress", costume, start, name_end, 333, dress_top, 72, ink, gap=5)
+            if not cover:
+                if number in (1, 4, 8):
+                    folio(number, start, end, w-163, 48, other)
+                else:
+                    folio(number, start, end, w-68, 101 + (number % 3)*12, other, align=6)
+                verse = timeline.VERSES.get(jade, look.verse)
+                verse_column(verse, start, end, w-157, 349, look_id, other)
+                if look_id in (5, 6, 7, 8):
+                    place("footer", start, end, w-68, h-76, 28, other,
+                          "BEYOND THE ORDINARY", r"\an6\fnTimes New Roman\fsp2")
+            continue
         if first == 0 and duration >= 13:
             tone = light_ink if order[0] in (2, 4, 5, 8) else dark_ink
             size = min(248, (h-500)//(len(jade)-1)) if len(jade) >= 3 else 286
@@ -518,7 +643,7 @@ def finish(
             f"trim=end_frame={freeze},tpad=stop_mode=clone:stop={frames - freeze}"
         )
         if titles:
-            cues, layout = runway_timing.analyse(source, order, duration, width > height)
+            cues, layout = runway_timing.analyse(source, order, duration, width > height, tall=height >= 1.6 * width)
             script = _titles(order, duration, width, height, cues=cues, layout=layout, verse_seed=verse_seed,
                              palette=palette)
             (workdir / "runway.ass").write_text(script, encoding="utf-8")
