@@ -3786,7 +3786,9 @@ final class AppViewModel: ObservableObject {
     }
 
     func waitingForPrice(_ modelId: String) -> Bool {
-        isLibTVModel(modelId) && (isSavingSettings || refreshingLibTVPricing)
+        // A background re-check (every ≤5 min, ~11 s cold) must not hide the 生视频 button
+        // while a recent quote is already on hand. Only block when there is no quote yet.
+        isLibTVModel(modelId) && (isSavingSettings || (refreshingLibTVPricing && libtvPricing == nil))
     }
 
     func referenceSummary(for job: BatchJob, in settings: BatchRecord) -> String? {
