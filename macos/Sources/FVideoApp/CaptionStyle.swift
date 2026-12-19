@@ -24,7 +24,7 @@ enum CaptionFonts {
         case "楷体": return "Kaiti SC"
         case "新青年体": return "WenYue-XinQingNianTi-NC-W8"
         case "大黑简繁": return "Dream-DaHeiGBT"
-        default: return "FZLTZHB--B51-0"
+        default: return "FZLTZHK--GBK1-0"
         }
     }
 }

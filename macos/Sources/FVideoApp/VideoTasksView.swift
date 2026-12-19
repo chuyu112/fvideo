@@ -1985,7 +1985,7 @@ struct SubtitleDownloadMenu: View {
                 panel.message += " 剪映中取消勾选「应用到全部字幕」，仅选本轨。"
                 panel.message += key == "en.srt"
                     ? " 英文用系统字体 10 号，白字黑边，位置 Y 建议 −560。"
-                    : " 中文用兰亭黑-繁 中黑（Lantinghei TC Demibold）13 号，白字黑边，位置 Y 建议 −430。"
+                    : " 中文用兰亭黑-简 中黑（Lantinghei SC Demibold）13 号，白字黑边，位置 Y 建议 −430。"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 let pair = vm.resolveCompanionSubtitlePaths(for: job.outputPath, job: job)
                 let sources = [pair.zh, pair.en, job.subtitleAssPath, job.outputPath, job.originalOutputPath].compactMap { $0 }
@@ -3479,7 +3479,7 @@ struct SubtitlePreviewConfig: Equatable {
     var enText: String
     var bilingual: Bool
     var zhFontSize: Int
-    var zhFontName: String = "FZLTZHB--B51-0"
+    var zhFontName: String = "FZLTZHK--GBK1-0"
     var enFontSize: Int
     var zhYPos: Int
     var enYPos: Int

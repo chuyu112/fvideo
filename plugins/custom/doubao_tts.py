@@ -411,9 +411,11 @@ class DoubaoTTS2Provider(BaseProvider):
         except (NonRetryableTransportError, RetryableTransportError):
             raise
         except httpx.TimeoutException as exc:
-            raise RetryableTransportError(f"豆包语音 2.0 请求超时: {exc}") from exc
+            detail = str(exc) or type(exc).__name__
+            raise RetryableTransportError(f"豆包语音 2.0 请求超时 ({type(exc).__name__}): {detail}") from exc
         except httpx.HTTPError as exc:
-            raise RetryableTransportError(f"豆包语音 2.0 网络错误: {exc}") from exc
+            detail = str(exc) or "连接被中断或代理抖动，请重试"
+            raise RetryableTransportError(f"豆包语音 2.0 网络错误 ({type(exc).__name__}): {detail}") from exc
 
         if not audio_buf:
             raise NonRetryableTransportError("豆包语音 2.0 未返回音频数据，请确认音色 ID 与 resource_id 是否匹配")

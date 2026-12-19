@@ -123,7 +123,7 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping(monkeypatch):
         margin_v=110,
         zh_script="zh_hant",
     )
-    assert "Style: Default,Lantinghei TC Demibold,38," in ass_tc
+    assert "Style: Default,Lantinghei SC Demibold,38," in ass_tc
     assert "Style: Secondary," not in ass_tc
     assert "的朋友大家好" in ass_tc
     assert "灣" in ass_tc and "湾" not in ass_tc
@@ -143,7 +143,7 @@ def test_build_ass_single_tc_and_bilingual_non_overlapping(monkeypatch):
         ],
         en_font_size=24,
     )
-    assert "Style: Default,Lantinghei TC Demibold,38," in ass_bi
+    assert "Style: Default,Lantinghei SC Demibold,38," in ass_bi
     assert "Style: Secondary,Helvetica Neue,24," in ass_bi
     assert ass_bi.count("&H00FFFFFF,&H00FFFFFF,&H00000000,") == 2
     # Default MarginV must sit above Secondary MarginV so lines never collide
@@ -563,7 +563,7 @@ def test_lanting_tc_demibold_and_system_english_in_jianying_13_10(monkeypatch):
         region="香港", zh_text="你睇吓呢只手镯系咪几靓？", duration=4, ratio="9:16", en_text="Isn't it nice?"
     )
     ass = files["subtitles.ass"]
-    assert "Style: Default,Lantinghei TC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
+    assert "Style: Default,Lantinghei SC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0," in ass
     system_font = "System Font" if Path("/System/Library/Fonts/SFNS.ttf").is_file() else "Helvetica Neue"
     assert f"Style: Secondary,{system_font},47,&H00FFFFFF,&H00FFFFFF,&H00000000," in ass
     assert "你睇吓呢隻手鐲係咪幾靚\n" in ass
@@ -578,7 +578,7 @@ def test_explicit_font_file_remains_supported(tmp_path, monkeypatch):
     monkeypatch.setattr("transports.media_pool._ass_font_family", lambda path, _: "Custom Face")
     assert MediaProcessPool._subtitle_font() == ("Custom Face", font)
     font.unlink()
-    assert MediaProcessPool._subtitle_font() == ("Lantinghei TC Demibold", None)
+    assert MediaProcessPool._subtitle_font() == ("Lantinghei SC Demibold", None)
 
 
 def test_subtitle_download_uses_speech_windows_skips_silent_shots_and_keeps_positions():

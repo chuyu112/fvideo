@@ -30,8 +30,8 @@ _CANTONESE_CAPTION_FORMS = {
 }
 
 _MAC_SYSTEM_FONT = Path("/System/Library/Fonts/SFNS.ttf")
-# libass/CoreText resolves the full face name to FZLTZHB--B51-0 (兰亭黑-繁 中黑).
-_ZH_SUBTITLE_FONT = "Lantinghei TC Demibold"
+# libass/CoreText resolves the full face name to FZLTZHK--GBK1-0 (兰亭黑-简 中黑, GBK covers both SC & TC).
+_ZH_SUBTITLE_FONT = "Lantinghei SC Demibold"
 _BUNDLED_FONT_DIR = Path(__file__).resolve().parents[1] / "assets_library" / "fonts"
 _CUSTOM_SUBTITLE_FONTS: dict[str, tuple[str, ...]] = {
     "新青年体": ("新青年体-文跃新青年体.ttf",),
