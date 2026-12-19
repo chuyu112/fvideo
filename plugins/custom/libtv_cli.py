@@ -26,12 +26,26 @@ DEFAULT_VIDEO_RESOLUTION = "480P"
 DEFAULT_ENABLE_SOUND = True
 LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC = 3600.0
 LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC = 240.0
+LIBTV_LIVE_CHECK_DELAY_SEC = 60.0
+LIBTV_LIVE_CHECK_INTERVAL_SEC = 20.0
 
 DEFAULT_IMAGE_MODEL_ID = "general_pro"
 DEFAULT_IMAGE_RATIO = "auto"
 DEFAULT_IMAGE_QUALITY = "2K"
 
 LIBTV_IMAGE_MODELS: dict[str, dict[str, Any]] = {
+    "general_3": {
+        "id": "general_3",
+        "key": "nebula-3",
+        "name": "General Image 3",
+        "label": "General Image 3（Nano Banana 3 · 多轮编辑一致、精准还原布局/字体）",
+        "quality_param": "resolution",
+        "qualities": ["1K", "2K", "4K", "8K"],
+        "default_quality": "2K",
+        "ratios": ["16:9", "9:16", "3:4", "2:3", "1:1", "4:3", "3:2", "4:5", "5:4", "21:9", "auto"],
+        "counts": [1, 2, 4],
+        "extra_settings": {},
+    },
     "general_pro": {
         "id": "general_pro",
         "key": "nebula-ultra",
@@ -1139,6 +1153,8 @@ async def run_libtv_cli(
         *args,
         cwd=str(cwd),
         env=_clean_env(),
+        # With piped JSON stdin, even a parameterless "node ID" can create canvas edges.
+        stdin=asyncio.subprocess.DEVNULL if args[:1] == ["node"] else None,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         start_new_session=True,
@@ -1499,6 +1515,78 @@ async def _poll_existing_libtv_node(
         if time.monotonic() >= deadline:
             raise LibTvCliTimeoutError(f"LibTV 云端尚未返回成片（>{int(timeout_sec)}s），已保留原节点 {node_id}")
         await asyncio.sleep(poll_interval_sec)
+
+
+# Keep a strong reference until communicate() drains the original writer, even when
+# the canvas exposed a completed result before the blocking --run process exited.
+_live_writers: set[asyncio.Task] = set()
+
+
+def _release_writer(task: asyncio.Task) -> None:
+    _live_writers.discard(task)
+    if not task.cancelled():
+        task.exception()  # An error after a verified result must not trigger a second submission.
+
+
+async def _observe_video_result(node_id: str, project_id: str, cwd: Path, count: int) -> dict | None:
+    """Only accept a complete result from the exact submitted video node; never run it."""
+    await asyncio.sleep(LIBTV_LIVE_CHECK_DELAY_SEC)
+    task_id = ""
+    failed_reads = 0
+    while True:
+        try:
+            detail = await run_libtv_cli(["node", node_id, "-p", project_id], cwd=cwd, timeout_sec=30.0)
+        except (RetryableTransportError, TimeoutError):
+            failed_reads += 1
+            if failed_reads >= 2:
+                return None  # The original --run remains authoritative.
+        else:
+            failed_reads = 0
+            if not isinstance(detail, dict) or not isinstance(detail.get("data"), dict):
+                return None
+            data = detail["data"]
+            info = data.get("taskInfo") or {}
+            if not isinstance(info, dict):
+                return None
+            # The installed CLI identifies a node using nodeKey/nodeType. Older releases
+            # return id/type. No result may be accepted on an unbound identity.
+            if (str(detail.get("nodeKey") or detail.get("id") or "") != node_id
+                    or (detail.get("nodeType") or detail.get("type") or data.get("type")) != "video"
+                    or str(detail.get("projectUuid", project_id)) != project_id):
+                return None
+            current = str(info.get("taskId") or "").strip()
+            if task_id and current and current != task_id:
+                return None
+            task_id = task_id or current
+            if current and str(info.get("status")) == "2" and not info.get("loading"):
+                urls = data.get("url") or data.get("urls") or data.get("videoUrl")
+                if isinstance(urls, str):
+                    urls = [urls]
+                if isinstance(urls, list):
+                    ready = {u.strip() for u in urls if isinstance(u, str) and u.strip()}
+                    if len(ready) >= count:
+                        return detail
+        await asyncio.sleep(LIBTV_LIVE_CHECK_INTERVAL_SEC)
+
+
+async def _run_video_node(node_id: str, project_id: str, cwd: Path, count: int) -> dict:
+    """Run once. Either the writer exits or its completed canvas content becomes readable first."""
+    writer = asyncio.create_task(run_libtv_cli(
+        ["node", node_id, "-p", project_id, "--run"], cwd=cwd, expect_json=True, timeout_sec=None,
+    ))
+    _live_writers.add(writer)
+    writer.add_done_callback(_release_writer)
+    observer = asyncio.create_task(_observe_video_result(node_id, project_id, cwd, count))
+    try:
+        await asyncio.wait({writer, observer}, return_when=asyncio.FIRST_COMPLETED)
+        if writer.done():
+            return writer.result()
+        if observer.exception() is None and (found := observer.result()):
+            return found
+        return await asyncio.shield(writer)
+    finally:
+        observer.cancel()
+        await asyncio.gather(observer, return_exceptions=True)
 
 
 class LibTvCliProvider(BaseProvider):
@@ -2095,16 +2183,8 @@ class LibTvCliProvider(BaseProvider):
                         "updated_at": time.time(),
                     },
                 )
-                # The official --run process writes the result back to the canvas.
-                # Killing it on a timer strands the node without a download URL.
-                # Only use read-only recovery after the CLI itself has stopped.
                 try:
-                    run_res = await run_libtv_cli(
-                        ["node", chunk_node_id, "-p", project_id, "--run"],
-                        cwd=work_dir,
-                        expect_json=True,
-                        timeout_sec=None,
-                    )
+                    run_res = await _run_video_node(chunk_node_id, project_id, work_dir, chunk_count)
                 except LibTvCliTimeoutError:
                     _, run_res = await _poll_existing_libtv_node(
                         chunk_node_id,

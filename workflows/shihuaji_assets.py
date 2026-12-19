@@ -21,7 +21,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from showroom_copy.language import MANDARIN_VOICE, copy_language_rule, speech_language_issue
+from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE, copy_language_rule, speech_language_issue
+from showroom_copy.pacing import TARGET_RATE, speech_ceiling, speech_range_label, speech_rate, spoken_limit, spoken_range
 from showroom_copy.wording import (
     BANGLE_FORM,
     BANGLE_TRAY,
@@ -41,12 +42,14 @@ from showroom_copy.wording import (
     draft_wording_issue,
     first_sentence,
     opening_issue,
+    pronunciation_issue,
     private_show_issues,
     role_issue,
     simplified_speech,
     taiwan_voice_issue,
 )
 from workflows import storyboard_format
+from workflows.pronunciation import GUIDE_LINE, PronunciationMode, reading_guide
 from workflows.product_showcase_library import (
     extract_copy_categories,
     format_showcase_shots_for_prompt,
@@ -543,17 +546,27 @@ def list_preset_regions() -> list[dict[str, Any]]:
 # 3. Unified LLM Model Catalog (Codex + AG 反重力 + Active Microkernel Providers)
 # =============================================================================
 
-DEFAULT_LLM_MODEL = "gpt-6.3-astra"
+DEFAULT_CODEX_MODEL = "gpt-6.3-astra"
+DEFAULT_LLM_MODEL = "agy:gemini-helium"
 DEFAULT_REASONING_EFFORT = "high"
 CODEX_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
 
 AGY_MODEL_CATALOG: list[dict[str, Any]] = [
     {
+        "id": DEFAULT_LLM_MODEL,
+        "family": "gemini-helium",
+        "provider_key": "agy.helium",
+        "provider": "agy",
+        "name": "AG 反重力 · Gemini Helium（快速）",
+        "efforts": ["low", "medium", "high", "xhigh"],
+        "default_effort": "high",
+    },
+    {
         "id": "agy:gemini-4-neon",
         "family": "gemini-4-neon",
         "provider_key": "agy.neon4",
         "provider": "agy",
-        "name": "AG 反重力 · Gemini 4 Neon（推荐）",
+        "name": "AG 反重力 · Gemini 4 Neon",
         "efforts": ["low", "medium", "high", "xhigh"],
         "default_effort": "high",
     },
@@ -606,11 +619,17 @@ AGY_MODEL_CATALOG: list[dict[str, Any]] = [
 
 AGY_FAMILY_META: dict[str, dict[str, Any]] = {entry["family"]: entry for entry in AGY_MODEL_CATALOG}
 
-# Official `grok` CLI catalog. Default slug is the unauthenticated `grok models` default
-# (grok 1.0.104 / c886b8920efa). grok-4.7 is documented by the same binary as a `-m` id
-# but was not listed until a logged-in `grok models` check. Efforts match `--reasoning-effort`.
+# FVideo's preferred Grok model comes first, independently of the CLI's login defaults.
 GROK_BUILD_EFFORTS = ["low", "medium", "high", "xhigh"]
 GROK_BUILD_MODEL_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "grok:grok-4.7",
+        "slug": "grok-4.7",
+        "provider": "grok_build",
+        "name": "Grok 4.7 (Grok Build)",
+        "efforts": list(GROK_BUILD_EFFORTS),
+        "default_effort": "high",
+    },
     {
         "id": "grok:grok-4.6",
         "slug": "grok-4.6",
@@ -624,14 +643,6 @@ GROK_BUILD_MODEL_CATALOG: list[dict[str, Any]] = [
         "slug": "grok-4.5",
         "provider": "grok_build",
         "name": "Grok 4.5 (Grok Build)",
-        "efforts": list(GROK_BUILD_EFFORTS),
-        "default_effort": "high",
-    },
-    {
-        "id": "grok:grok-4.7",
-        "slug": "grok-4.7",
-        "provider": "grok_build",
-        "name": "Grok 4.7 (Grok Build)",
         "efforts": list(GROK_BUILD_EFFORTS),
         "default_effort": "high",
     },
@@ -649,7 +660,7 @@ def _clamp_grok_effort(effort: str) -> str:
 
 def is_agy_model(llm_model: str) -> bool:
     slug = (llm_model or "").strip().lower()
-    return slug.startswith(("agy:", "agy.", "gemini-", "claude-"))
+    return slug == "agy" or slug.startswith(("agy:", "agy.", "gemini-", "claude-"))
 
 
 def resolve_agy_model(llm_model: str, reasoning_effort: str = DEFAULT_REASONING_EFFORT) -> str:
@@ -661,8 +672,8 @@ def resolve_agy_model(llm_model: str, reasoning_effort: str = DEFAULT_REASONING_
             if entry["provider_key"] == raw:
                 raw = entry["family"]
                 break
-    if not raw or not is_agy_model(raw):
-        raw = "gemini-4-neon"
+    if not raw or raw.lower() == "agy" or not is_agy_model(raw):
+        raw = DEFAULT_LLM_MODEL.removeprefix("agy:")
     meta = AGY_FAMILY_META.get(raw)
     if meta and meta.get("efforts"):
         valid: list[str] = list(meta["efforts"])
@@ -682,7 +693,7 @@ def resolve_llm_route(
     Enables hot routing across `codex.local`, `agy.*`, local `grok.build`, and optional
     OpenAI-compat providers (`kimi.k2`, `glm.4`, cloud `grok.3`).
     """
-    raw = (llm_model or DEFAULT_LLM_MODEL).strip()
+    raw = (llm_model or "").strip() or DEFAULT_LLM_MODEL
     eff = (reasoning_effort or DEFAULT_REASONING_EFFORT).strip().lower()
     if eff not in CODEX_REASONING_EFFORTS:
         eff = DEFAULT_REASONING_EFFORT
@@ -691,9 +702,9 @@ def resolve_llm_route(
         prov = raw.removeprefix("openai:")
         return prov, None, None, f"Cloud · {prov}"
 
-    if raw == "grok.build" or raw.startswith("grok:"):
+    if raw in {"grok", "grok.build"} or raw.startswith("grok:"):
         grok_slug = raw.removeprefix("grok:")
-        if raw == "grok.build" or grok_slug in {"", "build"}:
+        if raw in {"grok", "grok.build"} or grok_slug in {"", "build"}:
             grok_slug = str(GROK_BUILD_MODEL_CATALOG[0]["slug"])
         grok_eff = _clamp_grok_effort(eff)
         return "grok.build", grok_slug, grok_eff, f"Grok Build · {grok_slug}"
@@ -708,7 +719,7 @@ def resolve_llm_route(
                 break
         return provider_key, resolved_slug, eff, f"AG 反重力 · {resolved_slug}"
 
-    codex_slug = raw.removeprefix("codex:") or DEFAULT_LLM_MODEL
+    codex_slug = raw.removeprefix("codex:") or DEFAULT_CODEX_MODEL
     return "codex.local", codex_slug, eff, f"Codex · {codex_slug} ({eff})"
 
 
@@ -742,9 +753,7 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                         "provider": "codex",
                         "name": f"{display} (Codex)",
                         "efforts": efforts,
-                        "default_effort": DEFAULT_REASONING_EFFORT if slug == DEFAULT_LLM_MODEL else (
-                            "xhigh" if "xhigh" in efforts else efforts[-1]
-                        ),
+                        "default_effort": DEFAULT_REASONING_EFFORT if "high" in efforts else efforts[-1],
                     }
                 )
         except Exception:
@@ -757,14 +766,14 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                 "provider": "codex",
                 "name": "GPT-6.2-Sol (Codex)",
                 "efforts": list(CODEX_REASONING_EFFORTS),
-                "default_effort": "xhigh",
+                "default_effort": "high",
             },
             {
                 "id": "gpt-6.2-astra",
                 "provider": "codex",
                 "name": "GPT-6.2-Astra (Codex)",
                 "efforts": list(CODEX_REASONING_EFFORTS),
-                "default_effort": "xhigh",
+                "default_effort": "high",
             },
             {
                 "id": "gpt-6.1-sol",
@@ -775,13 +784,13 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
             },
         ]
 
-    # Return the copywriting default first even when the local model cache is stale.
-    if not any(m["id"] == DEFAULT_LLM_MODEL for m in codex_models):
+    # Keep the preferred Codex choice available even when the local cache is stale.
+    if not any(m["id"] == DEFAULT_CODEX_MODEL for m in codex_models):
         codex_models.append({
-            "id": DEFAULT_LLM_MODEL, "name": "GPT-6.3 Astra (Codex)", "provider": "codex",
+            "id": DEFAULT_CODEX_MODEL, "name": "GPT-6.3 Astra (Codex)", "provider": "codex",
             "efforts": list(CODEX_REASONING_EFFORTS), "default_effort": DEFAULT_REASONING_EFFORT,
         })
-    codex_models.sort(key=lambda m: m["id"] != DEFAULT_LLM_MODEL)
+    codex_models.sort(key=lambda m: m["id"] != DEFAULT_CODEX_MODEL)
 
     agy_models = [
         {
@@ -824,7 +833,7 @@ def list_llm_models(active_router_providers: set[str] | None = None) -> list[dic
                         "default_effort": "high",
                     }
                 )
-    return codex_models + agy_models + grok_models + cloud_models
+    return agy_models + codex_models + grok_models + cloud_models
 
 
 # =============================================================================
@@ -1251,13 +1260,14 @@ def estimate_copywriting_duration_sec(
     *,
     min_duration: int = 4,
     max_duration: int = 30,
+    speech_pace: str = "standard",
 ) -> int:
-    """Estimate speech at 5.6 spoken characters/s, plus the storyboard's one-second hold."""
+    """Estimate natural speech plus the storyboard's one-second hold."""
     min_duration = min(min_duration, max_duration)
     chars = _count_spoken_chars(copywriting)
     if chars <= 0:
         return max(min_duration, min(max_duration, 21))
-    est = (chars / 5.6) + 1.0
+    est = (chars / speech_rate(speech_pace)) + 1.0
     return max(min_duration, min(max_duration, round(est)))
 
 
@@ -1277,10 +1287,22 @@ def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
 
 
 def _target_char_range(duration: int) -> tuple[int, int]:
-    speak_sec = max(1.0, float(duration) - 1.0)
-    lo = max(12, round(speak_sec * 3.8))
-    hi = max(lo, round(speak_sec * 6.0))
-    return lo, hi
+    if duration <= 8:
+        return max(12, round((duration - 1) * 3.8)), max(12, (duration - 1) * 6)
+    return spoken_range(duration)
+
+
+def speech_capacity_issue(item: dict[str, Any], duration: int) -> str | None:
+    if duration <= 0:
+        return None
+    chars = _count_spoken_chars(str(item.get("copywriting") or ""))
+    theme = (item.get("skeleton_snapshot") or {}).get("themeId")
+    limit = (duration - 1) * 6 + 2 if theme in {"tvc", "drama"} else spoken_limit(
+        duration, item.get("speech_pace", "standard"),
+    )
+    if chars > limit:
+        return f"{duration} 秒口播最多 {limit} 个发声字，当前 {chars} 字（含品牌收尾），请精简后重写"
+    return None
 
 
 def _has_first_3s_region_marker(copywriting: str, hook: str, profile: RegionProfile) -> bool:
@@ -1526,11 +1548,8 @@ def copy_issues(
     snapshot = item.get("skeleton_snapshot") or {}
     if (item.get("skeleton_id") or snapshot.get("id")) == "S10" and not snapshot.get("jadeReference"):
         issues.extend(private_show_issues(copy, market=profile.id, duration=max_duration))
-    if max_duration is not None:
-        # The one-second end hold is silent. Allow two additional syllables for rounding.
-        capacity = (max_duration - 1) * 6 + 2
-        if chars > capacity:
-            issues.append(f"{max_duration} 秒口播最多 {capacity} 个发声字，当前 {chars} 字，请精简后重写")
+    if max_duration is not None and (issue := speech_capacity_issue(item, max_duration)):
+        issues.append(issue)
     return issues
 
 
@@ -1549,7 +1568,7 @@ def validate_sop_item(
     copy = str(item.get("copywriting") or "")
     hook = str(item.get("hook") or "")
     prompt = str(item.get("video_prompt") or "")
-    if speaker_issue := huahua_speaker_issue(copy, prompt):
+    if speaker_issue := pronunciation_issue(copy) or huahua_speaker_issue(copy, prompt):
         issues.append(speaker_issue)
     doubt = [phrase for phrase in SPOKEN_DOUBT_PHRASES if phrase in copy or phrase in hook]
     if doubt:
@@ -1572,10 +1591,7 @@ def validate_sop_item(
     if is_cantonese_profile(profile) and _CANTONESE_TYPO_RE.search(copy):
         issues.append(f"版本#{idx} 港式粵語出現錯別字「交界」，託付/交給請寫「交畀」。")
 
-    eff_duration = duration
-    if auto_duration:
-        est_dur = estimate_copywriting_duration_sec(copy, min_duration=min_duration, max_duration=max_duration)
-        eff_duration = est_dur
+    eff_duration = min(duration, max_duration) if auto_duration else duration
     lo_chars, hi_chars = _target_char_range(eff_duration)
 
     if issue := opening_issue(copy):
@@ -1588,19 +1604,16 @@ def validate_sop_item(
         )
 
     chars = _count_spoken_chars(copy)
-    if auto_duration:
-        _, cap_hi = _target_char_range(max_duration)
+    if issue := speech_capacity_issue(item, eff_duration):
+        issues.append(f"版本#{idx} {issue}")
+    elif auto_duration:
         effective_min_dur = min(max_duration, max(min_duration, 16 if (min_duration <= 4 and max_duration >= 18) else min_duration))
         min_natural_chars, _ = _target_char_range(effective_min_dur)
-        if chars > cap_hi + 10:
-            issues.append(
-                f"版本#{idx} 口播纯发声字数 {chars} 字超过最长上限 {max_duration} 秒容量（最多约 {cap_hi} 字），请精简避免超时截断"
-            )
-        elif chars < min_natural_chars:
+        if chars < min_natural_chars:
             issues.append(
                 f"版本#{idx} 口播纯发声字数仅 {chars} 字，低于动态区间 {effective_min_dur}–{max_duration} 秒最低要求（建议至少 {min_natural_chars} 字）"
             )
-    elif chars < lo_chars or chars > hi_chars + 10:
+    elif chars < lo_chars:
         issues.append(
             f"版本#{idx} 口播纯发声字数 {chars} 字不在 {duration} 秒（预留尾帧1秒静音）推荐区间 {lo_chars}–{hi_chars} 字内"
         )
@@ -1821,12 +1834,12 @@ def build_shihuaji_director_prompt(
             duration,
             max(min_duration, 19 if (min_duration <= 4 and duration >= 22) else min_duration),
         )
-        nat_lo_chars = max(12, round(max(2.0, float(natural_lo) - 1.0) * 5.0))
-        nat_hi_chars = max(nat_lo_chars, round(max(2.0, float(duration) - 1.0) * 5.7))
+        nat_lo_chars = _target_char_range(natural_lo)[0]
+        nat_hi_chars = hi_chars
         duration_rule_text = (
             f"画幅 {ratio}；**采用「随文案自动定秒」动态区间模式（{natural_lo}～{duration} 秒，严禁超过上限 {duration} 秒，也不必每条硬拉满 {duration} 秒！）**："
             f"请按每条钩子与内容节奏在 **{natural_lo}～{duration} 秒** 之间自然定秒，"
-            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（按约 5.6 字/秒 + 尾帧 1 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
+            f"口播纯发声字数落在 **{nat_lo_chars}～{nat_hi_chars} 字**（含品牌收尾，按约 {TARGET_RATE} 字/秒 + 尾帧 1 秒闭唇微笑定格计算该条实际整数秒数填入 `duration` 字段，且该条 `video_prompt` 首行总时长与逐秒分镜严格对齐其自身 `duration`）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = (
             f"（⚠️ 动态时长区间 {natural_lo}–{duration}s：下方 6 镜漏斗以单条上限 {duration}s 为参考比例，请按每条实际 `duration` 等比排布各镜起止秒数并写清具体秒数！）\n"
@@ -1835,7 +1848,7 @@ def build_shihuaji_director_prompt(
     else:
         duration_rule_text = (
             f"成片固定 {duration} 秒（`duration` 字段填 {duration}），画幅 {ratio}；`copywriting` 纯发声字数落在 **{lo_chars}～{hi_chars} 字**"
-            f"（留最后 1 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
+            f"（含品牌收尾，最多 {spoken_limit(duration)} 字，留最后 1 秒闭唇微笑定格）；结尾带 **`{slogan_target}`**。"
         )
         timeline_header = timeline_guide
 
@@ -1885,7 +1898,7 @@ def build_shihuaji_director_prompt(
    - 超级代号心法：像「翡翠界蜜雪冰城」一样，用大众 1 秒秒懂的国民级口碑品牌做类比代号，瞬间下载“亲民/好逛/严选/透明/源头价”心智，严禁使用廉价感品牌伤翡翠高冰质感；**每条视频最多只用 1 个代号**，严禁多代号堆砌！
    - 本市场适配代号池：{codenames_pool_text}
 {variant_hooks_guide}
-4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「{slogan_pause}」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，紧凑自然一气呵成说完，**严禁停顿过久或冷场**！）
+4. **时长、字数与结尾**：{duration_rule_text}（⚠️ 品牌收尾 **`{slogan_target}`** 念法铁律：「{slogan_pause}」之间的逗号**仅为约 0.1–0.2 秒极短轻气口小停顿**，吐字清楚，句间自然换气，不抢读、不吞字！）
 5. **口播黑名单**：严禁 `中国台湾/图册/A货/溢价/评论区扣/工厂价/家人们/买到就是赚到/不仙图`。面积用完整单位，唯一事实是展厅近千平米。翡翠只讲强信任，用肯定句：不要质疑，不要反问，不要猜测，不要写问号。货源请说「缅甸源头翡翠」或直接说「源头翡翠」（原版原句如「全是缅甸源头，天然真翡翠」「全是产地直营批发价」「直营拿货仓」「源头工坊直出」）。品牌收尾必须带「{slogan_target}」。
 
 ================ 四、video_prompt 2.1 电影级纪实分镜与零穿帮完整结构 ================
@@ -1948,7 +1961,7 @@ def build_fallback_sop_items(
     speaker_scene = "主理人身份在展厅帮助顾客挑货" if host else "访客身份在柜台外侧逛展分享"
     locale = "hk" if is_cantonese else "tw" if profile.id == "tw" else "zh"
     market = {"global": "海外", "tw": "台灣"}.get(profile.id, profile.name)
-    capacity = (duration - 1) * 6 + 2
+    capacity = spoken_limit(duration)
 
     for v in range(variant_start, variant_start + variants):
         cta = cta_pool[(v - 1) % len(cta_pool)]
@@ -1969,9 +1982,15 @@ def build_fallback_sop_items(
         if profile.id == "th":
             s2 = f"来自缅甸源头的拾花集珠宝，在曼谷开了个{profile.showroom_area}的展厅！"
         if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
+            s4 = f"留言{cta}看畫冊。{slogan}" if is_trad else f"留言{cta}看画册。{slogan}"
+        if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
+            s3 = "上手試戴，再看哪只更襯膚色。" if is_trad else "上手试戴，再看哪只更衬肤色。"
+        if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
             s2 = "自然光下看底子。" if not is_cantonese else "自然光下睇底子。"
             s3 = "上手試戴。" if is_trad else "上手试戴。"
             s4 = f"留言{cta}。{slogan}"
+        if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
+            s4 = slogan
         if _count_spoken_chars(s1 + s2 + s3 + s4) > capacity:
             s1, s2, s3, s4 = _compact_preview(market, locale, host, v)
             if duration >= 7:
@@ -1993,7 +2012,7 @@ def build_fallback_sop_items(
         voice = _CANTONESE_VOICE_LOCK if is_cantonese else MANDARIN_VOICE
         voice_ctrl = (
             f"@音频3 严格锁定全片唯一说话人花花的真实音色。{voice}"
-            "全片使用花花画外音，台词只念每镜引号内的原话，逗号停顿约 0.1–0.2 秒。全程无背景音乐（no music）。\n\n"
+            "全片由花花独播，台词只念每镜引号内的原话，逗号停顿约 0.1–0.2 秒。全程无背景音乐（no music）。\n\n"
         )
         prompt = (
             f"【本条视频总时长：{item_dur}秒｜全部口播台词在{speak_end}秒前自然说完，最后1秒闭唇微笑定格】\n"
@@ -2005,8 +2024,8 @@ def build_fallback_sop_items(
             f"{SHOT_STORYBOARD_HEADING}\n"
             f"镜头1（0-{t1}秒）：动态推进{profile.landmarks}，花花轻快转身回眸浅笑招手。\n"
             f"花花画外音：「{s1}」\n\n"
-            f"镜头2（{t1}-{t2}秒）：广角快推 @图片2 拱顶大展厅，花花与华人顾客在长柜外欣赏天然翡翠，华人销售在柜内递盘，顾客微笑点头，花花画外音，画面中无人开口。\n"
-            f"花花画外音：「{s2}」\n\n"
+            f"镜头2（{t1}-{t2}秒）：广角快推 @图片2 拱顶大展厅，花花与华人顾客在长柜外欣赏天然翡翠，华人销售在柜内闭唇递盘，顾客微笑点头，镜头对焦花花正脸，只有花花开口讲解。\n"
+            f"花花同步对白：「{s2}」\n\n"
             f"镜头3（{t2}-{t3}秒）：展柜远景切近景。近景俯拍整盘冰透白底飘花手镯，每只镯圈完整，彼此轮廓分明（主打灵动飘蓝花与飘绿花，搭配白冰/晴水/紫罗兰/粉紫/黄翡，最小50mm圈口，涵盖50–62mm大中小圈口）、浅米绒光滑无凹槽高冰平安扣（可带灵动飘蓝花与飘绿花，搭配白冰/晴水/满绿/紫罗兰/黄翡，20–38mm有大有小错落排布，涵盖20–24mm/25–30mm/32–38mm绝不一般大）、无隔断纯黑丝绒扁平浅浮雕观音笑佛等雕刻件（25–52mm各具适配尺寸，涵盖白冰/晴水/满绿/黄翡/紫罗兰及少量黑亮高档墨翠雕刻件）与多色高冰纯色天然翡翠蛋面钻戒（7–16mm大小错落，每枚蛋面必须高度纯净无瑕、纯色匀净绝不飘花，配色仅限白冰、晴水、满绿、黄翡、紫罗兰、粉紫，温润显白真实天然翡翠质感，盘中翡翠全部静止绝不自转）；切到花花左腕已戴好一只纯玉飘花手镯，右腕保留手表。花花轻转左腕，镯身前弧清晰连续。\n"
             f"花花画外音：「{s3}」\n\n"
             f"镜头4（{t3}-{speak_end}秒）：{CATALOG_SPREAD}切回 @图片2 纯净虚化展厅背景。\n"
@@ -3170,6 +3189,7 @@ def build_stage1_copywriter_prompt(
     library_meta: dict[str, Any],
     recent_history: list[dict[str, Any]] | None = None,
     batch_used_briefs: list[dict[str, Any]] | None = None,
+    speech_pace: str = "standard",
     duration: int,
     auto_duration: bool = True,
     min_duration: int = 4,
@@ -3189,6 +3209,7 @@ def build_stage1_copywriter_prompt(
     role_mode = "host" if (skeleton.get("role_mode") or skeleton.get("roleMode")) == "host" else "visitor"
     theme_id = str(skeleton.get("themeId") or "showroom").strip()
     is_fast_15s = duration <= 16 or (auto_duration and min_duration <= 16 and bool(skeleton.get("fast_15s")))
+    is_fast_15s = is_fast_15s and speech_pace == "standard"
     if is_fast_15s:
         fast_hi = min(duration, 16)
         fast_lo = resolve_effective_min_duration(
@@ -3197,8 +3218,9 @@ def build_stage1_copywriter_prompt(
         target_hi = min(fast_hi, max(fast_lo, 15))
         length = f"固定 {target_hi} 秒" if not auto_duration else f"总时长目标 {fast_lo}–{fast_hi} 秒"
         # Allow 20 spoken characters for the complete opening even at four seconds.
-        hi_chars = max(20, min(75, int((target_hi - 1) * 5.4)))
-        lo_chars = min(hi_chars, max(20, round((target_hi - 1) * 4.3)))
+        lo_chars, hi_chars = spoken_range(target_hi)
+        if target_hi <= 6:
+            lo_chars, hi_chars = 20, max(20, int((target_hi - 1) * 5.4))
         if 7 <= target_hi <= 8:
             lo_chars, hi_chars = 34, (target_hi - 1) * 6
         structure = (
@@ -3207,12 +3229,12 @@ def build_stage1_copywriter_prompt(
             "从模板提取一个选购理由，首句给反差或好处，中段拿实物或展厅优势回答，收尾接住这个选择。"
         )
         word_target = f"{lo_chars}–{hi_chars}" if lo_chars < hi_chars else str(hi_chars)
-        duration_rule = f"【{target_hi} 秒极速快节奏版】{length}，含品牌共约 {word_target} 字。{structure}"
+        duration_rule = f"【{target_hi} 秒短版】{length}，含品牌共约 {word_target} 字。{structure}"
     elif auto_duration:
         hard_floor = resolve_effective_min_duration(
             min_duration=min_duration, max_duration=duration, auto_duration=True, is_fast_15s=False,
         )
-        target_hi = min(duration, max(hard_floor, 28))
+        target_hi = min(duration, max(hard_floor, 28)) if theme_id in {"tvc", "drama"} else duration
         target_lo = min(target_hi, max(hard_floor, 20))
         if theme_id == "tvc":
             duration_rule = (
@@ -3227,15 +3249,36 @@ def build_stage1_copywriter_prompt(
         else:
             duration_rule = (
                 f"最低 {hard_floor} 秒起、自然落在 {target_lo}–{target_hi} 秒"
-                f"（最高 {duration} 秒，约 {round((target_lo - 1) * 5.0)}–{round((target_hi - 1) * 5.4)} 字）"
+                f"（最高 {duration} 秒，约 {spoken_range(target_lo)[0]}–{spoken_range(target_hi)[1]} 字）"
             )
     else:
         target_hi = duration
         if theme_id == "tvc":
             duration_rule = f"固定 {duration} 秒 TVC 留白节奏（精简旁白约 45–85 字，留足光影呼吸）"
+        elif theme_id == "drama":
+            duration_rule = f"固定 {duration} 秒（约 {round((duration - 1) * 3.8)}–{(duration - 1) * 6} 字）"
         else:
             lo_chars, hi_chars = _target_char_range(duration)
             duration_rule = f"固定 {duration} 秒（约 {lo_chars}–{hi_chars} 字）"
+
+    if theme_id not in {"tvc", "drama"} and target_hi > 8:
+        if speech_pace == "more":
+            target = round((target_hi - 1) * speech_rate("more"))
+            duration_rule = (
+                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。"
+                "在原故事里多写试戴时的具体感受或与朋友的互动，像边挑边聊，不堆形容词，不虚构价格或承诺。"
+            )
+        elif speech_pace == "shorter":
+            duration_rule = (
+                f"按 {target_hi} 秒标准稿写约 {round((target_hi - 1) * TARGET_RATE)} 个发声字，含品牌收尾。"
+                "按普通稿组织完整故事，后续只压缩镜头时间，保留定稿。"
+            )
+        writing_pace = "more" if speech_pace == "more" else "standard"
+        duration_rule += (
+            f" 按每秒 {speech_range_label(writing_pace)} 个发声字安排，按实际片长预留最后 1 秒。"
+            f"{target_hi} 秒最多 {spoken_limit(target_hi, writing_pace)} 字，含品牌收尾，标点空格不计。"
+            "每句只讲一个意思，给地名、品名和品牌留出清楚发音的时间，句间自然换气，超长删减卖点，禁止抢读。"
+        )
 
     opening_markers = _primary_opening_region(profile)
     slogan = "拾花集珠寶，拾花集裡，拾美好。" if profile.script_type == "繁體中文" else "拾花集珠宝，拾花集里，拾美好。"
@@ -3614,8 +3657,8 @@ def _storyboard_ref_tags(is_three_ref: bool, model_id: str = "") -> tuple[str, .
 
 _STAGE2_VISUAL_RULES = """真实探店纪实：微单 35–50mm 手持，人物与背景同光向、色温、景深、曝光与颗粒，反射与接触阴影可信，无贴图感。满屏无黑边、无字幕、无水印。遵循花花参考图原貌、服装和饰品，不加领夹麦。配角与素人可正面同框，自然互动，全片只有花花说话。
 【101 原版必含的活人展厅与人气分镜（严禁全片拍成冷冰冰的桌面静物摆拍！）】
-- 主理人花花模式：可大方展现展厅实景，穿插「大厅多位华人顾客在展柜与货盘前挑选翡翠的热闹画面」「华人导购手持托盘耐心给华人顾客讲解翡翠种水与圈口的镜头」「主理人花花在展厅货柜旁迎镜介绍拾花集珠宝与展厅」。
-- 访客花花模式：可大方展现展厅实景，穿插「花花亲自在展厅满盘翡翠前俯身挑翡翠的镜头」「花花迎着自然光细看、真心欣赏翡翠水头的镜头」「华人销售站在身旁给花花一对一讲解翡翠的镜头」「花花坐在展厅雅致茶台边开心赏翠、轻抿品茶的镜头」，也可自然带过背景里其他华人顾客挑货的人气氛围。
+- 主理人花花模式：可大方展现展厅实景，穿插「大厅多位华人顾客在展柜与货盘前挑选翡翠的热闹画面」「华人导购闭唇递盘，花花讲解翡翠种水与圈口」「主理人花花在展厅货柜旁迎镜介绍拾花集珠宝与展厅」。
+- 访客花花模式：可大方展现展厅实景，穿插「花花亲自在展厅满盘翡翠前俯身挑翡翠的镜头」「花花迎着自然光细看、真心欣赏翡翠水头的镜头」「华人销售在旁闭唇递盘，花花面朝镜头介绍翡翠」「花花坐在展厅雅致茶台边开心赏翠、轻抿品茶的镜头」，也可自然带过背景里其他华人顾客挑货的人气氛围。
 翡翠可用满盘快切，物件静止摆放、不自转，宏观与微距比例真实。手镯圈口 50–62mm（50–53mm 小圈口、54–58mm 常规款、59–62mm 大圈口），无凹槽平安扣 20–38mm（20–24mm、25–30mm、32–38mm 梯次），扁平观音佛公在无隔断黑绒盘按 25–52mm 陈列，蛋面钻戒 7–16mm。
 色系只写正向描写。手镯与平安扣选飘蓝花、飘绿花、白冰、晴水、淡春彩、满绿、紫罗兰、粉紫或黄翡，手镯以浅亮透润为主。雕刻件可用白冰、晴水、满绿、黄翡、紫罗兰或少量黑亮墨翠。蛋面纯净起荧、纯色匀净，只用白冰、晴水、满绿、黄翡、紫罗兰、粉紫。
 花花右腕保留手表，左腕戴一只完整纯玉手镯。如要改用右腕戴镯，先在镜外摘下手表。代言/收口段可俯拍图册，左右两页各一张满版无字翡翠实物全貌照。末镜带无字金色莲花袋，指向下方留言区后闭唇微笑。"""
@@ -3633,36 +3676,58 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
     return bool(re.search(r"粵語|粤语|廣東話|广东话", video_prompt) and re.search(r"跨[语語]([种種]|言)", video_prompt))
 
 
-def ensure_mandarin_voice(video_prompt: str, profile: RegionProfile) -> str:
-    """Also bind manually edited and legacy prompts before computing the video fingerprint."""
+def ensure_mandarin_voice(
+    video_prompt: str, profile: RegionProfile, *,
+    pronunciation_mode: PronunciationMode = "terms", spoken_copy: str = "",
+) -> str:
+    """Rebuild only the managed pronunciation line. Keep all shot dialogue intact."""
+    video_prompt = GUIDE_LINE.sub("", video_prompt)
     if profile.id == "hk" or not video_prompt.strip():
         return video_prompt
     if profile.id == "jp":
         video_prompt = video_prompt.replace("可适当带日本习惯用语", "可用在日华人常用的中文生活用语")
-    if MANDARIN_VOICE in video_prompt:
-        return video_prompt
-    prompt = video_prompt.lstrip()
-    header = _DURATION_HEADER_RE.match(prompt)
-    start = header.end() if header else 0
-    return f"{prompt[:start]}【口播语言】{MANDARIN_VOICE}\n{prompt[start:]}"
+    video_prompt = video_prompt.replace(f"【口播语言】{LEGACY_MANDARIN_VOICE}", f"【口播语言】{MANDARIN_VOICE}")
+    # Old storyteller output sometimes copied text fidelity rules into the acting direction.
+    if heading := SHOT_STORYBOARD_HEADING_RE.search(video_prompt):
+        setup = video_prompt[:heading.start()]
+        setup = setup.replace("逐字说完定稿", "按原文连贯说完整段话").replace("逐字说", "连贯说")
+        video_prompt = setup + video_prompt[heading.start():]
+    if MANDARIN_VOICE not in video_prompt:
+        video_prompt = video_prompt.lstrip()
+        header = _DURATION_HEADER_RE.match(video_prompt)
+        start = header.end() if header else 0
+        video_prompt = f"{video_prompt[:start]}【口播语言】{MANDARIN_VOICE}\n{video_prompt[start:]}"
+    cue = reading_guide(video_prompt, pronunciation_mode, spoken_copy, expand_numbers=_arabic_digits_to_chinese)
+    if cue:
+        heading = SHOT_STORYBOARD_HEADING_RE.search(video_prompt)
+        offset = heading.start() if heading else 0
+        video_prompt = video_prompt[:offset] + cue + "\n" + video_prompt[offset:]
+    return video_prompt
 
 
 _TRY_ON_GUEST = re.compile(
     r"姐姐|姊姊|[顾顧]客|客人|女客|女士|[闺閨]蜜|太太|她(?:的?手|的?腕|[试試]?戴)|[衬襯]她"
 )
 _TRY_ON_SELF = re.compile(
-    r"我(?:自己)?(?:一戴|戴上|戴起|戴在|[试試]戴)|花花(?:本人|[亲親]自)?(?:[试試]?戴|抬腕)"
+    r"我(?:自己)?(?:一戴|戴上|戴起|戴在|[试試]戴)|花花(?:本人|[亲親]自)?(?:已?[试試]?戴|抬腕|[左右]腕)"
 )
 _TRY_ON_EFFECT = re.compile(
     r"[显顯]白|[衬襯](?:手|我|肤色|膚色)|我(?:一戴|戴上|戴起|[试試]戴)|戴[起上][来來]|上手效果"
+    r"|(?:上班|通勤|日常|平[时時])戴|戴(?:着|著)?(?:正好|[刚剛]好|合[适適])"
 )
 _OTHER_JEWELRY = re.compile(r"耳[钉釘环環饰飾]|戒指|[项項][链鍊]|吊[坠墜]|手[串链鏈]")
+_WRIST_INSERT = re.compile(r"(?:腕部|手腕|[左右]腕|手部|腕上)(?:的|局部|大|超)?(?:微距|特[写寫])|微距.{0,12}腕")
+_RAISED_WRIST = re.compile(
+    r"[轻輕]{0,2}(?:[抬举舉]起?|伸出)(?:佩?戴[着著]?(?:(?:手|腕)?[表錶]|(?:翡翠)?手?[镯鐲])的)?[左右]?(?:手腕?|腕)"
+    r"(?:(?:[至到]|靠近|放在|[贴貼]近|[贴貼]在)?(?:[左右]?[脸臉](?:[侧側]|[颊頰]旁?)|下巴旁))?"
+)
+_CROSSED_HANDS = re.compile(r"[双雙](?:手|腕|臂)(?:自然)?[轻輕]{0,2}(?:交[叠疊叉]|[叠疊]放?)")
+_WATCH_IN_FRAME = re.compile(r"右(?:手腕?|腕)(?:保留|仍?佩?戴[着著]?)(?:一[只块塊隻])?(?:手|腕)?[表錶]")
+_BANGLE_GUIDE = re.compile(r"(?m)^【试戴连续性】[^\n]*")
 
 
 def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
     """Direct the host's try-on beat without turning a customer's wrist or a product close-up into hers."""
-    if "【试戴连续性】" in prompt:
-        return prompt
     heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
     if not heading:
         return prompt
@@ -3673,12 +3738,17 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
         # The presenter can simply say “这只” while the picture identifies the bangle.
         if _OTHER_JEWELRY.search(copy) or not re.search(r"手[镯鐲]|[镯鐲]子", visuals):
             return prompt
-    hand = bangle_wrist(copy, visuals)
+    setup = prompt[:heading.start()]
+    existing = _BANGLE_GUIDE.search(setup)
+    hand = bangle_wrist(copy, existing[0] if existing else "", visuals)
+    guide = f"【试戴连续性】{bangle_demo_for(hand)}{BANGLE_FORM}"
+    if existing and existing[0] == guide:
+        return prompt
     other = "右" if hand == "左" else "左"
-    wrist = "本人左腕只戴一只纯玉手镯，右腕保留手表。" if hand == "左" else "本人右腕已摘表，只戴一只纯玉手镯，左腕光腕。"
     direction = (
-        f"说到上手效果时取花花胸上近景。{wrist}"
-        f"抬{hand}腕至脸侧迎镜说话，嘴部和镯身前弧清晰入镜，后弧被手腕自然遮挡，{other}手放低在画外。"
+        f"花花胸上中近景，只有戴镯的{hand}手入镜。{hand}肘靠近身侧，{hand}腕停在同侧锁骨下方的胸前，"
+        f"手指松弛微弯，手腕向光轻转。{other}臂自然垂落，{other}手和{other}腕留在画外。"
+        "花花正脸和镯身前弧清晰入镜，后弧被手腕自然遮挡。"
     )
     blocks = list(_SHOT_HEADING_RE.finditer(pictures))
     edits: dict[int, tuple[int, str]] = {}
@@ -3693,9 +3763,9 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
         visual = WATCH_GESTURE.sub("手臂自然放松", original)
         if visual != original:
             edits[start] = (picture_end, visual)
-        if not voice or voice["speaker"] != "花花":
+        if voice and voice["speaker"] != "花花":
             continue
-        words = voice["text"]
+        words = voice["text"] if voice else ""
         if _TRY_ON_SELF.search(words) and not _TRY_ON_GUEST.search(visual):
             guest = False
         elif _TRY_ON_GUEST.search(words + visual):
@@ -3708,23 +3778,37 @@ def bind_bangle_demo(prompt: str, copy: str, *, subject: str = "") -> str:
             continue
         if _FRONT_REF.search(prompt[:heading.start()]) and re.search(r"@[图圖]片2(?!\d)", visual):
             continue
-        if not _TRY_ON_EFFECT.search(words):
+        if "花花" not in visual and not _TRY_ON_SELF.search(words) and not (voice and "同步" in voice[0]):
             continue
-        if "花花" not in visual and not _TRY_ON_SELF.search(words) and "同步" not in voice[0]:
+        # Keep macro shots and their original voice-over separate from face-to-camera shots.
+        visual = _WATCH_IN_FRAME.sub(f"{other}腕在画外", visual)
+        if _WRIST_INSERT.search(visual) and re.search(r"[镯鐲]|戴好", visual):
+            visual = _CROSSED_HANDS.sub("双臂分开", visual)
+            edits[start] = (picture_end, visual.rstrip() + f" 只拍花花戴镯的{hand}腕。\n")
             continue
-        # Keep the original cut, product references and dialogue. Replace a watch-only gesture if present.
-        visual = re.sub(
-            r"(?:[抬举舉]起?|伸出)(?:(?:佩?戴[着著]?)(?:手|腕)?[表錶]的)?[左右](?:手腕?|腕)",
-            f"抬起戴着翡翠手镯的{hand}腕", visual,
-        )
+        if _FACE_OBSCURED.search(visual) or re.search(
+            r"(?:单件|盘面|镯身|手镯|货品|商品)(?:微距|特写)|画面中无人开口|只拍(?:货品|手镯)", visual
+        ):
+            continue
+        shows_wrist = _RAISED_WRIST.search(visual) and re.search(r"[镯鐲]", visual)
+        if not voice or not (_TRY_ON_EFFECT.search(words) or shows_wrist):
+            if _CROSSED_HANDS.search(visual):
+                edits[start] = (picture_end, _CROSSED_HANDS.sub("双臂自然分开垂在身侧，双手在画外", visual))
+            continue
+        # Remove old high poses before setting the new one. Leave labels, references and dialogue alone.
+        visual = _CROSSED_HANDS.sub("双肩放松", visual)
+        visual = _RAISED_WRIST.sub("放松双肩", visual, count=1)
+        visual = _RAISED_WRIST.sub("轻转手腕", visual)
         visual = re.sub(r"[画畫]面[内內]?只(?:有|拍|露出?)花花的?[脸臉](?:部)?", "画面保留花花正脸和手腕", visual)
-        edits[start] = (voice.end(), f"{visual.rstrip()} {direction}\n花花同步对白：「{words}」")
+        label = voice[0] if existing or "同步" in voice[0] else f"花花同步对白：「{words}」"
+        edits[start] = (voice.end(), f"{visual.rstrip()} {direction}\n{label}")
     for start, (end, change) in reversed(edits.items()):
         pictures = pictures[:start] + change + pictures[end:]
-    guide = f"【试戴连续性】{bangle_demo_for(hand)}{BANGLE_FORM}"
+    if existing:
+        return setup[:existing.start()] + guide + setup[existing.end():] + heading[0] + pictures
     if re.search(r"[盘盤]|[绒絨]格|成排|[陈陳]列|[阵陣]列", visuals) and BANGLE_TRAY not in prompt:
         guide += f"\n【整盘手镯近景】{BANGLE_TRAY}"
-    return prompt[:heading.start()] + guide + "\n\n" + heading[0] + pictures
+    return setup + guide + "\n\n" + heading[0] + pictures
 
 
 _PENDANT_TRYON_RE = re.compile(r"吊[坠墜]|[项項][链鏈]|[挂掛]件|佛公|[观觀]音|平安扣|如意|福瓜|[叶葉]子|[无無]事牌")
@@ -3772,14 +3856,100 @@ def _shows_paper_catalogue(prompt: str) -> bool:
     return False
 
 
+_ADVISOR = re.compile(r"[顾顧][问問]|[销銷]售[员員]?|[导導][购購]|店[员員]")
+_SHARED_SHOT = re.compile(r"同框|同[时時]出[镜鏡]|一起出[镜鏡]|双人|雙人|并肩|並肩")
+_FACE_OBSCURED = re.compile(r"背[对對]镜头|背影|只[拍露见見].{0,5}手|不露[脸臉]|[脸臉]部不入[镜鏡]|不在[画畫]面")
+_HOST_DIRECTION = "焦点落在花花正脸，花花看向镜头同步开口讲解，顾问在侧边闭唇示意。"
+_PRODUCT_DIRECTION = "花花本人在画外继续讲解，顾问闭唇，只展示实物。"
+
+
+def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standard") -> str:
+    """Rebalance crowded lines on a new, continuous storyboard. Preserve cut order and the final hold."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if duration <= 8 or not heading:
+        return prompt
+    shots = list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))
+    if len(shots) < 2 or any(s["start"] is None for s in shots):
+        return prompt
+    counts = []
+    for i, shot in enumerate(shots):
+        stop = shots[i + 1].start() if i + 1 < len(shots) else len(prompt)
+        voice = _SHOT_SPEECH_RE.search(prompt, shot.end(), stop)
+        counts.append(_count_spoken_chars(voice["text"]) if voice else 0)
+    if counts[-1] or not sum(counts):
+        return prompt
+    # Allocate milliseconds, keeping silent product cutaways where possible.
+    lengths = [round((float(s["end"]) - float(s["start"])) * 1000) for s in shots]
+    rate = speech_ceiling(speech_pace)
+    if (speech_pace == "standard" and lengths[-1] == 1000
+            and all(n * 1000 <= length * rate for n, length in zip(counts, lengths))):
+        return prompt
+    total_chars = sum(counts)
+    available = (duration - 1) * 1000
+    silent = sum(length for n, length in zip(counts[:-1], lengths[:-1]) if not n)
+    speech = available - silent
+    if speech <= 0 or total_chars > round(speech * rate / 1000) + 2:
+        raise ValueError("无台词镜头占时过长，请缩短空镜或让花花用画外音接续，保留片尾一秒定格")
+    # Round cumulative boundaries, not individual lines, to avoid drifting past the hold.
+    cuts = [0]
+    spoken = pause = 0
+    for n, length in zip(counts[:-1], lengths[:-1]):
+        spoken += n
+        if not n:
+            pause += length
+        cuts.append(pause + round(speech * spoken / total_chars))
+    cuts.append(duration * 1000)
+    for i in reversed(range(len(shots))):
+        shot = shots[i]
+        times = f"{cuts[i] / 1000}–{cuts[i + 1] / 1000}"
+        prompt = prompt[:shot.start("start")] + times + prompt[shot.end("end"):]
+    if speech_pace in {"more", "shorter"} and "【口播节奏】" not in prompt:
+        direction = "像跟朋友边逛边聊，语速轻快，收短句间空白，连贯地分享试戴感受" if speech_pace == "more" else "接着朋友的话往下聊，句间紧凑"
+        cue = f"【口播节奏】花花{direction}，整句有快有慢，品名说清楚，别在每个词后等画面。\n"
+        prompt = prompt[:heading.start()] + cue + prompt[heading.start():]
+    return prompt
+
+
+def bind_advisor_shots(prompt: str) -> str:
+    """Keep the speaker on Huahua when a tray handoff draws attention to the adviser."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return prompt
+    shots = list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))
+    end = len(prompt)
+    for shot in reversed(shots):
+        start, stop = shot.end(), end
+        end = shot.start()
+        voice = _SHOT_SPEECH_RE.search(prompt, start, stop)
+        if not voice or voice["speaker"] != "花花":
+            continue
+        visual = prompt[start:voice.start()].rstrip()
+        if not _ADVISOR.search(visual) or _HOST_DIRECTION in visual or _PRODUCT_DIRECTION in visual:
+            continue
+        picture = re.sub(r"花花(?:本人)?(?:[画畫]外音|旁白)[，,。]?", "", visual)
+        together = "花花" in picture and _SHARED_SHOT.search(picture) and not _FACE_OBSCURED.search(picture)
+        if not together and "同步" in voice[0] and "花花" in picture and not _FACE_OBSCURED.search(picture):
+            continue  # An existing solo line should not gain a second person from the background.
+        if together:
+            picture = re.sub(r"(?:[画畫]面[中内內])?(?:无人|無人|所有人都不)[开開]口[。！]?", "", picture)
+            direction, label = _HOST_DIRECTION, "花花同步对白"
+        else:
+            direction, label = _PRODUCT_DIRECTION, "花花画外音"
+        prompt = (prompt[:start] + picture.rstrip() + " " + direction + "\n"
+                  + label + "：「" + voice["text"] + "」" + prompt[voice.end():])
+    return prompt
+
+
 def complete_stage2_storyboard_voice(
     video_prompt: str, profile: RegionProfile, *, is_three_ref: bool, model_id: str = "",
+    pronunciation_mode: PronunciationMode = "terms",
 ) -> str:
     if not video_prompt.strip():
         return video_prompt
     video_prompt = ensure_pendant_continuity(
-        ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile))
+        ensure_storefront_space(ensure_mandarin_voice(video_prompt, profile, pronunciation_mode=pronunciation_mode))
     )
+    video_prompt = bind_advisor_shots(video_prompt)
     video_prompt = video_prompt.replace("同步对白只对花花的口型，画面只露出花花的嘴部。", _HUAHUA_FRAMING)
     voice_notes = []
     if _HUAHUA_SPEAKER_LOCK not in video_prompt:
@@ -3893,7 +4063,7 @@ _SUPPORTING_SPEECH_LABEL_RE = re.compile(
 )
 _SUPPORTING_SPEAKS = re.compile(
     r"(?:^|[，,。；;：:\n])\s*" + _SUPPORTING_ROLE
-    + r"(?:微笑[着著]?|接着|接著)?(?:[开開]口|[说說][话話]|[说說](?=[：:「“])|[对對]口型|跟[读讀])"
+    + r"(?:微笑[着著]?|接着|接著|面向[镜鏡][头頭]|[对對]着花花)?(?:[开開]口|[讲講]解|[发發]言|[接答]话|[说說][话話]|[说說](?=[：:「“])|[对對]口型|跟[读讀])"
 )
 
 

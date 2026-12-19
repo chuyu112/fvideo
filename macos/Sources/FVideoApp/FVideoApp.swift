@@ -9,10 +9,15 @@ struct FVideoApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("FVideo Studio") {
-            ContentView()
+        let preview = Bundle.main.bundleIdentifier == "com.fvideo.studio.editroompreview"
+        WindowGroup(preview ? "FVideo · Editroom" : "FVideo Studio") {
+            if preview {
+                EditroomTaskPicker()
+            } else {
+                ContentView()
+            }
         }
         .windowStyle(.titleBar)
-        .defaultSize(width: 1320, height: 820)
+        .defaultSize(width: preview ? 820 : 1320, height: preview ? 580 : 820)
     }
 }

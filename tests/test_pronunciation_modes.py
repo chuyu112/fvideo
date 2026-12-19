@@ -1,0 +1,245 @@
+"""Offline desktop flow for optional Mandarin reading cues in showroom prompts."""
+from __future__ import annotations
+
+import pytest
+
+from server.studio_recreate import local_copy
+from tests.test_copy_studio import desktop as desktop
+from tests.test_copy_studio import short_copy, submit, writer
+from tests.test_narrative_skeletons import STUDIO, _copy, _wait_batch
+from workflows import shihuaji_assets as assets
+from workflows.storyboard_format import SHOT_RE
+
+GUIDE = "【读音指导，不念提示】"
+PIVOT = "我挑了一枚平安扣。"
+PENDANT = "píng ān kòu"
+BLESSING = "fú lù shuāng quán"
+
+
+def _script(*, cantonese=False):
+    script = _copy({}, market="hk") if cantonese else short_copy()
+    pivot = "拾花集珠寶將同款平安扣放埋一齊。" if cantonese else PIVOT
+    script.update(pivot_line=pivot, copywriting=script["guest_copy"] + pivot + script["spokesperson_copy"])
+    return script
+
+
+def _check_prompt(job, mode, copy, *, expected=PENDANT, cantonese=False):
+    prompt = job["video_prompt"]
+    assert job["copywriting"] == copy
+    assert not assets.validate_shot_dialogue(prompt, copy, keep_opening=True)
+    if mode == "off" or cantonese:
+        assert GUIDE not in prompt and PENDANT not in prompt
+    else:
+        assert prompt.count(GUIDE) == 1
+        before, shots = prompt.split("【逐镜分镜】", 1)
+        [guide] = [line for line in before.splitlines() if line.startswith(GUIDE)]
+        if mode == "full":
+            expected = expected.replace(" ā", "'ā").replace(" ", "")
+        assert expected in guide and expected not in shots
+        # Full mode also covers ordinary words in the opening and closing.
+        for part in ("xīnjiāpō", "liúyán"):
+            assert (part in guide) == (mode == "full")
+    if not cantonese:
+        assert job["pronunciation_mode"] == mode
+
+
+@pytest.mark.parametrize("requested", [None, "terms", "off", "full"])
+def test_desktop_plan_reloads_mode_without_annotating_dialogue_or_subtitles(desktop, requested):
+    client, _, provider = desktop
+    provider.response_factory = writer(lambda _: _script())
+    options = {"pronunciation_mode": requested} if requested else {}
+    [(job, url)] = submit(client, **options)
+    assert job["status"] == "planned", job.get("error")
+    batch = client.get(url.split("/jobs/")[0]).json()["batch"]
+    mode = requested or "terms"
+    _check_prompt(batch["jobs"][0], mode, _script()["copywriting"])
+    assert batch["pronunciation_mode"] == mode
+    response = client.get(url + "/subtitles")
+    assert response.status_code == 200, response.text
+    subtitles = response.json()["files"]["subtitles.ass"]
+    assert "平安扣" in subtitles and GUIDE not in subtitles and "píng" not in subtitles
+    assert provider.call_count == 2
+
+
+def test_switch_mode_locally_then_edit_speech_and_regenerate_shots(desktop):
+    client, _, provider = desktop
+    provider.response_factory = writer(lambda _: _script())
+    [(job, url)] = submit(client)
+    assert job["status"] == "planned", job.get("error")
+    original = job["copywriting"]
+    shots = job["video_prompt"].split("【逐镜分镜】", 1)[1]
+    for mode in ("off", "full"):
+        response = client.patch(url, json={"pronunciation_mode": mode})
+        assert response.status_code == 200, response.text
+        saved = response.json()["job"]
+        _check_prompt(saved, mode, original)
+        assert saved["video_prompt"].split("【逐镜分镜】", 1)[1] == shots
+        assert provider.call_count == 2
+
+    updated = original.replace(PIVOT, "我喜欢福禄双全的寓意。")
+    response = client.patch(url, json={"copywriting": updated, "sync_prompt": True, "sync_mode": "inplace"})
+    assert response.status_code == 200, response.text
+    saved = response.json()["job"]
+    _check_prompt(saved, "full", updated, expected=BLESSING)
+    assert PENDANT not in saved["video_prompt"]
+    subtitles = client.get(url + "/subtitles").json()["files"]["subtitles.ass"]
+    assert "福禄双全" in subtitles and "平安扣" not in subtitles and "shuāng" not in subtitles
+    assert provider.call_count == 2
+
+    response = client.post(url + "/regenerate-copy", json={"only_stage2": True})
+    assert response.status_code == 200, response.text
+    fresh = response.json()["job"]
+    _check_prompt(fresh, "full", updated, expected=BLESSING)
+    assert PENDANT not in fresh["video_prompt"]
+    assert provider.call_count == 3
+
+
+@pytest.mark.parametrize("mode", ["terms", "full"])
+def test_hong_kong_keeps_cantonese_even_with_a_recognized_term(desktop, mode):
+    client, _, provider = desktop
+    provider.response_factory = writer(lambda _: _script(cantonese=True))
+    [(job, _)] = submit(client, regions=["香港"], duration=28, pronunciation_mode=mode)
+    assert job["status"] == "planned", job.get("error")
+    _check_prompt(job, mode, _script(cantonese=True)["copywriting"], cantonese=True)
+
+
+@pytest.mark.parametrize("mode", ["off", "full"])
+def test_history_copy_keeps_source_mode_and_spoken_text(desktop, tmp_path, monkeypatch, mode):
+    client, _, provider = desktop
+    provider.response_factory = writer(lambda _: _script())
+    [(job, url)] = submit(client, pronunciation_mode=mode)
+    assert job["status"] == "planned", job.get("error")
+    batch = client.get(url.split("/jobs/")[0]).json()["batch"]
+    refs = tmp_path / "assets_library" / "refs"
+    refs.mkdir(parents=True, exist_ok=True)
+    for name in ("protagonist.png", "storefront.png", "lobby.png", "reference_audio.mp3"):
+        (refs / name).write_bytes(b"local fixture")
+    monkeypatch.setattr("server.studio_recreate.load_ratings", lambda: {})
+    draft, _ = local_copy(tmp_path, batch["id"], batch, job, "clone")
+    _check_prompt(draft["jobs"][0], mode, job["copywriting"])
+    assert draft["pronunciation_mode"] == mode
+    assert provider.call_count == 2
+
+
+def test_editing_one_job_leaves_its_sibling_in_full_mode(desktop):
+    client, _, provider = desktop
+    scripts = iter([_copy({}, 0), _copy({}, 1)])
+    provider.response_factory = writer(lambda _: next(scripts))
+    response = client.post(STUDIO + "/batches", json={
+        "regions": ["sg"], "variants_per_region": 2, "duration": 26, "auto_duration": False,
+        "skeleton_mode": "sequential", "skeleton_start_index": 0, "plan_only": True,
+        "pronunciation_mode": "full",
+    })
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+    batch = _wait_batch(client, run_id)
+    first, sibling = batch["jobs"]
+    assert first["status"] == sibling["status"] == "planned"
+    url = f"{STUDIO}/batches/{run_id}"
+    changed = client.patch(f"{url}/jobs/{first['id']}", json={"pronunciation_mode": "off"})
+    assert changed.status_code == 200, changed.text
+    edited, untouched = client.get(url).json()["batch"]["jobs"]
+    _check_prompt(edited, "off", first["copywriting"])
+    _check_prompt(untouched, "full", sibling["copywriting"], expected="xīn jiā pō")
+    assert untouched["video_prompt"] == sibling["video_prompt"]
+    assert provider.call_count == 4
+
+
+def test_invalid_mode_rejected_before_planning(desktop, monkeypatch):
+    client, runtime, provider = desktop
+    queued = []
+    monkeypatch.setattr(runtime.scheduler, "submit_background", queued.append)
+    response = client.post(STUDIO + "/tasks", json={
+        "regions": ["新加坡"], "plan_only": True, "pronunciation_mode": "unknown",
+    })
+    assert response.status_code == 422 and "pronunciation_mode" in response.text
+    assert not queued and provider.call_count == 0
+
+
+def test_full_covers_every_spoken_shot_without_adding_visual_or_silent_cues():
+    script = """【逐镜分镜】
+镜头 1（0–2 秒）：顧問遞盤。
+花花同步對白：「請看這本翡翠圖冊。」
+镜头 2（2–3 秒）：翡翠手鐲。
+無台詞
+镜头 3（3–7 秒）：畫冊內頁。
+花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」"""
+    profile = assets.get_region_profile("tw")
+    full = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
+    assert full.endswith(script)
+    guide = full.split(GUIDE)[1].splitlines()[0]
+    assert "qǐngkàn zhèběn fěicuì túcè。" in guide
+    assert "miǎndiàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。" in guide
+    assert "第2镜" not in guide and "shǒuzhuó" not in guide and "huàcè" not in guide
+    assert assets.ensure_mandarin_voice(full, profile, pronunciation_mode="full") == full
+    terms = assets.ensure_mandarin_voice(full, profile, pronunciation_mode="terms")
+    assert "tú cè" in terms and "qǐng kàn" not in terms
+    assert assets.ensure_mandarin_voice(terms, profile, pronunciation_mode="off").endswith(script)
+
+
+def test_legacy_copy_and_repeated_terms():
+    profile = assets.get_region_profile("sg")
+    prompt = assets.ensure_mandarin_voice("画面是葫芦", profile, spoken_copy="图册、畫冊、圖冊，没法比。")
+    assert prompt.count("tú cè") == 1 and "huà cè" in prompt and "méi fǎ bǐ" in prompt
+    assert "hú lu" not in prompt
+
+
+def test_conversation_cues_keep_words_and_replace_legacy_reading_rhythm():
+    from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE
+
+    lines = '【逐镜分镜】\n镜头 1（0–4 秒）：特写。\n花花画外音：「朋友說，我都不好意思多試。」'
+    old = f"【口播语言】{LEGACY_MANDARIN_VOICE}\n{lines}"
+    profile = assets.get_region_profile("tw")
+    updated = assets.ensure_mandarin_voice(old, profile, pronunciation_mode="full")
+    assert updated.endswith(lines)
+    assert "péngyou" in updated and "bùhǎoyìsi" in updated
+    assert "逗号稍停" not in updated and "逐字说" not in updated
+    assert updated.count(MANDARIN_VOICE) == 1 and "自然连读" in updated
+    assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
+
+
+def test_full_pronunciation_flows_across_cuts_without_changing_the_script():
+    script = """自然亲切的台湾国语逐字说完定稿。
+【逐镜分镜】
+镜头 1（0–2 秒）：顾问闭唇。
+花花画外音：「我看上這只高冰手鐲，」
+镜头 2（2–5 秒）：抬腕。
+花花同步对白：「清透又秀氣，上班戴剛好。」
+镜头 3（5–6 秒）：闭唇。
+无台词"""
+    profile = assets.get_region_profile("tw")
+    updated = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
+    assert "shǒuzhuó，qīngtòu yòu xiùqi，shàngbān dài gānghǎo。" in updated
+    assert "逐字" not in updated and "第2镜" not in updated
+    assert updated.split("【逐镜分镜】")[1] == script.split("【逐镜分镜】")[1]
+    assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
+
+
+@pytest.mark.parametrize("pace,seconds,n", [("shorter", 26, 121), ("more", 26, 133)])
+def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
+    client, _, provider = desktop
+    script = short_copy()
+    extra = "以前逛专柜，我都不好意思多试。顾问陪我在自然光下看底子和通透。我看上这只高冰手镯，清透又秀气，上班戴刚好。每件都附鉴定证书。我真的很喜欢。"
+    if pace == "more":
+        extra += "我试了好几只，最后还是挑它。"
+    script["spokesperson_copy"] = extra + script["spokesperson_copy"]
+    script["copywriting"] = script["guest_copy"] + script["pivot_line"] + script["spokesperson_copy"]
+    assert assets._count_spoken_chars(script["copywriting"]) == n
+    provider.response_factory = writer(lambda _: script)
+    duration = 26 if pace == "more" else 30
+    [(job, url)] = submit(client, speech_pace=pace, pronunciation_mode="full", duration=duration, auto_duration=True)
+    if pace == "more":
+        assert "保持 26 秒片长，口播目标 133 个发声字" in provider.calls[0].payload["prompt"]
+    assert job["status"] == "planned", job.get("error")
+    assert job["duration"] == seconds and job["speech_pace"] == pace
+    assert client.get(url.split("/jobs/")[0]).json()["batch"]["speech_pace"] == pace
+    assert job["copywriting"] == script["copywriting"]
+    assert not assets.validate_shot_dialogue(job["video_prompt"], script["copywriting"])
+    assert not assets.storyboard_time_issue(job["video_prompt"], seconds)
+    last = list(SHOT_RE.finditer(job["video_prompt"]))[-1]
+    assert (float(last["start"]), float(last["end"])) == (seconds - 1, seconds)
+    assert job["video_prompt"].count("【口播节奏】") == 1
+    assert "shǒuzhuó" in job["video_prompt"] and job["video_prompt"].count(GUIDE) == 1
+    assert not assets.speech_capacity_issue(job, seconds)
+    assert assets.speech_capacity_issue(dict(job, speech_pace="standard"), seconds)
+    assert provider.call_count == 2

@@ -1,4 +1,4 @@
-"""Select and pin the local gray video only for a current LibTV video-input offer."""
+"""Pin a two-second gray video for Flash. Other models follow live reference offers."""
 from __future__ import annotations
 
 import hashlib
@@ -19,6 +19,7 @@ from transports.media_pool import resolve_media_binary
 
 SLOT = "libtv_reference_video"
 SUPPORTED_MODELS = LIBTV_VIDEO_REFERENCE_MODELS
+FLASH = "seedance_2_5_flash"
 MAX_BYTES = 200_000_000
 _PRESETS = Path(__file__).resolve().parents[1] / "assets_library" / "libtv_reference"
 GRAY_PREFIX = (
@@ -66,6 +67,8 @@ def preset(ratio: str, seconds: int, old: dict | None = None) -> dict:
 
 
 def select_video(pricing: dict, model: str, resolution: str, ratio: str, old: dict | None = None) -> dict | None:
+    if model == FLASH:
+        return preset(ratio, 2, old)
     rule = effective_offer(pricing, model, resolution, with_video=True)
     return preset(ratio, rule["reference_seconds"], old) if rule else None
 

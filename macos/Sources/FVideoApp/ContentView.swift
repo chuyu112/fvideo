@@ -15,9 +15,7 @@ struct ContentView: View {
 
     var body: some View {
         let modelStatus = selectedModelStatus
-        let isGemini = vm.currentLLMModelSpec.id == "agy:gemini-4-neon"
-        let modelBadge = isGemini ? "anti-gravity · gemini-4 (\(vm.reasoningEffort))" : vm.activeLLMBadgeText
-        let connection = modelStatus.ready ? (isGemini ? " · 已连接" : "") : " · 未就绪"
+        let connection = modelStatus.ready ? (vm.activeLLMProvider == "agy" ? " · 已连接" : "") : " · 未就绪"
         VStack(spacing: 0) {
             // Top Studio Status Bar
             HStack(spacing: 10) {
@@ -40,7 +38,7 @@ struct ContentView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                 StatusPill(
-                    title: modelBadge + connection,
+                    title: vm.activeLLMBadgeText + connection,
                     ok: modelStatus.ready
                 )
                 .help(modelStatus.detail.isEmpty ? "当前左侧文案模型" : "当前左侧文案模型 · \(modelStatus.detail)")

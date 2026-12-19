@@ -101,7 +101,7 @@ struct EditorWindowPresenter<Content: View>: NSViewRepresentable {
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: initial),
                                   styleMask: [.titled, .closable, .resizable],
                                   backing: .buffered, defer: false, screen: screen)
-            window.title = "视频剪辑"
+            window.title = "FVideo 后期工具"
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.fullScreenPrimary]
             let state = EditorFullScreen()

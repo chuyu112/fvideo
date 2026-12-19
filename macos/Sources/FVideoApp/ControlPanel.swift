@@ -19,7 +19,7 @@ struct LLMModelPanel: View {
         case "low": return "Low · 极速"
         case "medium": return "Medium · 均衡"
         case "high": return "High · 深度"
-        case "xhigh": return "xhigh · 超高（推荐）"
+        case "xhigh": return "xhigh · 超高"
         case "max": return "Max · 极限"
         case "ultra": return "Ultra · 终极"
         default: return effort
@@ -118,11 +118,58 @@ struct LLMModelPanel: View {
     }
 }
 
+struct PronunciationPicker: View {
+    @Binding var selection: PronunciationMode
+    let hint: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("口播注音", systemImage: "character.phonetic")
+                .font(.caption.bold())
+            Picker("口播注音", selection: $selection) {
+                ForEach(PronunciationMode.allCases, id: \.self) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityHint(hint)
+            Text(hint)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct SpeechPacePicker: View {
+    @Binding var selection: SpeechPace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label("语速", systemImage: "speedometer")
+                .font(.caption.bold())
+            Picker("语速", selection: $selection) {
+                ForEach(SpeechPace.allCases, id: \.self) { pace in
+                    Text(pace.title).tag(pace)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityHint(selection.hint)
+            Text(selection.hint)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct ControlPanel: View {
     @ObservedObject var vm: AppViewModel
 
     private var estimatedDuration: Int {
-        vm.autoDuration ? min(vm.duration, max(vm.currentModelSpec.minDuration, 24)) : vm.duration
+        vm.duration
     }
 
     private var creditEstimate: some View {
@@ -137,11 +184,14 @@ struct ControlPanel: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: "bitcoinsign.circle.fill").foregroundStyle(.orange)
-                Text("预估 \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
+                Text((vm.autoDuration ? "按上限" : "预估") + " \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
                 Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, cny))
                     .fontWeight(.semibold)
                 Spacer(minLength: 0)
                 Button("费率设置") { vm.openSettings() }.buttonStyle(.link)
+            }
+            if vm.selectedModelId == LibTVPricing.flash {
+                Text("含 2 秒灰片 · 有参优惠以 LibTV 结算为准")
             }
             if groups > 1 {
                 Text(String(format: "%d 条合计 %g 积分 · ¥%.2f",
@@ -270,10 +320,9 @@ struct ControlPanel: View {
                     }
                 }
 
-                if let offer = vm.referenceOffer(modelId: vm.selectedModelId, resolution: vm.resolution),
-                   let seconds = offer.billableReferenceDuration {
+                if let seconds = vm.referenceDuration(modelId: vm.selectedModelId, resolution: vm.resolution) {
                     let clip = LibTVReferenceVideo.description(seconds: seconds, ratio: vm.ratio)
-                    Label("有参优惠 · 自动匹配 " + clip, systemImage: "film")
+                    Label("自动附加 " + clip, systemImage: "film")
                         .font(.caption.bold())
                         .foregroundStyle(Color.accentColor)
                 }
@@ -320,6 +369,23 @@ struct ControlPanel: View {
                                 vm.enableSound = false
                             }
                         }
+                    }
+                }
+
+                if vm.spokenAudioEnabled {
+                    let regions = vm.orderedSelectedRegions
+                    if PronunciationMode.isHongKongOnly(regions) {
+                        Label("香港粤语口播不加普通话拼音", systemImage: "waveform")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        PronunciationPicker(
+                            selection: $vm.pronunciationMode,
+                            hint: regions.contains(where: PronunciationMode.isHongKong)
+                                ? "只为普通话注音，香港粤语和字幕保持原文。"
+                                : "注音仅用于视频提示词，字幕保留原文。"
+                        )
+                        SpeechPacePicker(selection: $vm.speechPace)
                     }
                 }
 

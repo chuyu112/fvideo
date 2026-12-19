@@ -3879,6 +3879,8 @@ class MediaProcessPool:
         try:
             from transports.asr_engine import align_chunks_to_asr, is_mlx_whisper_available, transcribe_media
 
+            if asr_result and asr_result.get("unavailable") and allow_fallback:
+                return (None, "proportional_no_asr")
             has_speech = asr_result and (asr_result.get("words") or asr_result.get("segments"))
             if not has_speech and allow_fallback and not is_mlx_whisper_available():
                 return (None, "proportional_no_asr")
@@ -4211,6 +4213,11 @@ class MediaPoolProvider(BaseProvider):
                 enforce=bool(req.payload.get("enforce", True)),
                 repair_loudness=bool(req.payload.get("repair_loudness", False)),
             )
+            if req.payload.get("detect_speech_language"):
+                from transports.asr_engine import detect_local_speech
+
+                # Studio treats loudness-only findings as warnings and still needs the language check.
+                data["speech_asr"] = await detect_local_speech(file_path)
         elif op == "strip_audio":
             data = await self.pool.strip_audio(file_path, req.payload["output_path"])
         elif op == "demux_audio":

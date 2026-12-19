@@ -233,7 +233,7 @@ struct TaskDeckView: View {
                     height: artHeight
                 )
                 .overlay(alignment: .topLeading) {
-                    if row.availableVideo != nil {
+                    if row.editableVideo != nil {
                         Button { onOpenPostEdit(row) } label: {
                             Label("视频剪辑", systemImage: "scissors")
                                 .labelStyle(.titleAndIcon)
@@ -247,7 +247,7 @@ struct TaskDeckView: View {
                         .padding(5)
                         .buttonStyle(.plain)
                         .disabled(isBusy)
-                        .help(row.run.isHistory ? "视频剪辑 · 编辑本地副本" : "视频剪辑")
+                        .help(EditroomBridge.application == nil ? "视频剪辑" : "用 Editroom 剪辑")
                     }
                 }
 
@@ -385,8 +385,9 @@ struct TaskDeckView: View {
                         Task { await vm.reviewJobVideo(runId: row.run.id, jobId: row.job.id, force: true) }
                     }
                 }
-                if row.availableVideo != nil {
+                if row.editableVideo != nil {
                     Button("视频剪辑") { onOpenPostEdit(row) }.disabled(isBusy)
+                    EditroomTaskOptions(vm: vm, row: row)
                 }
                 Button("在 Finder 中显示") { onReveal(playable) }
             } else if row.run.isScriptBatch && vm.canSubmitSingleVideo(row.job, in: row.run) {
@@ -879,7 +880,7 @@ struct TaskDeckView: View {
         let playableVideo = playableVideoPath(for: job)
         let managedPrefix: String? = (!row.run.isScriptBatch || submitted)
             ? nil
-            : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix)
+            : vm.previewPrefix(for: settings)
         let previewParts = previewReference(job.videoPrompt, prefix: managedPrefix)
         let previewPrompt = previewParts.lead.isEmpty ? previewParts.body : previewParts.lead + "\n" + previewParts.body
 
@@ -1028,7 +1029,7 @@ struct TaskDeckView: View {
                     Button("播放") { onPlay(row, playable) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
-                    if row.availableVideo != nil {
+                    if row.editableVideo != nil {
                         Button("视频剪辑") {
                             pendingEdit = row
                             inspectingTaskID = nil
@@ -1061,12 +1062,9 @@ struct TaskDeckView: View {
         let settings = vm.videoSettings(for: row.run, job: job)
         let spec = vm.models.first(where: { $0.id == settings.modelId }) ?? vm.currentModelSpec
         let submitted = settings.submitted(job)
-        let offer = (row.run.isScriptBatch && !submitted)
-            ? vm.referenceOffer(modelId: settings.modelId, resolution: settings.resolution)
-            : nil
         let managedPrefix: String? = (!row.run.isScriptBatch || submitted)
             ? nil
-            : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix)
+            : vm.previewPrefix(for: settings)
         let promptParts = previewReference(job.videoPrompt, prefix: managedPrefix)
         let previewPrompt = promptParts.lead.isEmpty ? promptParts.body : promptParts.lead + "\n" + promptParts.body
         let isBusy = row.run.isActive || vm.isPostEditing
@@ -1084,6 +1082,7 @@ struct TaskDeckView: View {
                     VStack(alignment: .leading, spacing: 9) {
                         Text("任务标题").font(.caption.bold()).foregroundColor(.secondary)
                         TextField("输入任务标题", text: binding.title)
+                            .disabled(isSaving)
                             .textFieldStyle(.roundedBorder)
                             .font(.callout)
 
@@ -1104,6 +1103,7 @@ struct TaskDeckView: View {
                                 ),
                                 in: spec.minDuration...spec.maxDuration
                             )
+                            .disabled(isSaving)
                             .font(.caption2.monospacedDigit())
                             .controlSize(.small)
                         }
@@ -1115,6 +1115,8 @@ struct TaskDeckView: View {
                             .padding(4)
                             .background(Color(NSColor.textBackgroundColor))
                             .clipShape(RoundedRectangle(cornerRadius: 7))
+
+                        JobPronunciationPicker(vm: vm, row: row, hasUnsavedEdits: hasUnsaved)
 
                         Text("视频提示词（\(previewPrompt.count) 字）")
                             .font(.caption.bold())

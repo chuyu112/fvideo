@@ -151,6 +151,7 @@ def test_malformed_shot_is_not_silently_filled(change):
     ("我把这只翡翠手镯戴在左手上，戴起来特别显白。", "花花左腕已经戴好手镯。", "左"),
     ("我把這只翡翠手鐲戴在左手，妳看是不是更顯白？", "花花迎鏡。", "左"),
     ("台湾的姐姐问我戴上这只翡翠手镯到底有多显白。", "花花在展厅迎镜。", "左"),
+    ("這只翡翠手鐲上班戴剛好。", "花花在柜台微笑。", "左"),
 ])
 def test_gesture_matches_the_spoken_effect(words, visual, hand):
     value = staged()
@@ -158,12 +159,14 @@ def test_gesture_matches_the_spoken_effect(words, visual, hand):
     prompt = assets.bind_bangle_demo(render_storyboard(value), words)
     shots = prompt.partition("【逐镜分镜】")[2]
     if hand == "左":
-        assert "本人左腕只戴一只纯玉手镯，右腕保留手表" in shots
+        assert "右腕保留手表，左腕只戴一只完整的纯玉手镯" in prompt
         assert "摘下右腕的手表" not in prompt
     else:
-        assert "本人右腕已摘表，只戴一只纯玉手镯，左腕光腕" in shots
+        assert "右腕只戴一只完整的纯玉手镯，左腕光腕" in prompt
         assert "右腕保留手表" not in prompt
-    assert f"抬{hand}腕至脸侧" in shots
+    other = "右" if hand == "左" else "左"
+    assert f"{hand}腕停在同侧锁骨下方的胸前" in shots
+    assert f"{other}手和{other}腕留在画外" in shots and "手指松弛" in shots
     assert "抬起戴表" not in shots and "只有花花的脸" not in shots
     assert "镯身前弧清晰入镜，后弧被手腕自然遮挡" in shots and f"花花同步对白：「{words}」" in shots
     assert not assets.validate_shot_dialogue(prompt, words, keep_opening=True)
@@ -184,6 +187,54 @@ def test_guest_remains_the_wearer_across_cuts():
     assert assets.bind_bangle_demo(raw, "这只翡翠戒指衬手。") == raw
 
 
+def test_saved_try_on_pose_is_updated_without_rewriting_dialogue_or_product_cuts():
+    words = "我看上這只手鐲，清透又秀氣，上班戴剛好。每件都附鑑定證書。拾花集珠寶。"
+    raw = """【试戴连续性】花花右腕保留手表，左腕戴手镯。她抬腕迎镜说话。
+【读音指导，不念提示】shǒuzhuó
+【逐镜分镜】
+镜头 1（0–2 秒）：花花画外音，单件特写，@图片4手镯平放在黑绒盘上。
+花花画外音：「我看上這只手鐲，」
+镜头 2（2–5 秒）：@1花花已戴好@图片4手镯。花花本人右腕保留手表，左腕只戴这一只。她轻抬左腕靠近脸侧迎镜说话。
+花花同步对白：「清透又秀氣，上班戴剛好。」
+镜头 3（5–7 秒）：腕部微距，@1花花右腕保留手表，左腕戴@图片4手镯。
+花花画外音：「每件都附鑑定證書。」
+镜头 4（7–9 秒）：@1花花左腕戴@图片4手镯，双手自然轻叠。
+花花同步对白：「拾花集珠寶。」
+镜头 5（9–10 秒）：闭唇微笑。
+无台词"""
+    updated = assets.bind_bangle_demo(raw, words)
+    assert updated.count("【试戴连续性】") == 1
+    assert "【读音指导，不念提示】shǒuzhuó" in updated
+    shots = updated.partition("【逐镜分镜】")[2]
+    assert shots.count("@图片4") == 4 and "单件特写，@图片4手镯平放在黑绒盘上。" in shots
+    assert "脸侧" not in shots and "手表" not in shots and "双手自然轻叠" not in shots
+    assert shots.count("左腕停在同侧锁骨下方的胸前") == 1
+    assert "只拍花花戴镯的左腕。" in shots and "双臂自然分开垂在身侧" in shots
+    assert [v[0] for v in assets._SHOT_SPEECH_RE.finditer(raw)] == [v[0] for v in assets._SHOT_SPEECH_RE.finditer(updated)]
+    assert not assets.validate_shot_dialogue(updated, words)
+    assert not assets.storyboard_time_issue(updated, 10)
+    assert not assets.wrist_accessory_issue(updated)
+    assert assets.bind_bangle_demo(updated, words) == updated
+
+
+def test_product_and_customer_stay_in_voiceover_then_host_shows_right_wrist():
+    raw = """【逐镜分镜】
+镜头 1（0–2 秒）：花花画外音，手镯微距，整圈平放在托盘。
+花花画外音：「我戴上這只手鐲很顯白。」
+镜头 2（2–4 秒）：花花看着顾客试戴，顾客双手自然轻叠。
+花花画外音：「她上班戴剛好。」
+镜头 3（4–7 秒）：花花已戴好手镯，抬起戴着翡翠手镯的右腕至脸侧。
+花花同步对白：「我把手鐲戴在右手。」
+镜头 4（7–8 秒）：闭唇微笑。
+无台词"""
+    words = "我戴上這只手鐲很顯白。她上班戴剛好。我把手鐲戴在右手。"
+    prompt = assets.bind_bangle_demo(raw, words)
+    assert raw[raw.index("镜头 1"):raw.index("镜头 3")] in prompt
+    assert "右腕停在同侧锁骨下方" in prompt and "左手和左腕留在画外" in prompt
+    assert "至脸侧" not in prompt
+    assert not assets.validate_shot_dialogue(prompt, words)
+
+
 def test_visible_bangle_with_pronoun_only_in_presenters_line():
     value = staged()
     value["shots"][:1] = [
@@ -192,7 +243,7 @@ def test_visible_bangle_with_pronoun_only_in_presenters_line():
         dict(end_sec=5, visual="花花对着镜头抬起戴着手表的左手。", voice="花花同步对白", speech="还显白耶！"),
     ]
     prompt = assets.bind_bangle_demo(render_storyboard(value), "我边喝茶边试，挑了这只更透，还显白耶！")
-    assert "戴着手表的左手" not in prompt and "抬左腕至脸侧" in prompt
+    assert "戴着手表的左手" not in prompt and "左腕停在同侧锁骨下方的胸前" in prompt
     assert "花花同步对白：「还显白耶！」" in prompt
     profile = assets.get_region_profile("台湾")
     final = assets.complete_stage2_storyboard_voice(prompt, profile, is_three_ref=False)

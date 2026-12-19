@@ -505,12 +505,12 @@ def test_unified_skeleton_library_and_zero_raw_competitor_injection(tmp_path: Pa
     assert "顾问与花花同框" in p_s33_s2 and "顾问不说话，由花花讲解" in p_s33_s2
     assert item["pivot_line"] in p_s33_s2
 
-    # Universal 15s ultra-fast mode works on ANY template (60–75 chars) & random roll applies to single-speaker batches (n >= 3)
+    # Universal 15s short mode works on ANY template (56–60 chars) & random roll applies to single-speaker batches (n >= 3)
     from workflows.shihuaji_assets import resolve_effective_min_duration
     p_fast_15 = build_stage1_copywriter_prompt(
         profile=sg, skeleton={**s02, "fast_15s": True}, library_meta=lib, duration=26, auto_duration=True, min_duration=15,
     )
-    assert "15 秒极速快节奏版" in p_fast_15 and "60–75 字" in p_fast_15
+    assert "15 秒短版" in p_fast_15 and "56–60 字" in p_fast_15
     assert assign_fast_15s_flags(1) == [False]
     assert assign_fast_15s_flags(2) == [False, False]
     # Only eligible showroom slots are picked.

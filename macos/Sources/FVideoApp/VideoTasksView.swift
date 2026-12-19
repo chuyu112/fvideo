@@ -70,8 +70,32 @@ struct TaskRowItem: Identifiable {
               FileManager.default.fileExists(atPath: path) else { return nil }
         return path
     }
+    var editableVideo: String? { availableVideo ?? (EditroomBridge.application == nil ? nil : availableScoredVideo) }
     var previewKey: String { "\(run.id)/\(job.id)" }
     var historyLabel: String { availableVideo == nil ? "历史记录 · 本机无视频" : "历史记录 · 只读" }
+}
+
+struct JobPronunciationPicker: View {
+    @ObservedObject var vm: AppViewModel
+    let row: TaskRowItem
+    let hasUnsavedEdits: Bool
+
+    var body: some View {
+        if let mode = row.run.editablePronunciationMode(for: row.job) {
+            PronunciationPicker(
+                selection: Binding(
+                    get: { mode },
+                    set: { choice in
+                        Task {
+                            await vm.setJobPronunciation(choice, runId: row.run.id, jobId: row.job.id)
+                        }
+                    }
+                ),
+                hint: hasUnsavedEdits ? "请先保存或还原当前修改，再切换注音。" : "切换后立即更新本条提示词，字幕保留原文。"
+            )
+            .disabled(hasUnsavedEdits || vm.savingJobIds.contains(row.job.id) || vm.regeneratingCopyJobIds.contains(row.job.id))
+        }
+    }
 }
 
 struct VideoTasksView: View {
@@ -85,7 +109,8 @@ struct VideoTasksView: View {
     @State private var confirmingSave: TaskRow?
     @State private var zoomedVideoPath: String?
     @State private var edits: [String: TaskEdit] = [:]
-    @State private var pendingZoomEdit: TaskRow?
+    @State private var pendingZoomEdit: (row: TaskRow, path: String)?
+    @State private var libraryPresented = false
     @State private var previewRowKey: String?
 
     private typealias TaskRow = TaskRowItem
@@ -174,6 +199,12 @@ struct VideoTasksView: View {
                     .disabled(vm.isLoadingOlderBatches)
                 }
                 Spacer()
+                if vm.preparingEditroom { ProgressView().controlSize(.small) }
+                if EditroomBridge.application != nil {
+                    Button { libraryPresented = true } label: {
+                        Label("本地工程", systemImage: "film.stack")
+                    }.controlSize(.small).help("打开 Editroom 工程和本地素材")
+                }
                 Picker("显示方式", selection: displayModeBinding) {
                     Label("表格", systemImage: "tablecells").tag(TaskDisplayMode.table)
                     Label("画廊", systemImage: "rectangle.grid.1x2").tag(TaskDisplayMode.gallery)
@@ -278,6 +309,19 @@ struct VideoTasksView: View {
         } message: {
             Text("口播文案已修改。「秒同步台词」会立刻把提示词里的台词和时长替换为最新文案并保留原镜头；如果画面剧情也大改，可选「AI 重写整套分镜」。")
         }
+        .onReceive(DistributedNotificationCenter.default().publisher(for: EditroomLink.signal)) { note in
+            Task { await vm.handleEditroom(note) }
+        }
+        .sheet(isPresented: $libraryPresented) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Editroom  ·  独立工程").font(.headline)
+                    Spacer()
+                    Button("关闭") { libraryPresented = false }.keyboardShortcut(.cancelAction)
+                }.padding(.horizontal, 18).padding(.top, 14)
+                EditroomTaskPicker(localOnly: true)
+            }.frame(width: 840, height: 620)
+        }
         .background(EditorWindowPresenter(jobID: vm.postEditJobId) { id, window in
             VideoPostEditSheet(vm: vm, jobId: id, editorWindow: window)
         })
@@ -287,7 +331,7 @@ struct VideoTasksView: View {
                 set: { if !$0 { zoomedVideoPath = nil } }
             ),
             onDismiss: {
-                if let row = pendingZoomEdit { openEditor(row) }
+                if let pending = pendingZoomEdit { openEditor(pending.row, path: pending.path) }
                 pendingZoomEdit = nil
             }
         ) {
@@ -302,8 +346,9 @@ struct VideoTasksView: View {
                     isScoredVersion: isScoredPlay,
                     onReveal: { vm.revealInFinder(path: zPath) },
                     onEdit: matchedRow.flatMap { row -> (() -> Void)? in
-                        guard row.availableVideo == zPath, !row.run.isActive, !vm.isPostEditing else { return nil }
-                        return { pendingZoomEdit = row; zoomedVideoPath = nil }
+                        guard (row.availableVideo == zPath || (EditroomBridge.application != nil && row.availableScoredVideo == zPath)),
+                              !row.run.isActive, !vm.isPostEditing else { return nil }
+                        return { pendingZoomEdit = (row, zPath); zoomedVideoPath = nil }
                     }
                 )
             }
@@ -321,16 +366,16 @@ struct VideoTasksView: View {
         vm.playPreviewVideo(path: path)
     }
 
-    private func openEditor(_ row: TaskRow) {
-        guard row.availableVideo != nil, !row.run.isActive, !vm.isPostEditing else { return }
+    private func openEditor(_ row: TaskRow, path: String? = nil) {
+        guard let file = path ?? row.editableVideo, !row.run.isActive, !vm.isPostEditing else { return }
         previewRowKey = row.previewKey
-        vm.openPostEditSheet(for: row.job.id, runId: row.run.id)
+        Task { await vm.openTimeline(row, path: file) }
     }
 
     @ViewBuilder
-    private func editButton(_ row: TaskRow, compact: Bool = false) -> some View {
-        if row.availableVideo != nil {
-            Button { openEditor(row) } label: {
+    private func editButton(_ row: TaskRow, compact: Bool = false, path: String? = nil) -> some View {
+        if row.editableVideo != nil {
+            Button { openEditor(row, path: path) } label: {
                 Label("视频剪辑", systemImage: "scissors")
                     .labelStyle(.titleAndIcon)
                     .font(.system(size: compact ? 11 : 13, weight: .semibold))
@@ -342,17 +387,18 @@ struct VideoTasksView: View {
             }
             .buttonStyle(.plain)
             .disabled(row.run.isActive || vm.isPostEditing)
-            .help(row.run.isHistory ? "剪辑本地副本，保留历史原片" : "画面剪辑、语音覆盖和智能字幕")
+            .help(EditroomBridge.application == nil ? "画面剪辑、语音覆盖和智能字幕" : "用 Editroom 剪辑，保留原片")
             .accessibilityIdentifier("task.editVideo")
         }
     }
 
     @ViewBuilder
     private func editMenu(_ row: TaskRow) -> some View {
-        if let path = row.availableVideo {
+        if let path = row.editableVideo {
             Button("播放视频") { play(row, path: path) }
             Button("视频剪辑") { openEditor(row) }
                 .disabled(row.run.isActive || vm.isPostEditing)
+            EditroomTaskOptions(vm: vm, row: row)
             Button("在 Finder 中显示") { vm.revealInFinder(path: path) }
         }
     }
@@ -804,7 +850,7 @@ struct VideoTasksView: View {
             onDeleteSingle: { row in
                 deleting = row
             },
-            onOpenPostEdit: openEditor,
+            onOpenPostEdit: { openEditor($0) },
             onRegenerateCopy: { row, skeletonId, onlyStage2 in
                 let draft = editableJob(row)
                 vm.currentBatch = row.run
@@ -842,10 +888,11 @@ struct VideoTasksView: View {
             videoMetaBadge: settings.videoParamSummary(),
             copyMetaBadge: row.run.copyModelSummary,
             creditMetaBadge: vm.jobCreditBadge(job, in: row.run),
+            pronunciationPicker: JobPronunciationPicker(vm: vm, row: row, hasUnsavedEdits: hasUnsavedEdits(row)),
             subtitleDownload: SubtitleDownloadMenu(vm: vm, runId: row.run.id, job: job),
             cleanMasterButton: CleanMasterButton(vm: vm, runId: row.run.id, job: job),
             videoReviewButton: VideoReviewActionButton(vm: vm, runId: row.run.id, job: job),
-            managedPrefix: submitted ? nil : (offer == nil ? "" : vm.libtvPricing?.referencePromptPrefix),
+            managedPrefix: submitted ? nil : vm.previewPrefix(for: settings),
             referenceSnapshot: submitted ? vm.referenceSummary(for: job, in: settings) : nil,
             referenceEstimate: offer.map {
                 LibTVReferenceEstimate(
@@ -901,6 +948,7 @@ struct VideoTasksView: View {
             onRetrySingle: { submitSingleVideo(row) },
             onDeleteSingle: { deleting = row },
             onOpenPostEdit: { openEditor(row) },
+            editOptions: EditroomTaskOptions(vm: vm, row: row),
             onRegenerateCopy: { id, onlyStage2 in
                 let draft = editableJob(row)
                 vm.currentBatch = row.run
@@ -912,6 +960,7 @@ struct VideoTasksView: View {
                 }
             }
         )
+        .contextMenu { editMenu(row) }
     }
 
     @ViewBuilder private var previewPane: some View {
@@ -959,12 +1008,10 @@ struct VideoTasksView: View {
 
                 NativeVideoPlayer(
                     url: vidURL,
-                    playToken: vm.previewPlayToken,
-                    consumeRequest: vm.consumePreviewRequest,
-                    replayFromStart: matchedRow?.run.isRunway == true,
+                    commands: vm.previewCommands,
                     stageWidth: stageW,
                     stageHeight: stageH,
-                    isPausedExternally: zoomedVideoPath != nil || vm.postEditJobId != nil,
+                    isPausedExternally: zoomedVideoPath != nil || vm.postEditJobId != nil || vm.preparingEditroom,
                     onRequestZoom: { zoomedVideoPath = videoPath }
                 )
                 .id(vidURL.path)
@@ -994,8 +1041,9 @@ struct VideoTasksView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 HStack(spacing: 8) {
-                    if let matchedRow, matchedRow.availableVideo == videoPath {
-                        editButton(matchedRow)
+                    if let matchedRow, matchedRow.availableVideo == videoPath ||
+                        (EditroomBridge.application != nil && matchedRow.availableScoredVideo == videoPath) {
+                        editButton(matchedRow, path: videoPath)
                     }
 
                     Button(action: { vm.revealInFinder(path: videoPath) }) {
@@ -1033,6 +1081,7 @@ private struct JobCardView: View {
     let videoMetaBadge: String
     let copyMetaBadge: String
     let creditMetaBadge: String
+    let pronunciationPicker: JobPronunciationPicker
     let subtitleDownload: SubtitleDownloadMenu
     let cleanMasterButton: CleanMasterButton
     let videoReviewButton: VideoReviewActionButton
@@ -1076,6 +1125,7 @@ private struct JobCardView: View {
     let onRetrySingle: () -> Void
     let onDeleteSingle: () -> Void
     let onOpenPostEdit: () -> Void
+    let editOptions: EditroomTaskOptions
     let onRegenerateCopy: (String?, Bool) -> Void
 
     @ViewBuilder private var skeletonMenu: some View {
@@ -1187,7 +1237,9 @@ private struct JobCardView: View {
                 }
             }
 
-            if job.status == "running" {
+            if job.status == "running" && job.cloudCompleted == true {
+                ProgressView().progressViewStyle(.linear)
+            } else if job.status == "running" {
                 ProgressView(value: Double(job.progress), total: 100)
                     .progressViewStyle(.linear)
             }
@@ -1468,7 +1520,7 @@ private struct JobCardView: View {
 
                 Spacer(minLength: 4)
 
-                if let out = job.outputPath, FileManager.default.fileExists(atPath: out) {
+                if let out = editOptions.row.editableVideo {
                     Button(action: { onPlay(out) }) {
                         HStack(spacing: 4) {
                             Image(systemName: "play.circle")
@@ -1504,6 +1556,11 @@ private struct JobCardView: View {
                     .buttonStyle(.plain)
                     .disabled(isBusy)
 
+                    if EditroomBridge.application != nil {
+                        Menu { editOptions } label: { Image(systemName: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).fixedSize().help("FVideo 工具和剪辑版本")
+                            .disabled(isBusy)
+                    }
                     Button(action: { onReveal(out) }) {
                         HStack(spacing: 4) {
                             Image(systemName: "folder")
@@ -1549,6 +1606,7 @@ private struct JobCardView: View {
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
                         TextField("输入任务标题", text: $job.title)
+                            .disabled(isSaving)
                             .textFieldStyle(.roundedBorder)
                             .font(.callout)
                     }
@@ -1570,6 +1628,7 @@ private struct JobCardView: View {
                             ),
                             in: minDuration...maxDuration
                         )
+                        .disabled(isSaving)
                         .font(.caption2.monospacedDigit())
                         .controlSize(.small)
                     }
@@ -1588,6 +1647,8 @@ private struct JobCardView: View {
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+
+                    pronunciationPicker
 
                     HStack(spacing: 6) {
                         Text("视频提示词（\(previewPrompt.count) 字 · 可直接修改）")
@@ -1707,13 +1768,8 @@ struct VideoReviewActionButton: View {
     let job: BatchJob
     var compact = false
 
-    private var hasPlayableVideo: Bool {
-        let candidate = (job.scoredVideoPath?.isEmpty == false ? job.scoredVideoPath : nil) ?? job.outputPath ?? ""
-        return !candidate.isEmpty && FileManager.default.fileExists(atPath: candidate)
-    }
-
     var body: some View {
-        if hasPlayableVideo {
+        if job.reviewVideoPath != nil {
             let key = "\(runId)/\(job.id)"
             let busy = vm.reviewingVideoJobIds.contains(key) || job.videoReview?.status == "running"
             let hasReview = job.videoReview?.isDone == true
@@ -2088,7 +2144,7 @@ private struct VideoPostEditSheet: View {
             // Sheet Header
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("视频剪辑")
+                    Text("FVideo 后期工具")
                         .font(.headline.bold())
                     if let j = job {
                         Text("#\(j.index) · \(j.region) · \(j.title)")
@@ -3053,9 +3109,8 @@ private struct RawAVPlayerSurface: NSViewRepresentable {
 /// Video preview player with a full-width scrubber bar, time readout, play/pause, ±1s step, and mute controls.
 private struct NativeVideoPlayer: View {
     let url: URL
-    var playToken: Int = 0
-    var consumeRequest: ((URL, Int) -> Bool)?
-    var replayFromStart: Bool = false
+    var commands: TaskPreviewCommands?
+    var autoPlay = false
     var stageWidth: CGFloat? = nil
     var stageHeight: CGFloat? = nil
     var isPausedExternally: Bool = false
@@ -3125,12 +3180,15 @@ private struct NativeVideoPlayer: View {
                 isPlaying = fresh.timeControlStatus == .playing
             }
         }
-        let requested = consumeRequest?(newURL, playToken) ?? (playToken > 0)
-        if requested && !isPausedExternally {
-            if (sameURL && replayFromStart) || (durationSec > 0 && currentSec >= durationSec - 0.2) {
-                seek(to: 0)
-            }
-            resume()
+        if !isPausedExternally {
+            attachTaskPreview()
+            if autoPlay && !sameURL { resume() }
+        }
+    }
+
+    private func attachTaskPreview() {
+        commands?.attach(player, url: url) { [playing = $isPlaying] value in
+            playing.wrappedValue = value
         }
     }
 
@@ -3342,13 +3400,17 @@ private struct NativeVideoPlayer: View {
             pause()
             seek(to: value)
         }
-        .onChange(of: "\(url.standardizedFileURL.path)#\(playToken)") { _ in
-            load(url: url)
-        }
+        .onChange(of: url) { newURL in load(url: newURL) }
         .onChange(of: isPausedExternally) { paused in
-            if paused { pause() }
+            if paused {
+                commands?.detach(player)
+                pause()
+            } else if loadedURL == url {
+                attachTaskPreview()
+            }
         }
         .onDisappear {
+            commands?.detach(player)
             player.pause()
             materialPlayback?.detach(player)
             cleanupObserver()
@@ -3459,7 +3521,7 @@ private struct ExpandedVideoPlayerSheet: View {
 
             NativeVideoPlayer(
                 url: url,
-                playToken: 1,
+                autoPlay: true,
                 stageWidth: finalStageW,
                 stageHeight: finalStageH
             )

@@ -507,23 +507,29 @@ struct LLMModelSpec: Identifiable, Codable, Hashable {
     static let agyGeminiXHighEfforts: [String] = ["low", "medium", "high", "xhigh"]
     static let agyHighEfforts: [String] = ["low", "medium", "high"]
 
+    static let copyDefault = LLMModelSpec(
+        id: "agy:gemini-helium", provider: "agy", name: "AG 反重力 · Gemini Helium（快速）",
+        efforts: agyGeminiXHighEfforts, defaultEffort: "high"
+    )
+
     static let defaults: [LLMModelSpec] = [
         LLMModelSpec(id: "gpt-6.3-astra", provider: "codex", name: "GPT-6.3 Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "gpt-6.2-sol", provider: "codex", name: "GPT-6.2-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
-        LLMModelSpec(id: "gpt-6.2-astra", provider: "codex", name: "GPT-6.2-Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "xhigh"),
+        LLMModelSpec(id: "gpt-6.2-sol", provider: "codex", name: "GPT-6.2-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
+        LLMModelSpec(id: "gpt-6.2-astra", provider: "codex", name: "GPT-6.2-Astra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6.1-terra", provider: "codex", name: "GPT-6.1 Terra (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6.1-sol", provider: "codex", name: "GPT-6.1-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-6-sol", provider: "codex", name: "GPT-6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "gpt-5.6-sol", provider: "codex", name: "GPT-5.6-Sol (Codex)", efforts: allCodexEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon（推荐）", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
+        copyDefault,
+        LLMModelSpec(id: "agy:gemini-4-neon", provider: "agy", name: "AG 反重力 · Gemini 4 Neon", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-opus-5-5", provider: "agy", name: "AG 反重力 · Claude Opus 5.5（活人口播强）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:claude-sonnet-5-5", provider: "agy", name: "AG 反重力 · Claude Sonnet 5.5（快写）", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-hydrogen", provider: "agy", name: "AG 反重力 · Gemini 4 Hydrogen", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-4-carbon", provider: "agy", name: "AG 反重力 · Gemini 4 Carbon", efforts: agyHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "agy:gemini-pro-orchestrator-neon", provider: "agy", name: "AG 反重力 · Orchestrator Neon", efforts: [], defaultEffort: "high"),
+        LLMModelSpec(id: "grok:grok-4.7", provider: "grok_build", name: "Grok 4.7 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
         LLMModelSpec(id: "grok:grok-4.6", provider: "grok_build", name: "Grok 4.6 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "grok:grok-4.5", provider: "grok_build", name: "Grok 4.5 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high"),
-        LLMModelSpec(id: "grok:grok-4.7", provider: "grok_build", name: "Grok 4.7 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high")
+        LLMModelSpec(id: "grok:grok-4.5", provider: "grok_build", name: "Grok 4.5 (Grok Build)", efforts: agyGeminiXHighEfforts, defaultEffort: "high")
     ]
 }
 
@@ -652,6 +658,26 @@ struct StudioAppSettings: Codable, Equatable {
 
 // Short-lived account offers are deliberately separate from persisted, user-edited rates.
 struct LibTVPricing: Decodable {
+    static let flash = "seedance_2_5_flash"
+
+    static func estimate(
+        pricing: Self?, modelId: String, resolution: String, rate: Double,
+        duration: Int, count: Int, withoutReference: Bool, now: Int = Int(Date().timeIntervalSince1970)
+    ) -> (credits: Double, discount: VideoDiscount) {
+        let reference = withoutReference ? nil : pricing?.referenceOffer(
+            modelId: modelId, resolution: resolution, now: now
+        )
+        let extra = reference?.billableReferenceDuration ?? (modelId == flash && !withoutReference ? 2 : 0)
+        // A no-video concession never applies to Flash's mandatory gray clip.
+        let offer = extra > 0 ? reference : pricing?.offer(modelId: modelId, resolution: resolution, now: now)
+        let discount = offer.map { VideoDiscount(offer: $0) } ?? .base
+        return (discount.credits(rate: rate, duration: Double(duration) + extra, count: count), discount)
+    }
+
+    func isCurrent(at now: Int = Int(Date().timeIntervalSince1970)) -> Bool {
+        status == "synced" && checkedAt <= now && now < expiresAt
+    }
+
     struct Offer: Decodable {
         let discount: Double
         let endsAt: Int
@@ -704,12 +730,13 @@ struct LibTVPricing: Decodable {
         let key = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let offer = valid(referenceOffers?[modelId]?[key], now: now),
               offer.discount < (self.offer(modelId: modelId, resolution: resolution, now: now)?.discount ?? 1),
-              offer.billableReferenceDuration != nil else { return nil }
+              let seconds = offer.billableReferenceDuration,
+              modelId != Self.flash || (seconds >= 2 && seconds < 2.1) else { return nil }
         return offer
     }
 
     private func valid(_ offer: Offer?, now: Int) -> Offer? {
-        guard status == "synced", checkedAt <= now, now < expiresAt, let offer,
+        guard isCurrent(at: now), let offer,
               now < offer.endsAt, offer.discount > 0, offer.discount < 1 else { return nil }
         return offer
     }
@@ -1240,6 +1267,7 @@ enum SubtitleScript {
 }
 
 struct VideoReviewReport: Codable, Equatable {
+    var videoPath: String?
     var status: String?
     var verdict: String?
     var overallScore: Int?
@@ -1285,6 +1313,7 @@ struct VideoReviewReport: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case status, verdict, summary, highlights, error
+        case videoPath = "video_path"
         case overallScore = "overall_score"
         case visualScore = "visual_score"
         case audioScore = "audio_score"
@@ -1298,6 +1327,55 @@ struct VideoReviewReport: Codable, Equatable {
         case reviewerProvider = "reviewer_provider"
         case reviewerModel = "reviewer_model"
         case reviewedAt = "reviewed_at"
+    }
+}
+
+enum PronunciationMode: String, CaseIterable {
+    case off, terms, full
+
+    var title: String {
+        switch self {
+        case .off: return "不注音"
+        case .terms: return "仅易错词"
+        case .full: return "全程拼音"
+        }
+    }
+
+    static func isHongKong(_ region: String) -> Bool {
+        let key = region.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
+        return ["hk", "zhhk", "香港", "中国香港", "中國香港", "hongkong"].contains(key)
+    }
+
+    static func isHongKongOnly(_ regions: [String]) -> Bool {
+        !regions.isEmpty && regions.allSatisfy(isHongKong)
+    }
+
+    func forRegions(_ regions: [String]) -> Self {
+        Self.isHongKongOnly(regions) ? .off : self
+    }
+}
+
+enum SpeechPace: String, CaseIterable {
+    case standard, more, shorter
+
+    var title: String {
+        switch self {
+        case .standard: return "标准"
+        case .more: return "增加文字"
+        case .shorter: return "同稿缩时"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .standard: return "按默认字数和时长安排普通话口播。"
+        case .more: return "片长不变，多写试戴细节和感受。26 秒约 133 字，含最后 1 秒闭唇定格。"
+        case .shorter: return "保留普通话台词，缩短分镜和成片。例如 30 秒的稿子用约 26 秒讲完。"
+        }
+    }
+
+    func forRegions(_ regions: [String], soundEnabled: Bool) -> Self {
+        soundEnabled && !PronunciationMode.isHongKongOnly(regions) ? self : .standard
     }
 }
 
@@ -1316,12 +1394,16 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var subtitleCopywriting: String?
     var englishCopywriting: String?
     var videoPrompt: String
+    var pronunciationMode: String?
+    var cloudCompleted: Bool?
     var status: String
     var progress: Int
     var cached: Bool
     var detail: String
     var outputPath: String?
     var savedMoviePath: String?
+    var editroomProjectPath: String?
+    var editroomOutputPath: String?
     var outputPaths: [String]?
     var sourceVideoPaths: [String]?
     var cleanMasterPath: String?
@@ -1338,7 +1420,17 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var taskId: String?
     var error: String?
     var gateCheck: GateCheckResult?
-    var videoReview: VideoReviewReport?
+    private var storedVideoReview: VideoReviewReport?
+    var videoReview: VideoReviewReport? {
+        get {
+            guard let report = storedVideoReview else { return nil }
+            // An old, unversioned report must not certify a newly returned cut.
+            if prefersEditedReview { return report.videoPath == outputPath ? report : nil }
+            if let path = report.videoPath, path != outputPath && path != scoredVideoPath { return nil }
+            return report
+        }
+        set { storedVideoReview = newValue }
+    }
     var adkStage: String?
     var qualityNotes: String?
     var copyReviewPending: Bool?
@@ -1387,6 +1479,20 @@ struct BatchJob: Identifiable, Codable, Equatable {
               !detail.isEmpty else { return nil }
         return "1080P 底片另存失败。\(detail)"
     }
+    private var prefersEditedReview: Bool {
+        guard let edited = editroomOutputPath, !edited.isEmpty, let output = outputPath else { return false }
+        return output == edited || output != originalOutputPath
+    }
+
+    /// A prior score is still playable, but cannot stand in for an Editroom cut.
+    var reviewVideoPath: String? {
+        let candidates = prefersEditedReview ? [outputPath] : [scoredVideoPath, outputPath]
+        return candidates.compactMap { $0 }.first { path in
+            guard !path.isEmpty, let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return false }
+            return attrs[.type] as? FileAttributeType == .typeRegular && ((attrs[.size] as? NSNumber)?.intValue ?? 0) > 0
+        }
+    }
+
     var isScored: Bool {
         if seedScored == true { return true }
         if let sp = scoredVideoPath, !sp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
@@ -1405,12 +1511,14 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case "done":
             if masterExportWarning != nil { return "底片异常" }
             return cached ? "已命中缓存" : "已完成"
-        case "running": return progress > 0 ? "生视频 \(progress)%" : "生视频中"
-        case "pending": return "等待生视频"
+        case "running":
+            if cloudCompleted == true { return "已生成 · 下载中" }
+            return progress > 0 ? "生视频 \(progress)%" : "生视频中"
+        case "pending": return detail.contains("同步参考素材") ? "上传素材中" : "等待生视频"
         case "drafting":
             switch adkStage {
             case "prompt_ready": return "分镜就绪"
-            case "copy_ready": return "文案已出"
+            case "copy_ready": return "文案已出 · 分镜生成中"
             case "selecting_topic": return "选题中"
             default: return "选题已出"
             }
@@ -1427,8 +1535,12 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case subtitleCopywriting = "subtitle_copywriting"
         case englishCopywriting = "english_copywriting"
         case videoPrompt = "video_prompt"
+        case pronunciationMode = "pronunciation_mode"
+        case cloudCompleted = "cloud_completed"
         case outputPath = "output_path"
         case savedMoviePath = "saved_movie_path"
+        case editroomProjectPath = "editroom_project_path"
+        case editroomOutputPath = "editroom_output_path"
         case outputPaths = "output_paths"
         case sourceVideoPaths = "source_video_paths"
         case cleanMasterPath = "clean_master_path"
@@ -1444,7 +1556,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case postHistory = "post_history"
         case taskId = "task_id"
         case gateCheck = "gate_check"
-        case videoReview = "video_review"
+        case storedVideoReview = "video_review"
         case adkStage = "adk_stage"
         case qualityNotes = "quality_notes"
         case copyReviewPending = "copy_review_pending"
@@ -1530,6 +1642,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var duration: Int
     var minDuration: Int?
     var autoDuration: Bool?
+    var pronunciationMode: String?
     var resolution: String
     var concurrency: Int
     var brandBrief: String
@@ -1552,6 +1665,17 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     // TVC has its own generation lifecycle. Only script batches use the main workbench controls.
     var isRunway: Bool { id.hasPrefix("tvc_") }
     var isScriptBatch: Bool { !isHistory && !isRunway }
+
+    func editablePronunciationMode(for job: BatchJob) -> PronunciationMode? {
+        guard isScriptBatch, !isActive, enableSound != false, job.canProduceVideo,
+              job.taskId?.isEmpty != false, job.outputPath?.isEmpty != false,
+              !PronunciationMode.isHongKong(job.region)
+        else { return nil }
+        if let raw = job.pronunciationMode ?? pronunciationMode {
+            return PronunciationMode(rawValue: raw)
+        }
+        return job.videoPrompt.contains("【读音指导，不念提示】") ? .terms : .off
+    }
 
     // Use the submitted take, even if the TVC editor now has a different writer or outfit.
     var runwayWriterLabel: String {
@@ -1700,6 +1824,7 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case videoProvider = "video_provider"
         case minDuration = "min_duration"
         case autoDuration = "auto_duration"
+        case pronunciationMode = "pronunciation_mode"
         case brandBrief = "brand_brief"
         case adkPipeline = "adk_pipeline"
         case runwayWriter = "runway_writer"

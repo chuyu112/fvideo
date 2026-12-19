@@ -5,6 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import stat
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +19,50 @@ from server.studio_settings import VIDEO_REVIEW_EFFORT, VIDEO_REVIEW_MODEL
 from transports.media_pool import MediaProcessPool, resolve_media_binary
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ReviewSource:
+    path: str
+    revision: tuple[int, int, int, int]
+
+
+def review_source(job: dict, requested: str = "") -> ReviewSource | None:
+    """A previous scored version is not a substitute for a returned Editroom cut."""
+    output, edited = job.get("output_path"), job.get("editroom_output_path")
+    if edited and output and (output == edited or output != job.get("original_output_path")):
+        choices = [output]
+    else:
+        choices = [job.get("scored_video_path"), output]
+    for path in choices:
+        if not path or (requested and path != requested):
+            continue
+        try:
+            info = Path(path).lstat()
+        except (OSError, ValueError):
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size:
+            return ReviewSource(path, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns))
+    return None
+
+
+class ReviewSuperseded(Exception):
+    """A newer edit or review won while the reviewer was running."""
+
+
+@asynccontextmanager
+async def current_review_job(store, run_id: str, snapshot: dict, source: ReviewSource):
+    """Validate and merge the review in one write transaction, after all slow work."""
+    async with store.edit_run_state(run_id) as (record, _):
+        if not record or record["workflow"] != "shihuaji" or record["state"].get("history_imported"):
+            raise ReviewSuperseded
+        job = next((j for j in record["state"].get("jobs") or [] if j.get("id") == snapshot["id"]), None)
+        keys = ("output_path", "video_review", "subtitle_zh_path", "subtitle_en_path", "subtitle_ass_path")
+        if (not job or any(job.get(key) != snapshot.get(key) for key in keys)
+                or review_source(job, source.path) != source):
+            raise ReviewSuperseded
+        yield record, job
+
 
 _CERT_MISMATCH = "【货证不符】"
 _CERT_UNCLEAR = "【证面待核】"

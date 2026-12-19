@@ -106,6 +106,7 @@ from workflows.clean_script_engine import (
     assign_showroom_element_sets,
     clamp_host_share_tenths,
 )
+from workflows.pronunciation import PronunciationMode, saved_mode
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -120,6 +121,7 @@ from workflows.shihuaji import (
     unchanged_replay,
 )
 from workflows.shihuaji_assets import (
+    DEFAULT_CODEX_MODEL,
     DEFAULT_LLM_MODEL,
     DEFAULT_REASONING_EFFORT,
     DEFAULT_WARDROBE_MODE,
@@ -151,6 +153,7 @@ from workflows.shihuaji_assets import (
     select_skeletons_for_batch,
     skeleton_brief_summary,
     skeleton_workspace,
+    speech_capacity_issue,
     spoken_issue,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
@@ -272,9 +275,23 @@ def _prompt_preview(job: dict, state: dict) -> dict:
     """Show the same first line the provider will receive, without changing the editable copy."""
     from transports.media_pool import MediaProcessPool
 
-    if "draft_subtitles" in job:
-        job = dict(job)
-        job.pop("draft_subtitles")
+    job = dict(job, pronunciation_mode=saved_mode(job, state))
+    job.pop("draft_subtitles", None)
+    # The official CLI records cloud completion before starting the separate download.
+    # Expose that interval without changing persisted job state or polling LibTV from the UI.
+    if (job.get("status") == "running" and state.get("task_index") and state.get("work_dir")
+            and state.get("libtv_project_id") and job.get("id") and state.get("count", 1) == 1):
+        try:
+            nodes = find_libtv_checkpoints(
+                Path(state["work_dir"]) / "libtv_work", project_id=state["libtv_project_id"],
+                model_id=state.get("model_id", ""),
+            )
+            node = next((item for item in nodes if item.get("job_id") == job["id"]), None)
+            if node and node.get("cloud_completed"):
+                job["cloud_completed"] = True
+                job["detail"] = "LibTV 已生成，正在下载成片"
+        except OSError:
+            pass  # The download may have just removed its checkpoint.
     region = str(job.get("region") or next(iter(state.get("regions") or []), ""))
     if MediaProcessPool.subtitle_script_for_region(region) == "zh_hant":
         # These are independent projections. Do not rewrite a previously submitted job.
@@ -325,7 +342,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
 
     model_id = str(state.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
     model_name = str(LIBTV_MODELS.get(model_id, {}).get("name") or "Wan 3.0")
-    llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
+    llm_model = str(state.get("llm_model") or DEFAULT_CODEX_MODEL)
     reasoning_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
     llm_display = _clean_model_label(
         llm_model,
@@ -374,6 +391,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "duration": int(state.get("duration", 28)),
         "min_duration": state.get("min_duration"),
         "auto_duration": bool(state.get("auto_duration", True)),
+        "pronunciation_mode": saved_mode({}, state),
+        "speech_pace": state.get("speech_pace", "standard"),
         "resolution": str(state.get("resolution") or DEFAULT_VIDEO_RESOLUTION),
         "enable_sound": bool(state.get("enable_sound", DEFAULT_ENABLE_SOUND)),
         "count": int(state.get("count", 1)),
@@ -436,7 +455,7 @@ async def _automatic_reference(
     if model not in libtv_reference.SUPPORTED_MODELS:
         return None
     if pricing is None:
-        pricing = await get_libtv_pricing()
+        pricing = {} if model == libtv_reference.FLASH else await get_libtv_pricing()
     try:
         return await asyncio.to_thread(libtv_reference.select_video, pricing, model, resolution, ratio, previous)
     except ValueError as exc:
@@ -470,9 +489,11 @@ class CreateBatchReq(BaseModel):
     variants_per_region: int = 1
     llm_model: str = DEFAULT_LLM_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
-    duration: int = 28
+    duration: int = 30
     min_duration: int | None = None
     auto_duration: bool = True
+    pronunciation_mode: PronunciationMode = "terms"
+    speech_pace: Literal["standard", "more", "shorter"] = "standard"
     ratio: str = DEFAULT_VIDEO_RATIO
     model_id: str = DEFAULT_VIDEO_MODEL_ID
     resolution: str = DEFAULT_VIDEO_RESOLUTION
@@ -522,6 +543,7 @@ class DeleteJobsReq(BaseModel):
 
 
 class EditJobReq(BaseModel):
+    pronunciation_mode: PronunciationMode | None = None
     title: str | None = None
     copywriting: str | None = None
     video_prompt: str | None = None
@@ -568,6 +590,8 @@ class PostEditJobReq(BaseModel):
     expected_output_path: str | None = None
     audio_path: str | None = None
     replacement_path: str | None = None
+    editroom_project_path: str | None = None
+    editroom_project_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     font_family: Literal["黑体", "宋体", "苹方", "楷体"] = "黑体"
     clip_paths: list[str] | None = None
     crop_top_ratio: float = 0.0
@@ -672,9 +696,15 @@ def _invalidate_translation(job: dict[str, Any]) -> None:
 
 def _edited_duration(job: dict[str, Any], lower: int, upper: int) -> int:
     fast = bool((job.get("skeleton_snapshot") or {}).get("fast_15s")) or upper <= 16
-    cap = min(upper, max(lower, 16)) if fast else upper
+    cap = upper
     floor = resolve_effective_min_duration(min_duration=lower, max_duration=cap, is_fast_15s=fast)
-    return estimate_copywriting_duration_sec(str(job.get("copywriting") or ""), min_duration=floor, max_duration=cap)
+    pace = job.get("speech_pace", "standard")
+    if pace == "more":
+        return max(lower, min(cap, int(job.get("duration") or cap)))
+    return estimate_copywriting_duration_sec(
+        str(job.get("copywriting") or ""),
+        min_duration=lower if pace == "shorter" else floor, max_duration=cap, speech_pace=pace,
+    )
 
 
 def _refresh_timeline(job: dict[str, Any]) -> None:
@@ -1109,7 +1139,7 @@ class StudioAudioProduceReq(BaseModel):
 
 class StudioChatReq(BaseModel):
     message: str = Field(min_length=1)
-    llm_model: str = DEFAULT_LLM_MODEL
+    llm_model: str = DEFAULT_CODEX_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
     workspace_context: dict[str, Any] = Field(default_factory=dict)
     distill_memory: bool = True
@@ -1194,7 +1224,7 @@ class RegionAgentPatchReq(BaseModel):
 
 class RegionAgentConsultReq(BaseModel):
     question: str = Field(min_length=1)
-    llm_model: str = DEFAULT_LLM_MODEL
+    llm_model: str = DEFAULT_CODEX_MODEL
     reasoning_effort: str = DEFAULT_REASONING_EFFORT
 
 
@@ -1327,6 +1357,8 @@ async def submit_studio_batch(
         "duration": clamped_max_dur,
         "min_duration": clamped_min_dur,
         "auto_duration": req.auto_duration,
+        "pronunciation_mode": req.pronunciation_mode,
+        "speech_pace": req.speech_pace,
         "ratio": ratio,
         "model_id": model_id,
         "resolution": resolution,
@@ -2518,7 +2550,7 @@ def build_studio_router() -> APIRouter:
             spec = LIBTV_MODELS.get(req.model_id, LIBTV_MODELS[DEFAULT_VIDEO_MODEL_ID])
             lo = max(int(spec["min_duration"]), req.min_duration or 0)
             hi = min(int(spec["max_duration"]), req.duration)
-            if req.auto_duration and lo <= 16 and hi >= 18:
+            if req.speech_pace == "standard" and req.auto_duration and lo <= 16 and hi >= 18:
                 fast_flags = assign_fast_15s_flags(
                     len(slots), eligible_mask=[s.get("themeId", "showroom") == "showroom" for s in skeletons],
                 )
@@ -2548,7 +2580,11 @@ def build_studio_router() -> APIRouter:
                 copy_group_id=group_id, pricing=pricing,
             )
             tasks.append(created["batch"])
-        return {"ok": True, "tasks": tasks}
+        result = {"ok": True, "tasks": tasks}
+        if pricing:
+            # The Mac should render the same account snapshot used for these tasks.
+            result["libtv_pricing"] = {**pricing, "reference_prompt_prefix": libtv_reference.GRAY_PREFIX}
+        return result
 
     @router.post("/batches/{run_id}/jobs/{job_id}/regenerate-copy")
     async def studio_regenerate_copy(
@@ -2580,6 +2616,7 @@ def build_studio_router() -> APIRouter:
             engine = NarrativeEngine(
                 ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor), library, workspace,
             )
+            engine.pronunciation_mode = saved_mode(job, state)
             profile = get_region_profile(job["region"])
             current_id = job.get("skeleton_id")
             skeletons = normalize_skeleton_items(library["skeletons"])
@@ -2875,7 +2912,7 @@ def build_studio_router() -> APIRouter:
                         job["duration"] = max(min_dur, min(max_dur, int(patch["duration"])))
                     except (TypeError, ValueError):
                         pass
-                elif auto_dur and copy_changed_in_patch:
+                if auto_dur and copy_changed_in_patch and job.get("duration") == before_duration:
                     job["duration"] = _edited_duration(job, range_min, cap_dur)
                 if copy_changed_in_patch and not prompt_manually_changed and str(job.get("video_prompt") or "").strip():
                     # 用户改了口播文案但未手动改提示词就点「生视频」：自动把最新台词与时长同步进提示词
@@ -2917,7 +2954,10 @@ def build_studio_router() -> APIRouter:
                 if issue := spoken_issue(job, profile):
                     raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
                 if not unchanged_replay(state, job):
-                    job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], profile)
+                    job["video_prompt"] = ensure_mandarin_voice(
+                        job["video_prompt"], profile, pronunciation_mode=saved_mode(job, state),
+                        spoken_copy=str(job.get("copywriting") or ""),
+                    )
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
                     if clamped_jd != int(job["duration"]):
@@ -2927,6 +2967,8 @@ def build_studio_router() -> APIRouter:
                         _refresh_timeline(job)
                 if conflicts := studio_outfit.outfit_issues(job):
                     raise HTTPException(status_code=422, detail=conflicts[0])
+                if not unchanged_replay(state, job) and (issue := speech_capacity_issue(job, int(job.get("duration") or cap_dur))):
+                    raise HTTPException(status_code=422, detail=f"第 {job.get('index', 1)} 条：" + issue)
                 if not unchanged_replay(state, job) and (
                     state.get("recreated_from") or job.get("skeleton_id") or job.get("copy_review_pending")
                     or SHOT_STORYBOARD_HEADING_RE.search(job["video_prompt"])
@@ -3077,7 +3119,7 @@ def build_studio_router() -> APIRouter:
 
     @router.post("/batches/{run_id}/jobs/{job_id}/review-video")
     async def studio_review_job_video(run_id: str, job_id: str, request: Request) -> dict[str, Any]:
-        from workflows.video_review import review_generated_video
+        from workflows.video_review import ReviewSuperseded, current_review_job, review_generated_video, review_source
 
         rt = _rt(request)
         rec = await rt.store.get_run(run_id)
@@ -3095,13 +3137,13 @@ def build_studio_router() -> APIRouter:
                 body = raw_body
         except Exception:
             body = {}
-        video_path = str(
-            body.get("video_path")
-            or target.get("scored_video_path")
-            or target.get("output_path")
-            or ""
-        ).strip()
-        if not video_path or not Path(video_path).is_file():
+        if "expected_output_path" in body and body["expected_output_path"] != target.get("output_path"):
+            raise HTTPException(409, "任务视频已更新，请刷新后重新审片")
+        requested = str(body.get("video_path") or "").strip()
+        source = review_source(target, requested)
+        if not source:
+            if requested:
+                raise HTTPException(409, "待审文件已失效或不属于当前任务版本，请刷新后重新审片")
             raise HTTPException(status_code=422, detail="该任务还没有可审核的本地视频文件")
         st_cfg = await asyncio.to_thread(load_studio_settings)
         override_model = str(body.get("reviewer_model", st_cfg.get("video_review_model")) or "").strip()
@@ -3114,7 +3156,7 @@ def build_studio_router() -> APIRouter:
                 rt.executor,
                 run_id=run_id,
                 job=target,
-                video_path=video_path,
+                video_path=source.path,
                 copy_llm_model=str(state.get("llm_model") or ""),
                 enable_sound=bool(state.get("enable_sound", True)),
                 override_model=override_model,
@@ -3127,29 +3169,15 @@ def build_studio_router() -> APIRouter:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-        # Re-read before saving so concurrent edits to other jobs in the batch are preserved
-        fresh = await rt.store.get_run(run_id)
-        if not fresh:
-            raise HTTPException(status_code=404, detail="任务批次已不存在")
-        fresh_state = dict(fresh["state"])
-        fresh_jobs = [dict(j) for j in (fresh_state.get("jobs") or [])]
-        for j in fresh_jobs:
-            if j.get("id") == job_id:
-                j["video_review"] = report
-                break
-        fresh_state["jobs"] = fresh_jobs
-        await rt.store.update_run(
-            run_id,
-            status=RunStatus(fresh["status"]),
-            current_node=fresh.get("current_node"),
-            state=fresh_state,
-            budget=fresh.get("budget") or {},
-        )
-        updated = await rt.store.get_run(run_id)
+        try:
+            async with current_review_job(rt.store, run_id, target, source) as (fresh, current):
+                current["video_review"] = report
+        except ReviewSuperseded as exc:
+            raise HTTPException(409, "任务或成片已更新，已忽略旧版本的审片结果") from exc
         return {
             "ok": True,
             "review": report,
-            "batch": _format_batch_record(updated or fresh),
+            "batch": _format_batch_record(fresh),
         }
 
     @router.post("/batches/{run_id}/jobs/{job_id}/recreate")
@@ -3197,13 +3225,19 @@ def build_studio_router() -> APIRouter:
         rec = await _rt(request).store.get_run(run_id)
         if not rec or rec.get("workflow") != "shihuaji":
             raise HTTPException(status_code=404, detail="未找到指定制作批次")
+        rec = await with_local_edits(_rt(request).store, rec)
         state = rec.get("state") or {}
         jobs = state.get("jobs") or narrative_job_preview(run_id, state, stopped=True)
         job = next((j for j in jobs if str(j.get("id")) == job_id), None)
         if not job:
             raise HTTPException(status_code=404, detail="未找到指定任务条目")
         response.headers["Cache-Control"] = "no-store"
-        if not job.get("subtitle_zh_path") and not state.get("history_imported"):
+        # The archive's time track cannot describe an independently cut timeline.
+        recut = job.get("editroom_output_path") and job.get("output_path") != job.get("original_output_path")
+        if recut and job["editroom_output_path"] == job["output_path"] and job.get("editroom_duration_sec"):
+            # Estimate missing cues against this cut without changing the production script.
+            job = {**job, "duration": job["editroom_duration_sec"], "video_prompt": ""}
+        if not job.get("subtitle_zh_path") and not state.get("history_imported") and not recut:
             saved = history_subtitle_fallback(_rt(request).store, run_id, job_id)
             if saved and all(saved.get(key, "") == job.get(key, "") for key in (
                 "copywriting", "english_copywriting", "video_prompt", "duration", "region"
@@ -3251,6 +3285,14 @@ def build_studio_router() -> APIRouter:
         )
 
         changed_fields: list[str] = []
+        if req.pronunciation_mode is not None:
+            if state.get("history_imported") or job.get("status") in {"running", "done"} or job.get("task_id"):
+                raise HTTPException(status_code=409, detail="已提交的任务不能改注音，请复制后再修改")
+            if req.pronunciation_mode != saved_mode(job, state):
+                job["pronunciation_mode"] = req.pronunciation_mode
+                if len(jobs) == 1:
+                    state["pronunciation_mode"] = req.pronunciation_mode
+                changed_fields.append("注音")
         copy_changed = False
         duration_explicitly_changed = False
         original_prompt = libtv_reference.clean_prompt(str(job.get("video_prompt") or "").strip())
@@ -3445,7 +3487,10 @@ def build_studio_router() -> APIRouter:
             if copy_changed:
                 _refresh_timeline(job)
             if job.get("video_prompt") and job.get("status") != "done":
-                job["video_prompt"] = ensure_mandarin_voice(job["video_prompt"], get_region_profile(job["region"]))
+                job["video_prompt"] = ensure_mandarin_voice(
+                    job["video_prompt"], profile, pronunciation_mode=saved_mode(job, state),
+                    spoken_copy=str(job.get("copywriting") or ""),
+                )
             issues = _review_script(job)
             job["copy_review_pending"] = bool(issues)
             job["quality_notes"] = ("待复核：" + "；".join(issues)) if issues else "当前文案与分镜复核通过"
@@ -3638,7 +3683,16 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(409, "此任务仅支持本地剪辑，请使用本地字幕工具")
 
         async def result(*, save: bool = True, **extra) -> dict:
-            if op == "save_movie" or (req.save_final and op in {"compose_materials", "reframe", "add_subtitles"}):
+            if op == "import_editroom":
+                if not req.expected_output_path or not req.replacement_path:
+                    raise HTTPException(400, "请确认当前任务版本并选择 Editroom 导出的视频")
+                saved = await save_movie(
+                    rt.store, runway, rec, job, _outputs_dir(),
+                    editroom_export=Path(req.replacement_path), editroom_project=req.editroom_project_path,
+                    editroom_sha256=req.editroom_project_sha256,
+                    save_final=req.save_final,
+                )
+            elif op == "save_movie" or (req.save_final and op in {"compose_materials", "reframe", "add_subtitles"}):
                 saved = await save_movie(rt.store, runway, rec, job, _outputs_dir() / "成片")
             else:
                 saved = await save_edit(rt.store, runway, rec, job) if save else rec
@@ -3658,6 +3712,16 @@ def build_studio_router() -> APIRouter:
             return await result()
 
         src_video = str(job.get("output_path") or "").strip()
+        # A normal task can still have a playable scored version after its
+        # original filename disappeared. Only an explicit final save may
+        # replace that missing version. Keep the old path for save_edit's CAS.
+        if (op == "import_editroom" and req.save_final and not local_only and rec["workflow"] == "shihuaji"
+                and src_video and not Path(src_video).exists()):
+            scored = Path(job.get("scored_video_path") or "")
+            if scored.is_absolute() and not scored.is_symlink() and scored.is_file() and scored.stat().st_size:
+                src_video = str(scored)
+                if not Path(job.get("original_output_path") or "").is_file():
+                    job["original_output_path"] = src_video
         if not src_video or not Path(src_video).is_file():
             raise HTTPException(status_code=400, detail="该条目尚未生成成片视频，请先生成视频后再做后期编辑")
         if op == "voice_separator_status":
@@ -3693,7 +3757,7 @@ def build_studio_router() -> APIRouter:
             job["original_output_path"] = src_video
 
         remember_captions(job)
-        if op == "save_movie":
+        if op in {"save_movie", "import_editroom"}:
             return await result()
         if op == "compose_materials":
             folder = out_dir / ".material_previews" if req.preview_only else out_dir
@@ -3912,7 +3976,7 @@ def build_studio_router() -> APIRouter:
             if want_bilingual and not secondary_text:
                 if local_only:
                     raise HTTPException(400, "请填写英文字幕或取消双语选项")
-                llm_model = str(state.get("llm_model") or DEFAULT_LLM_MODEL)
+                llm_model = str(state.get("llm_model") or DEFAULT_CODEX_MODEL)
                 llm_effort = str(state.get("reasoning_effort") or DEFAULT_REASONING_EFFORT)
                 tr_provider, tr_model, tr_effort, _ = resolve_llm_route(llm_model, llm_effort)
                 tr_schema = {
@@ -5600,12 +5664,12 @@ def build_studio_router() -> APIRouter:
                 "- 文案按所选地区直接新写，不加载母版。"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 happywan / seedance_2_5 / flash / draft / magi_2）。\n"
-                "- 支持 FMcore 热切 Codex (gpt-6.3-astra)、AG 反重力 (agy:gemini-4-neon / "
+                "- 支持 FMcore 热切 Codex (gpt-6.3-astra)、AG 反重力 (agy:gemini-helium / agy:gemini-4-neon / "
                 "agy:claude-opus-5-5 / agy:claude-sonnet-5-5 / agy:gemini-4-hydrogen) 与云端模型。\n\n"
                 "【可执行工作台动作（放进 actions 数组，无需操作时返回 []）】\n"
                 "1. update_settings：payload_json 可含 brand_brief, regions, llm_model, "
                 "reasoning_effort, model_id, ratio, resolution, auto_duration(bool，默认true随文案自动定秒), "
-                "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如28), "
+                "min_duration(4-30，自动模式下为动态时长下限，如25), duration(4-30，自动模式下为动态时长上限，如30), "
                 "enable_sound, variants_per_region(1-20，每地区生成不同口播文案与分镜的独立视频数量), "
                 "host_share_tenths(1-9，默认5，主理人:访客视角比例), "
                 "wardrobe_mode('sequential'顺序轮换 或 'random'随机穿搭，控制花花衣柜每条视频切换一套衣服)。\n"

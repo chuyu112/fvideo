@@ -34,8 +34,8 @@ class _MockVisionReviewer(BaseProvider):
 
 def test_select_video_reviewer_pinned_independently_of_copy_model() -> None:
     from workflows.shihuaji_assets import resolve_llm_route
-    assert resolve_llm_route()[:3] == ("codex.local", "gpt-6.3-astra", "high")
-    for copy in ("gpt-6.3-astra", "agy:gemini-4-neon", "grok:grok-4.6"):
+    assert resolve_llm_route()[:3] == ("agy.helium", "gemini-helium-high", "high")
+    for copy in ("agy:gemini-helium", "gpt-6.3-astra", "agy:gemini-4-neon", "grok:grok-4.6"):
         assert select_video_reviewer(copy_llm_model=copy)[:2] == ("codex.local", "gpt-6.3-astra")
     with pytest.raises(ValueError):
         select_video_reviewer(override_model="agy:gemini-4-neon")

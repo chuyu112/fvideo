@@ -2,6 +2,8 @@
 
 import re
 
+from .pacing import spoken_limit
+
 SPEECH_SCRIPT = (
     "台湾用自然国语，香港用地道粤语。仅这两地的口播文案、对白、旁白和画外音直接用繁体中文写，其他市场用简体中文。"
     "标题、画面描述、镜头指示、声音指示和其他说明用简体中文。已有口播定稿和手动修改的台词逐字引用，保留原字形、措辞和语气。"
@@ -72,7 +74,9 @@ _LEFT_BANGLE = "花花右腕保留手表，左腕只戴一只完整的纯玉手�
 _RIGHT_BANGLE = "花花已在镜外摘下右腕的手表，右腕只戴一只完整的纯玉手镯，左腕光腕。手表不再入镜。"
 _BANGLE_ACTION = (
     "连续镜头保持同一只手镯、同一侧手腕。"
-    "演示上手效果时直接切到花花已戴好手镯的近景。她抬腕迎镜说话，正脸和镯身前弧清晰，后弧由手腕自然遮挡。"
+    "人物图只参考长相和穿搭，手势按分镜。花花展示时只抬戴镯的一侧，手腕停在同侧锁骨下方，"
+    "手指自然舒展，脸和下巴完整露出。另一臂自然垂落，另一手和腕表始终在画外。"
+    "腕部微距只拍戴镯的一腕，收尾双臂分开放松。"
     "顾客试戴由花花画外音讲述。"
 )
 _BANGLE_SIDE = re.compile(
@@ -124,6 +128,7 @@ SHOWROOM_CAST = (
 
 HUAHUA_INTERACTION = (
     "配角可以与花花同框、正面露脸。顾客和顾问可以自然微笑、点头、递盘或试戴，全程不说话、不跟读。"
+    "花花和顾问同框讲解时，镜头对焦花花正脸，花花看向镜头同步说话。顾问在侧边闭唇递盘。"
     "同步对白只有花花开口，口型只跟随花花。画外音也由花花说，画面中所有人都不对口型。"
 )
 
@@ -231,9 +236,18 @@ def role_issue(text, role):
     return None
 
 
+def pronunciation_issue(text: str) -> str | None:
+    """Give the writer feedback before approval. Never rewrite a user's confirmed words."""
+    if re.search(r"件件[缅緬]甸天然翡翠[，,、 ]*[附配]", text):
+        return "产地和证书分开说，例如「这是缅甸天然翡翠。每件都附有权威鉴定证书。」"
+    if re.search(r"[没沒]法比", text):
+        return "比较款式时避免连读误音，请用完整短句，例如「柜台只摆了几只，很难放在一起比较」。"
+    return None
+
+
 def check_capacity(text, seconds):
     # The last second is reserved for the silent closing frame.
-    if sum(ch.isalnum() for ch in text) > (seconds - 1) * 6:
+    if sum(ch.isalnum() for ch in text) > spoken_limit(seconds):
         raise ValueError(f"口播超出 {seconds} 秒容量，请精简内容或延长时长。")
 
 
@@ -269,7 +283,7 @@ MIN_OPENING_CHARS = 20
 OPENING_LINE_RULE = (
     "首句先抓住注意力。前三秒就让顾客听到与自己选翡翠有关的反差、难得的选择或具体好处。"
     "前半句先给最想听的消息，后半句把为什么值得听下去讲明白，后面用实物兑现。国家或地区自然融进这一个长句，"
-    f"建议 24 到 36 个发声字，至少 {MIN_OPENING_CHARS} 字。一口气说完，不在前三秒断句。"
+    f"建议 20 到 24 个发声字，至少 {MIN_OPENING_CHARS} 字。在语意转折处自然换气，避免连续堆叠修饰词。"
     "有人物就让她的需求影响选款。用一个有因果或反差的完整长句，"
     "不把称呼、笼统痛点、找人帮忙拼成几截，不靠逗号堆字数。"
     "只写出门、赶路、佩戴小麻烦或看货动作留不住人。去掉这些铺垫，直接讲选什么、为什么。"

@@ -99,13 +99,13 @@ final class AppViewModel: ObservableObject {
 
     // Microkernel hot-swappable LLM model & reasoning effort
     @Published var llmModels: [LLMModelSpec] = LLMModelSpec.defaults
-    @Published var selectedLLMModel: String = "gpt-6.3-astra" {
+    @Published var selectedLLMModel = LLMModelSpec.copyDefault.id {
         didSet {
             UserDefaults.standard.set(selectedLLMModel, forKey: "fvideo.selectedLLMModel")
             persistSeparatedModelSelections()
         }
     }
-    @Published var reasoningEffort: String = "high" {
+    @Published var reasoningEffort = LLMModelSpec.copyDefault.defaultEffort {
         didSet {
             UserDefaults.standard.set(reasoningEffort, forKey: "fvideo.reasoningEffort")
             persistSeparatedModelSelections()
@@ -140,7 +140,7 @@ final class AppViewModel: ObservableObject {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var minDurationSetting: Int = 15
-    @Published var duration: Int = 28 {
+    @Published var duration: Int = 30 {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var autoDuration: Bool = true {
@@ -152,6 +152,24 @@ final class AppViewModel: ObservableObject {
     @Published var enableSound: Bool = true {
         didSet { persistSeparatedModelSelections() }
     }
+    @Published var pronunciationMode = PronunciationMode(
+        rawValue: UserDefaults.standard.string(forKey: "fvideo.pronunciationMode") ?? ""
+    ) ?? .terms {
+        didSet {
+            UserDefaults.standard.set(pronunciationMode.rawValue, forKey: "fvideo.pronunciationMode")
+            persistSeparatedModelSelections()
+        }
+    }
+    @Published var speechPace = SpeechPace(
+        rawValue: UserDefaults.standard.string(forKey: "fvideo.speechPace") ?? ""
+    ) ?? .standard {
+        didSet {
+            UserDefaults.standard.set(speechPace.rawValue, forKey: "fvideo.speechPace")
+            persistSeparatedModelSelections()
+        }
+    }
+    var spokenAudioEnabled: Bool { !currentModelSpec.supportsSoundToggle || enableSound }
+
     @Published var generateCount: Int = 1 {
         didSet { persistSeparatedModelSelections() }
     }
@@ -194,23 +212,14 @@ final class AppViewModel: ObservableObject {
     @Published var isLoggingInGrok: Bool = false
     @Published var bannerNotice: String?
     @Published var bannerIsError: Bool = false
+    let previewCommands = TaskPreviewCommands()
     @Published var previewVideoPath: String? {
-        didSet { if oldValue != previewVideoPath { requestedPreview = nil } }
+        didSet { if oldValue != previewVideoPath { previewCommands.clear() } }
     }
-    @Published var previewPlayToken: Int = 0
-    private var requestedPreview: URL?
 
     func playPreviewVideo(path: String) {
-        previewVideoPath = path
-        requestedPreview = URL(fileURLWithPath: path).standardizedFileURL
-        previewPlayToken &+= 1
-    }
-
-    // A published token can survive a view remount or an automatic batch update.
-    func consumePreviewRequest(_ url: URL, token: Int) -> Bool {
-        guard token == previewPlayToken, requestedPreview == url.standardizedFileURL else { return false }
-        requestedPreview = nil
-        return true
+        if previewVideoPath != path { previewVideoPath = path }
+        previewCommands.play(URL(fileURLWithPath: path))
     }
 
     // Microkernel Director Chat state (ContextCompiler + Bounded Memory)
@@ -223,6 +232,8 @@ final class AppViewModel: ObservableObject {
     @Published var selectedJobIds: Set<String> = []
     @Published var targetedSlot: ReferenceSlot? = nil
     @Published var isPostEditing: Bool = false
+    @Published var preparingEditroom = false
+    var editroomSessions: [UUID: EditroomSession] = [:]
     @Published var postEditJobId: String? = nil
     @Published private(set) var postEditBatch: BatchRecord?
     @Published var postEditAudioPath: String?
@@ -417,6 +428,12 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func editroomSplits(for path: String) -> EditroomSplits {
+        let key = splitKey(path)
+        return EditroomSplits(video: UserDefaults.standard.array(forKey: key) as? [Double] ?? [],
+                              audio: UserDefaults.standard.array(forKey: key + ".audio") as? [Double] ?? [])
+    }
+
     private func loadSplits(for path: String) {
         let key = splitKey(path)
         postSplitPoints = UserDefaults.standard.array(forKey: key) as? [Double] ?? []
@@ -561,7 +578,15 @@ final class AppViewModel: ObservableObject {
         return URLSession(configuration: cfg)
     }()
 
-    init(runwayScoringOnly: Bool = false) {
+    nonisolated static func migrateCopyModelPreferences(in prefs: UserDefaults) {
+        let key = "fvideo.heliumHighCopyDefaultApplied"
+        guard !prefs.bool(forKey: key) else { return }
+        prefs.set(LLMModelSpec.copyDefault.id, forKey: "fvideo.selectedLLMModel")
+        prefs.set(LLMModelSpec.copyDefault.defaultEffort, forKey: "fvideo.reasoningEffort")
+        prefs.set(true, forKey: key)
+    }
+
+    init(runwayScoringOnly: Bool = false, apiSession: URLSession? = nil) {
         self.runwayScoringOnly = runwayScoringOnly
         let root = Self.discoverProjectRoot()
         self.projectRoot = root
@@ -583,16 +608,13 @@ final class AppViewModel: ObservableObject {
             self.directorBaseURL = URL(string: "http://127.0.0.1:18766")!
         }
 
+        if let apiSession { self.apiSession = apiSession }
         // A temporary TVC scoring editor shares the running server, never its lifecycle.
         guard !runwayScoringOnly else { return }
         try? FileManager.default.createDirectory(at: workspaceDir, withIntermediateDirectories: true)
         loadLocalSkeletonLibrary()
         let prefs = UserDefaults.standard
-        if !prefs.bool(forKey: "fvideo.astraHighCopyDefaultApplied") {
-            prefs.set("gpt-6.3-astra", forKey: "fvideo.selectedLLMModel")
-            prefs.set("high", forKey: "fvideo.reasoningEffort")
-            prefs.set(true, forKey: "fvideo.astraHighCopyDefaultApplied")
-        }
+        Self.migrateCopyModelPreferences(in: prefs)
         if let savedModel = prefs.string(forKey: "fvideo.selectedLLMModel"), !savedModel.isEmpty {
             self.selectedLLMModel = savedModel
         }
@@ -761,7 +783,7 @@ final class AppViewModel: ObservableObject {
     }
 
     var currentLLMModelSpec: LLMModelSpec {
-        llmModels.first(where: { $0.id == selectedLLMModel }) ?? LLMModelSpec.defaults[0]
+        llmModels.first(where: { $0.id == selectedLLMModel }) ?? LLMModelSpec.copyDefault
     }
 
     var activeLLMProvider: String {
@@ -899,6 +921,8 @@ final class AppViewModel: ObservableObject {
                 "duration": duration,
                 "min_duration": min(duration, minDurationSetting),
                 "auto_duration": autoDuration,
+                "pronunciation_mode": pronunciationMode.forRegions(orderedSelectedRegions).rawValue,
+                "speech_pace": speechPace.forRegions(orderedSelectedRegions, soundEnabled: spokenAudioEnabled).rawValue,
                 "model_id": selectedModelId,
                 "llm_model": selectedLLMModel,
                 "reasoning_effort": reasoningEffort,
@@ -941,7 +965,7 @@ final class AppViewModel: ObservableObject {
         if !spec.ratios.contains(ratio) {
             ratio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
         }
-        duration = min(28, spec.maxDuration)
+        duration = min(30, spec.maxDuration)
         minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 15 ? 15 : spec.minDuration))
         autoDuration = true
         generateCount = 1
@@ -2983,7 +3007,9 @@ final class AppViewModel: ObservableObject {
                !decoded.isEmpty {
                 llmModels = decoded
                 if !decoded.contains(where: { $0.id == selectedLLMModel }) {
-                    selectedLLMModel = decoded[0].id
+                    let fallback = decoded.first(where: { $0.id == LLMModelSpec.copyDefault.id }) ?? decoded[0]
+                    selectedLLMModel = fallback.id
+                    reasoningEffort = fallback.defaultEffort
                 }
                 syncReasoningEffortForSelectedLLM()
                 if !decoded.contains(where: { $0.id == directorLLMModel }) {
@@ -3308,6 +3334,8 @@ final class AppViewModel: ObservableObject {
             "duration": duration,
             "min_duration": min(duration, minDurationSetting),
             "auto_duration": autoDuration,
+            "pronunciation_mode": pronunciationMode.forRegions(regions).rawValue,
+            "speech_pace": speechPace.forRegions(regions, soundEnabled: spokenAudioEnabled).rawValue,
             "ratio": ratio,
             "model_id": selectedModelId,
             "resolution": resolution,
@@ -3345,6 +3373,13 @@ final class AppViewModel: ObservableObject {
             defer { isCreatingVideoTasks = false }
             do {
                 let obj = try await apiRequest(method: "POST", path: "/api/v1/studio/tasks", body: body)
+                if let raw = obj["libtv_pricing"], let data = try? JSONSerialization.data(withJSONObject: raw),
+                   let quote = try? JSONDecoder().decode(LibTVPricing.self, from: data),
+                   quote.checkedAt >= (libtvPricing?.checkedAt ?? 0) {
+                    refreshLibTVPricing(snapshot: quote)
+                } else if isLibTVModel(selectedModelId), libtvPricing?.isCurrent() != true {
+                    refreshLibTVPricing()
+                }
                 if let rawTasks = obj["tasks"] {
                     let data = try JSONSerialization.data(withJSONObject: rawTasks)
                     let tasks = try JSONDecoder().decode([BatchRecord].self, from: data)
@@ -3647,29 +3682,34 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func refreshLibTVPricing(force: Bool = false) {
+    func refreshLibTVPricing(force: Bool = false, snapshot: LibTVPricing? = nil) {
         guard !isSavingSettings else { return }
         libtvPricingTask?.cancel()
         libtvPricingTask = nil
-        // Keep the last unexpired display while verifying the account. Submission waits for this check.
-        refreshingLibTVPricing = true
+        // The task creation response already includes a fresh account check.
+        if let snapshot { libtvPricing = snapshot }
+        refreshingLibTVPricing = snapshot == nil
         libtvPricingTask = Task { [weak self] in
+            var initial = snapshot
             var bypassCache = force
+            var retry = true
             while !Task.isCancelled {
-                guard let delay = await self?.loadLibTVPricing(force: bypassCache) else { return }
+                if initial == nil {
+                    await self?.loadLibTVPricing(force: bypassCache)
+                }
+                initial = nil
                 bypassCache = false
+                guard !Task.isCancelled, let delay = self?.nextPricingCheck(retry: retry) else { return }
+                retry = self?.libtvPricing?.status == "synced"
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
                 // Returning to the foreground starts a fresh check, including after sleep.
-                guard NSApp.isActive else {
-                    self?.libtvPricing = nil
-                    return
-                }
+                guard NSApp.isActive else { return }
             }
         }
     }
 
-    private func loadLibTVPricing(force: Bool) async -> Int? {
+    private func loadLibTVPricing(force: Bool) async {
         refreshingLibTVPricing = true
         let updated: LibTVPricing?
         do {
@@ -3683,10 +3723,14 @@ final class AppViewModel: ObservableObject {
         } catch {
             updated = nil
         }
-        guard !Task.isCancelled else { return nil }
+        guard !Task.isCancelled else { return }
         libtvPricing = updated
         refreshingLibTVPricing = false
-        guard let updated, updated.status == "synced" else { return 300 }
+    }
+
+    private func nextPricingCheck(retry: Bool) -> Int {
+        guard let updated = libtvPricing, updated.status != "unavailable" else { return retry ? 8 : 300 }
+        guard updated.status == "synced" else { return 300 }
         let now = Int(Date().timeIntervalSince1970)
         var ends = updated.discounts.values.flatMap { $0.values.map(\.endsAt) }
         ends += (updated.referenceOffers ?? [:]).values.flatMap { $0.values.map(\.endsAt) }
@@ -3703,6 +3747,16 @@ final class AppViewModel: ObservableObject {
         return libtvPricing?.referenceOffer(modelId: modelId, resolution: resolution)
     }
 
+    func referenceDuration(modelId: String, resolution: String) -> Double? {
+        if modelId == LibTVPricing.flash { return 2 }
+        return referenceOffer(modelId: modelId, resolution: resolution)?.billableReferenceDuration
+    }
+
+    func previewPrefix(for settings: BatchRecord) -> String? {
+        guard referenceDuration(modelId: settings.modelId, resolution: settings.resolution) != nil else { return "" }
+        return libtvPricing?.referencePromptPrefix
+    }
+
     func waitingForPrice(_ modelId: String) -> Bool {
         isLibTVModel(modelId) && (isSavingSettings || refreshingLibTVPricing)
     }
@@ -3716,10 +3770,10 @@ final class AppViewModel: ObservableObject {
             if let clip, clip >= seconds, clip - seconds < 0.1 { seconds = clip }
             return "提交时使用 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
         }
-        guard let seconds = referenceOffer(modelId: settings.modelId, resolution: settings.resolution)?.billableReferenceDuration else {
+        guard let seconds = referenceDuration(modelId: settings.modelId, resolution: settings.resolution) else {
             return nil
         }
-        return "有参优惠 · 自动匹配 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
+        return "自动附加 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
     }
 
     func creditsPerSecond(modelId: String, resolution: String) -> Double {
@@ -3774,12 +3828,14 @@ final class AppViewModel: ObservableObject {
         modelId: String, resolution: String, duration: Int, count: Int = 1, withoutReference: Bool = false
     ) -> (credits: Double, discount: VideoDiscount) {
         let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
-        let reference = withoutReference ? nil : referenceOffer(modelId: modelId, resolution: resolution)
-        let extra = reference?.billableReferenceDuration ?? 0
-        // Estimate the same inputs the server will submit. The video offer replaces the ordinary rate.
-        let discount = reference.map { VideoDiscount(offer: $0) }
-            ?? modelDiscount(modelId: modelId, resolution: resolution)
-        return (discount.credits(rate: rate, duration: Double(duration) + extra, count: count), discount)
+        if isLibTVModel(modelId) {
+            return LibTVPricing.estimate(
+                pricing: libtvPricing, modelId: modelId, resolution: resolution, rate: rate,
+                duration: duration, count: count, withoutReference: withoutReference
+            )
+        }
+        let discount = modelDiscount(modelId: modelId, resolution: resolution)
+        return (discount.credits(rate: rate, duration: Double(duration), count: count), discount)
     }
 
     func jobCreditBadge(_ job: BatchJob, in batch: BatchRecord) -> String {
@@ -3810,10 +3866,18 @@ final class AppViewModel: ObservableObject {
         }
         if run.isRunway { return "" }
         if job.status == "done" { return "未记录积分" }
+        let flash = run.modelId == LibTVPricing.flash
+        let gray = flash && (!submitted || run.libtvReferenceVideo != nil)
+        if platform == "libtv" && libtvPricing?.isCurrent() != true && libtvPricing?.status != "inactive" {
+            let pending = refreshingLibTVPricing ? "正在核价" : "优惠未核实"
+            return gray ? "含 2 秒灰片 · " + pending : pending
+        }
         let estimate = estimateVideoCredits(
-            modelId: run.modelId, resolution: run.resolution, duration: run.duration, count: run.count ?? 1
+            modelId: run.modelId, resolution: run.resolution, duration: run.duration, count: run.count ?? 1,
+            withoutReference: submitted && run.libtvReferenceVideo == nil
         )
-        let tag = estimate.discount.factor < 1 ? " · \(estimate.discount.label)" : ""
+        let tag = (gray ? " · 含 2 秒灰片" : "")
+            + (estimate.discount.factor < 1 ? " · \(estimate.discount.label)" : "")
         return String(format: "预估 %g 积分%@ · ¥%.2f", estimate.credits, tag, estimate.credits * unitPrice)
     }
 
@@ -3946,6 +4010,26 @@ final class AppViewModel: ObservableObject {
     func pruneSelectionToCurrentBatch() {
         let validIds = Set((currentBatch?.jobs ?? []).map(\.id))
         selectedJobIds = selectedJobIds.intersection(validIds)
+    }
+
+    // A mode change updates the saved pronunciation guide only. Never resubmit a stale draft.
+    func setJobPronunciation(_ mode: PronunciationMode, runId: String, jobId: String) async {
+        guard let batch = batches.first(where: { $0.id == runId }),
+              let job = batch.jobs.first(where: { $0.id == jobId }),
+              let current = batch.editablePronunciationMode(for: job), current != mode,
+              !submittingVideoJobIds.contains(jobId), !regeneratingCopyJobIds.contains(jobId),
+              savingJobIds.insert(jobId).inserted else { return }
+        defer { savingJobIds.remove(jobId) }
+        do {
+            let response = try await apiRequest(
+                method: "PATCH",
+                path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)",
+                body: ["pronunciation_mode": mode.rawValue]
+            )
+            try applyJobResponse(response, runId: runId, jobId: jobId)
+        } catch {
+            showNotice("切换口播注音失败，\(error.localizedDescription)", isError: true)
+        }
     }
 
     @discardableResult
@@ -4397,7 +4481,7 @@ final class AppViewModel: ObservableObject {
         seedVoicePlayingPath = ""
     }
 
-    private func parseSeedVoiceHistory(_ raw: Any?) -> [SeedVoiceHistoryItem] {
+    func parseSeedVoiceHistory(_ raw: Any?) -> [SeedVoiceHistoryItem] {
         guard let arr = raw as? [[String: Any]] else { return [] }
         return arr.compactMap { d in
             guard let id = d["id"] as? String, let path = d["audio_path"] as? String else { return nil }
@@ -5331,7 +5415,7 @@ final class AppViewModel: ObservableObject {
         persistSeparatedModelSelections()
     }
 
-    private func upsertBatch(_ batch: BatchRecord) {
+    func upsertBatch(_ batch: BatchRecord) {
         if let idx = batches.firstIndex(where: { $0.id == batch.id }) {
             if batches[idx] == batch { return }
             batches[idx] = batch
@@ -5401,22 +5485,44 @@ final class AppViewModel: ObservableObject {
         guard !reviewingVideoJobIds.contains(key),
               let batch = batches.first(where: { $0.id == runId }), !batch.isRunway,
               let job = batch.jobs.first(where: { $0.id == jobId }) else { return }
-        let candidate = (job.scoredVideoPath?.isEmpty == false ? job.scoredVideoPath : nil) ?? job.outputPath ?? ""
-        guard !candidate.isEmpty, FileManager.default.fileExists(atPath: candidate) else {
+        guard let candidate = job.reviewVideoPath else {
             showNotice("该任务暂无本地成片文件，无法审片。", isError: true)
             return
         }
         reviewingVideoJobIds.insert(key)
         defer { reviewingVideoJobIds.remove(key) }
         do {
+            var body: [String: Any] = ["video_path": candidate, "force": force,
+                                       "reviewer_model": StudioAppSettings.reviewModel,
+                                       "reasoning_effort": StudioAppSettings.reviewEffort]
+            body["expected_output_path"] = job.outputPath
             let result = try await apiRequest(
                 method: "POST",
                 path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/review-video",
-                body: ["video_path": candidate, "force": force,
-                       "reviewer_model": StudioAppSettings.reviewModel, "reasoning_effort": StudioAppSettings.reviewEffort],
+                body: body,
                 timeout: 660
             )
-            try applyJobResponse(result, runId: runId, jobId: jobId)
+            // A late response must never roll back a newly saved cut or a sibling job.
+            guard let i = batches.firstIndex(where: { $0.id == runId }),
+                  let j = batches[i].jobs.firstIndex(where: { $0.id == jobId }),
+                  batches[i].jobs[j].outputPath == job.outputPath,
+                  batches[i].jobs[j].reviewVideoPath == candidate else {
+                showNotice("任务视频已更新，已忽略旧版本的审片结果。", isError: true)
+                return
+            }
+            guard result["ok"] as? Bool == true, let raw = result["review"] as? [String: Any],
+                  (result["batch"] as? [String: Any])?["id"] as? String == runId else {
+                throw URLError(.badServerResponse)
+            }
+            let report = try JSONDecoder().decode(VideoReviewReport.self, from: JSONSerialization.data(withJSONObject: raw))
+            guard report.videoPath == candidate else { throw URLError(.badServerResponse) }
+            batches[i].jobs[j].videoReview = report
+            if currentBatch?.id == runId,
+               let n = currentBatch?.jobs.firstIndex(where: { $0.id == jobId }),
+               currentBatch?.jobs[n].outputPath == job.outputPath,
+               currentBatch?.jobs[n].reviewVideoPath == candidate {
+                currentBatch?.jobs[n].videoReview = report
+            }
             if let rev = result["review"] as? [String: Any] {
                 let verdict = (rev["verdict"] as? String) ?? ""
                 let label = verdict == "pass" ? "通过" : (verdict == "fail" ? "未通过" : "待修")

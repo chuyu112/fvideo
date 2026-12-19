@@ -35,7 +35,9 @@ from plugins.custom.libtv_cli import (
 )
 from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_credits, video_estimate
 from server.studio_settings import load_studio_settings
+from showroom_copy.language import contains_kana
 from workflows import libtv_reference, studio_outfit
+from workflows.pronunciation import saved_mode
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
     SKELETON_JOB_FIELDS,
@@ -69,6 +71,7 @@ from workflows.shihuaji_assets import (
     normalize_wardrobe_mode,
     resolve_llm_route,
     select_wardrobe_outfits,
+    speech_capacity_issue,
     spoken_issue,
     storefront_scene_issue,
     sync_prompt_duration_spec,
@@ -80,6 +83,23 @@ from workflows.studio_subtitles import prepare_subtitles
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
 MAX_VARIANTS_PER_LLM_CALL = 2
+
+
+def _check_japan_speech(report: dict[str, Any], speech: dict[str, Any]) -> None:
+    """Keep the original candidate for review. Never request an automatic paid remake."""
+    language = str(speech.get("language") or "").lower().split("-")[0]
+    text = str(speech.get("text") or "").strip()
+    report["detected_speech_language"] = language
+    if language == "ja" or contains_kana(text):
+        issue = "检测到疑似日语口播，日本市场须说中文普通话，请试听原片核对"
+    elif language and language not in {"zh", "cmn"} and text:
+        issue = f"检测到疑似非普通话口播（{language}），请试听原片核对"
+    else:
+        if not language or not text:
+            report["speech_review_needed"] = True
+        return
+    report["passed"] = False
+    report["blocking_issues"] = [*(report.get("blocking_issues") or []), issue]
 
 
 def _sha256_file(path: str | Path) -> str:
@@ -346,7 +366,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                 valid_llm_dur = (
                                     isinstance(raw_dur, int)
                                     and min_dur <= raw_dur <= max_dur_cap
-                                    and abs(raw_dur - est_dur) <= 2
+                                    and est_dur <= raw_dur <= est_dur + 2
                                 )
                                 item_dur = raw_dur if valid_llm_dur else est_dur
                             else:
@@ -354,6 +374,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             it["duration"] = item_dur
                             it["video_prompt"] = ensure_mandarin_voice(
                                 sync_prompt_duration_spec(str(it.get("video_prompt") or ""), item_dur), profile,
+                                pronunciation_mode=ctx.state.get("pronunciation_mode", "terms"),
+                                spoken_copy=str(it.get("copywriting") or ""),
                             )
                         chunk_items = items[: len(chunk_variants)]
 
@@ -476,6 +498,13 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 else:
                     job_status = "pending"
                     job_detail = "正在提交 LibTV 生视频…"
+                mode = ctx.state.get("pronunciation_mode", "terms")
+                prompt = str(item.get("video_prompt") or "")
+                if prompt and not is_draft_failed:
+                    prompt = ensure_mandarin_voice(
+                        prompt, get_region_profile(item.get("region") or rname),
+                        pronunciation_mode=mode, spoken_copy=str(item.get("copywriting") or ""),
+                    )
                 jobs.append(
                     {
                         **{key: item[key] for key in SKELETON_JOB_FIELDS if key in item},
@@ -491,7 +520,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         "hook": str(item.get("hook") or ""),
                         "copywriting": str(item.get("copywriting") or ""),
                         "english_copywriting": str(item.get("english_copywriting") or ""),
-                        "video_prompt": str(item.get("video_prompt") or ""),
+                        "pronunciation_mode": mode,
+                        "video_prompt": prompt,
                         "subtitle_zh_path": None,
                         "subtitle_en_path": None,
                         "template_id": item.get("template_id"),
@@ -645,8 +675,11 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 if issue := spoken_issue(job, profile):
                     job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
                     continue
-                if not unchanged_replay(ctx.state, job):
-                    job["video_prompt"] = ensure_mandarin_voice(str(job.get("video_prompt") or ""), profile)
+                if not job.get("task_id") and not unchanged_replay(ctx.state, job):
+                    job["video_prompt"] = ensure_mandarin_voice(
+                        str(job.get("video_prompt") or ""), profile, pronunciation_mode=saved_mode(job, ctx.state),
+                        spoken_copy=str(job.get("copywriting") or ""),
+                    )
             valid_jobs.append(job)
         if len(valid_jobs) != len(jobs):
             await checkpoint()
@@ -911,14 +944,15 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     pricing = await get_libtv_pricing()
                 return pricing
 
-        # Only a live, video-specific membership offer may add an input. A resumed
-        # cloud node must retain the exact bytes and pricing from its first submission.
+        # Flash always uses the two-second clip. Other models follow the active
+        # reference offer. Existing cloud nodes retain the original input bytes.
         reference_video = None
         upload_refs_by_slot.pop(libtv_reference.SLOT, None)
         if model_id in libtv_reference.SUPPORTED_MODELS and video_provider == "libtv.cli":
             if not recover:
                 ctx.state[libtv_reference.SLOT] = await asyncio.to_thread(
-                    libtv_reference.select_video, await batch_pricing(), model_id, resolution, ratio,
+                    libtv_reference.select_video, {} if model_id == libtv_reference.FLASH else await batch_pricing(),
+                    model_id, resolution, ratio,
                     ctx.state.get(libtv_reference.SLOT),
                 )
             if ctx.state.get(libtv_reference.SLOT):
@@ -986,6 +1020,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
         # Jobs dispatched together share one read-only account check. Long queues
         # recheck before later submissions, including after an offer has expired.
         async def _run_one_job(job: dict[str, Any]) -> None:
+            pending_review: Callable[[], Awaitable[None]] | None = None
             if job.get("status") == "done" and job.get("output_path") and Path(str(job["output_path"])).is_file():
                 return
             if not str(job.get("video_prompt") or "").strip():
@@ -1104,7 +1139,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     if job.get("skeleton_id") or job.get("copy_review_pending"):
                         issues = ready_copy_issues(job)
                     else:
-                        issue = huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)
+                        issue = speech_capacity_issue(job, job_duration) or huahua_speaker_issue(str(job.get("copywriting") or ""), final_prompt)
                         issue = issue or storefront_scene_issue(final_prompt) or wrist_accessory_issue(final_prompt)
                         issues = [issue] if issue else []
                     if issues:
@@ -1118,7 +1153,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 # A previously submitted node must keep its original inputs on recovery.
                 offers = await batch_pricing() if video_platform == "libtv" and not has_cloud_ckpt else {}
                 active_ref = reference_video
-                if active_ref and not has_cloud_ckpt:
+                if not has_cloud_ckpt and model_id == libtv_reference.FLASH and video_provider == "libtv.cli":
+                    if not active_ref or not 2 <= active_ref["duration"] < 2.1:
+                        raise RuntimeError("Seedance 2.5 Flash 缺少 2 秒灰片，已停止提交。")
+                elif active_ref and not has_cloud_ckpt:
                     rule = effective_offer(offers, model_id, resolution, with_video=True)
                     if not rule or not 0 <= active_ref["duration"] - rule["reference_seconds"] < 0.1:
                         active_ref = None
@@ -1283,6 +1321,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     passed_paths: list[str] = []
                     failed_outputs: list[dict[str, Any]] = []
                     first_passed_report: dict[str, Any] | None = None
+                    check_speech = enable_sound and get_region_profile(job["region"]).id == "jp"
+                    first_speech: dict[str, Any] | None = None
 
                     for c_idx, cand_path in enumerate(produced_paths, start=1):
                         gate_res = await ctx.executor.execute(
@@ -1294,6 +1334,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                     "operation": "gate_check",
                                     "file_path": cand_path,
                                     "enforce": False,
+                                    "detect_speech_language": check_speech,
                                     "repair_loudness": False,
                                 },
                                 input_files=[cand_path],
@@ -1310,6 +1351,9 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             g_data["loudness_warning"] = loud_issues
                             g_data["blocking_issues"] = []
                             g_data["passed"] = True
+                        speech = g_data.pop("speech_asr", None) or {}
+                        if check_speech and g_data.get("passed"):
+                            _check_japan_speech(g_data, speech)
                         g_passed = bool(g_data.get("passed"))
                         if g_passed and g_data.get("loudness_repair"):
                             cand_path = g_data["probe"]["path"]
@@ -1328,6 +1372,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             passed_paths.append(cand_path)
                             if first_passed_report is None:
                                 first_passed_report = g_data
+                                first_speech = speech if check_speech else None
                         else:
                             failed_outputs.append(
                                 {
@@ -1372,7 +1417,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         if settings.get("auto_export_subtitles", True):
                             job.update(progress=95, detail="正在本机导出独立字幕…")
                             await checkpoint()
-                            srt_note = await export_deliverables(ctx, job, passed_paths, None)
+                            srt_note = await export_deliverables(ctx, job, passed_paths, first_speech)
 
                         # Mark video DONE immediately so the user can play it with 0s delay.
                         # Run independent multimodal AI review (visual + audio + subtitles) in the background.
@@ -1380,7 +1425,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         rev_override = str(settings.get("video_review_model") or "").strip()
                         rev_effort = str(settings.get("video_review_effort") or "").strip()
                         if settings.get("auto_video_review", False) and ctx.state.get("auto_video_review", True):
-                            from workflows.video_review import select_video_reviewer
+                            from workflows.video_review import review_source, select_video_reviewer
 
                             rev_prov, rev_model, rev_label = select_video_reviewer(
                                 copy_llm_model=str(ctx.state.get("llm_model") or ""),
@@ -1394,6 +1439,9 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                     allow_fallback=False,
                                 )
                                 schedule_review = any(p in rev_snap.providers for p in rev_chain)
+                                if schedule_review:
+                                    _rev_source = review_source(job, produced_path)
+                                    schedule_review = _rev_source is not None
                             except Exception:
                                 schedule_review = False
                         if schedule_review:
@@ -1424,7 +1472,11 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             _rev_budget = dict(ctx.budget)
 
                             async def _bg_review_video() -> None:
-                                from workflows.video_review import review_generated_video
+                                from workflows.video_review import (
+                                    ReviewSuperseded,
+                                    current_review_job,
+                                    review_generated_video,
+                                )
 
                                 try:
                                     report = await review_generated_video(
@@ -1447,48 +1499,39 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                         "video_path": _rev_video_path,
                                     }
                                 try:
-                                    fresh = await _rev_store.get_run(_rev_run_id)
-                                    if not fresh:
-                                        return
-                                    fresh_state = dict(fresh["state"])
-                                    fresh_jobs = [dict(j) for j in (fresh_state.get("jobs") or [])]
-                                    updated_job = None
-                                    for fj in fresh_jobs:
-                                        if fj.get("id") == _rev_job_id:
-                                            fj["video_review"] = report
-                                            if report.get("status") == "done":
-                                                v_tag = {
-                                                    "pass": "审片通过",
-                                                    "warn": "审片待修",
-                                                    "fail": "审片未过",
-                                                }.get(report.get("verdict", ""), "已审片")
-                                                base_detail = str(fj.get("detail") or "").replace(" · 后台同步审片中", "")
-                                                fj["detail"] = f"{base_detail} · {v_tag} {report.get('overall_score', 0)}分"
-                                            else:
-                                                base_detail = str(fj.get("detail") or "").replace(" · 后台同步审片中", "")
-                                                fj["detail"] = f"{base_detail} · 审片异常（可手动重审）"
-                                            updated_job = dict(fj)
-                                            break
-                                    if updated_job is None:
-                                        return
-                                    fresh_state["jobs"] = fresh_jobs
-                                    await _rev_store.update_run(
-                                        _rev_run_id,
-                                        status=RunStatus(fresh["status"]),
-                                        current_node=fresh.get("current_node"),
-                                        state=fresh_state,
-                                        budget=fresh.get("budget") or {},
-                                    )
+                                    async with current_review_job(
+                                        _rev_store, _rev_run_id, _rev_job_snapshot, _rev_source,
+                                    ) as (_, fj):
+                                        fj["video_review"] = report
+                                        base_detail = str(fj.get("detail") or "").replace(" · 后台同步审片中", "")
+                                        if report.get("status") == "done":
+                                            v_tag = {
+                                                "pass": "审片通过",
+                                                "warn": "审片待修",
+                                                "fail": "审片未过",
+                                            }.get(report.get("verdict", ""), "已审片")
+                                            fj["detail"] = f"{base_detail} · {v_tag} {report.get('overall_score', 0)}分"
+                                        else:
+                                            fj["detail"] = f"{base_detail} · 审片异常（可手动重审）"
+                                        updated_job = dict(fj)
+                                    # Later checkpoints of sibling jobs also serialize this
+                                    # job. Do not put an already finished review back in flight.
+                                    if (job.get("output_path") == _rev_video_path
+                                            and job.get("video_review") == _rev_job_snapshot.get("video_review")):
+                                        job["video_review"] = report
+                                        job["detail"] = updated_job["detail"]
                                     await _rev_store.emit_trace(
                                         _rev_run_id,
                                         "job_update",
                                         node_name=f"video_{_rev_job_id}",
                                         detail={"job": updated_job},
                                     )
+                                except ReviewSuperseded:
+                                    return
                                 except Exception:
                                     pass
 
-                            asyncio.create_task(_bg_review_video())
+                            pending_review = _bg_review_video
                         if failed_outputs:
                             reason_summary = "; ".join(
                                 f"{Path(item['file_path']).name}: {', '.join(item['blocking_issues'])}"
@@ -1509,6 +1552,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                 if job["cached"]
                                 else f"FMcore 生成完成{size_note}{multi_note}{srt_note}"
                             )
+                        if any(check["gate_check"].get("speech_review_needed") for check in gate_checks):
+                            job["detail"] += " · 口播语种未能自动确认，请试听核对普通话"
                 except asyncio.CancelledError:
                     # Keep running/pending state intact for seamless cloud checkpoint resume on restart
                     raise
@@ -1518,6 +1563,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     job["detail"] = f"生成失败：{exc}"
 
                 await checkpoint()
+                # A fast cached review needs to see its own source and running
+                # status in storage before it can safely commit a result.
+                if pending_review is not None and job.get("status") == "done":
+                    asyncio.create_task(pending_review())
                 await ctx.store.emit_trace(
                     ctx.run_id,
                     "job_update",

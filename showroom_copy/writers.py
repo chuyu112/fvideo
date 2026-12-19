@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 from .engine import MARKETS
+from .pacing import spoken_limit
 
 
 def codex_write(prompt, count):
@@ -94,6 +95,6 @@ def offline_write(task, shape, rng, seen):
         opening + lead + sample["end"],
         opening + lead,
     ):
-        if re.sub(r"\W", "", text) not in seen and len(text) <= task.seconds * 5.6:
+        if re.sub(r"\W", "", text) not in seen and sum(ch.isalnum() for ch in text) <= spoken_limit(task.seconds):
             return text
     raise ValueError("离线试写无法在当前时长内覆盖所选款式并保持差异，请延长时长或切换到模型生成。")

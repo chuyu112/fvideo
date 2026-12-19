@@ -26,6 +26,7 @@ function agySlug(modelId, effort) {
   let raw = String(modelId || "").trim()
   if (raw.toLowerCase().startsWith("agy:")) raw = raw.slice(4)
   if (raw.toLowerCase().startsWith("agy.")) raw = raw.slice(4)
+  if (!raw || raw === "helium") raw = "gemini-helium"
   const effortText = String(effort || "").trim()
   if (!effortText) return raw
   if (raw.endsWith(`-${effortText}`)) return raw
@@ -35,7 +36,7 @@ function agySlug(modelId, effort) {
 function grokSlug(modelId) {
   let raw = String(modelId || "").trim()
   if (raw.toLowerCase().startsWith("grok:")) raw = raw.slice(5)
-  if (!raw || raw === "build") return "grok-4.6"
+  if (!raw || raw === "build" || raw === "grok.build") return "grok-4.7"
   return raw
 }
 
@@ -49,7 +50,8 @@ function codexSlug(modelId) {
  */
 export function buildCliInvocation({ modelId, effort, promptPath }) {
   const provider = providerOf(modelId)
-  const exactEffort = String(effort || "").trim()
+  const usesHigh = provider === "grok" || ["agy:", "agy.helium", "agy:gemini-helium"].includes(modelId)
+  const exactEffort = String(effort || "").trim() || (usesHigh ? "high" : "")
   if (provider === "agy") {
     const args = ["agy", "--model", agySlug(modelId, exactEffort), "--output-format", "json"]
     if (promptPath) args.push("-p", promptPath)

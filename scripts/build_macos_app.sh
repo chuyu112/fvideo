@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 MACOS_DIR="$ROOT_DIR/macos"
-APP_BUNDLE="$ROOT_DIR/FVideo.app"
+DEST="$ROOT_DIR/FVideo.app"
 
 developer_dir_is_xcode() {
   local dev_dir="${1:-}"
@@ -137,7 +137,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   # Clean stale SwiftPM build cache if migrated from a different path/user
   if [ -f "$MACOS_DIR/.build/release.yaml" ] && ! grep -q "$ROOT_DIR" "$MACOS_DIR/.build/release.yaml" 2>/dev/null; then
     echo "Cleaning stale SwiftPM build cache..."
-    rm -rf "$MACOS_DIR/.build"
+    (cd "$MACOS_DIR"; run_swift package clean)
   fi
 
   prepare_swift_sdk
@@ -152,15 +152,27 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     exit 1
   fi
 
-  echo "Assembling $APP_BUNDLE ..."
-  rm -rf "$APP_BUNDLE"
+  editor="$MACOS_DIR/.build/editroom/DerivedData/Build/Products/Release/Editroom.app"
+  embed=no
+  if [[ "$(uname -m)" == arm64 && "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]] &&
+      { [[ -x "$editor/Contents/MacOS/Editroom" ]] || developer_dir_is_xcode "$(xcode-select -p)"; }; then
+    "$ROOT_DIR/scripts/ensure_editroom.sh"
+    embed=yes
+  else
+    echo "Editroom needs Apple silicon, macOS 14 and Xcode. Keeping FVideo's built-in editor."
+  fi
+
+  echo "Assembling $DEST ..."
+  mkdir -p "$ROOT_DIR/workspace"
+  STAGE="$(mktemp -d "$ROOT_DIR/workspace/.fvideo-build.XXXXXXXX")"
+  trap 'rm -rf "$STAGE"' EXIT
+  APP_BUNDLE="$STAGE/FVideo.app"
   mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
   cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/FVideoApp"
   chmod +x "$APP_BUNDLE/Contents/MacOS/FVideoApp"
 
   # Generate crisp native macOS AppIcon.icns
-  ICON_TMP="$(mktemp -d)"
-  trap 'rm -rf "$ICON_TMP"' EXIT
+  ICON_TMP="$STAGE"
   ICONSET_DIR="$ICON_TMP/AppIcon.iconset"
   mkdir -p "$ICONSET_DIR"
 
@@ -257,9 +269,9 @@ SWIFT_ICON
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.1.0</string>
+  <string>1.2.1</string>
   <key>CFBundleVersion</key>
-  <string>2</string>
+  <string>4</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
@@ -270,8 +282,25 @@ SWIFT_ICON
 </plist>
 PLIST
 
-  # Ad-hoc codesign so macOS Gatekeeper / local launch runs smoothly
-  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
-
-  echo "SUCCESS: Built $APP_BUNDLE"
+  if [[ "$embed" == yes ]]; then
+    mkdir -p "$APP_BUNDLE/Contents/Helpers"
+    ditto "$editor" "$APP_BUNDLE/Contents/Helpers/Editroom.app"
+  fi
+  codesign --force --sign - "$APP_BUNDLE"
+  codesign --verify --deep --strict "$APP_BUNDLE"
+  # Only replace an installed app after a successful build, sign and verification.
+  # Keep the previous app intact so switching back never requires a rebuild.
+  backup=""
+  if [[ -e "$DEST" ]]; then
+    backup_root="$ROOT_DIR/workspace/fvideo-app-backups"
+    mkdir -p "$backup_root"
+    backup="$(mktemp -d "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX")/FVideo.app"
+    mv "$DEST" "$backup"
+    echo "Backup: $backup"
+  fi
+  if ! mv "$APP_BUNDLE" "$DEST"; then
+    if [[ -n "$backup" && ! -e "$DEST" ]]; then mv "$backup" "$DEST"; fi
+    exit 1
+  fi
+  echo "SUCCESS: Built $DEST"
 fi

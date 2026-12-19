@@ -18,8 +18,8 @@ def desktop(offline_studio, tmp_path):
     app = _create_app(tmp_path)
     with TestClient(app) as client:
         rt = app.state.runtime
-        provider = MockSuccessProvider("codex.local", cost_usd=0)
-        rt.router.register_provider("codex.local", provider)
+        provider = MockSuccessProvider("agy.helium", cost_usd=0)
+        rt.router.register_provider("agy.helium", provider)
         rt.router.reload_from_yaml()
         yield client, rt, provider
 
@@ -36,7 +36,7 @@ def writer(make_copy, *, broken_time=False):
             if broken_time:
                 text = text.replace("镜头 1（0.0", "镜头 1（2.0")
             data = {"video_prompt": text}
-        return CapabilityResult(provider="codex.local", status="completed", data=data)
+        return CapabilityResult(provider="agy.helium", status="completed", data=data)
     return respond
 
 
@@ -70,7 +70,7 @@ def test_private_show_checks_the_copy_before_spending_a_storyboard_call(desktop,
     )
     good = (
         "在美国参加慈善晚宴，翡翠要压得住场，非得挑大的吗？",
-        "拾花集私享展厅，同预算两颗蛋面并排比，小的那颗满绿更抢眼。",
+        "拾花集私享展厅，同预算并排比。",
         "留言翡翠看晚宴款画册。拾花集珠宝，拾花集里，拾美好。",
     )
 
@@ -183,7 +183,7 @@ def test_tw_s13_visible_co_stars_keep_huahua_as_only_speaker(desktop, monkeypatc
     assert cast in final and "配角嘴部" not in final
     assert "花花是唯一说话人" in final and "同步对白只有花花开口" in final
     assert "画外音也由花花说，画面中所有人都不对口型" in final
-    assert f"{voice}：「{parts[2]}」" in final
+    assert f"花花同步对白：「{parts[2]}」" in final and "顾问在侧边闭唇" in final
     assert job["copywriting"] == "".join(parts)
     assert not ready_copy_issues(job)
 
@@ -229,11 +229,11 @@ def test_storefront_retries_picture_only_and_blocks_conflicting_edits(desktop, m
     ("台湾", "S33", 25, (
         "台灣這位姐姐把手鐲轉了半圈，我才看出哪只更襯她的手。",
         "拾花集珠寶這兩只都是緬甸天然翡翠。自然光下看底子和通透，左手這只淡紫的戴起來很秀氣。",
-        "姐姐試戴時把右手那抹綠從手腕內側轉出來，妳看，右手更顯白耶！底下留言畫冊，我發妳最新翡翠畫冊。",
+        "妳看，右手那抹綠更顯白！留言畫冊，我發妳。",
     )),
     ("越南", "S09", 15, (
         "越南的姐妹挑翡翠手镯，把这两只并排一比就知道哪只更透了。",
-        "自然光下看底子和通透，你瞧，左边像蒙了层雾，右边多清亮！",
+        "自然光下看，右边更清亮！",
         "底下留言画册，我发你。拾花集珠宝，拾花集里，拾美好。",
     )),
 ])

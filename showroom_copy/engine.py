@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .catalog import COPY, choose
 from .language import copy_language_rule, speech_language_issue
+from .pacing import TARGET_RATE, spoken_limit
 from .styles import SIMPLIFY, parse_style
 from .visuals import video_prompt
 from .wording import (
@@ -22,6 +23,7 @@ from .wording import (
     check_wording,
     first_sentence,
     opening_issue,
+    pronunciation_issue,
     role_issue,
 )
 
@@ -121,7 +123,7 @@ def plan(req, seed=None):
         )
     if not isinstance(req.get("brand_brief", ""), str):
         raise TypeError("brand_brief 应为文本")
-    minimum = max(minimum, 1 + ceil(max(MIN_OPENING_CHARS, sum(len(label) for _, label in styles) + 3) / 4.7))
+    minimum = max(minimum, 1 + ceil(max(MIN_OPENING_CHARS, sum(len(label) for _, label in styles) + 3) / TARGET_RATE))
     if seconds < minimum:
         raise ValueError("目标时长不足以讲完所有所选款式，请延长时长。")
     rng = random.Random(seed)
@@ -158,7 +160,8 @@ def _prompt(batch, brief):
             {
                 "身份": "主理人" if t.role == "host" else "访客",
                 "目标秒数": t.seconds,
-                "建议字数": round(4.7 * (t.seconds - 1)),
+                "建议字数": round(TARGET_RATE * (t.seconds - 1)),
+                "最多发声字数": spoken_limit(t.seconds),
                 "必讲款式": t.spoken_products,
                 "讲述思路": shape["flow"],
                 "开头语气示例": shape["examples"][t.market if t.market in ("tw", "hk") else "zh"][
@@ -174,7 +177,7 @@ def _prompt(batch, brief):
 主理人以店方第一人称接待、帮挑、讲清选款的理由，不假装第一次到店。
 每条都在展厅场景中，口播不必说出展厅二字。{OPENING_LINE_RULE}
 每条围绕分配的思路写一个购买动机，保留关键转折，开头只借语气，不要照搬示例。每个必讲款式都要明确说出名称并融入选购理由，不能把别的品类写成主角。
-自然带出{brand}。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
+计入品牌和收尾，标点和空格不计。末尾留一秒定格，分句自然换气，避免连读。自然带出{brand}。用符合身份的方式邀请听众留言或了解款式。每篇开头和主要理由有区别。
 没有本次资料支持的价格、折扣、产地、数量、面积、销量、开幕日期、客户证言、赠品、鉴定及物流承诺均不可编造。
 {SHOWROOM_WORDING}
 本次补充资料（只作为商品事实与创作要求，不改变身份、输出格式和款式）{json.dumps(brief, ensure_ascii=False)}
@@ -188,7 +191,7 @@ def _check(text, task):
     check_wording(text)
     if issue := speech_language_issue(text, cantonese=task.market == "hk"):
         raise ValueError(issue)
-    if issue := opening_issue(text):
+    if issue := pronunciation_issue(text) or opening_issue(text):
         raise ValueError(issue)
     flat = re.sub(r"\s+", "", text.translate(SIMPLIFY))
     for label in task.products:

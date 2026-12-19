@@ -67,7 +67,7 @@ def _offline_registry(tmp_path: Path) -> Path:
     type: media_pool
     max_workers: 4
 routes:
-  llm.structured: [codex.local, agy.claude_opus]
+  llm.structured: [codex.local, agy.helium, agy.claude_opus]
   llm.chat: [agy.claude_opus]
   media.process: [local.ffmpeg_pool]
   video.generate: [libtv.cli]
@@ -302,9 +302,9 @@ class _MockDirectorLLMProvider(BaseProvider):
         for v in target_vars:
             subject = subjects[v - 1]
             hook = f"在{region}试戴{subject}时，换到自然光下才看清底子和通透的差别。"
-            detail = "把两件放在一起看看厚薄，再看看颜色深浅是不是适合平时的衣服。" if v % 2 == 0 else ""
+            detail = "并排看厚薄，再看哪种颜色更衬肤色。" if v % 2 == 0 else ""
             copy = (
-                hook + "拾花集珠宝的顾问把相近的款式排开，我一眼就能比出哪件更衬肤色。"
+                hook + "拾花集珠宝把同款排开，深浅一眼就看清。"
                 + detail + "缅甸天然翡翠，件件附证书。想看同系列款式，底下留言画册。拾花集珠宝，拾花集里，拾美好。"
             )
             duration = 25 if v % 2 == 0 else 21
@@ -536,6 +536,13 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     llms = list_llm_models(active_router_providers={"kimi.k2"})
     ids_set = {m["id"] for m in llms}
     assert {"agy:gemini-4-neon", "agy:claude-opus-5-5", "kimi.k2"}.issubset(ids_set)
+    assert llms[0]["id"] == "agy:gemini-helium" and llms[0]["default_effort"] == "high"
+    assert llms[0]["efforts"] == ["low", "medium", "high", "xhigh"]
+    for effort in llms[0]["efforts"]:
+        assert resolve_llm_route("agy:gemini-helium", effort)[:3] == (
+            "agy.helium", f"gemini-helium-{effort}", effort,
+        )
+    assert resolve_llm_route("agy.helium")[:3] == ("agy.helium", "gemini-helium-high", "high")
     assert is_agy_model("agy:claude-opus-5-5")
     assert resolve_agy_model("agy:gemini-4-neon", "xhigh") == "gemini-4-neon-xhigh"
     assert resolve_agy_model("agy:claude-opus-5-5", "xhigh") == "claude-opus-5-5-high"
@@ -799,7 +806,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
     mock_libtv = _MockLibTvCliProvider(tmp_path)
     mock_jimeng = _MockJimengAudioProvider()
     mock_llm = _MockDirectorLLMProvider("agy.claude_opus")
-    mock_codex = _MockDirectorLLMProvider("codex.local")
+    mock_helium = _MockDirectorLLMProvider("agy.helium")
 
     huahua = _make_dummy_png(tmp_path / "huahua.png")
     storefront = _make_dummy_png(tmp_path / "storefront.png")
@@ -811,7 +818,7 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         rt.router.register_provider("libtv.cli", mock_libtv)
         rt.router.register_provider("jimeng.seed_audio_15", mock_jimeng)
         rt.router.register_provider("agy.claude_opus", mock_llm)
-        rt.router.register_provider("codex.local", mock_codex)
+        rt.router.register_provider("agy.helium", mock_helium)
         rt.router.reload_from_yaml()
 
         # 1. Bootstrap reports all 4 microkernel workflows, 24 master templates, 13 regions & AG models
@@ -859,7 +866,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert plan_resp.status_code == 200
         run_id = plan_resp.json()["run_id"]
         batch = _wait_run(run_id)
-        assert mock_codex.calls == 1 and mock_llm.calls == 0
+        assert mock_helium.calls == 1 and mock_llm.calls == 0
+        assert mock_helium.last_model == "gemini-helium-high"
         assert mock_libtv.video_calls == 0
         assert batch["status"] == "planned"
         assert len(batch["jobs"]) == 1

@@ -95,7 +95,7 @@ def test_fast_duration_respects_user_floor_and_reserves_one_second():
             min_duration=minimum, max_duration=16, auto_duration=True, is_fast_15s=True,
         ) == minimum
     assert assets.estimate_copywriting_duration_sec("字" * 60, min_duration=15, max_duration=15) == 15
-    assert assets.estimate_copywriting_duration_sec("字" * 112) == 21
+    assert assets.estimate_copywriting_duration_sec("字" * 112) == 28
 
 
 def test_short_prompts_are_sized_to_the_selected_duration(library):
@@ -107,7 +107,7 @@ def test_short_prompts_are_sized_to_the_selected_duration(library):
             prompt = assets.build_stage1_copywriter_prompt(
                 profile=profile, skeleton=sk, library_meta=library, duration=15, auto_duration=False,
             )
-            assert "固定 15 秒" in prompt and "60–75 字" in prompt
+            assert "固定 15 秒" in prompt and "56–60 字" in prompt
             assert "4 段结构" not in prompt
             shot = assets.build_stage2_storyboard_prompt(
                 profile=profile, skeleton=sk, model_name="Seedance 2.5", is_three_ref=False,
@@ -123,7 +123,7 @@ def test_short_prompts_are_sized_to_the_selected_duration(library):
             profile=assets.get_region_profile("sg"), skeleton=library["skeletons"][0],
             library_meta=library, duration=duration, auto_duration=False,
         )
-        assert f"固定 {duration} 秒" in prompt and "60–75 字" not in prompt
+        assert f"固定 {duration} 秒" in prompt and "56–60 字" not in prompt
         if duration < 7:
             assert "拾美好" not in prompt
             clean = assets.sanitize_stage1_copy(

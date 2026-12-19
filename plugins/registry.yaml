@@ -42,6 +42,14 @@ providers:
     ignore_user_config: true
     timeout_sec: 360
 
+  agy.helium:
+    type: cli
+    enabled: true
+    preset: agy_print
+    binary: agy
+    model: gemini-helium-high
+    timeout_sec: 360
+
   agy.neon4:
     type: cli
     enabled: true
@@ -98,13 +106,13 @@ providers:
     model: gemini-pro-orchestrator-neon
     timeout_sec: 360
 
-  # 本地官方 Grok Build CLI（`grok` 子进程）。默认模型取自未登录 `grok models` 的 grok-4.6。
+  # 本地官方 Grok Build CLI（`grok` 子进程）。文案默认使用 Grok 4.7。
   grok.build:
     type: cli
     enabled: true
     preset: grok_print
     binary: grok
-    model: grok-4.6
+    model: grok-4.7
     max_turns: 8
     timeout_sec: 3600
 
@@ -154,6 +162,7 @@ providers:
 routes:
   llm.structured:
     - codex.local
+    - agy.helium
     - agy.claude_opus
     - agy.neon4
     - grok.build
@@ -161,6 +170,7 @@ routes:
     - glm.4
   llm.chat:
     - codex.local
+    - agy.helium
     - agy.claude_opus
     - agy.neon4
     - grok.build
@@ -192,6 +202,7 @@ routes:
 
 concurrency_limits:
   codex.local: 10
+  agy.helium: 10
   agy.neon4: 10
   agy.neon4_xhigh: 10
   agy.claude_opus: 10

@@ -15,6 +15,7 @@ dependencies = [
     "aiosqlite>=0.20.0",
     "jsonschema>=4.23.0",
     "zhconv>=1.4.3",
+    "pypinyin>=0.55,<0.56",
 ]
 
 [project.optional-dependencies]

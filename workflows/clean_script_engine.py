@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from showroom_copy.language import MANDARIN_VOICE, copy_language_rule
+from showroom_copy.pacing import speech_range_label
 from showroom_copy.wording import (
     BANGLE_COPY_GUIDE,
     BANGLE_TRAY,
@@ -1045,7 +1046,7 @@ def build_clean_stage1_prompt(
     prefix_section = f"\n\n{prefix}" if prefix else ""
     opening_rule = f"{OPENING_LINE_RULE} 本条地区名用：{opening_markers}。"
     if target_seconds is not None and target_seconds <= 10:
-        opening_rule = opening_rule.replace("建议 24 到 36 个发声字，", "建议 20 到 22 个发声字，")
+        opening_rule = opening_rule.replace("建议 20 到 24 个发声字，", "建议 20 到 22 个发声字，")
     if single_sentence:
         rule1 = f"1. 首句即整篇，至少 20 个发声字，直接说出在{profile.name}挑翡翠的具体看点，不寒暄，不单喊地名。"
     elif private_show and (target_seconds is None or target_seconds > 8):
@@ -1106,7 +1107,7 @@ def build_clean_stage1_prompt(
 目标市场：{profile.name}（对白和旁白用{script_type}｜{currency}｜自然带出国家/地区名：{opening_markers}。{region_scope}）
 语言口吻：{lang_line}
 {role_line}
-全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。
+全部口播由花花一人完成。顾客、顾问等人物的需求由花花转述，配角只做动作和反应。文案直接写花花要说的话。产地、品名和证书分两句讲，切勿把几个名词连成一串。比较款式时用完整短句，例如「柜台只摆了几只，很难放在一起比较」。
 时长节奏：{duration_rule}（含末尾 1 秒微笑定格）{extra_block}
 
 【写作抓手与极简底线（仅此一次）】
@@ -1195,7 +1196,8 @@ def build_clean_stage2_prompt(
     visual_bp = sk_meta.get("visualBlueprint") if isinstance(sk_meta.get("visualBlueprint"), dict) else {}
     theme_id = str(sk_meta.get("themeId") or "showroom").strip()
     wrist_guide = (
-        f"\n- 本条采用以下戴法。{bangle_demo_for(bangle_wrist(copy_text))}在试戴镜头的 visual 中写明花花本人左右腕分别佩戴什么。街景不安排举腕动作。"
+        f"\n- 本条采用以下戴法。{bangle_demo_for(bangle_wrist(copy_text))}左右腕的佩戴分工只写进 setup。"
+        "试戴镜头的 visual 只写戴镯一侧的动作，另一手留在画外。手腕远离脸颊，不托腮，不交叠双手。街景不安排举腕动作。"
         "花花本人讲上手效果的镜头用花花同步对白。掌心托镯只用于展示货品细节。换款用切镜，先后试戴。"
         if bangle else ""
     )
@@ -1243,6 +1245,13 @@ def build_clean_stage2_prompt(
         voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（广东话）自然演绎全部口播。"
     else:
         voice_line = f"@图片1 花花是全片唯一说话人，复刻 {audio_tag} 的花花本人音色。{MANDARIN_VOICE}"
+
+        voice_line += (
+            "在 setup 用一句话交代花花跟谁聊天。在两三个有转折的镜头，结合当句意思，"
+            "把具体口气和对应的眼神或动作写进 visual，例如回忆尴尬时带点笑意，选定时语气笃定。"
+            "语气指示只写在画面说明里，speech 只放原文。跨镜同一句要一口气接下去，"
+            "短句轻松落下，下一句顺势接上。"
+        )
 
     is_host = role_mode == "host"
     tea_beat = next(b for b in SHOWROOM_INTERACTION_BEATS if b["id"] == "tea_lounge_brief")
@@ -1402,10 +1411,10 @@ def build_clean_stage2_prompt(
 - 以下是最终成片的格式要求，编号、起止时间和引号由 FVideo 自动排版。{model_notes}
 - 每镜只填 end_sec、visual、voice、speech。end_sec 是从视频开始算起的结束秒数，逐镜递增，起点由上一镜结束时间确定。倒数第二镜在 {speak_end:.1f} 秒结束，末镜在 {duration} 秒结束。
 - 门头外景和展厅内景各用独立的 shots 元素。
-- visual 只写本镜画面、动作、运镜和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
-- 有配角的每个口播镜头都在 visual 写清谁开口。花花同步对白时写「花花开口讲解，配角只做无声反应」，花花画外音时写「花花画外音，画面中无人开口」。顾问的建议由花花转述。
+- visual 只写本镜画面、动作、运镜、说话口气和现场声。voice 选「花花同步对白」「花花画外音」或「无台词」。同步对白拍花花的脸。
+- 有配角的每个口播镜头都在 visual 写清谁开口。花花同步对白时写「花花开口讲解，配角只做无声反应」，花花画外音时写「花花画外音，画面中无人开口」。顾问的建议由花花转述。花花和顾问一起出镜递盘或选货时，花花面朝镜头同步说话，顾问在侧边闭唇递盘。只有商品或手部特写时用花花画外音。
 - 只在各镜头写一遍台词，speech 填定稿原文，不加说话人或外层引号。无台词时 speech 填空字符串。末镜闭唇定格一秒，无台词。
-- 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，给每句留足自然说完的时间。
+- 首句之后按自然句或短意群依次分配定稿，一个镜头对应一条台词行。每句只说一次，不漏字、不换词、不换序，按每秒约 {speech_range_label(item.get("speech_pace", "standard"))} 个发声字分配镜头，开场和品牌收尾也要留足换气时间。
 - 每镜使用短而直接的画面、动作和声音描述。只有当前镜头会听到的局部环境声或音效才写在该镜。只使用上面确认的参考标签和本次总时长。
 
 下方三段提供定稿与时长参考，可按自然语速重分镜，不必照搬三段切点。把台词拆进最终镜头，勿抄成独立声音时间轴：

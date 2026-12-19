@@ -8,9 +8,9 @@ from typing import Any
 
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio, normalize_resolution
 from workflows import libtv_reference
+from workflows.pronunciation import saved_mode
 from workflows.shihuaji import replay_signature
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
-
 
 _SLOTS = {
     "protagonist": ("主人公花花", "protagonist.png"),
@@ -74,7 +74,7 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     if ratio != state.get("ratio", ratio) or resolution.lower() != str(state.get("resolution", resolution)).lower():
         warnings.append(f"当前模型支持的画幅或分辨率已变，已调整为 {ratio}、{resolution}")
     job = {k: original[k] for k in (
-        "title", "hook", "copywriting", "english_copywriting", "video_prompt", "adk_stage",
+        "speech_pace", "title", "hook", "copywriting", "english_copywriting", "video_prompt", "adk_stage",
         "skeleton_id", "skeleton_name", "skeleton_family", "skeleton_short_tag", "skeleton_snapshot",
         "template_id", "role_mode", "opening_shot_id", "opening_shot_name", "is_three_ref", "opening_shot",
         "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "focus_category", "showroom_beat",
@@ -85,7 +85,7 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     job.update(
         id=new_id, index=1, variant=1, region=region, duration=seconds,
         status="planned", cached=False, progress=0, detail="已从历史复制，待确认报价后生成",
-        video_prompt=prompt,
+        video_prompt=prompt, pronunciation_mode=saved_mode(original, state),
         output_path=None, output_paths=[], error=None,
     )
     locked = []
@@ -119,6 +119,8 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
         raise ValueError("原任务的货品图不齐或校验未通过，请先同步货品素材，避免引用错位")
     job["showcase_refs"] = products
     draft: dict[str, Any] = {
+        "pronunciation_mode": job["pronunciation_mode"],
+        "speech_pace": job.get("speech_pace", "standard"),
         "batch_name": "历史重做 · " + str(job["title"] or region)[:65],
         "recreated_from": {"run_id": source_run, "job_id": original["id"]},
         "task_index": 1, "task_variant": 1, "batch_status": "planned", "plan_only": True,

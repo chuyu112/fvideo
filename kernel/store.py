@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -215,6 +216,60 @@ class StateStore:
         if not row:
             return None
         return self._decode_run(row)
+
+    @asynccontextmanager
+    async def edit_run_state(
+        self,
+        run_id: str,
+        *,
+        fact_namespace: str | None = None,
+        before_commit: Callable[[], None] | None = None,
+    ) -> AsyncIterator[tuple[dict | None, dict | None]]:
+        """Read, validate and mutate one run under a single SQLite write transaction.
+
+        With a namespace only the run's fact is writable, leaving imported runs
+        intact. Keep the body short and do all media processing before entering.
+        """
+        async with self._write_lock, self._connect() as db:
+            db.row_factory = aiosqlite.Row
+            # The asyncio lock does not serialize other processes or store instances.
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,))
+            row = await cursor.fetchone()
+            if row is None:
+                yield None, None
+                return
+            record = self._decode_run(row)
+            fact = None
+            if fact_namespace is not None:
+                cursor = await db.execute(
+                    "SELECT value_json FROM structured_facts WHERE namespace = ? AND fact_key = ?",
+                    (fact_namespace, run_id),
+                )
+                existing = await cursor.fetchone()
+                fact = json.loads(existing["value_json"]) if existing else {}
+
+            yield record, fact
+
+            now = utc_now()
+            if fact_namespace is None:
+                await db.execute(
+                    "UPDATE runs SET state_json = ?, last_heartbeat = ?, updated_at = ? WHERE run_id = ?",
+                    (json.dumps(record["state"], ensure_ascii=False), now, now, run_id),
+                )
+                record.update(last_heartbeat=now, updated_at=now)
+            else:
+                await db.execute(
+                    """INSERT INTO structured_facts (namespace, fact_key, value_json, updated_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT (namespace, fact_key) DO UPDATE
+                       SET value_json = excluded.value_json, updated_at = excluded.updated_at""",
+                    (fact_namespace, run_id, json.dumps(fact, ensure_ascii=False), now),
+                )
+            # Cancellation of an aiosqlite await cannot stop an enqueued COMMIT.
+            if before_commit is not None:
+                before_commit()
+            await db.commit()
 
     @staticmethod
     def _decode_run(row: aiosqlite.Row) -> dict[str, Any]:

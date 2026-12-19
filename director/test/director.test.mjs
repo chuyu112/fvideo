@@ -172,6 +172,17 @@ test("推理档原样进入 CLI 参数，xhigh 不会降成 high", () => {
   assert.equal(effortFlag, "xhigh")
 })
 
+test("AGY Helium 和 Grok 4.7 默认用 high，保留显式选项", () => {
+  for (const modelId of ["agy:gemini-helium", "agy.helium"]) {
+    const { args } = buildCliInvocation({ modelId })
+    assert.equal(args[args.indexOf("--model") + 1], "gemini-helium-high")
+  }
+  const { args } = buildCliInvocation({ modelId: "grok.build" })
+  assert.equal(args[args.indexOf("-m") + 1], "grok-4.7")
+  assert.equal(args[args.indexOf("--reasoning-effort") + 1], "high")
+  assert.ok(buildCliInvocation({ modelId: "grok:grok-4.6", effort: "low" }).args.includes("grok-4.6"))
+})
+
 test("换模型时去掉厂商思考签名", () => {
   const transcript = sanitizeTranscript([
     {

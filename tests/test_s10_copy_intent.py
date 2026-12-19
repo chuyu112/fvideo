@@ -19,7 +19,7 @@ _GALA = (
 def _review(copy, **metadata):
     return assets.copy_issues(
         {"copywriting": copy, **metadata}, assets.get_region_profile("美国"),
-        role_mode="host", max_duration=15,
+        role_mode="host", max_duration=20,
     )
 
 

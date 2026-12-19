@@ -340,7 +340,9 @@ def test_resolve_llm_route_and_catalog_keep_cloud_grok_distinct() -> None:
 
     prov_default, slug_default, eff_max, _ = resolve_llm_route("grok.build", "ultra")
     assert prov_default == "grok.build"
-    assert slug_default == "grok-4.6"
+    assert slug_default == "grok-4.7"
+    assert resolve_llm_route("grok:grok-4.6", "low")[:3] == ("grok.build", "grok-4.6", "low")
+    assert resolve_llm_route("grok.build")[:3] == ("grok.build", "grok-4.7", "high")
     assert eff_max == "xhigh"
 
     cloud_prov, cloud_model, _, cloud_label = resolve_llm_route("grok.3")
@@ -437,6 +439,8 @@ def test_studio_bootstrap_exposes_grok_and_models(tmp_path: Path, monkeypatch: p
         assert body["tools"]["grok"]["installed"] is True
         assert body["tools"]["grok"]["logged_in"] is False
         grok_models = [m for m in body["llm_models"] if m["provider"] == "grok_build"]
+        assert grok_models[0]["id"] == "grok:grok-4.7"
+        assert grok_models[0]["default_effort"] == "high"
         assert any(m["id"] == "grok:grok-4.6" for m in grok_models)
         assert body["router_version"] >= 1
 

@@ -72,7 +72,11 @@ def test_real_registry_and_custom_plugins_wiring_and_disabled_gate(tmp_path: Pat
     assert grok.command[-1] == "-p"
     assert "--no-auto-update" not in grok.command
     assert "--always-approve" not in grok.command
-    assert grok.command[grok.command.index("-m") + 1] == "grok-4.6"
+    assert grok.command[grok.command.index("-m") + 1] == "grok-4.7"
+    helium = router._snapshot.providers["agy.helium"]
+    assert "agy.helium" in structured and "agy.helium" in chat
+    assert helium.parser_name == "agy_print"
+    assert helium.command[helium.command.index("--model") + 1] == "gemini-helium-high"
     assert routes["vision.analyze"] == [
         "agy.neon4", "agy.hydrogen", "agy.carbon", "agy.orchestrator", "kimi.vision",
     ]

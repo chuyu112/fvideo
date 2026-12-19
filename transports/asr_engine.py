@@ -47,6 +47,34 @@ def is_mlx_whisper_available() -> bool:
     return importlib.util.find_spec("mlx_whisper") is not None
 
 
+def _cached_whisper_path() -> Path | None:
+    """Resolve an installed model without a network lookup or a first-use download."""
+    model = Path(DEFAULT_MLX_WHISPER_MODEL).expanduser()
+    if not model.is_dir():
+        from huggingface_hub import try_to_load_from_cache
+
+        config = try_to_load_from_cache(DEFAULT_MLX_WHISPER_MODEL, "config.json")
+        if not isinstance(config, str):
+            return None
+        model = Path(config).parent
+    if (model / "config.json").is_file() and any(
+        (model / name).is_file() for name in ("weights.safetensors", "weights.npz")
+    ):
+        return model
+    return None
+
+
+async def detect_local_speech(media_path: str | Path) -> dict[str, Any]:
+    """Detect the spoken language without priming the recognizer with the expected script."""
+    try:
+        if not is_mlx_whisper_available() or not (model := _cached_whisper_path()):
+            return {"unavailable": "no_local_model"}
+        return await transcribe_media(media_path, language=None, initial_prompt=None, model_repo=str(model))
+    except Exception as exc:
+        # A failed optional check must never trigger a second video generation.
+        return {"unavailable": type(exc).__name__}
+
+
 async def _extract_16k_wav(media_path: Path, wav_path: Path, timeout_sec: float = 120.0) -> None:
     ffmpeg = resolve_media_binary("ffmpeg")
     proc = await asyncio.create_subprocess_exec(
