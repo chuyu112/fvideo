@@ -302,6 +302,8 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if manifest.exists():
             saved = json.loads(manifest.read_text(encoding="utf-8"))
             Selection(order=saved["order"])
+            if saved.get("run_id"):
+                tasks.preserve_source(saved["run_id"])
             if saved.get("identity_sha256") != IDENTITY_SHA256:
                 # Keep the chosen palette and previous files, but never present an old face as the new result.
                 saved.update(status="idle", error="", final_path="")

@@ -39,6 +39,46 @@ def _variant(titles: bool, model_titles: bool = False) -> str:
     return "杂志版" if titles else "无字版"
 
 
+def _prompt_styles(prompt: str) -> list[str]:
+    """Read only the wardrobe labels, never infer the writer from a style."""
+    names = []
+    for label in re.findall(r"^服装设计｜([^。\n]+)。", prompt, re.MULTILINE):
+        names.extend(label.split("×"))
+    custom = re.search(r"^全片服装补充关键词「(.+?)」。", prompt, re.MULTILINE)
+    if custom:
+        names.extend(custom[1].split("、"))
+    return list(dict.fromkeys(name.strip() for name in names if name.strip()))
+
+
+def _matches_drafts(prompt: str, drafts: dict) -> bool:
+    for item in drafts.values():
+        if not isinstance(item, dict):
+            return False
+        for key in ("outfit", "hair", "camera"):
+            text = item.get(key)
+            if not isinstance(text, str) or not text or text not in prompt:
+                return False
+    return True
+
+
+def _legacy_source(work: Path, row: dict, saved: dict) -> dict:
+    try:
+        prompt = (work / "prompt.txt").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        prompt = ""
+    # The editor can retain the last run_id after switching to a new draft.
+    # Confirm the actual text before borrowing an old manifest's model choice.
+    if (saved.get("run_id") == row["run_id"] and saved.get("status") != "idle"
+            and isinstance(saved.get("writer"), str) and prompt):
+        drafts = saved.get("drafts")
+        styles = saved.get("styles")
+        if (isinstance(styles, list) and styles and all(isinstance(s, str) and s in prompt for s in styles)
+                and isinstance(drafts, dict) and bool(drafts) == bool(saved["writer"])
+                and _matches_drafts(prompt, drafts)):
+            return {"writer": saved["writer"], "styles": styles}
+    return {"writer": "", "styles": _prompt_styles(prompt), "writer_inferred": True}
+
+
 class RunwayTasks:
     """One record per export. The editable TVC preview is never a task."""
 
@@ -96,6 +136,8 @@ class RunwayTasks:
             if not row or row.get("model") not in LIBTV_MODELS:
                 continue
             row.update(key=key, titles=bool(i), run_id=_task_id(key, bool(i)))
+            if "writer" not in row:
+                row.update(_legacy_source(work, row, saved))
             if row["status"] == "running":
                 if dest.is_file() and dest.stat().st_size:
                     row.update(status="done", error="")
@@ -103,11 +145,28 @@ class RunwayTasks:
                     row.update(status="failed", error=INTERRUPTED)
             yield row
 
-    def _save(self, row: dict) -> None:
+    def preserve_source(self, run_id: str) -> None:
+        """Before a legacy preview is replaced, keep its verified attribution."""
+        row = self.records.get(run_id)
+        if not row or row.get("writer_inferred"):
+            return
         path = self.jobs / row["key"] / f"task_{int(row['titles'])}.json"
+        original = _read(path)
+        if original and "writer" not in original:
+            try:
+                self._write(path, {**original, "writer": row["writer"], "styles": row.get("styles", [])})
+            except OSError:
+                log.warning("Could not persist legacy TVC prompt source %s", run_id, exc_info=True)
+
+    @staticmethod
+    def _write(path: Path, row: dict) -> None:
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
         temp.replace(path)
+
+    def _save(self, row: dict) -> None:
+        path = self.jobs / row["key"] / f"task_{int(row['titles'])}.json"
+        self._write(path, row)
         self.records[row["run_id"]] = row
 
     def start(self, key: str, data: dict, titles: bool, *, cached: bool) -> str:
@@ -118,6 +177,9 @@ class RunwayTasks:
         (work / "prompt.txt").write_text(data["prompt"], encoding="utf-8")
         row = {k: data[k] for k in ("model", "duration", "ratio", "resolution", "native_audio")}
         keep_time = cached and previous and not previous.get("hidden")
+        source = previous if cached and previous else data
+        row.update(writer=source.get("writer", ""), styles=list(source.get("styles") or []),
+                   writer_inferred=source.get("writer_inferred", "writer" not in source))
         if keep_time and previous.get("edit"):
             row["edit"] = previous["edit"]
         row.update(key=key, run_id=run_id, titles=titles, cached=cached, model_titles=data.get("model_titles", False),
@@ -193,6 +255,8 @@ class RunwayTasks:
                     run_status={"done": "DONE", "running": "RUNNING", "disconnected": "POLLING",
                                 "failed": "ESCALATED"}[status],
                     independent_task=False, model_id=row["model"], model_name=spec["name"],
+                    runway_writer=row.get("writer", ""), runway_styles=row.get("styles") or [],
+                    runway_inferred=row.get("writer_inferred", False),
                     video_provider=spec["provider"], ratio=row["ratio"], duration=row["duration"],
                     resolution=row["resolution"], concurrency=1, count=1, brand_brief="拾花集珠宝",
                     adk_pipeline=f"TVC · {audio} · 无口播", enable_sound=not row.get("silent_audio", False),

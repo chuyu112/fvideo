@@ -1533,6 +1533,9 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     var concurrency: Int
     var brandBrief: String
     var adkPipeline: String?
+    var runwayWriter: String?
+    var runwayStyles: [String]?
+    var runwayInferred: Bool?
     var llmModel: String?
     var reasoningEffort: String?
     var enableSound: Bool?
@@ -1548,6 +1551,44 @@ struct BatchRecord: Identifiable, Codable, Equatable {
     // TVC has its own generation lifecycle. Only script batches use the main workbench controls.
     var isRunway: Bool { id.hasPrefix("tvc_") }
     var isScriptBatch: Bool { !isHistory && !isRunway }
+
+    // Use the submitted take, even if the TVC editor now has a different writer or outfit.
+    var runwayWriterLabel: String {
+        let raw = (runwayWriter ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "原始模板" }
+        let id = raw.hasPrefix("codex:") ? String(raw.dropFirst("codex:".count)) : raw
+        guard let model = LLMModelSpec.defaults.first(where: { $0.id == id }) else { return raw }
+        let name = model.name.replacingOccurrences(of: "AG 反重力 · ", with: "")
+        return String(name.prefix { $0 != "（" && $0 != "(" }).trimmingCharacters(in: .whitespaces)
+    }
+
+    var runwayWriterHelp: String {
+        if let writer = runwayWriter?.trimmingCharacters(in: .whitespacesAndNewlines), !writer.isEmpty {
+            return "\(runwayWriterLabel)（\(writer)）"
+        }
+        return runwayInferred == true || runwayWriter == nil
+            ? "旧任务没有记录提示词模型，按约定归为原始模板。"
+            : "原始模板"
+    }
+
+    private var recordedRunwayStyles: [String] {
+        (runwayStyles ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    var runwayStyleSummary: String {
+        let styles = recordedRunwayStyles
+        guard !styles.isEmpty else { return "未记录" }
+        let summary = styles.prefix(3).map { style in
+            let name = style.prefix { $0 != ":" && $0 != "：" }
+            return name.isEmpty ? style : String(name).trimmingCharacters(in: .whitespaces)
+        }.joined(separator: "、")
+        return styles.count > 3 ? "\(summary) 等 \(styles.count) 种" : summary
+    }
+
+    var runwayStyleDetails: String {
+        let styles = recordedRunwayStyles
+        return styles.isEmpty ? "未记录" : styles.joined(separator: "、")
+    }
 
     var isActive: Bool {
         !isHistory && (["QUEUED", "RUNNING", "POLLING"].contains(runStatus ?? "") || status == "running")
@@ -1625,10 +1666,11 @@ struct BatchRecord: Identifiable, Codable, Equatable {
 
     private var countSuffix: String { (count ?? 1) > 1 ? " × \(count ?? 1)" : "" }
 
-    func videoParamSummary(durationOverride: Int? = nil) -> String {
+    func videoParamSummary(durationOverride: Int? = nil, includeModel: Bool = true) -> String {
         let dur = durationOverride ?? duration
         let soundLabel = (enableSound ?? true) ? "有声" : "无声"
-        return "\(shortModelDisplayName) · \(resolution) · \(ratio) · \(dur)s\(countSuffix) · \(soundLabel) · \(videoProviderLabel)"
+        let prefix = includeModel ? "\(shortModelDisplayName) · " : ""
+        return "\(prefix)\(resolution) · \(ratio) · \(dur)s\(countSuffix) · \(soundLabel) · \(videoProviderLabel)"
     }
 
     var copyModelSummary: String {
@@ -1659,6 +1701,9 @@ struct BatchRecord: Identifiable, Codable, Equatable {
         case autoDuration = "auto_duration"
         case brandBrief = "brand_brief"
         case adkPipeline = "adk_pipeline"
+        case runwayWriter = "runway_writer"
+        case runwayStyles = "runway_styles"
+        case runwayInferred = "runway_inferred"
         case llmModel = "llm_model"
         case reasoningEffort = "reasoning_effort"
         case enableSound = "enable_sound"

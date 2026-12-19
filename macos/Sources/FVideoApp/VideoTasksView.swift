@@ -373,15 +373,22 @@ struct VideoTasksView: View {
     }
 
     private func taskTable(_ rows: [TaskRow]) -> some View {
-        VStack(spacing: 8) {
+        let hasRunway = rows.contains { $0.run.isRunway }
+        return VStack(spacing: 8) {
             Table(rows, selection: $selectedTask) {
                 TableColumn("序号") { row in Text("\(row.job.index)").monospacedDigit() }.width(36)
                 TableColumn("地区") { row in Text(row.job.region) }.width(54)
                 TableColumn("选题") { row in
                     let curTitle = editableJob(row).title
-                    Text(curTitle.isEmpty ? "正在选题" : curTitle)
-                        .lineLimit(1)
-                        .help(curTitle)
+                    if row.run.isRunway {
+                        Text("服装 \(row.run.runwayStyleSummary) · \(curTitle)")
+                            .lineLimit(1)
+                            .help("\(curTitle)\n服装风格  \(row.run.runwayStyleDetails)")
+                    } else {
+                        Text(curTitle.isEmpty ? "正在选题" : curTitle)
+                            .lineLimit(1)
+                            .help(curTitle)
+                    }
                 }.width(min: 112, ideal: 210)
                 TableColumn("状态") { row in
                     HStack(spacing: 4) {
@@ -413,17 +420,8 @@ struct VideoTasksView: View {
                     .help(row.run.isHistory ? row.historyLabel : (row.job.masterExportWarning ?? row.job.error ?? row.job.detail))
                 }.width(min: 88, ideal: 118)
                 TableColumn("模型 / 参数") { row in
-                    let settings = vm.videoSettings(for: row.run, job: editableJob(row))
-                    let fullMeta = settings.videoParamSummary()
-                    let copyMeta = row.run.copyModelSummary
-                    let ref = vm.referenceSummary(for: row.job, in: settings)
-                    let attachment = ref.map { "\n" + $0 } ?? ""
-                    Text((ref == nil ? "" : "有片 · ") + settings.compactVideoBadge)
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .help((copyMeta.isEmpty ? fullMeta : "\(fullMeta)\n文案模型：\(copyMeta)") + attachment)
-                }.width(min: 115, ideal: 150)
+                    taskTableModels(row)
+                }.width(min: hasRunway ? 165 : 115, ideal: hasRunway ? 235 : 150)
                 TableColumn("时长") { row in
                     let job = editableJob(row)
                     let settings = vm.videoSettings(for: row.run, job: job)
@@ -494,6 +492,27 @@ struct VideoTasksView: View {
                 ScrollView { taskCard(row) }
                     .frame(maxHeight: 340)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func taskTableModels(_ row: TaskRow) -> some View {
+        let settings = vm.videoSettings(for: row.run, job: editableJob(row))
+        let fullMeta = settings.videoParamSummary()
+        let ref = vm.referenceSummary(for: row.job, in: settings)
+        let attachment = ref.map { "\n" + $0 } ?? ""
+        if row.run.isRunway {
+            Text("提示词 \(settings.runwayWriterLabel) · 视频 \(settings.shortModelDisplayName)")
+                .font(.caption)
+                .lineLimit(1)
+                .help("提示词模型  \(settings.runwayWriterHelp)\n服装风格  \(settings.runwayStyleDetails)\n视频模型  \(fullMeta)\(attachment)")
+        } else {
+            let copyMeta = row.run.copyModelSummary
+            Text((ref == nil ? "" : "有片 · ") + settings.compactVideoBadge)
+                .font(.caption2.monospacedDigit())
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .help((copyMeta.isEmpty ? fullMeta : "\(fullMeta)\n文案模型：\(copyMeta)") + attachment)
         }
     }
 
@@ -608,6 +627,29 @@ struct VideoTasksView: View {
         .help("在右侧播放视频")
     }
 
+    private func runwayMetadata(_ run: BatchRecord, expanded: Bool) -> some View {
+        let writer = runwayField("提示词模型", run.runwayWriterLabel).help(run.runwayWriterHelp)
+        let video = runwayField("视频模型", run.shortModelDisplayName).help(run.modelName)
+        return VStack(alignment: .leading, spacing: 5) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 22) { writer; video }
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 5) { writer; video }
+            }
+            runwayField("服装风格", expanded ? run.runwayStyleDetails : run.runwayStyleSummary)
+                .lineLimit(expanded ? nil : 2)
+                .help(run.runwayStyleDetails)
+        }
+        .textSelection(.enabled)
+    }
+
+    private func runwayField(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(label).font(.callout).foregroundStyle(.secondary).fixedSize()
+            Text(value).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func readOnlyCard(_ row: TaskRow) -> some View {
         let job = row.job
         let expanded = vm.expandedJobIds.contains(row.id)
@@ -637,12 +679,15 @@ struct VideoTasksView: View {
                     recreateButton(row).controlSize(.small)
                 }
             }
+            if row.run.isRunway {
+                runwayMetadata(row.run, expanded: expanded)
+            }
             HStack(spacing: 8) {
                 if row.run.isHistory {
                     Label(row.historyLabel, systemImage: "clock.arrow.circlepath").fixedSize()
                 }
                 Text(row.run.formattedCreatedAt)
-                let params = row.run.videoParamSummary(durationOverride: job.duration)
+                let params = row.run.videoParamSummary(durationOverride: job.duration, includeModel: !row.run.isRunway)
                 Text(params).lineLimit(row.run.isRunway ? 2 : 1).help(params)
             }
             .font(.caption)

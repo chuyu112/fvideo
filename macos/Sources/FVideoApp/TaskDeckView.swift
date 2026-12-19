@@ -116,12 +116,14 @@ struct TaskDeckView: View {
 
     var body: some View {
         GeometryReader { geo in
-            // 4 columns x 2 rows = 8 cards visible on desktop at once.
-            // Drop to 2 columns if the right video preview pane makes 4 columns too tight (< 600pt).
-            let colsCount = geo.size.width >= 600 ? 4 : 2
             let gridSpacing: CGFloat = 10
             let leadingPad: CGFloat = 2
             let trailingPad: CGFloat = 10 // Leave breathing room for the macOS scrollbar
+            // Leave room for the TVC model names and all three action buttons.
+            let available = geo.size.width - leadingPad - trailingPad
+            let tvcColumns = Int((available + gridSpacing) / (190 + gridSpacing))
+            let colsCount = rows.contains(where: { $0.run.isRunway })
+                ? min(4, max(1, tvcColumns)) : (geo.size.width >= 600 ? 4 : 2)
             let verticalPad: CGFloat = 6
             let usableWidth = max(240, geo.size.width - leadingPad - trailingPad - gridSpacing * CGFloat(colsCount - 1))
             let cardWidth = floor(usableWidth / CGFloat(colsCount))
@@ -180,7 +182,7 @@ struct TaskDeckView: View {
         let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let statusLabel = row.run.isHistory ? "历史" : row.statusLabel
         let artWidth = max(80, cardWidth - 18)
-        let artHeight = max(108, min(158, floor(cardHeight * 0.43)))
+        let artHeight = max(108, min(158, floor(cardHeight * 0.43))) - (row.run.isRunway ? 22 : 0)
 
         return VStack(alignment: .leading, spacing: 0) {
             // Card top rarity / status ribbon
@@ -257,10 +259,11 @@ struct TaskDeckView: View {
 
                 // Row 4: Compact model + credit strip
                 HStack(spacing: 4) {
-                    Text(settings.compactVideoBadge)
-                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    Text(row.run.isRunway ? "视频  \(row.run.shortModelDisplayName)" : settings.compactVideoBadge)
+                        .font(.system(size: row.run.isRunway ? 11 : 9.5, weight: .medium).monospacedDigit())
                         .foregroundColor(.teal)
                         .lineLimit(1)
+                        .help(settings.videoParamSummary())
                     Spacer(minLength: 2)
                     let creditBadge = vm.jobCreditBadge(job, in: row.run)
                     if !creditBadge.isEmpty {
@@ -271,12 +274,25 @@ struct TaskDeckView: View {
                     }
                 }
 
+                if row.run.isRunway {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("提示词  \(row.run.runwayWriterLabel)")
+                            .fontWeight(.semibold)
+                            .help(row.run.runwayWriterHelp)
+                        Text("风格  \(row.run.runwayStyleSummary)")
+                            .help(row.run.runwayStyleDetails)
+                    }
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                }
+
                 // Row 5: Copywriting preview OR error banner
                 if !errText.isEmpty {
                     Text(errText)
                         .font(.system(size: 10))
                         .foregroundColor(.red)
-                        .lineLimit(2)
+                        .lineLimit(row.run.isRunway ? 1 : 2)
+                        .help(errText)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if row.run.isRunway, let info = row.run.adkPipeline {
                     Text(info).font(.caption2).foregroundColor(.secondary).lineLimit(1)
@@ -932,6 +948,18 @@ struct TaskDeckView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            if row.run.isRunway {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("提示词模型  \(row.run.runwayWriterLabel)").bold()
+                        .help(row.run.runwayWriterHelp)
+                    Text("服装风格  \(row.run.runwayStyleDetails)")
+                        .lineLimit(3)
+                        .help(row.run.runwayStyleDetails)
+                }
+                .font(.callout)
+                .textSelection(.enabled)
             }
 
             if let offer {
