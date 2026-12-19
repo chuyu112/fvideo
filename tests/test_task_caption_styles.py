@@ -94,3 +94,32 @@ def test_omitted_options_preserve_existing_caption_defaults(preset, back, zh, en
 def test_invalid_caption_options_are_rejected(options):
     with pytest.raises(NonRetryableTransportError):
         MediaProcessPool._build_ass_from_copywriting("字幕", 1.0, **options)
+
+
+async def test_bundled_jianying_fonts_render_distinct_chinese_glyphs(black_movie, tmp_path):
+    from server.studio_api import PostEditJobReq
+
+    rendered = {}
+    for label, expected_family in [
+        ("黑体", None),
+        ("新青年体", "文悦新青年体 (非商用) W8"),
+        ("大黑简繁", "励字大黑简繁"),
+    ]:
+        req = PostEditJobReq(operation="add_subtitles", font_family=label)
+        assert req.font_family == label
+        out = tmp_path / f"{label}.mp4"
+        await edit(
+            "burn_styled_subtitles", black_movie, out, text="新青年大黑翡翠",
+            font_family=label, font_size=18, preset_style="jianying_9x16",
+            zh_y_pos=0, subtitle_color="#FFFFFF", outline_width=0, background_opacity=0,
+        )
+        [style] = _styles(out.with_suffix(".ass").read_text(encoding="utf-8"))
+        if expected_family is not None:
+            assert style[1] == expected_family
+        pixels = _pixels(out, 320)
+        assert sum(r > 180 and g > 180 and b > 180 for r, g, b in pixels) > 50
+        rendered[label] = pixels
+
+    assert rendered["新青年体"] != rendered["黑体"]
+    assert rendered["大黑简繁"] != rendered["黑体"]
+    assert rendered["新青年体"] != rendered["大黑简繁"]

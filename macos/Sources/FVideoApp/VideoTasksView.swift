@@ -2057,12 +2057,7 @@ private struct VideoPostEditSheet: View {
             && vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private var fontName: String {
-        switch vm.postSubtitleFont {
-        case "宋体": return "Songti SC"
-        case "苹方": return "PingFang SC"
-        case "楷体": return "Kaiti SC"
-        default: return "FZLTZHB--B51-0"
-        }
+        CaptionFonts.previewFontName(for: vm.postSubtitleFont, projectRoot: vm.projectRoot)
     }
     private func requestClose() {
         guard !vm.isPostEditing, waitingForInsert.isEmpty else { return }
@@ -2757,9 +2752,9 @@ private struct VideoPostEditSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Picker("中文字体", selection: $vm.postSubtitleFont) {
-                            ForEach(["黑体", "宋体", "苹方", "楷体"], id: \.self) { Text($0).tag($0) }
+                            ForEach(CaptionFonts.choices, id: \.self) { Text($0).tag($0) }
                         }
-                        .frame(width: 158)
+                        .frame(width: 178)
                         Spacer()
                         Button { Task {
                             if await vm.transcribeJobAudio(jobId: jobId) { saveCaptions = true }

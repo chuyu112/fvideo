@@ -568,7 +568,7 @@ class PostEditJobReq(BaseModel):
     expected_output_path: str | None = None
     audio_path: str | None = None
     replacement_path: str | None = None
-    font_family: Literal["黑体", "宋体", "苹方", "楷体"] = "黑体"
+    font_family: Literal["黑体", "宋体", "苹方", "楷体", "新青年体", "大黑简繁"] = "黑体"
     clip_paths: list[str] | None = None
     crop_top_ratio: float = 0.0
     crop_bottom_ratio: float = 0.0
