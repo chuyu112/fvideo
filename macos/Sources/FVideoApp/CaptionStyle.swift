@@ -1,4 +1,33 @@
+import CoreText
 import SwiftUI
+
+enum CaptionFonts {
+    static let choices = ["黑体", "宋体", "苹方", "楷体", "新青年体", "大黑简繁"]
+    private static var registeredRoots: Set<String> = []
+
+    static func registerBundledFonts(projectRoot: URL) {
+        let dir = projectRoot.appendingPathComponent("assets_library/fonts", isDirectory: true)
+        guard registeredRoots.insert(dir.path).inserted else { return }
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        ) else { return }
+        for url in urls where ["ttf", "otf", "ttc"].contains(url.pathExtension.lowercased()) {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+
+    static func previewFontName(for label: String, projectRoot: URL) -> String {
+        registerBundledFonts(projectRoot: projectRoot)
+        switch label {
+        case "宋体": return "Songti SC"
+        case "苹方": return "PingFang SC"
+        case "楷体": return "Kaiti SC"
+        case "新青年体": return "WenYue-XinQingNianTi-NC-W8"
+        case "大黑简繁": return "Dream-DaHeiGBT"
+        default: return "FZLTZHK--GBK1-0"
+        }
+    }
+}
 
 struct CaptionStyle: Equatable {
     var text = Color.white

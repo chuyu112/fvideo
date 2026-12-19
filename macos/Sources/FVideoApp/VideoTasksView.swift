@@ -2041,7 +2041,7 @@ struct SubtitleDownloadMenu: View {
                 panel.message += " 剪映中取消勾选「应用到全部字幕」，仅选本轨。"
                 panel.message += key == "en.srt"
                     ? " 英文用系统字体 10 号，白字黑边，位置 Y 建议 −560。"
-                    : " 中文用兰亭黑-繁 中黑（Lantinghei TC Demibold）13 号，白字黑边，位置 Y 建议 −430。"
+                    : " 中文用兰亭黑-简 中黑（Lantinghei SC Demibold）13 号，白字黑边，位置 Y 建议 −430。"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 let pair = vm.resolveCompanionSubtitlePaths(for: job.outputPath, job: job)
                 let sources = [pair.zh, pair.en, job.subtitleAssPath, job.outputPath, job.originalOutputPath].compactMap { $0 }
@@ -2113,12 +2113,7 @@ private struct VideoPostEditSheet: View {
             && vm.postSubtitleEnglishText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private var fontName: String {
-        switch vm.postSubtitleFont {
-        case "宋体": return "Songti SC"
-        case "苹方": return "PingFang SC"
-        case "楷体": return "Kaiti SC"
-        default: return "FZLTZHB--B51-0"
-        }
+        CaptionFonts.previewFontName(for: vm.postSubtitleFont, projectRoot: vm.projectRoot)
     }
     private func requestClose() {
         guard !vm.isPostEditing, waitingForInsert.isEmpty else { return }
@@ -2813,9 +2808,9 @@ private struct VideoPostEditSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Picker("中文字体", selection: $vm.postSubtitleFont) {
-                            ForEach(["黑体", "宋体", "苹方", "楷体"], id: \.self) { Text($0).tag($0) }
+                            ForEach(CaptionFonts.choices, id: \.self) { Text($0).tag($0) }
                         }
-                        .frame(width: 158)
+                        .frame(width: 178)
                         Spacer()
                         Button { Task {
                             if await vm.transcribeJobAudio(jobId: jobId) { saveCaptions = true }
@@ -3546,7 +3541,7 @@ struct SubtitlePreviewConfig: Equatable {
     var enText: String
     var bilingual: Bool
     var zhFontSize: Int
-    var zhFontName: String = "FZLTZHB--B51-0"
+    var zhFontName: String = "FZLTZHK--GBK1-0"
     var enFontSize: Int
     var zhYPos: Int
     var enYPos: Int

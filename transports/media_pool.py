@@ -30,8 +30,13 @@ _CANTONESE_CAPTION_FORMS = {
 }
 
 _MAC_SYSTEM_FONT = Path("/System/Library/Fonts/SFNS.ttf")
-# libass/CoreText resolves the full face name to FZLTZHB--B51-0 (兰亭黑-繁 中黑).
-_ZH_SUBTITLE_FONT = "Lantinghei TC Demibold"
+# libass/CoreText resolves the full face name to FZLTZHK--GBK1-0 (兰亭黑-简 中黑, GBK covers both SC & TC).
+_ZH_SUBTITLE_FONT = "Lantinghei SC Demibold"
+_BUNDLED_FONT_DIR = Path(__file__).resolve().parents[1] / "assets_library" / "fonts"
+_CUSTOM_SUBTITLE_FONTS: dict[str, tuple[str, ...]] = {
+    "新青年体": ("新青年体-文跃新青年体.ttf",),
+    "大黑简繁": ("励字大黑简繁.ttf",),
+}
 
 
 @lru_cache(maxsize=8)
@@ -2117,6 +2122,28 @@ class MediaProcessPool:
                 return family, path
         return _ZH_SUBTITLE_FONT, None
 
+    @classmethod
+    def _resolve_subtitle_font(cls, font_family: str) -> tuple[str, Path | None]:
+        families = {"宋体": "Songti SC", "苹方": "PingFang SC", "楷体": "Kaiti SC"}
+        if font_family in families:
+            return families[font_family], None
+        filenames = _CUSTOM_SUBTITLE_FONTS.get(font_family)
+        if filenames:
+            search_dirs = [_BUNDLED_FONT_DIR, Path.home() / "Library" / "Fonts"]
+            for name in filenames:
+                for base in search_dirs:
+                    cand = base / name
+                    if cand.is_file() and (family := _ass_font_family(cand, cand.stat().st_mtime_ns)):
+                        return family, cand
+            jy_cache = Path.home() / "Movies" / "JianyingPro" / "User Data" / "Cache" / "effect"
+            if jy_cache.is_dir():
+                for name in filenames:
+                    for cand in jy_cache.glob(f"*/*/{name}"):
+                        if cand.is_file() and (family := _ass_font_family(cand, cand.stat().st_mtime_ns)):
+                            return family, cand
+            raise NonRetryableTransportError(f"找不到字体文件：{font_family}（{filenames[0]}）")
+        return cls._subtitle_font()
+
     async def export_clean_master(self, video_path: str | Path, out_mp4: str | Path) -> dict[str, Any]:
         """Export only the source picture and optional audio. Publish after FFprobe validation."""
         src, dst = Path(video_path), Path(out_mp4)
@@ -4050,10 +4077,7 @@ class MediaProcessPool:
                 if en_font_size
                 else max(16, round(scale_fs * 0.62))
             )
-        families = {"宋体": "Songti SC", "苹方": "PingFang SC", "楷体": "Kaiti SC"}
-        zh_font_name, custom_font = (
-            (families[font_family], None) if font_family in families else self._subtitle_font()
-        )
+        zh_font_name, custom_font = self._resolve_subtitle_font(font_family)
 
         scale_mv = max(36, round(margin_v * (h / 1280.0)))
 

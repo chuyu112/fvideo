@@ -592,7 +592,7 @@ class PostEditJobReq(BaseModel):
     replacement_path: str | None = None
     editroom_project_path: str | None = None
     editroom_project_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
-    font_family: Literal["黑体", "宋体", "苹方", "楷体"] = "黑体"
+    font_family: Literal["黑体", "宋体", "苹方", "楷体", "新青年体", "大黑简繁"] = "黑体"
     clip_paths: list[str] | None = None
     crop_top_ratio: float = 0.0
     crop_bottom_ratio: float = 0.0
