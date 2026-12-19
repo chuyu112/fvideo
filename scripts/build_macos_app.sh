@@ -133,7 +133,24 @@ run_swift() {
   fi
 }
 
+# Replacing an ad-hoc signed host while it or its helper runs can make
+# macOS alternate between two identities for the same Documents permission.
+check_installation_idle() {
+  local executable processes
+  processes="$(ps -axww -o comm=)" || return 1
+  while IFS= read -r executable; do
+    case "$executable" in
+      "$DEST/Contents/MacOS/FVideoApp"|"$DEST/Contents/Helpers/Editroom.app/Contents/MacOS/Editroom"|\
+      "$ROOT_DIR/workspace/fvideo-app-backups/"*/FVideo.app/Contents/MacOS/FVideoApp|\
+      "$ROOT_DIR/workspace/fvideo-app-backups/"*/FVideo.app/Contents/Helpers/Editroom.app/Contents/MacOS/Editroom)
+        echo "请先保存并退出 FVideo 和 Editroom，再安装。未替换正在运行的应用。" >&2
+        return 1 ;;
+    esac
+  done <<< "$processes"
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  check_installation_idle
   # Clean stale SwiftPM build cache if migrated from a different path/user
   if [ -f "$MACOS_DIR/.build/release.yaml" ] && ! grep -q "$ROOT_DIR" "$MACOS_DIR/.build/release.yaml" 2>/dev/null; then
     echo "Cleaning stale SwiftPM build cache..."
@@ -290,6 +307,7 @@ PLIST
   codesign --verify --deep --strict "$APP_BUNDLE"
   # Only replace an installed app after a successful build, sign and verification.
   # Keep the previous app intact so switching back never requires a rebuild.
+  check_installation_idle
   backup=""
   if [[ -e "$DEST" ]]; then
     backup_root="$ROOT_DIR/workspace/fvideo-app-backups"

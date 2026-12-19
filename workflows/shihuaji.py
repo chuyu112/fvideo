@@ -18,6 +18,7 @@ from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType, RunStatus
 from kernel.store import StateStore
 from plugins.custom.libtv_cli import DEFAULT_VIDEO_MODEL_ID, LIBTV_MODELS, normalize_ratio
+from showroom_copy.pacing import speech_rate
 from showroom_copy.wording import (
     draft_wording_issue,
     first_sentence,
@@ -51,6 +52,7 @@ from workflows.shihuaji_assets import (
     _count_spoken_chars,
     append_skeleton_history,
     bind_bangle_demo,
+    bind_friend_walk,
     build_narrative_topic_prompt,
     build_stage1_copywriter_prompt,
     build_stage2_storyboard_prompt,
@@ -508,7 +510,7 @@ class NarrativeEngine:
                 review = {**merged, "skeleton_id": skeleton["id"], "skeleton_snapshot": skeleton}
                 issues = copy_issues(review, profile, role_mode=role, max_duration=cap)
                 if pace == "more":
-                    minimum = round((cap - 1) * 5.1)
+                    minimum = round((cap - 1) * speech_rate(pace))
                     if _count_spoken_chars(merged["copywriting"]) < minimum:
                         issues.append(f"加字模式需要至少 {minimum} 个发声字，补一句具体的试戴感受")
                 if issue := pronunciation_issue(merged["copywriting"]):
@@ -708,6 +710,7 @@ class NarrativeEngine:
             if issue := showroom_fact_issue({"video_prompt": raw}, profile):
                 return [issue]
             if skeleton.get("themeId") not in {"tvc", "drama"}:
+                raw = bind_friend_walk(raw)
                 raw = pace_spoken_shots(raw, int(item["duration"]), speech_pace=item.get("speech_pace", "standard"))
             result["video_prompt"] = complete_stage2_storyboard_voice(
                 bind_bangle_demo(raw, copy, subject=f"{item.get('title', '')} {item.get('focus_category', '')}"),

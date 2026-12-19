@@ -22,7 +22,7 @@ from tempfile import NamedTemporaryFile
 from typing import Any
 
 from showroom_copy.language import LEGACY_MANDARIN_VOICE, MANDARIN_VOICE, copy_language_rule, speech_language_issue
-from showroom_copy.pacing import TARGET_RATE, speech_ceiling, speech_range_label, speech_rate, spoken_limit, spoken_range
+from showroom_copy.pacing import TARGET_RATE, speech_budget, speech_ceiling, speech_range_label, speech_rate, spoken_limit, spoken_range
 from showroom_copy.wording import (
     BANGLE_FORM,
     BANGLE_TRAY,
@@ -3265,7 +3265,7 @@ def build_stage1_copywriter_prompt(
         if speech_pace == "more":
             target = round((target_hi - 1) * speech_rate("more"))
             duration_rule = (
-                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。"
+                f"保持 {target_hi} 秒片长，口播目标 {target} 个发声字，含品牌收尾。表达完整就收，不为凑上限堆词。"
                 "在原故事里多写试戴时的具体感受或与朋友的互动，像边挑边聊，不堆形容词，不虚构价格或承诺。"
             )
         elif speech_pace == "shorter":
@@ -3888,7 +3888,7 @@ def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standar
     available = (duration - 1) * 1000
     silent = sum(length for n, length in zip(counts[:-1], lengths[:-1]) if not n)
     speech = available - silent
-    if speech <= 0 or total_chars > round(speech * rate / 1000) + 2:
+    if speech <= 0 or total_chars > speech_budget(speech / 1000, speech_pace):
         raise ValueError("无台词镜头占时过长，请缩短空镜或让花花用画外音接续，保留片尾一秒定格")
     # Round cumulative boundaries, not individual lines, to avoid drifting past the hold.
     cuts = [0]
@@ -3907,6 +3907,42 @@ def pace_spoken_shots(prompt: str, duration: int, *, speech_pace: str = "standar
         direction = "像跟朋友边逛边聊，语速轻快，收短句间空白，连贯地分享试戴感受" if speech_pace == "more" else "接着朋友的话往下聊，句间紧凑"
         cue = f"【口播节奏】花花{direction}，整句有快有慢，品名说清楚，别在每个词后等画面。\n"
         prompt = prompt[:heading.start()] + cue + prompt[heading.start():]
+    return prompt
+
+
+_FRIEND_WALK = "闺蜜先侧头看花花，花花回看她，两人短暂对视，眉眼一弯相视而笑。闺蜜全程闭唇无声，轻点头回应。两人步子自然错开，笑着继续往前走。"
+
+
+def bind_friend_walk(prompt: str) -> str:
+    """Direct a shared walk without adding a speaker, a cut or an extra pause."""
+    heading = SHOT_STORYBOARD_HEADING_RE.search(prompt)
+    if not heading:
+        return prompt
+    end = len(prompt)
+    for shot in reversed(list(_SHOT_HEADING_RE.finditer(prompt, heading.end()))):
+        start, stop = shot.end(), end
+        end = shot.start()
+        voice = _SHOT_SPEECH_RE.search(prompt, start, stop)
+        if not voice or voice["speaker"] != "花花":
+            continue
+        picture = prompt[start:voice.start()].rstrip()
+        if _ADVISOR.search(picture) or _FACE_OBSCURED.search(picture):
+            continue
+        if not re.search(r"并肩|並肩|同行|走[过過在向路]|步行|散步|边走|邊走|斑[马馬][线線]", picture):
+            continue
+        # Voice directions such as “像跟朋友聊天” do not add a person to a solo shot.
+        cast = re.split(r"花花[画畫]外音|[语語][气氣]|像[跟和]", picture, maxsplit=1)[0]
+        friends = re.search(r"[闺閨]蜜|好友|朋友", cast)
+        paired = re.search(r"[两兩二](?:位|人|个|個)|双人|雙人", cast)
+        if not (friends and ("花花" in cast or paired) or
+                paired and re.search(r"[闺閨]蜜|朋友[带帶]路|和朋友", voice["text"])):
+            continue
+        if _FRIEND_WALK in picture or (re.search(r"[对對][视視]|相[视視]|回望", picture)
+                                         and re.search(r"[闺閨]蜜.{0,8}(?:[闭閉]唇|无声|無聲)", picture)):
+            continue
+        picture = re.sub(r"[两兩]位(?:相[约約][购購]物的)?(?:[华華]人)?(?:行人|路人)", "@图片1花花和闺蜜", picture)
+        picture = re.sub(r"(?:两人|兩人)?(?:始终|一直)(?:目视前方|看向前方|直视镜头)[，。]?", "", picture)
+        prompt = prompt[:start] + picture + _FRIEND_WALK + "\n" + prompt[voice.start():]
     return prompt
 
 

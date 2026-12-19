@@ -140,7 +140,7 @@ final class AppViewModel: ObservableObject {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var minDurationSetting: Int = 15
-    @Published var duration: Int = 30 {
+    @Published var duration: Int = 26 {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var autoDuration: Bool = true {
@@ -154,7 +154,7 @@ final class AppViewModel: ObservableObject {
     }
     @Published var pronunciationMode = PronunciationMode(
         rawValue: UserDefaults.standard.string(forKey: "fvideo.pronunciationMode") ?? ""
-    ) ?? .terms {
+    ) ?? .full {
         didSet {
             UserDefaults.standard.set(pronunciationMode.rawValue, forKey: "fvideo.pronunciationMode")
             persistSeparatedModelSelections()
@@ -162,7 +162,7 @@ final class AppViewModel: ObservableObject {
     }
     @Published var speechPace = SpeechPace(
         rawValue: UserDefaults.standard.string(forKey: "fvideo.speechPace") ?? ""
-    ) ?? .standard {
+    ) ?? .more {
         didSet {
             UserDefaults.standard.set(speechPace.rawValue, forKey: "fvideo.speechPace")
             persistSeparatedModelSelections()
@@ -965,7 +965,7 @@ final class AppViewModel: ObservableObject {
         if !spec.ratios.contains(ratio) {
             ratio = spec.ratios.contains("9:16") ? "9:16" : (spec.ratios.first ?? "9:16")
         }
-        duration = min(30, spec.maxDuration)
+        duration = min(max(26, spec.minDuration), spec.maxDuration)
         minDurationSetting = min(duration, max(spec.minDuration, spec.maxDuration >= 15 ? 15 : spec.minDuration))
         autoDuration = true
         generateCount = 1

@@ -215,13 +215,15 @@ def test_full_pronunciation_flows_across_cuts_without_changing_the_script():
     assert assets.ensure_mandarin_voice(updated, profile, pronunciation_mode="full") == updated
 
 
-@pytest.mark.parametrize("pace,seconds,n", [("shorter", 26, 121), ("more", 26, 133)])
+@pytest.mark.parametrize("pace,seconds,n", [("shorter", 26, 121), ("more", 26, 133), ("more", 26, 140)])
 def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
     client, _, provider = desktop
     script = short_copy()
     extra = "以前逛专柜，我都不好意思多试。顾问陪我在自然光下看底子和通透。我看上这只高冰手镯，清透又秀气，上班戴刚好。每件都附鉴定证书。我真的很喜欢。"
     if pace == "more":
         extra += "我试了好几只，最后还是挑它。"
+        if n == 140:
+            extra += "越看越觉得好看。"
     script["spokesperson_copy"] = extra + script["spokesperson_copy"]
     script["copywriting"] = script["guest_copy"] + script["pivot_line"] + script["spokesperson_copy"]
     assert assets._count_spoken_chars(script["copywriting"]) == n
@@ -230,6 +232,7 @@ def test_desktop_speech_pace_preserves_text_and_hold(desktop, pace, seconds, n):
     [(job, url)] = submit(client, speech_pace=pace, pronunciation_mode="full", duration=duration, auto_duration=True)
     if pace == "more":
         assert "保持 26 秒片长，口播目标 133 个发声字" in provider.calls[0].payload["prompt"]
+        assert "26 秒最多 140 字" in provider.calls[0].payload["prompt"]
     assert job["status"] == "planned", job.get("error")
     assert job["duration"] == seconds and job["speech_pace"] == pace
     assert client.get(url.split("/jobs/")[0]).json()["batch"]["speech_pace"] == pace

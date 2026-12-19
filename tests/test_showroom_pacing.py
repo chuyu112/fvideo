@@ -82,3 +82,41 @@ def test_japan_blessing_keeps_full_dialogue_and_reading_separate():
     assert guided.count("fú lù shuāng quán") == 1 and guided.endswith(source)
     assert assets.ensure_mandarin_voice(guided, jp) == guided
     assert "shuāng" not in assets.ensure_mandarin_voice(guided.replace(line, "这只葫芦。"), jp)
+
+
+def test_more_26_seconds_limits_speech_to_140_including_slogan():
+    for n in (133, 140, 141):
+        words = "字" * (n - 12) + "拾花集珠宝，拾花集里，拾美好。"
+        item = {"copywriting": words, "speech_pace": "more"}
+        prompt = f"""【逐镜分镜】
+镜头 1（0.0–25.0 秒）：展厅。
+花花画外音：「{words}」
+镜头 2（25.0–26.0 秒）：闭唇微笑。
+无台词"""
+        if n <= 140:
+            assert not assets.speech_capacity_issue(item, 26)
+            assert "25.0–26.0" in assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+        else:
+            assert "最多 140" in assets.speech_capacity_issue(item, 26)
+            with pytest.raises(ValueError):
+                assets.pace_spoken_shots(prompt, 26, speech_pace="more")
+
+
+def test_friend_walk_keeps_the_only_voice_and_the_timing():
+    old = """【逐镜分镜】
+镜头 1（0.0–4.135 秒）：平视中景轻跟两位相约购物的华人行人并肩走过斑马线。花花画外音，画面中无人开口。
+花花画外音：「多虧懂行的朋友帶路。」
+镜头 2（4.135–7.5 秒）：花花与顾问并肩走向柜台。
+花花同步对白：「再看这一件。」
+镜头 3（7.5–8.5 秒）：闭唇微笑。
+无台词"""
+    new = assets.bind_friend_walk(old)
+    assert "@图片1花花和闺蜜" in new and "相约购物的华人行人" not in new
+    assert "花花回看她" in new and "短暂对视" in new and "闺蜜全程闭唇无声" in new
+    assert new[new.index("花花画外音：「"):] == old[old.index("花花画外音：「"):]
+    assert assets.bind_friend_walk(new) == new
+    assert not assets.huahua_speaker_issue("", new)
+    unrelated = old.replace("多虧懂行的朋友帶路", "這一款我特別喜歡")
+    assert assets.bind_friend_walk(unrelated) == unrelated
+    solo = old.replace("两位相约购物的华人行人并肩", "花花独自").replace("画面中无人开口", "语气像跟朋友聊天")
+    assert assets.bind_friend_walk(solo) == solo

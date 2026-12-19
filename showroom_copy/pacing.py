@@ -12,7 +12,12 @@ def spoken_limit(seconds: int, pace: str = "standard") -> int:
     # The separate micro-spot format needs its complete opening and, from 7s, a slogan.
     if seconds <= 8:
         return max(0, seconds - 1) * 6 + 2
-    return round((seconds - 1) * speech_ceiling(pace)) + 2
+    return speech_budget(seconds - 1, pace)
+
+
+def speech_budget(spoken_seconds: float, pace: str) -> int:
+    """Only count time with dialogue. The denser mode already includes its margin."""
+    return round(spoken_seconds * speech_ceiling(pace)) + (0 if pace == "more" else 2)
 
 
 def speech_rate(pace: str = "standard") -> float:
@@ -20,8 +25,8 @@ def speech_rate(pace: str = "standard") -> float:
 
 
 def speech_ceiling(pace: str = "standard") -> float:
-    return {"more": 5.4, "shorter": 4.8}.get(pace, 4.3)
+    return {"more": 5.6, "shorter": 4.8}.get(pace, 4.3)
 
 
 def speech_range_label(pace: str = "standard") -> str:
-    return {"more": "5.1～5.4", "shorter": "4.6～4.8"}.get(pace, "4～4.3")
+    return {"more": "5.32～5.6", "shorter": "4.6～4.8"}.get(pace, "4～4.3")

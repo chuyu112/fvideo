@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct FVideoApp: App {
     init() {
+        _ = EditroomBridge.launchExecutableID
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }

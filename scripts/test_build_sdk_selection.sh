@@ -12,6 +12,15 @@ fail() {
   exit 1
 }
 
+(
+  ps() { echo "$running"; }
+  for running in "$DEST/Contents/MacOS/FVideoApp" "$DEST/Contents/Helpers/Editroom.app/Contents/MacOS/Editroom"     "$ROOT_DIR/workspace/fvideo-app-backups/v1/FVideo.app/Contents/MacOS/FVideoApp"; do
+    if check_installation_idle 2>/dev/null; then fail "running app was ignored"; fi
+  done
+  running="/Applications/Other.app/Contents/MacOS/Editroom"
+  check_installation_idle || fail "unrelated editor blocked installation"
+)
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

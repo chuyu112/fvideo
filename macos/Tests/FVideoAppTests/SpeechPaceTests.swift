@@ -7,6 +7,10 @@ final class SpeechPaceTests: XCTestCase {
         XCTAssertEqual(SpeechPace.allCases.map(\.rawValue), ["standard", "more", "shorter"])
     }
 
+    func testMoreBudgetHint() {
+        XCTAssertTrue(SpeechPace.more.hint.contains("26 秒目标 133 字，最多 140 字"))
+    }
+
     func testMandarinAndMixedBatchesKeepSelectedPace() {
         for pace in SpeechPace.allCases {
             for regions in [["台湾"], ["香港", "台湾"], []] {

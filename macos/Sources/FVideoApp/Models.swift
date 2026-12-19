@@ -1369,7 +1369,7 @@ enum SpeechPace: String, CaseIterable {
     var hint: String {
         switch self {
         case .standard: return "按默认字数和时长安排普通话口播。"
-        case .more: return "片长不变，多写试戴细节和感受。26 秒约 133 字，含最后 1 秒闭唇定格。"
+        case .more: return "26 秒目标 133 字，最多 140 字，含品牌收尾。最后 1 秒闭唇定格。"
         case .shorter: return "保留普通话台词，缩短分镜和成片。例如 30 秒的稿子用约 26 秒讲完。"
         }
     }

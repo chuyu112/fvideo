@@ -3,6 +3,21 @@ import CryptoKit
 
 /// The optional helper never receives the task database or an editable path to the original.
 enum EditroomBridge {
+    // Capture before any editor is opened. A bundle replaced under a running
+    // ad-hoc signed process can launch a helper with a different host identity.
+    static let launchExecutableID = executableID()
+    private static func executableID() -> UInt64? {
+        guard let path = Bundle.main.executablePath,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+        return (attrs[.systemFileNumber] as? NSNumber)?.uint64Value
+    }
+
+    static func checkInstallation() throws {
+        if let launchExecutableID, launchExecutableID != executableID() {
+            throw EditroomProjects.Failure.updated
+        }
+    }
+
     static let application: URL? = {
         let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Editroom.app")
         guard #available(macOS 14, *), Bundle(url: url)?.bundleIdentifier == "com.fvideo.studio.editroom" else {
@@ -23,6 +38,7 @@ enum EditroomBridge {
 
     @MainActor
     static func open(_ project: URL, with application: URL) async throws {
+        try checkInstallation()
         guard EditroomFiles.size(URL(fileURLWithPath: project.path)) != nil else {
             throw EditroomProjects.Failure.incomplete
         }
@@ -46,6 +62,7 @@ actor EditroomProjects {
     static let shared = EditroomProjects()
 
     enum Failure: String, LocalizedError {
+        case updated = "FVideo 已更新，请保存剪辑并退出 Editroom 和 FVideo，重新打开后继续。"
         case helper = "找不到 Editroom 编辑器，请检查 FVideo 安装。"
         case unavailable = "本地视频不存在或不可读。"
         case incomplete = "工程或素材副本异常，已保留原文件。请在工程目录检查。"
@@ -68,6 +85,7 @@ actor EditroomProjects {
     func prepare(source: URL, run: String, job: String, root: URL, helper: URL,
                  subtitle: URL? = nil, labels: EditroomLabels? = nil,
                  english: URL? = nil, splits: EditroomSplits = .init()) throws -> URL {
+        try EditroomBridge.checkInstallation()
         let fm = FileManager.default
         func caption(_ subtitle: URL?) throws -> Data? {
             guard let subtitle else { return nil }
