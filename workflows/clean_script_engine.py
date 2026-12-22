@@ -36,6 +36,7 @@ from showroom_copy.wording import (
     visual_guidance,
     wording_issue,
 )
+from workflows.pronunciation import is_cantonese_region_or_prompt
 from workflows.product_showcase_library import (
     load_showcase_prompt_library,
     matches_high_ice_bangle,
@@ -1241,8 +1242,11 @@ def build_clean_stage2_prompt(
             f"随即硬切到{lobby_tag}展厅内与 @图片1 花花出镜。"
         )
 
-    if profile.id == "hk":
-        voice_line = f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（广东话）自然演绎全部口播。"
+    if profile.id == "hk" or is_cantonese_region_or_prompt(profile.name) or "粤语" in profile.tone_guide or "粵語" in profile.tone_guide:
+        voice_line = (
+            f"@图片1 花花是全片唯一说话人，跨语种复刻 {audio_tag} 的花花本人音色，用地道香港粤语（广东话）自然演绎全部口播。"
+            "香港粤语全片严禁添加任何普通话拼音、读音标注或粤拼，台词保持纯繁体粤语原文。"
+        )
     else:
         voice_line = f"@图片1 花花是全片唯一说话人，复刻 {audio_tag} 的花花本人音色。{MANDARIN_VOICE}"
 
@@ -1388,7 +1392,7 @@ def build_clean_stage2_prompt(
 {STORYBOARD_GUIDELINES}
 - {opening_line}
 - 如果分镜涉及门头，{STOREFRONT_SPACE}不跟拍穿门，不在门口透拍展厅或把室内布景延伸到门外。
-- 街景和门头镜头不用{lobby_tag}展厅图或货品图。商品陈列、顾问递盘和试戴只在室内拍。素材按需使用，室内开场不加门头。
+- 街景和门头镜头不用{lobby_tag}展厅图或货品图。商品陈列、顾问递盘和试戴只在室内拍，门头镜头的表情/语气描写里也不要出现「挑货/选货/展柜/试戴」等室内词（回忆或感慨改用「回忆过去不便时」等中性词）。素材按需使用，室内开场不加门头。
 - 朋友带路、闺蜜相约的故事也由 @图片1 花花单人出镜边走边轻松分享，或在街景、门头外景用花花画外音交代，不安排闺蜜或同行朋友与花花正面双人并肩同框（避免视频模型复刻主角长相与穿搭）。进入展厅后由花花单人看货试戴，仅在需要递盘时让华人顾问在侧边配合。
 - 全片概述和逐镜画面都要分清内外景，优先于模板和参考片的运镜安排。
 - {scene_guide}

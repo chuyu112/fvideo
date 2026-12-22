@@ -309,8 +309,18 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     compiled_off = prepare_prompt_for_video_provider(script, mode="off", is_cantonese=False)
     assert "（本镜读音不念：" not in compiled_off
     assert "花花画外音：「缅电源头直营，只做天然翡翠。」" in compiled_off
-    # 6. Cantonese is never modified
-    assert prepare_prompt_for_video_provider(script, mode="full", is_cantonese=True) == script
+    # 6. Cantonese strips any Mandarin pinyin guides/cues and never applies Mandarin homophone aliases
+    canto_compiled = prepare_prompt_for_video_provider(compiled, mode="full", is_cantonese=True)
+    assert GUIDE not in canto_compiled and "（本镜读音不念：" not in canto_compiled and "miǎndiàn" not in canto_compiled
+    canto_raw = prepare_prompt_for_video_provider(script, mode="full", is_cantonese=True)
+    assert GUIDE not in canto_raw and "miǎndiàn" not in canto_raw and "缅甸源头直营" in canto_raw and "缅电" not in canto_raw
+    # 6b. saved_mode and custom Cantonese regions always force off
+    from workflows.pronunciation import saved_mode
+    assert saved_mode({"region": "香港", "pronunciation_mode": "full"}, {"pronunciation_mode": "full"}) == "off"
+    assert saved_mode({"region": "香港粤语", "pronunciation_mode": "terms"}, {"pronunciation_mode": "full"}) == "off"
+    assert saved_mode({}, {"regions": ["香港"], "pronunciation_mode": "full"}) == "off"
+    assert assets.get_region_profile("香港粤语").id == "hk"
+    assert GUIDE not in assets.ensure_mandarin_voice(compiled, assets.get_region_profile("香港粤语"), pronunciation_mode="full")
     # 7. Custom user alias file hot-reloads new words
     custom = tmp_path / "aliases.json"
     custom.write_text('{"mandarin_speech_aliases": {"缅甸": "缅电", "拿货盘": "端货盘"}}', encoding="utf-8")

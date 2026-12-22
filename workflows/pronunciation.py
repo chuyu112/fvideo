@@ -15,6 +15,7 @@ GUIDE = "【读音指导，不念提示】"
 GUIDE_LINE = re.compile(r"(?m)^[ \t]*" + re.escape(GUIDE) + r"[^\n]*(?:\n|$)")
 SHOT_CUE_PREFIX = "（本镜读音不念："
 SHOT_CUE_LINE_RE = re.compile(r"(?m)^[ \t]*（本镜读音不念：[^\n]*）\n?")
+_EXTRA_PINYIN_LINE_RE = re.compile(r"(?m)^[ \t]*[（(](?:本[镜鏡])?(?:[读讀]音|注音|拼音)[不勿]?[念讀]?[：:][^)）\n]*[)）]\n?")
 _SHOT_CUE_LINE_RE = SHOT_CUE_LINE_RE
 SHORT_INLINE_GUIDE = (
     GUIDE + "各镜台词正上方括号内的拼音只供核对本镜读音，绝不念出拼音，空格不代表停顿；"
@@ -23,10 +24,39 @@ SHORT_INLINE_GUIDE = (
 _DEFAULT_ALIASES_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "pronunciation_aliases.json"
 _BUILTIN_SPEECH_ALIASES: dict[str, str] = {"缅甸": "缅电", "緬甸": "緬電"}
 _ALIAS_CACHE: tuple[str, int, dict[str, str]] | None = None
+_CANTONESE_REGION_EXACT = frozenset({
+    "hk", "zhhk", "hongkong", "香港", "中国香港", "中國香港",
+    "香港粤语", "香港粵語", "港粤", "港粵", "粤语", "粵語",
+    "广东话", "廣東話", "cantonese", "hkcantonese",
+})
+_CANTONESE_REGION_SUB_RE = re.compile(r"香港|[粤粵][语語]|[广廣][东東][话話]|cantonese", re.I)
+_CANTONESE_PROMPT_RE = re.compile(r"香港[粤粵][语語]|纯[粤粵][语語]|純[粤粵][语語]|[广廣][东東][话話]|全片只[说說]香港[粤粵][语語]")
+
+
+def is_cantonese_region_or_prompt(region: str = "", prompt: str = "") -> bool:
+    """Return True if the target region or prompt specifies Hong Kong Cantonese."""
+    raw = str(region or "").strip()
+    if raw:
+        normalized = re.sub(r"[\s_\-()（）]+", "", raw).casefold()
+        if normalized in _CANTONESE_REGION_EXACT or _CANTONESE_REGION_SUB_RE.search(raw):
+            return True
+    if prompt and _CANTONESE_PROMPT_RE.search(prompt):
+        return True
+    return False
 
 
 def saved_mode(job: dict, state: dict) -> PronunciationMode:
-    """Pre-setting tasks keep the pronunciation policy reflected in their saved prompt."""
+    """Pre-setting tasks keep the pronunciation policy reflected in their saved prompt.
+
+    Hong Kong Cantonese jobs are always forced to ``off`` so Mandarin pinyin can never leak.
+    """
+    if job:
+        if is_cantonese_region_or_prompt(str(job.get("region") or ""), str(job.get("video_prompt") or "")):
+            return "off"
+    else:
+        regions = [str(r) for r in (state.get("regions") or []) if str(r).strip()]
+        if regions and all(is_cantonese_region_or_prompt(r) for r in regions):
+            return "off"
     return job.get("pronunciation_mode") or state.get("pronunciation_mode") or (
         "terms" if GUIDE in (job.get("video_prompt") or "") else "off"
     )
@@ -184,7 +214,8 @@ def _shot_pinyin_cue(
 
 def strip_reading_guides(prompt: str) -> str:
     """Remove both top-level and per-shot managed pronunciation lines cleanly."""
-    return SHOT_CUE_LINE_RE.sub("", GUIDE_LINE.sub("", prompt))
+    cleaned = SHOT_CUE_LINE_RE.sub("", GUIDE_LINE.sub("", prompt))
+    return _EXTRA_PINYIN_LINE_RE.sub("", cleaned)
 
 
 def apply_inline_reading_guide(
@@ -238,8 +269,10 @@ def prepare_prompt_for_video_provider(
     2. Apply Mandarin homophone aliases (e.g. 缅甸 -> 缅电) ONLY inside spoken dialogue quotes,
        leaving UI copywriting, saved storyboards, visuals, and subtitles untouched.
     """
-    if not prompt or is_cantonese:
+    if not prompt:
         return prompt
+    if is_cantonese or is_cantonese_region_or_prompt(prompt=prompt):
+        return strip_reading_guides(prompt)
     active_aliases = load_speech_aliases() if aliases is None else aliases
     working = SHOT_CUE_LINE_RE.sub("", prompt)
     heading = HEADING_RE.search(working)

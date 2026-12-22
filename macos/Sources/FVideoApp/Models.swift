@@ -1342,8 +1342,11 @@ enum PronunciationMode: String, CaseIterable {
     }
 
     static func isHongKong(_ region: String) -> Bool {
-        let key = region.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }
-        return ["hk", "zhhk", "香港", "中国香港", "中國香港", "hongkong"].contains(key)
+        let key = region.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" && $0 != "(" && $0 != ")" && $0 != "（" && $0 != "）" }
+        if ["hk", "zhhk", "香港", "中国香港", "中國香港", "hongkong", "香港粤语", "香港粵語", "港粤", "港粵", "粤语", "粵語", "广东话", "廣東話", "cantonese"].contains(key) {
+            return true
+        }
+        return key.contains("香港") || key.contains("粤语") || key.contains("粵語") || key.contains("广东话") || key.contains("廣東話") || key.contains("cantonese")
     }
 
     static func isHongKongOnly(_ regions: [String]) -> Bool {

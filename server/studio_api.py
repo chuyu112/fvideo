@@ -139,6 +139,7 @@ from workflows.shihuaji_assets import (
     ensure_mandarin_voice,
     _count_spoken_chars,
     get_region_profile,
+    is_cantonese_profile,
     list_llm_models,
     list_preset_regions,
     load_skeleton_library,
@@ -3284,10 +3285,11 @@ def build_studio_router() -> APIRouter:
         if req.pronunciation_mode is not None:
             if state.get("history_imported") or job.get("status") in {"running", "done"} or job.get("task_id"):
                 raise HTTPException(status_code=409, detail="已提交的任务不能改注音，请复制后再修改")
-            if req.pronunciation_mode != saved_mode(job, state):
-                job["pronunciation_mode"] = req.pronunciation_mode
+            target_mode = "off" if is_cantonese_profile(profile) else req.pronunciation_mode
+            if target_mode != saved_mode(job, state):
+                job["pronunciation_mode"] = target_mode
                 if len(jobs) == 1:
-                    state["pronunciation_mode"] = req.pronunciation_mode
+                    state["pronunciation_mode"] = target_mode
                 changed_fields.append("注音")
         copy_changed = False
         original_prompt = libtv_reference.clean_prompt(str(job.get("video_prompt") or "").strip())

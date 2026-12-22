@@ -55,6 +55,7 @@ from workflows.pronunciation import (
     SHOT_CUE_LINE_RE,
     PronunciationMode,
     apply_inline_reading_guide,
+    is_cantonese_region_or_prompt,
     reading_guide,
     strip_reading_guides,
 )
@@ -912,10 +913,16 @@ CANTONESE_MARKERS: tuple[str, ...] = (
 
 def is_cantonese_profile(profile: RegionProfile) -> bool:
     return (
-        "粵語" in profile.tone_guide
+        profile.id == "hk"
+        or is_cantonese_region_or_prompt(profile.name)
+        or "粵語" in profile.tone_guide
         or "粤语" in profile.tone_guide
         or "廣東話" in profile.tone_guide
         or "广东话" in profile.tone_guide
+        or "粵語" in profile.dialogue_language
+        or "粤语" in profile.dialogue_language
+        or "廣東話" in profile.dialogue_language
+        or "广东话" in profile.dialogue_language
     )
 
 MIN_VARIANTS_PER_REGION = 1
@@ -3606,7 +3613,12 @@ def ensure_mandarin_voice(
 ) -> str:
     """Rebuild managed pronunciation cues (per-shot inline above each voice line). Keep all shot dialogue intact."""
     video_prompt = strip_reading_guides(video_prompt)
-    if profile.id == "hk" or not video_prompt.strip():
+    if (
+        not video_prompt.strip()
+        or profile.id == "hk"
+        or is_cantonese_profile(profile)
+        or is_cantonese_region_or_prompt(profile.name, video_prompt)
+    ):
         return video_prompt
     if profile.id == "jp":
         video_prompt = video_prompt.replace("可适当带日本习惯用语", "可用在日华人常用的中文生活用语")
@@ -4239,7 +4251,7 @@ def _storefront_shots(prompt: str) -> Iterator[tuple[int, str]]:
     if _FRONT_REF.search(prompt[:heading.start()] if heading else prompt):
         body = re.sub(r"@[图圖]片2(?!\d)", "门头图", body)
         body = re.sub(r"@[图圖]片3(?!\d)", "展厅图", body)
-    body = _NOT_VISIBLE.sub("", _SHOT_SPEECH_RE.sub("", body))
+    body = _NOT_VISIBLE.sub("", SHOT_CUE_LINE_RE.sub("", _SHOT_SPEECH_RE.sub("", body)))
     blocks = list(_SHOT_HEADING_RE.finditer(body))
     if blocks:
         for i, block in enumerate(blocks):
@@ -4276,7 +4288,9 @@ def storefront_scene_issue(prompt: str) -> str | None:
                 if _has_unnegated_term(scene, match.group()):
                     return (
                         f"镜头 {index} 把门头和「{match.group()}」写在同一画面。"
-                        "门外只拍外立面和空手迎镜的花花，硬切到展厅内再拍陈列和选货，首句口播保持连贯。"
+                        "门外只拍外立面和空手迎镜的花花，硬切到展厅内再拍陈列和选货，首句口播保持连贯；"
+                        f"门头镜头的画面、表情和语气描写里也不要出现「{match.group()}」等室内挑货/展柜字眼"
+                        "（回忆或感慨请改用中性表述，如「回忆过去不便时」），避免带偏视频画面。"
                     )
     return None
 

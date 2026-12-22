@@ -104,6 +104,22 @@ def test_old_timed_prompts_and_three_ref_layout():
     assert "镜头 1" in issue
 
 
+def test_storefront_strictly_rejects_indoor_words_in_emotion_and_guides_neutral_rewrite():
+    bad = (
+        "@图片2=门头，@图片3=展厅\n【逐镜分镜】\n"
+        "镜头 1（0.0–4.2 秒）：晴朗街头，花花画外音。\n花花画外音：「第一句。」\n"
+        "镜头 2（4.2–7.1 秒）：硬切至 @图片2 室外门头外景，@图片1 花花空手站立，"
+        "回忆过去挑货不便时嘴角带笑。\n"
+        "（本镜读音不念：yǐqián zhuānguì zhǐ bǎi jǐzhī。）\n"
+        "花花同步对白：「以前专柜只摆几只。」"
+    )
+    issue = assets.storefront_scene_issue(bad)
+    assert issue and "镜头 2 把门头和「挑货」" in issue
+    assert "表情和语气描写" in issue and "回忆过去不便时" in issue
+    neutral = bad.replace("回忆过去挑货不便时", "回忆过去不便时")
+    assert assets.storefront_scene_issue(neutral) is None
+
+
 @pytest.mark.parametrize("shared,regional", [(False, True), (True, False), (True, True), (False, False)])
 async def test_regional_storefront_numbering(monkeypatch, tmp_path, shared, regional):
     ctx = SimpleNamespace(run_id="test", state={"locked_refs": [{"slot": "storefront"}] if shared else []})

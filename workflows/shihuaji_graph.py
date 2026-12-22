@@ -499,11 +499,12 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 else:
                     job_status = "pending"
                     job_detail = "正在提交 LibTV 生视频…"
-                mode = ctx.state.get("pronunciation_mode", "terms")
+                job_profile = get_region_profile(item.get("region") or rname)
+                mode = "off" if is_cantonese_profile(job_profile) else ctx.state.get("pronunciation_mode", "terms")
                 prompt = str(item.get("video_prompt") or "")
                 if prompt and not is_draft_failed:
                     prompt = ensure_mandarin_voice(
-                        prompt, get_region_profile(item.get("region") or rname),
+                        prompt, job_profile,
                         pronunciation_mode=mode, spoken_copy=str(item.get("copywriting") or ""),
                     )
                 jobs.append(
