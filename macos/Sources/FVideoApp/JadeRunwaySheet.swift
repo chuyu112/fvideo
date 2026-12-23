@@ -51,6 +51,7 @@ private struct RunwayProject: Decodable {
     let ratio, resolution: String
     let duration: Int
     let grayVideoPath: String?
+    let takeCount, completedCount: Int?
     let scoringPrompt, sourcePrompt: String?
     let pinGreen: Bool
     let styleRevision: Int
@@ -64,6 +65,7 @@ private struct RunwayProject: Decodable {
         case referencePath = "reference_path", musicPath = "music_path", outputDir = "output_dir"
         case silentAudio = "silent_audio", nativeAudio = "native_audio", modelTitles = "model_titles"
         case pinGreen = "pin_green", styleRevision = "style_revision", slotTimings = "slot_timings"
+        case takeCount = "take_count", completedCount = "completed_count"
         case writer, promptRevision = "prompt_revision"
         case styles, styleKeywords = "style_keywords", originalStyle = "original_style"
         case scoringPrompt = "scoring_prompt", sourcePrompt = "source_prompt"
@@ -98,7 +100,7 @@ private struct RunwayProject: Decodable {
         return musicPath.isEmpty ? "缺少 look2 音轨" : URL(fileURLWithPath: musicPath).lastPathComponent
     }
     var canGenerate: Bool {
-        !prompt.isEmpty && !running && (!needsGrayVideo || hasGrayVideo) && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
+        !prompt.isEmpty && (!needsGrayVideo || hasGrayVideo) && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
             !$0.isEmpty && FileManager.default.isReadableFile(atPath: $0)
         }
     }
@@ -134,6 +136,12 @@ private struct RunwayApproval: Identifiable {
     let id = UUID()
     let project: RunwayProject
     let titleMode: RunwayTitleMode
+    let count: Int
+    var extendFrom: Int {
+        let existing = project.takeCount ?? 1
+        return (project.running || project.ready) && count > existing ? existing : 0
+    }
+    var newCount: Int { count - extendFrom }
 
     var payload: [String: Any] {
         var payload = project.parameters
@@ -141,6 +149,8 @@ private struct RunwayApproval: Identifiable {
         payload["style_revision"] = project.styleRevision
         payload["prompt_revision"] = project.promptRevision
         payload["titles"] = titleMode == .post
+        if count > 1 { payload["count"] = count }
+        if extendFrom > 0 { payload["extend_from"] = extendFrom }
         payload["confirmed"] = true
         return payload
     }
@@ -284,6 +294,7 @@ struct JadeRunwaySheet: View {
     @State private var postTitles = true
     @State private var switchedFromModelTitles = false
     @State private var approval: RunwayApproval?
+    @State private var takeCount = 1
     @State private var refreshID = 0
     @State private var activity = ""
     @State private var dropTarget: Int?
@@ -395,61 +406,75 @@ struct JadeRunwaySheet: View {
     }
 
     private func settings(_ project: RunwayProject, _ spec: VideoModelSpec) -> some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("平台")
-                Picker("平台", selection: Binding(get: { spec.platform }, set: { platform in
-                    let options = project.models.filter { $0.platform == platform }
-                    if let model = options.first(where: { $0.name == spec.name }) ?? options.first {
-                        change(project, "model", model.id)
+        HStack(spacing: 12) {
+            Group {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("平台")
+                    Picker("平台", selection: Binding(get: { spec.platform }, set: { platform in
+                        let options = project.models.filter { $0.platform == platform }
+                        if let model = options.first(where: { $0.name == spec.name }) ?? options.first {
+                            change(project, "model", model.id)
+                        }
+                    })) {
+                        ForEach(project.platforms) { option in
+                            Text(option.platform == "dreamina" ? "即梦" : option.platformLabel).tag(option.platform)
+                        }
                     }
-                })) {
-                    ForEach(project.platforms) { option in
-                        Text(option.platform == "dreamina" ? "即梦" : option.platformLabel).tag(option.platform)
-                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
-            }
-            .frame(width: 190)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("视频模型")
-                Picker("视频模型", selection: setting(project, "model", project.model)) {
-                    ForEach(project.models.filter { $0.platform == spec.platform }) { candidate in
-                        Text(candidate.name).tag(candidate.id)
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("画幅")
-                Picker("画幅", selection: setting(project, "ratio", project.ratio)) {
-                    ForEach(spec.ratios, id: \.self) { ratio in Text(runwayRatio(ratio)).tag(ratio) }
-                }
-            }
-            .frame(width: 133)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("分辨率")
-                Picker("分辨率", selection: setting(project, "resolution", project.resolution)) {
-                    ForEach(spec.resolutions, id: \.self) { value in Text(value).tag(value) }
-                }
-            }
-            .frame(width: 102)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 7) {
-                    Text("时长")
-                    Text("\(spec.minDuration)–\(spec.maxDuration) 秒")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Picker("时长", selection: setting(project, "duration", project.duration)) {
-                    ForEach(spec.minDuration...spec.maxDuration, id: \.self) { value in
-                        Text("\(value) 秒").tag(value)
+                .frame(width: 190)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("视频模型")
+                    Picker("视频模型", selection: setting(project, "model", project.model)) {
+                        ForEach(project.models.filter { $0.platform == spec.platform }) { candidate in
+                            Text(candidate.name).tag(candidate.id)
+                        }
                     }
                 }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("画幅")
+                    Picker("画幅", selection: setting(project, "ratio", project.ratio)) {
+                        ForEach(spec.ratios, id: \.self) { ratio in Text(runwayRatio(ratio)).tag(ratio) }
+                    }
+                }
+                .frame(width: 133)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("分辨率")
+                    Picker("分辨率", selection: setting(project, "resolution", project.resolution)) {
+                        ForEach(spec.resolutions, id: \.self) { value in Text(value).tag(value) }
+                    }
+                }
+                .frame(width: 102)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 7) {
+                        Text("时长")
+                        Text("\(spec.minDuration)–\(spec.maxDuration) 秒")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Picker("时长", selection: setting(project, "duration", project.duration)) {
+                        ForEach(spec.minDuration...spec.maxDuration, id: \.self) { value in
+                            Text("\(value) 秒").tag(value)
+                        }
+                    }
+                }
+                .frame(width: 117)
             }
-            .frame(width: 117)
+            .disabled(project.running)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("生成条数")
+                Picker("生成条数", selection: $takeCount) {
+                    ForEach((project.running ? (project.takeCount ?? 1) : 1)...10, id: \.self) { count in
+                        Text("\(count) 条").tag(count)
+                    }
+                }
+                .disabled(project.takeCount == nil || isLocalExport(project))
+                .help("每条使用同一份提示词独立生成。已有成片会复用，切换后期字幕时保留原条数。")
+            }
+            .frame(width: 80)
         }
         .font(.callout)
         .labelsHidden()
-        .disabled(project.running || !activity.isEmpty)
+        .disabled(!activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.secondary.opacity(0.03))
     }
@@ -964,7 +989,7 @@ struct JadeRunwaySheet: View {
         .help(project.grayVideoPath ?? "")
     }
 
-    private func estimate(_ project: RunwayProject) -> String {
+    private func estimate(_ project: RunwayProject, count: Int) -> String {
         guard let spec = project.spec else { return "" }
         if vm.waitingForPrice(spec.id) { return "正在同步报价…" }
         let key = project.resolution.lowercased()
@@ -972,7 +997,7 @@ struct JadeRunwaySheet: View {
             return "费用以\(spec.platformLabel)结算为准"
         }
         func amount(_ discount: VideoDiscount, _ extra: Double = 0) -> String {
-            let credits = discount.credits(rate: rate, duration: Double(project.duration) + extra, count: 1)
+            let credits = discount.credits(rate: rate, duration: Double(project.duration) + extra, count: count)
             return String(format: "%g 积分", credits)
         }
         if project.needsGrayVideo {
@@ -1021,7 +1046,7 @@ struct JadeRunwaySheet: View {
                 problem = "换款预览已变更，请刷新并核对当前款式。"
                 return
             }
-            approval = RunwayApproval(project: next, titleMode: titleMode(next))
+            approval = RunwayApproval(project: next, titleMode: titleMode(next), count: takeCount)
         }
     }
 
@@ -1036,6 +1061,7 @@ struct JadeRunwaySheet: View {
         // changes the generation prompt, so wait for a fresh preview before enabling approval.
         if direct == (project.modelTitles == true) {
             postTitles = mode == .post
+            if isLocalExport(project) { takeCount = project.takeCount ?? 1 }
             return
         }
         var fields = project.parameters
@@ -1075,25 +1101,39 @@ struct JadeRunwaySheet: View {
         .font(.caption)
     }
 
+    private func extending(_ project: RunwayProject) -> Bool {
+        (project.running || project.ready) && !isLocalExport(project) && takeCount > (project.takeCount ?? 1)
+    }
+
     private func actionLabel(_ project: RunwayProject) -> String {
         if project.ready {
             if isLocalExport(project) { return postTitles ? "导出杂志版" : "导出无字版" }
-            return "换款再拍"
+            if extending(project) { return "同款补到 \(takeCount) 条" }
+            return takeCount > 1 ? "换款拍 \(takeCount) 条" : "换款再拍"
         }
         if project.status == "failed" { return "按原款重试" }
-        return "生成 \(project.duration) 秒整片"
+        return takeCount > 1 ? "生成 \(takeCount) 条整片" : "生成 \(project.duration) 秒整片"
     }
 
     private func controls(_ project: RunwayProject) -> some View {
         HStack(spacing: 14) {
-            titlePicker(project)
+            titlePicker(project).disabled(project.running)
             Spacer()
-            if project.status != "disconnected" {
-                Text(estimate(project)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            if (!project.running || extending(project)) && project.status != "disconnected" && !isLocalExport(project) {
+                Text(estimate(project, count: extending(project) ? takeCount - (project.takeCount ?? 1) : takeCount))
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing).lineLimit(2)
             }
             if project.running {
                 ProgressView().controlSize(.small)
-                Text("生成中，可在「视频任务」查看进度")
+                Text("已完成 \(project.completedCount ?? 0)/\(project.takeCount ?? 1) 条")
+                if extending(project) {
+                    Button("追加 \(takeCount - (project.takeCount ?? 1)) 条") {
+                        approval = RunwayApproval(project: project, titleMode: titleMode(project), count: takeCount)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!currentDraft(project) || vm.waitingForPrice(project.model))
+                }
             } else if project.status == "disconnected" {
                 Button("重新连接原任务") { submit("/reconnect", [:]) }
                     .buttonStyle(.borderedProminent)
@@ -1101,12 +1141,12 @@ struct JadeRunwaySheet: View {
                 if !project.finalPath.isEmpty {
                     Button("查看成片") { reveal(project.finalPath) }.help(project.finalPath)
                 }
-                if !project.isOriginal || !project.ready || isLocalExport(project) {
+                if !project.isOriginal || !project.ready || isLocalExport(project) || extending(project) {
                     Button(actionLabel(project)) {
-                        if project.ready && !isLocalExport(project) {
+                        if project.ready && !isLocalExport(project) && !extending(project) {
                             changeStyle(project, review: true)
                         } else {
-                            approval = RunwayApproval(project: project, titleMode: titleMode(project))
+                            approval = RunwayApproval(project: project, titleMode: titleMode(project), count: takeCount)
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -1114,7 +1154,7 @@ struct JadeRunwaySheet: View {
                 }
             }
         }
-        .disabled(project.running || !activity.isEmpty)
+        .disabled(!activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 7)
     }
 
@@ -1123,7 +1163,8 @@ struct JadeRunwaySheet: View {
         let provider = project.spec?.platformLabel ?? ""
         return VStack(alignment: .leading, spacing: 15) {
             HStack {
-                Text("确认生成 1 条 \(project.duration) 秒走秀视频").font(.title2.weight(.semibold))
+                Text(job.extendFrom > 0 ? "确认追加 \(job.newCount) 条，共 \(job.count) 条"
+                     : "确认生成 \(job.count) 条 \(project.duration) 秒走秀视频").font(.title2.weight(.semibold))
                 Text(project.styleLabel).font(.headline).foregroundStyle(.secondary)
             }
             Text(project.ordered.map(\.jade).joined(separator: "  →  ")).font(.headline)
@@ -1148,7 +1189,12 @@ struct JadeRunwaySheet: View {
             }
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(estimate(project)).fontWeight(.medium)
+                    Text(estimate(project, count: job.newCount)).fontWeight(.medium)
+                    if job.extendFrom > 0 {
+                        Text("已有 \(job.extendFrom) 条，费用只估算本次追加的 \(job.newCount) 条。").font(.callout)
+                    } else if job.count > 1 {
+                        Text("同一提示词，独立出片。费用按全部 \(job.count) 条估算。").font(.callout)
+                    }
                     Text("命中缓存会复用，费用以 \(provider) 实际扣费为准。")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -1158,7 +1204,8 @@ struct JadeRunwaySheet: View {
                     approval = nil
                     submit("/generate", job.payload)
                 }
-                .disabled(!project.canGenerate || !activity.isEmpty || self.project?.order != project.order
+                .disabled(!project.canGenerate || (project.running && job.extendFrom == 0)
+                          || !activity.isEmpty || self.project?.order != project.order
                           || self.project?.model != project.model || self.project?.format != project.format
                           || self.project?.styleRevision != project.styleRevision || self.project?.prompt != project.prompt
                           || self.project?.promptRevision != project.promptRevision || !currentDraft(project)
@@ -1230,11 +1277,16 @@ struct JadeRunwaySheet: View {
                     continue
                 }
                 guard !Task.isCancelled, activity.isEmpty else { return }
+                if project == nil {
+                    takeCount = state.takeCount ?? 1
+                } else if state.running {
+                    takeCount = max(takeCount, state.takeCount ?? 1)
+                }
                 if project == nil || project?.modelTitles != state.modelTitles || state.running {
                     postTitles = state.titles
                 }
                 if project?.prompt != state.prompt { copied = false }
-                let finished = project?.running == true && !state.running
+                let finished = project?.running == true && (!state.running || project?.completedCount != state.completedCount)
                 writer = state.writer
                 writeProblem = ""
                 project = state
@@ -1249,7 +1301,8 @@ struct JadeRunwaySheet: View {
 
     private func submit(_ suffix: String, _ payload: [String: Any], clearKeywords: Bool = false,
                         completion: ((RunwayProject) -> Void)? = nil) {
-        guard activity.isEmpty, let previous = project, !previous.running else { return }
+        guard activity.isEmpty, let previous = project,
+              !previous.running || (suffix == "/generate" && payload["extend_from"] != nil) else { return }
         let wasPending = pendingWrite != nil
         cancelPending()
         switch suffix {

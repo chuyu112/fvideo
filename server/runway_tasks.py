@@ -182,7 +182,8 @@ class RunwayTasks:
                    writer_inferred=source.get("writer_inferred", "writer" not in source))
         if keep_time and previous.get("edit"):
             row["edit"] = previous["edit"]
-        row.update(key=key, run_id=run_id, titles=titles, cached=cached, model_titles=data.get("model_titles", False),
+        row.update(key=key, run_id=run_id, titles=titles, cached=cached, take_index=data.get("take_index", 1),
+                   model_titles=data.get("model_titles", False),
                    silent_audio=data.get("silent_audio", False),
                    status="done" if cached else "running",
                    created_at=previous["created_at"] if keep_time else utc_now())
@@ -243,7 +244,8 @@ class RunwayTasks:
         if edit.get("output_path") and edit.get("output_path") != edit.get("original_output_path"):
             audio = f"剪辑版 · 原片{audio}"
         shown = progress if status in ("running", "disconnected") and isinstance(progress, int) else 0
-        job = dict(id=run_id, index=1, region="TVC", variant=1, title=title, duration=row["duration"],
+        index = row.get("take_index", 1)
+        job = dict(id=run_id, index=index, region="TVC", variant=index, title=title, duration=row["duration"],
                    hook="", copywriting="", video_prompt=prompt, status=status,
                    progress=100 if status == "done" else shown,
                    cached=bool(row.get("cached")), detail=detail, error=error or None,
