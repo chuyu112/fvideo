@@ -8,6 +8,29 @@ from transports.media_pool import MediaProcessPool as Media
 from workflows.delivery_names import companion_path
 
 HASHTAGS = "#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
+_REGION_TAG_MAP = {
+    "tw": "台湾", "台湾": "台湾", "台灣": "台湾",
+    "sg": "新加坡", "新加坡": "新加坡",
+    "hk": "香港", "香港": "香港",
+    "my": "马来西亚", "马来西亚": "马来西亚", "馬來西亞": "马来西亚",
+    "vn": "越南", "越南": "越南",
+    "th": "泰国", "泰国": "泰国", "泰國": "泰国",
+    "ca": "加拿大", "加拿大": "加拿大",
+    "au": "澳大利亚", "澳大利亚": "澳大利亚", "澳大利亞": "澳大利亚", "澳洲": "澳大利亚",
+    "us": "美国", "美国": "美国", "美國": "美国",
+    "uk": "英国", "英国": "英国", "英國": "英国",
+    "jp": "日本", "日本": "日本",
+    "nz": "新西兰", "新西兰": "新西兰", "新西蘭": "新西兰", "纽西兰": "新西兰", "紐西蘭": "新西兰",
+    "global": "全球华人", "全球华人": "全球华人", "全球華人": "全球华人",
+}
+
+
+def hashtags_for_region(region: str | None) -> str:
+    raw = str(region or "").strip()
+    if not raw or raw.upper() == "TVC":
+        return "#翡翠 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
+    tag = _REGION_TAG_MAP.get(raw.lower()) or _REGION_TAG_MAP.get(raw) or raw
+    return f"#翡翠 #{tag} #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
 SOCIAL_BRIEF = (
     "另写 social_copy，供这条视频发布到社交平台，使用本地读者日常的中文和当地繁简体。"
     "开头用一句完整自然的话点出片里最吸引人的具体选择、反差或难得的好处。"
@@ -80,7 +103,8 @@ def render_post(job: dict, zh_srt: str = "") -> str:
     if not body:
         return ""
     body = Media.convert_chinese_script(body, Media.subtitle_script_for_region(job.get("region")))
-    return f"{body.strip()}\n\n{HASHTAGS}\n"
+    tags = hashtags_for_region(job.get("region"))
+    return f"{body.strip()}\n\n{tags}\n"
 
 
 def write_post(video: Path, job: dict, zh_srt: str = "") -> Path | None:

@@ -67,7 +67,7 @@ async def test_running_done_cached_and_reopened(store):
         post = video.with_name(stem + "_发布文案.txt")
         assert set(video.parent.iterdir()) == {video, post}
         text = post.read_text()
-        assert text.strip().endswith("#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+        assert text.strip().endswith("#翡翠 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
         assert "LOOK" not in text and not list(video.parent.glob("*.srt"))
         post.write_text("人工调整的发布文案")
         assert (await http.post(URL + "/generate", json=payload)).json()["status"] == "ready"

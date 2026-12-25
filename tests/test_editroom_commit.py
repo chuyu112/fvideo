@@ -145,7 +145,7 @@ async def test_cancel_after_sqlite_commit_keeps_published_movie_and_srt(stores, 
     assert movie.name.endswith("_无字幕.mp4")
     assert movie.is_file() and "原字幕" in captions.read_text()
     post = movie.with_name(f"{movie.stem}_发布文案.txt")
-    assert post.read_text(encoding="utf-8").strip().splitlines()[-1] == "#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
+    assert post.read_text(encoding="utf-8").strip().splitlines()[-1] == "#翡翠 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
 
 
 @pytest.mark.parametrize("archived", [False, True])

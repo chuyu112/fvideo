@@ -133,6 +133,20 @@ run_swift() {
   fi
 }
 
+resolve_sign_identity() {
+  if [[ -n "${FVIDEO_SIGN_IDENTITY:-}" ]]; then
+    printf '%s\n' "$FVIDEO_SIGN_IDENTITY"
+    return 0
+  fi
+  local found
+  found="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development:/ {print $2; exit}' || true)"
+  if [[ -n "$found" ]]; then
+    printf '%s\n' "$found"
+  else
+    printf '%s\n' "-"
+  fi
+}
+
 # Replacing an ad-hoc signed host while it or its helper runs can make
 # macOS alternate between two identities for the same Documents permission.
 check_installation_idle() {
@@ -299,11 +313,14 @@ SWIFT_ICON
 </plist>
 PLIST
 
+  SIGN_ID="$(resolve_sign_identity)"
+  echo "Signing with identity: $SIGN_ID"
   if [[ "$embed" == yes ]]; then
     mkdir -p "$APP_BUNDLE/Contents/Helpers"
     ditto "$editor" "$APP_BUNDLE/Contents/Helpers/Editroom.app"
+    codesign --force --sign "$SIGN_ID" "$APP_BUNDLE/Contents/Helpers/Editroom.app"
   fi
-  codesign --force --sign - "$APP_BUNDLE"
+  codesign --force --sign "$SIGN_ID" "$APP_BUNDLE"
   codesign --verify --deep --strict "$APP_BUNDLE"
   # Only replace an installed app after a successful build, sign and verification.
   # Keep the previous app intact so switching back never requires a rebuild.

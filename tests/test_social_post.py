@@ -29,6 +29,24 @@ def test_new_caption_content_does_not_reuse_an_outdated_post():
     assert tags == HASHTAGS
 
 
+def test_hashtags_match_actual_region_instead_of_hardcoded_taiwan():
+    sg = render_post(dict(region="新加坡", copywriting="新加坡挑翡翠手镯，自然光下看底子。"))
+    assert sg.strip().endswith("#翡翠 #新加坡 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+    assert "#台湾" not in sg
+
+    us = render_post(dict(region="美国", copywriting="美国晚宴挑翡翠手镯，显白又衬肤色。"))
+    assert us.strip().endswith("#翡翠 #美国 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+    assert "#台湾" not in us
+
+    hk = render_post(dict(region="香港", copywriting="香港姊妹挑翡翠吊墜。"))
+    assert hk.strip().endswith("#翡翠 #香港 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+    assert "#台湾" not in hk
+
+    tvc = render_post(dict(region="TVC", video_prompt="｜LOOK 1｜极简黑裙 × 帝王绿｜"))
+    assert tvc.strip().endswith("#翡翠 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+    assert "#台湾" not in tvc
+
+
 async def test_independent_takes_with_captions_disabled_do_not_need_a_provider(tmp_path, monkeypatch):
     burn = AsyncMock(side_effect=AssertionError("captions disabled"))
     monkeypatch.setattr(MediaProcessPool, "burn_bilingual_srt", burn)
