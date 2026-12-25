@@ -98,7 +98,9 @@ async def test_preflight_rejects_stale_approval_and_wrong_identity(studio, monke
     for changes, code in [
         ({"confirmed": False}, 403), ({"confirmed": 1}, 422),
         ({"model": "general_3"}, 422), ({"order": payload["order"][::-1]}, 409),
-        ({"count": 2}, 422), ({"duration": 4}, 409), ({"duration": 32}, 422), ({"prompt": "override"}, 422),
+        ({"count": 0}, 422), ({"count": 11}, 422), ({"count": True}, 422), ({"count": "2"}, 422),
+        ({"extend_from": -1}, 422), ({"extend_from": 10}, 422), ({"extend_from": True}, 422),
+        ({"duration": 4}, 409), ({"duration": 32}, 422), ({"prompt": "override"}, 422),
     ]:
         assert (await studio.post(URL + "/generate", json=payload | changes)).status_code == code
     Path(state["reference_path"]).write_bytes(b"changed")

@@ -1,0 +1,3312 @@
+{
+  "version": "2.0",
+  "catalogRevision": 8,
+  "mode": "random",
+  "nextSequentialIndex": 0,
+  "nextCustomSkeletonNumber": 36,
+  "sourceCorpus": "docs/101条锦蝉珠宝完整文案合集.md",
+  "philosophy": "【三级可批量制作内容模板库（由实测有效成品翡翠语料浓缩而成，不含原石赌石）】\n架构：一级母题（展厅类 / 故事短剧类 / TVC类，可随时后加）→ 二级母题（展厅类分 主理人类 / 访客类；故事短剧类分 买贵反转 / 送礼传家 / 社交名场面；TVC类分 品牌形象 / 单品高定 / 东方氛围）→ 三级可批量内容模板（每套自带不同母题专属的 4 段口播槽位 + 配套 Stage-2 分镜镜头公式，真正做到文案与画面一条龙批量量产）。\n生成原则：绝不拿竞品原文直接抄袭；按地区池（台新马泰日韩 / 香港粤语 / 澳新美加 / 英德瑞欧）自动做语感与场景适配，随机抽中一套模板即可按其 4 段槽位自由创作原创爆款。\n拾花集视频的对白和旁白均由花花一人演绎。",
+  "themes": [
+    {
+      "blueprintSlots": [
+        {
+          "label": "0–3s 抓停钩子",
+          "key": "slot_1"
+        },
+        {
+          "label": "3–10s 破题反差",
+          "key": "slot_2"
+        },
+        {
+          "label": "10–20s 展厅/实拍证据",
+          "key": "slot_3"
+        },
+        {
+          "label": "结尾获客收口",
+          "key": "slot_4"
+        }
+      ],
+      "id": "showroom",
+      "description": "主力高转化大类：围绕海外专营翡翠展厅的稀缺价值、满盘自然光对比与获客留资。",
+      "name": "展厅类"
+    },
+    {
+      "blueprintSlots": [
+        {
+          "label": "第一幕 · 人物关系与冲突起势",
+          "key": "slot_1"
+        },
+        {
+          "label": "第二幕 · 矛盾升级与剧情推进",
+          "key": "slot_2"
+        },
+        {
+          "label": "第三幕 · 核心反转或情感爆发",
+          "key": "slot_3"
+        },
+        {
+          "label": "第四幕 · 爽点余韵与软带品牌",
+          "key": "slot_4"
+        }
+      ],
+      "id": "drama",
+      "description": "剧情冲突、反转与情感代入短剧，用生活化故事打破广告防备心。",
+      "name": "故事短剧类"
+    },
+    {
+      "blueprintSlots": [
+        {
+          "label": "第一镜 · 开篇视觉意象与氛围定调",
+          "key": "slot_1"
+        },
+        {
+          "label": "第二镜 · 光影质感与情绪递进",
+          "key": "slot_2"
+        },
+        {
+          "label": "第三镜 · 单品/品牌高光主张",
+          "key": "slot_3"
+        },
+        {
+          "label": "第四镜 · 克制落版与品牌印记",
+          "key": "slot_4"
+        }
+      ],
+      "id": "tvc",
+      "description": "电影级光影、高级视听语言与精简金句独白，用于品牌调性与高端客群拉升。",
+      "name": "TVC类"
+    }
+  ],
+  "subThemes": [
+    {
+      "name": "主理人类",
+      "id": "showroom.host",
+      "roleMode": "host",
+      "themeId": "showroom",
+      "description": "花花以拾花集珠宝主理人身份出镜介绍展厅、现货以及客人试戴与挑货的故事。"
+    },
+    {
+      "name": "访客类",
+      "id": "showroom.visitor",
+      "roleMode": "visitor",
+      "themeId": "showroom",
+      "description": "花花以爱翡翠的访客视角逛展、满盘对比、上手试戴与真心分享（不自称老板）。"
+    },
+    {
+      "name": "买贵反转剧",
+      "id": "drama.reversal",
+      "roleMode": "any",
+      "themeId": "drama",
+      "description": "商场孤品踩坑或质疑开场，进到专营展厅自然光一对比瞬间真香反转。"
+    },
+    {
+      "name": "送礼传家剧",
+      "id": "drama.family_gift",
+      "roleMode": "any",
+      "themeId": "drama",
+      "description": "给妈妈、长辈或重要家人挑翡翠的温情故事与传承心意。"
+    },
+    {
+      "name": "社交名场面剧",
+      "id": "drama.social_flex",
+      "roleMode": "any",
+      "themeId": "drama",
+      "description": "喝茶聚会或宴会场合戴出好翡翠被全桌追问出处，顺理成章带出展厅。"
+    },
+    {
+      "name": "品牌形象大片",
+      "id": "tvc.brand_film",
+      "roleMode": "any",
+      "themeId": "tvc",
+      "description": "二十年专做缅甸天然翡翠的品牌信任大片，克制大气、电影质感。"
+    },
+    {
+      "name": "单品高定微距",
+      "id": "tvc.macro_couture",
+      "roleMode": "any",
+      "themeId": "tvc",
+      "description": "聚焦一只顶级手镯、蛋面或耳饰在自然光下的起胶水头与极致光影。"
+    },
+    {
+      "name": "东方美学氛围片",
+      "id": "tvc.oriental_mood",
+      "roleMode": "any",
+      "themeId": "tvc",
+      "description": "留白、自然光、沉静独白与人养玉的东方雅致气韵。"
+    }
+  ],
+  "structure": {
+    "id": "guest_then_spokesperson",
+    "name": "三级母题·可批量内容模板",
+    "summary": "以「口播 4 段结构槽位 + 配套分镜镜头公式」为一体的批量生产模板，聚焦短视频获客留资发图册。",
+    "guestRatio": {
+      "min": 0.45,
+      "max": 0.55,
+      "note": "按自然口播句界切分，末尾留 1 秒微笑定格"
+    },
+    "guestSegment": {
+      "logic": "前 3 秒按模板钩子槽位自然带出目标地区大名抓停，紧接按破题槽位把核心亮点说透。",
+      "mustNot": "不说客服念稿腔，不抄竞品原话，不承诺固定展会日期"
+    },
+    "hookRule": "第一句自然带出目标地区大名即可，严格按模板 4 段槽位公式原创。",
+    "pivotLine": {
+      "logic": "承上启下自然引出拾花集珠宝或核心证据。",
+      "position": "中后段衔接句",
+      "chars": {
+        "min": 8,
+        "max": 28
+      }
+    },
+    "spokespersonSegment": {
+      "logic": "补足自然光实拍与权威鉴定证书等安心保障，落到留口令发最新翡翠图册/画册与品牌收尾。",
+      "must": "缅甸天然翡翠事实、权威鉴定证书或自然光实拍、留言领画册口令、拾花集珠宝收尾"
+    },
+    "brandRule": "品牌名统一为拾花集珠宝，全片自然出现两处（含结尾 Slogan）。"
+  },
+  "thinkingProtocol": {
+    "summary": "严格按所选可批量内容模板的「口播 4 段槽位 + 配套镜头公式」原创，一气呵成说人话。",
+    "creativeBriefFields": {
+      "persona": "主理人或访客，均由花花一人讲述，贴合所属二级母题",
+      "scene": "贴合所选一级母题（展厅实景 / 剧情场景 / TVC 光影空间）",
+      "trigger": "按模板 slot_hook 槽位公式填入地区与具体切口",
+      "tension": "按模板 slot_turn 槽位公式展开核心反差",
+      "evidence": "按模板 slot_proof 槽位公式填入自然光对比、上手试戴与权威证书",
+      "emotionArc": "抓停好奇 → 眼见为实 → 安心想领画册",
+      "turningReason": "真实体验或专业底气自然过渡",
+      "promise": "缅甸天然翡翠源头直营、自然光实拍看得踏实",
+      "trustLevers": "一物一证权威鉴定证书、自然光实拍、源头直营实在预算",
+      "ctaIntent": "留口令发最新翡翠图册/画册",
+      "localCues": "贴合 4 大区域池与目标市场日常口语及货币习惯"
+    },
+    "steps": [
+      "1. 读取所选模板的一/二级母题与对白模式（单人 / 花花×富婆对戏）",
+      "2. 按口播 4 段槽位公式填入目标地区与品类变量，绝不照抄原文",
+      "3. 配套 Stage-2 分镜直接承接模板镜头公式，实现文案与画面一条龙量产"
+    ]
+  },
+  "variationAxes": {
+    "summary": "一级母题 × 二级母题 × 批量模板 × 4 大区域池 × 品类变量，形成可复制的量产矩阵。",
+    "persona": "由花花以主理人或访客身份讲述",
+    "scene": "专营翡翠展厅 / 剧情生活场景 / TVC 自然光影空间",
+    "trigger": "人传人地标、告别孤品、富婆柜前发问、十人九选、买贵反转、传家送礼、东方美学等",
+    "evidence": "自然光下的通透度、贴腕显白度、满盘同圈口横比、权威鉴定证书",
+    "productFocus": "手镯、平安扣、蛋面戒指、耳饰、细链吊坠、观音佛公",
+    "emotionIntensity": "轻松聊天 / 惊喜分享 / 温暖走心 / 笃定实在 / 电影克制",
+    "localCulture": "香港粤语单池｜台新马泰日韩亚洲池｜澳新美加华人池｜英德瑞欧洲华人池"
+  },
+  "pivotDevices": [
+    {
+      "id": "anchor",
+      "name": "点名定锚",
+      "logic": "把体验自然收束到拾花集珠宝"
+    },
+    {
+      "id": "reveal",
+      "name": "揭晓答案",
+      "logic": "开头留悬念，中段爽快揭晓展厅或真相"
+    },
+    {
+      "id": "causal",
+      "name": "因果反转",
+      "logic": "点破表面现象背后的真正原因"
+    },
+    {
+      "id": "endorse",
+      "name": "亲测背书",
+      "logic": "亲眼看过自然光种水与满盘现货，真心推荐"
+    },
+    {
+      "id": "handover",
+      "name": "信息移交",
+      "logic": "顺手把最新画册与挑货参考分享给观众"
+    },
+    {
+      "id": "elevate",
+      "name": "价值升华",
+      "logic": "落到悦己、气色与能戴一辈子的长久陪伴"
+    },
+    {
+      "id": "entrust",
+      "name": "心意托付",
+      "logic": "送妈妈送长辈放心体面不出错"
+    }
+  ],
+  "families": [
+    {
+      "id": "A",
+      "name": "亲历发现",
+      "logic": "从逛展、试戴、奔赴与一站挑齐的真实体验切入"
+    },
+    {
+      "id": "B",
+      "name": "他人背书",
+      "logic": "借十人九选、行家拿货、老客回头与富婆对戏建立信任"
+    },
+    {
+      "id": "C",
+      "name": "认知缺口",
+      "logic": "用全城热传、悬念揭秘、告别孤品与看货干货抓住好奇"
+    },
+    {
+      "id": "D",
+      "name": "情感价值",
+      "logic": "围绕犒劳自己、传家送礼、单品痛点与东方美学打动人心"
+    },
+    {
+      "id": "E",
+      "name": "理性决策",
+      "logic": "用坦白底价、买贵反转、务实算账与新手避坑说服理性买家"
+    }
+  ],
+  "trustLevers": [
+    "缅甸天然翡翠源头直营，少掉层层转手加价",
+    "满盘现货并排摆开，自然光下看底子和通透",
+    "每件配权威鉴定证书，一物一证安心踏实",
+    "二十年专做天然翡翠，选料讲究成色稳定",
+    "顾问一对一按手围、肤色与预算耐心帮搭"
+  ],
+  "ctaIntents": {
+    "brochure": "留口令发最新翡翠图册/画册（首选获客动作）",
+    "location": "留口令先看最新画册与展厅信息",
+    "quote": "留口令发最新款式画册与参考预算",
+    "guide": "留口令发同系列画册，按手围和气质帮看",
+    "city": "留地区或口令发最新翡翠图册",
+    "category": "留喜欢的品类词发对应翡翠画册"
+  },
+  "forbiddenClauses": [],
+  "guestSegmentForbiddenSignals": [
+    "花花",
+    "留言",
+    "评论",
+    "我发你",
+    "发你",
+    "画册",
+    "报价"
+  ],
+  "batchDiversity": [
+    "按所选一级母题/二级母题批量抽签或顺序轮换不重复",
+    "相邻两条视频不重复同一模板",
+    "展厅类主理人与访客按滑杆比例精准匹配对应二级母题模板"
+  ],
+  "freshnessHistory": {
+    "path": "workspace/fvideo_app/skeleton_history.jsonl",
+    "record": "skeleton_id, persona, scene, trigger, evidence, pivot_device, opening_first16, region, created_at",
+    "rule": "传入近期同模板简报防相邻重复，鼓励全新口语表达"
+  },
+  "visualSplit": {
+    "guest": "按模板 visualBlueprint 开场与中段镜头公式执行",
+    "pivot": "花花迎镜或双人镜头自然切换，节奏利落",
+    "spokesperson": "花花中近景从容收口留口令领画册，末尾 1 秒微笑定格"
+  },
+  "skeletons": [
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "缅甸天然翡翠源头直营，少掉层层转手加价"
+        ],
+        "promise": "不用四处打听，先领最新翡翠图册挑眼缘",
+        "ctaIntent": [
+          "brochure",
+          "location"
+        ]
+      },
+      "mechanism": "全城爆火超级类比地标钩子（#020/#029 核心跑量基因）：一开口用「翡翠界的蜜雪冰城 / 山姆 / 好市多」等国民级超级类比，0.5 秒让路人秒懂海量现货+源头好价，再以大白话数量与专柜对比直接拉满点击与留言。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 展厅热闹人气实景（大厅多位华人顾客挑货，花花在人群中迎镜开场）→ 3–12s 展柜满盘现货平滑横移 + 自然光特写 → 12–25s 花花手持托盘中近景自然讲述 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "2–3 张货品参考图与展厅黑绒托盘同框展示，突出满盘可选感。"
+      },
+      "referenceOriginals": [
+        "101#020",
+        "101#027",
+        "101#055",
+        "101#068",
+        "101#090",
+        "101#097"
+      ],
+      "themeId": "showroom",
+      "shortTag": "热传地标",
+      "guestLogic": {
+        "evidence": "满盘缅甸天然翡翠现货、自然光实拍看得踏实、权威鉴定证书",
+        "motive": "顺着同城爱翡翠人群都在传的人气新地标切入，以主理人从容底气亮出展厅实力",
+        "tension": "圈子里都在传却不知道为什么火 vs 进到专营展厅一眼看懂人气来源",
+        "emotionArc": "同城热闻抓停 → 揭晓拾花集展厅 → 安心想领画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "全城热传新地标",
+      "id": "S01",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "C",
+      "copyBlueprint": {
+        "slot_1": "0–3s｜超级类比抓停钩子：这几天整个{地区大名}一直在传一个翡翠展厅新地标，号称「{超级类比}」，你一定不知道就是这里！",
+        "slot_2": "3–10s｜主理人干脆揭晓展厅：就在拾花集珠宝专营缅甸天然翡翠展厅，满大厅成排货盘上万件手镯挂件任你选，不用懂行也能挑过瘾。",
+        "slot_3": "10–20s｜大白话反差证据：工厂的价格、商场的品质，专柜买一件的预算在这儿能挑好几件，自然光下随便看水头，每件都配权威鉴定证书。",
+        "slot_4": "20–26s｜极短干脆收口：想知道款式和位置直接留口令，发你最新翡翠图册 + 拾花集珠宝 Slogan + 1 秒微笑定格。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么自然用一个当地人秒懂的「翡翠界蜜雪冰城/山姆/好市多」超级类比在 3 秒抓停",
+        "中段怎么用大白话讲透「海量现货 + 工厂价商场品质 / 专柜一件抵这里好几件」的反差",
+        "结尾怎么一句话极短干脆留口令收口"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "host",
+      "antiPatterns": [
+        "硬套低俗比喻",
+        "承诺固定展会日期"
+      ],
+      "pivotLogic": {
+        "turningReason": "本地翡翠圈都在传的专营展厅就是拾花集珠宝",
+        "preferredDevices": [
+          "reveal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "缅甸天然翡翠源头直营，少掉层层转手加价"
+        ],
+        "promise": "现货多才能比出真种水，先发最新画册让你心里有底",
+        "ctaIntent": [
+          "brochure",
+          "quote"
+        ]
+      },
+      "mechanism": "直戳海外买翡翠最大痛点：当地专营翡翠的店太少，普通金行珠宝柜台摆来摆去就三两只根本没有可比性，主理人大方亮出满盘横向对比体验。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花背后门头或展厅入口直接开口点破痛点 → 3–14s 俯拍满盘同品类翡翠并排陈列 + 自然光下手托两只左右对比水头特写 → 14–25s 花花迎镜讲解，俯拍摊开的无字图册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，两幅照片各占满一页 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "重点给满盘同品类横向对比特写，突出「有得比、比得清」。"
+      },
+      "referenceOriginals": [
+        "101#014",
+        "101#043",
+        "101#064",
+        "101#073"
+      ],
+      "themeId": "showroom",
+      "shortTag": "告别孤品",
+      "guestLogic": {
+        "evidence": "同圈口手镯、平安扣、蛋面并排自然光对比通透度与底子干净度",
+        "motive": "直击海外缺乏专营翡翠店、普通柜台孤品无从对比的真实痛点",
+        "tension": "普通珠宝柜台三两只孤品看不出好坏 vs 专营展厅满盘横向一比立见高下",
+        "emotionArc": "戳中痛点 → 满盘对比豁然开朗 → 想先看图册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "告别没法比的孤品专柜",
+      "id": "S02",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "C",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜获客收口：留言口令先发最新高清图册在家慢慢对比 + 品牌 Slogan。",
+        "slot_1": "0–3s｜痛点一针见血：在{地区大名}想买好翡翠最难的不是没预算，而是柜台只摆了几只，很难放在一起比较。",
+        "slot_2": "3–10s｜主理人破题：拾花集珠宝专营翡翠展厅把同圈口、同品类成排摆开，货比货一眼见高下。",
+        "slot_3": "10–20s｜自然光横比证据：几十只手镯/蛋面拿到自然光下并排看种水起胶与厚薄，每件配权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么点破当地专营翡翠店少、普通柜台没可比性",
+        "中段怎么把展厅满盘横向对比种水的爽感写活",
+        "结尾怎么自然引到留口令领图册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "贬低具体某家商场名称"
+      ],
+      "pivotLogic": {
+        "turningReason": "挑翡翠必须有足够多现货放在自然光下对比才不吃亏",
+        "preferredDevices": [
+          "causal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "缅甸天然翡翠源头直营，少掉层层转手加价",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "清清楚楚看货、明明白白挑预算",
+        "ctaIntent": [
+          "quote",
+          "brochure"
+        ]
+      },
+      "mechanism": "主理人直爽亮底牌：敢把每一只翡翠拿到自然光下拍清种水棉絮，敢把缅甸源头直营的实在预算摊开聊，先声夺人建立强信任。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花中近景迎镜直爽开场 → 3–14s 走近展柜，在自然光下慢转手镯/吊坠展示真实通透度 + 近拍同一件翡翠的正反面 → 14–25s 花花面对面聊天感收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "自然光下近拍同一件翡翠的水头和底色。"
+      },
+      "referenceOriginals": [
+        "101#072",
+        "101#083",
+        "101#092"
+      ],
+      "themeId": "showroom",
+      "shortTag": "坦白底价",
+      "guestLogic": {
+        "evidence": "缅甸源头直营、自然光清晰无遮掩、每件权威鉴定证书",
+        "motive": "用极度坦荡透明的主理人气场击穿行业水深不透明的防线",
+        "tension": "买翡翠怕强灯滤镜和虚高报价 vs 展厅自然光实拍、一物一证摊开聊",
+        "emotionArc": "直爽开场抓停 → 透明实拍建立信任 → 理性买家安心领画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "坦白底价自然光底气",
+      "id": "S03",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "E",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜获客收口：留言口令发最新透明图册先看清成色 + 品牌 Slogan。",
+        "slot_1": "0–3s｜笃定态度开场：{地区大名}爱翡翠的姐妹听句实在话，敢拿到自然光下把底子拍清楚才叫真底气。",
+        "slot_2": "3–10s｜主理人亮源头：拾花集珠宝缅甸天然翡翠源头直营，少掉层层转手加价，不玩虚头巴脑的套路。",
+        "slot_3": "10–20s｜透明实拍证据：自然光下看底子和通透，不用强灯或滤镜，预算摊开讲清楚，件件配权威鉴定证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么用直爽笃定的口吻立住透明底气",
+        "中段用哪两个自然光实拍与证书事实证明实在",
+        "结尾怎么爽快引导留口令领画册"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "host",
+      "antiPatterns": [
+        "使用全网第一等违规极限词",
+        "编造具体低价阿拉伯数字"
+      ],
+      "pivotLogic": {
+        "turningReason": "敢把种水和实在预算都摊在阳光下的就是拾花集珠宝",
+        "preferredDevices": [
+          "anchor",
+          "causal"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "缅甸天然翡翠源头直营，少掉层层转手加价"
+        ],
+        "promise": "件件经得起行家在自然光下细看",
+        "ctaIntent": [
+          "brochure",
+          "quote"
+        ]
+      },
+      "mechanism": "圈内信息差背书：平时不少懂行老玩家和同行都来挑货的缅甸翡翠源头展厅，现在直接向本地爱翠姐妹敞开挑选。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 展厅内华人行家与华人顾客认真端详满盘好料的纪实开场 → 3–14s 花花从黑绒托盘挑起高冰手镯/蛋面展示种老水足细节 → 14–25s 展厅全景与花花迎镜从容收口 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "聚焦厚实高冰/飘花等一眼显行家水准的硬货参考图。"
+      },
+      "referenceOriginals": [
+        "101#012",
+        "101#048",
+        "101#049",
+        "101#094"
+      ],
+      "themeId": "showroom",
+      "shortTag": "行家拿货",
+      "guestLogic": {
+        "evidence": "二十年挑料眼光、种老水足厚实、同预算种水明显高一档",
+        "motive": "借行家与老玩家的选货渠道建立专业信任与稀缺感",
+        "tension": "普通消费者只在零售柜台挑常规款 vs 直接走进源头展厅看一手好料",
+        "emotionArc": "揭秘信息差 → 看到行家硬货 → 立刻想看画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "行家拿货源头对外开放",
+      "id": "S04",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜获客收口：留言口令发最新源头现货画册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜打破圈内信息差：在{地区大名}真正懂翡翠的老行家，挑货很少去普通柜台，而是直接找源头展厅。",
+        "slot_2": "3–10s｜主理人敞开门：拾花集珠宝二十年专做缅甸天然翡翠，以前多是熟客行家挑货，现在展厅直接开放。",
+        "slot_3": "10–20s｜行家级好料证据：种老水足、料子厚实，同样预算能挑到明显更透润的现货，一物一证。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么自然带出行家老玩家都来挑的源头信息差",
+        "中段怎么写出种老水足与同预算种水升档",
+        "结尾怎么邀请留口令领画册"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "host",
+      "antiPatterns": [
+        "吹嘘全网第一"
+      ],
+      "pivotLogic": {
+        "turningReason": "把行家选货的源头展厅直接敞开就是拾花集珠宝",
+        "preferredDevices": [
+          "reveal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "实物经得起闺蜜近距离细看",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "mechanism": "真实口碑与复购故事：从老客收货或逛完展厅后反馈「唯一遗憾是刷太晚」、戴出门聚会总被闺蜜追问出处切入，软性高信任。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 展厅内几位华人姐妹结伴看柜微笑交流，花花迎镜亲切聊起 → 3–14s 近景展示翡翠上手显白与自然光水头特写 → 14–25s 花花指向摊开的无字画册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，两张满版照片停稳后自然收口 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "主打老客高频复购的冰透飘花手镯、平安扣与蛋面戒指。"
+      },
+      "referenceOriginals": [
+        "101#028",
+        "101#056",
+        "101#059",
+        "101#066"
+      ],
+      "themeId": "showroom",
+      "shortTag": "老客回头",
+      "guestLogic": {
+        "evidence": "实物比镜头更润、自然光实拍不玩滤镜、权威鉴定证书踏实",
+        "motive": "用真实老客回头与闺蜜口碑托底，降低新客防备心理",
+        "tension": "看照片怕翡翠实物有落差 vs 老客戴出门频频被夸还带闺蜜回头挑",
+        "emotionArc": "老客反转开场 → 闺蜜追问细节 → 踏实种草领画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "老客口碑与闺蜜转介绍",
+      "id": "S05",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜获客收口：留言口令发你最新一期老客热选画册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜老客反转反馈：最近不少{地区大名}的老客来拾花集展厅复购，一见面就说唯一后悔是太晚刷到我们。",
+        "slot_2": "3–10s｜戴出门被夸场景：上回挑走的那只手镯/吊坠戴出门喝茶聚会，好几位闺蜜近距离一看全在问出处。",
+        "slot_3": "10–20s｜复购硬理由：实物比镜头更冰润耐看，自然光实拍所见即所得，件件附权威鉴定证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么自然聊起老客反馈和闺蜜追问",
+        "中段点出哪两个让老客复购的实在细节",
+        "结尾怎么顺口留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "编造具体假客户姓名或精确订单数"
+      ],
+      "pivotLogic": {
+        "turningReason": "能让老客一再回头带闺蜜来的全靠拾花集珠宝的实在成色",
+        "preferredDevices": [
+          "endorse",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "顾问一对一按手围、肤色与预算耐心帮搭",
+          "缅甸天然翡翠源头直营，少掉层层转手加价"
+        ],
+        "promise": "从日常轻奢小件到压场整套，一份画册一次看全",
+        "ctaIntent": [
+          "brochure",
+          "category"
+        ]
+      },
+      "mechanism": "高效省心成套搭配：面向忙碌爱美人士——只想抽一趟时间把日常佩戴和压场整套翡翠一次挑齐，展厅全品类现货一步到位。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 当地高端商圈街景快切入拾花集气派展厅 → 3–13s 镜头顺滑扫过手镯、珠串、耳饰、蛋面成套黑绒托盘（顾问静音展示）→ 13–23s 花花迎镜利落介绍，切到摊开的图册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，均为满版无字照片 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "3 张不同品类参考图同框，呈现成套搭配的丰盛感。"
+      },
+      "referenceOriginals": [
+        "101#021",
+        "101#046",
+        "101#069",
+        "101#079"
+      ],
+      "themeId": "showroom",
+      "shortTag": "一站配齐",
+      "guestLogic": {
+        "evidence": "手镯、珠串、耳饰、挂件全品类同框陈列，自然光下和谐百搭",
+        "motive": "解决海外东奔西跑凑不齐一套合眼缘翡翠的痛点",
+        "tension": "逛好几家店凑不齐一套 vs 专营展厅全品类现货一站配齐",
+        "emotionArc": "省时痛点 → 全品类现货惊艳 → 一次搞定真省心"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "全品类现货一站配齐",
+      "id": "S06",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "A",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜获客收口：留言口令发全品类搭配画册，先在家挑好心仪组合 + 品牌 Slogan。",
+        "slot_1": "0–3s｜省时刚需开场：在{地区大名}如果只想抽一趟时间，把手镯和日常配饰一次挑齐，直接来拾花集展厅就够了。",
+        "slot_2": "3–10s｜全品类成套感：不用东跑西跑碰运气，冰飘花手镯、平安扣、蛋面戒指、精致耳饰整套摆开按风格配。",
+        "slot_3": "10–18s｜搭配与品质证据：顾问按肤色手围一对一帮搭，自然光下色泽呼应，件件带权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么切中一次挑齐的省心需求",
+        "中段怎么有画面感地呈现成套搭配而不像报菜名",
+        "结尾怎么留口令发全品类画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "枯燥报菜名"
+      ],
+      "pivotLogic": {
+        "turningReason": "全品类天然现货一站配齐，记住拾花集珠宝",
+        "preferredDevices": [
+          "anchor",
+          "handover"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不挑年纪不挑穿搭，自然光实拍每一处小细节",
+        "ctaIntent": [
+          "brochure",
+          "category"
+        ]
+      },
+      "mechanism": "短平快精准单品痛点：轻柔点名成熟女性群体，一开口直击具体佩戴小痛点（耳针细一整天不痛 / 细链贴颈不卡脖 / 轻盈手镯显白百搭）。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花近景手持/佩戴单品直接迎镜开口 → 3–13s 自然光微距特写单品水头与佩戴贴肤显白细节 → 13–21s 花花轻快微笑收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "聚焦单一大类 2 张高颜值货品参考图，画面干净克制不杂乱。"
+      },
+      "referenceOriginals": [
+        "101#036",
+        "101#038",
+        "101#050",
+        "101#062",
+        "101#078",
+        "101#101"
+      ],
+      "themeId": "showroom",
+      "shortTag": "痛点单品",
+      "guestLogic": {
+        "evidence": "成色干净清透不刺眼、佩戴轻盈贴肤、展厅自然光实拍",
+        "motive": "用极细微的真实佩戴舒适度瞬间抓住高意向轻熟女性",
+        "tension": "普通珠宝好看但沉重扎耳显老气 vs 轻巧清透的天然翡翠百搭显白",
+        "emotionArc": "戳中佩戴痛点 → 看见理想单品 → 干脆领画册"
+      },
+      "targetDuration": [
+        16,
+        22
+      ],
+      "name": "精准人群单品痛点直击",
+      "id": "S07",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "16–22s｜极简收口：留言口令发同系列单品画册慢慢挑 + 品牌 Slogan。",
+        "slot_1": "0–3s｜精准喊话+痛点：{地区大名}爱戴精致珠宝的姐姐看这件，轻巧清透、戴一整天完全没负担。",
+        "slot_2": "3–9s｜只讲透 1 件单品：聚焦耳饰/细链吊坠/手镯在展厅自然光下的莹润成色，搭日常素色衣服瞬间提气色。",
+        "slot_3": "9–16s｜源头安心托底：拾花集珠宝缅甸天然翡翠现货，一物一证权威鉴定，预算也很友好。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么点名目标气质女性并直戳一个佩戴痛点",
+        "中段怎么只围绕这 1 件单品写透光感与舒适度",
+        "结尾怎么利落留口令发画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "罗列三四个无关品类",
+        "写阿拉伯数字年龄"
+      ],
+      "pivotLogic": {
+        "turningReason": "这类日常舒服又耐看的单品，拾花集珠宝展厅备得很齐",
+        "preferredDevices": [
+          "anchor",
+          "handover"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "缅甸天然翡翠源头直营，少掉层层转手加价",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "同样预算挑到更透润耐看的天然好料",
+        "ctaIntent": [
+          "quote",
+          "brochure"
+        ]
+      },
+      "mechanism": "宏观物价反差算明白账：共情当下{地区大名}生活样样不便宜、大家花钱越来越讲究实在——挑翡翠没必要把大把预算花在商场高昂铺租上。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 当地繁华都市街景切入展厅内花花平和聊天 → 3–13s 展柜满盘现货与自然光细看料子厚实水头特写 → 13–23s 花花从容算账式讲解收口 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "展示料子厚实、种水清亮的高性价比现货参考图。"
+      },
+      "referenceOriginals": [
+        "101#001",
+        "101#044",
+        "101#051"
+      ],
+      "themeId": "showroom",
+      "shortTag": "务实算账",
+      "guestLogic": {
+        "evidence": "少掉层层转手加价、自然光看清厚薄水头、一物一证长久耐看",
+        "motive": "顺应理性消费心态，把选源头展厅变成聪明且踏实的决定",
+        "tension": "日常物价高、商场品牌溢价重 vs 预算实打实花在天然缅甸翡翠本身种水上",
+        "emotionArc": "共情生活物价 → 算清溢价明白账 → 认可聪明选源头"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "务实消费观算明白账",
+      "id": "S08",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "E",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜获客收口：留言口令发最新款式画册先对比参考预算 + 品牌 Slogan。",
+        "slot_1": "0–3s｜共情物价现实：现在在{地区大名}吃穿住行样样都在涨，大家花钱越来越精明，挑翡翠更要把钱花在刀刃上。",
+        "slot_2": "3–10s｜主理人算明白账：拾花集珠宝缅甸天然翡翠源头直营，少掉层层转手和昂贵柜台溢价，预算全落在种水上。",
+        "slot_3": "10–18s｜实在价值证据：展厅满盘现货自然光看清厚薄水头，件件配权威证书，戴十年二十年越戴越润。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么自然共情本地物价高、花钱更理性",
+        "中段怎么温和讲清预算花在种水而非铺租",
+        "结尾怎么留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "哭穷贩卖焦虑",
+        "写省一半或具体折扣数字"
+      ],
+      "pivotLogic": {
+        "turningReason": "把预算花在真种水而不是铺租上，这就是拾花集珠宝的实在之处",
+        "preferredDevices": [
+          "causal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不靠强灯滤镜唬人，自然光实拍清清楚楚",
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ]
+      },
+      "mechanism": "二十年主理人聊干货：挑翡翠别光盯着柜台强射灯，进到展厅先盯住哪两处自然光细节，外行一听就会看真水准。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "either",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花在展厅内手持翡翠迎镜亲切教学 → 3–14s 特写对比自然光下的通透起光 + 贴手腕试戴显白近景 → 14–25s 花花微笑展示摊开的图册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，均为满版无字照片 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "主打自然光下转动翡翠看底子和通透与贴腕显白的特写镜头。"
+      },
+      "referenceOriginals": [
+        "101#009",
+        "101#018",
+        "101#082"
+      ],
+      "themeId": "showroom",
+      "shortTag": "挑货干货",
+      "guestLogic": {
+        "evidence": "自然光下看底子和通透、贴肤看显白与舒适、权威证书兜底",
+        "motive": "用听得懂、马上能用的挑货干货建立专业主理人权威感",
+        "tension": "外行看不懂种水怕被强灯忽悠 vs 学会自然光两招立刻心里有底",
+        "emotionArc": "实用干货抓停 → 一听就懂 → 信任展厅专业度"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "行家教看货两处细节",
+      "id": "S09",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "C",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜获客收口：留言口令发你最新自然光实拍图册练练眼 + 品牌 Slogan。",
+        "slot_1": "0–3s｜干货一秒拉停：{地区大名}想挑天然翡翠的姐妹记住一句话，别光在柜台强射灯下看，进厅盯住两处就够了。",
+        "slot_2": "3–11s｜大白话讲透两招：第一拿到自然光下看底子和通透，第二贴手腕看显白度与圈口舒适度。",
+        "slot_3": "11–20s｜落回拾花集展厅：在拾花集珠宝展厅，每件缅甸天然现货都敢让你这样拿到自然光下细看，还配权威鉴定证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么用聊天干货口吻一秒拉停",
+        "中段用大白话讲清两处自然光看货细节",
+        "结尾怎么顺势留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "讲成晦涩难懂的教科书"
+      ],
+      "pivotLogic": {
+        "turningReason": "在拾花集珠宝展厅，每件现货都敢让你这样在自然光下细看",
+        "preferredDevices": [
+          "endorse",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "把不同预算、颜色和器型的宴会款摆在一起选，画册接着看同类实物",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "mechanism": "从当地正式社交场合的选珠宝难题切入，用出乎意料的选择抓人。让观众看到私享展厅里能比较的实物差别，最后邀她看同场合的选款画册。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 当地一线奢华商圈夜景/天际线平滑切入静谧私享展厅 → 3–15s 柔雅自然光下高冰满绿手镯/蛋面戒面慢镜头近景特写 + 花花优雅佩戴展示气场 → 15–27s 花花从容中近景优雅邀约 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "优先匹配满绿、高冰蛋面戒指或精品飘花手镯，画面高级静谧不喧哗。"
+      },
+      "referenceOriginals": [
+        "101#077"
+      ],
+      "themeId": "showroom",
+      "shortTag": "私享压场",
+      "guestLogic": {
+        "evidence": "同预算现货并排试戴，满绿的颜色和高冰的光泽各有什么效果",
+        "motive": "出席正式场合时想戴得得体又有辨识度",
+        "tension": "在场合、预算或审美限制下，哪件珠宝最能让人记住自己",
+        "emotionArc": "好奇意外的选择 → 看懂实物差别 → 想看适合自己的同类款"
+      },
+      "targetDuration": [
+        22,
+        28
+      ],
+      "name": "高端私享展老钱压场",
+      "id": "S10",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "邀观众按开头的场合或预算领对应选款画册，再说品牌收尾。",
+        "slot_1": "把{地区大名}的正式社交场合自然带进首句，先讲一个出乎意料的珠宝选择。让人马上想知道为什么是翡翠、该选哪件。",
+        "slot_2": "花花用拾花集私享展厅的一项优势解答。可以讲源头直营让预算更划算，也可以讲现货能当面比较或专人按场合帮选。",
+        "slot_3": "用一个看得见的差别兑现开头。比如同预算下满绿与高冰上身效果的差别，讲清谁更适合哪一款。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "换个国家名，选珠宝的理由还会完全一样吗",
+        "这场合为什么值得来拾花集选翡翠，哪件实物能回答首句",
+        "观众拿到画册能继续挑什么"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "大喊大叫打折甩卖腔",
+        "低俗炫富词汇",
+        "只讲佩戴小技巧，没有选翡翠的理由"
+      ],
+      "pivotLogic": {
+        "turningReason": "在私享展厅把适合同一场合的不同款放在眼前比较，能按预算和上身效果做决定",
+        "preferredDevices": [
+          "elevate",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "经得起挑剔老客当面细看，先领最新图册挑眼缘",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "mechanism": "花花讲起一位眼光挑剔的老客来展厅挑镯，从成排现货到自然光下试戴，让观众跟着比较。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "花花单人迎镜开场 → 自然光下托盘特写 → 顾客安静试戴只拍手腕，花花画外音接续 → 花花单人收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "2–3 张货品参考图在黑绒托盘与富婆试戴手腕特写中自然同框。"
+      },
+      "referenceOriginals": [
+        "101#013",
+        "101#047",
+        "101#087"
+      ],
+      "themeId": "showroom",
+      "shortTag": "陪客挑镯",
+      "guestLogic": {
+        "evidence": "两人柜前实看满盘对比、自然光试戴显白、权威鉴定证书",
+        "motive": "花花讲起一位眼光挑剔的老客来展厅挑镯，从成排现货到自然光下试戴，让观众跟着比较。",
+        "tension": "富婆常年逛商场见多识广眼光挑剔 vs 被展厅满盘自然光现货与实在源头打动",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "targetDuration": [
+        22,
+        28
+      ],
+      "name": "花花陪老客逛翡翠展厅",
+      "id": "S11",
+      "subThemeId": "showroom.host",
+      "enabled": true,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "花花迎镜邀请姐妹留言拿最新画册，落品牌收尾。",
+        "slot_1": "花花以当地熟客来看翡翠的一次经历开场，带出同圈口摆满盘的惊喜。",
+        "slot_2": "花花介绍拾花集珠宝缅甸天然翡翠展厅，端托盘到自然光下比较水头。",
+        "slot_3": "花花讲试戴感受与老客的反应，带出一物一证。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "host",
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "pivotLogic": {
+        "turningReason": "富婆亲眼上手验证后的认可，顺势承接花花介绍拾花集珠宝",
+        "preferredDevices": [
+          "endorse",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "跟着懂行的大多数先看画册，少走弯路"
+      },
+      "mechanism": "访客揭秘高比例从众现象：先抛一个让人好奇的本地现象——为什么身边十个懂翡翠的姐妹，九个挑货最后都绕到了这家专营展厅，今天亲自来逛才彻底懂。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花以访客视角走进展厅热闹人群中好奇开场 → 3–13s 手持跟拍，先俯拍满盘现货，再在自然光下看底子和通透 → 13–23s 花花迎镜分享，切到摊开的无字图册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，两张彩照铺满页面 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "展柜满盘现货与单只自然光下的通透度特写结合。"
+      },
+      "referenceOriginals": [
+        "101#019",
+        "101#089",
+        "101#093",
+        "101#098"
+      ],
+      "themeId": "showroom",
+      "shortTag": "十人九选",
+      "guestLogic": {
+        "evidence": "满盘可选、自然光对比清晰、一物一证权威鉴定",
+        "motive": "用群体一致选择制造强好奇，访客亲身探店给出令人信服的答案",
+        "tension": "大家都往这儿跑的好奇 → 进厅看到满盘自然光现货的恍然大悟",
+        "emotionArc": "抛出从众现象 → 亲逛揭秘真相 → 难怪大家认准"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "十人九选现象揭秘",
+      "id": "S12",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜分享收口：想看最新现货款式，底下留言口令就能拿到拾花集珠宝图册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜从众悬念钩子：一直好奇为什么身边十个懂翡翠的{地区大名}姐妹，九个最后都找到这家专营展厅。",
+        "slot_2": "3–10s｜亲自逛展破题：今天亲自进来逛了一圈才算明白，当地专做翡翠的展厅太少，这里全是缅甸天然现货。",
+        "slot_3": "10–18s｜亲眼所见证据：满盘同圈口直接在自然光下对比，没有柜台压迫感，每件还带权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "前 3 秒怎么把十个九个的现象说得自然顺口",
+        "中段访客亲眼看到哪两个细节瞬间信服",
+        "结尾怎么自然引导领画册"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "写阿拉伯数字",
+        "访客自称老板"
+      ],
+      "pivotLogic": {
+        "turningReason": "大家用脚投票选出来的展厅就是拾花集珠宝",
+        "preferredDevices": [
+          "causal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ],
+        "preferredTrustLevers": [
+          "顾问一对一按手围、肤色与预算耐心帮搭",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "完全没有压迫感，先看画册挑中眼缘再慢慢选"
+      },
+      "mechanism": "私藏宝藏安利感：像跟好姐妹私下分享去处的松弛口吻——要不是懂行朋友带路，真不知道这里藏着这么大一间只做天然翡翠的展厅。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花站在门头或展厅入口神秘俏皮地像跟姐妹分享 → 3–14s 跟拍进厅看满盘现货、顾问静音稳托黑绒托盘、花花在自然光下细赏 → 14–25s 花花轻松微笑收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "展柜满盘货品与顾问托盘呈上的精致单品特写。"
+      },
+      "referenceOriginals": [
+        "101#010",
+        "101#011",
+        "101#037",
+        "101#076"
+      ],
+      "themeId": "showroom",
+      "shortTag": "熟人带路",
+      "guestLogic": {
+        "evidence": "满柜缅甸天然现货、顾问温和耐心、自然光看清种水与权威证书",
+        "motive": "用熟人带路逛宝藏展厅的亲切体验彻底卸下观众防备",
+        "tension": "普通商场孤品少又有导购压迫感 vs 宝藏专营展厅现货多又轻松自在",
+        "emotionArc": "悄悄安利 → 逛展舒心惊喜 → 不藏私分享画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "熟人带路私藏宝藏展厅",
+      "id": "S13",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "A",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜不藏私收口：好地方不藏私，留言口令先领份最新翡翠画册看看 + 品牌 Slogan。",
+        "slot_1": "0–3s｜闺蜜私藏开场：在{地区大名}要不是懂行朋友带路，我真不知道这里藏着一间这么大的专营翡翠展厅。",
+        "slot_2": "3–10s｜逛展反差感受：以前逛普通柜台就三两只还总怕被盯着买，走进拾花集珠宝展厅才发现完全没压力。",
+        "slot_3": "10–20s｜舒心挑货细节：一排排冰透现货摆在眼前随便拿到自然光下比，顾问耐心温柔，件件配权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么像跟闺蜜私下安利一样聊出熟人带路",
+        "中段写清逛展最放松的两个细节",
+        "结尾怎么顺口留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "微商硬推腔",
+        "访客自称老板"
+      ],
+      "pivotLogic": {
+        "turningReason": "这么舒服又实在的宝藏展厅就是拾花集珠宝",
+        "preferredDevices": [
+          "handover",
+          "endorse"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "quote"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "缅甸天然翡翠源头直营，少掉层层转手加价"
+        ],
+        "promise": "买之前多看一眼源头展厅画册，心里有底不吃亏"
+      },
+      "mechanism": "亲身逛展后的损失厌恶反转：之前在普通商场花大预算买过一只，今天来这家专营翡翠展厅一对比差点拍大腿——真心后悔没早点刷到。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花在展厅柜前略带感慨摇头微笑开场 → 3–14s 近景把两三只冰透手镯放到自然光下细看通透起光 → 14–25s 花花真诚提醒迎镜收口 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "自然光下的高通透度手镯/平安扣特写，放大质感落差。"
+      },
+      "referenceOriginals": [
+        "101#003",
+        "101#004",
+        "101#017",
+        "101#031",
+        "101#100"
+      ],
+      "themeId": "showroom",
+      "shortTag": "后悔买晚",
+      "guestLogic": {
+        "evidence": "同预算更透润、自然光实看无滤镜、权威鉴定证书",
+        "motive": "利用买家最怕买贵吃亏的真实心理，以过来人实话激发立刻领画册对比",
+        "tension": "以前在孤品柜台多花冤枉钱 vs 展厅满盘同圈口自然光横比种水升一档",
+        "emotionArc": "拍大腿后悔抓停 → 客观讲清对比落差 → 提醒先领画册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "后悔买晚真实落差对比",
+      "id": "S14",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "E",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜过来人提醒收口：还没下手的姐妹先留言口令领最新画册对比一下再决定 + 品牌 Slogan。",
+        "slot_1": "0–3s｜后悔情绪拉停：在{地区大名}早点刷到这家展厅就好了，之前在普通商场买完，今天来这一比差点拍大腿。",
+        "slot_2": "3–10s｜讲清真实落差：不是说别家不好，而是普通柜台款式少，很难放在一起比较，进了拾花集珠宝满盘同圈口一摆，差距一眼看穿。",
+        "slot_3": "10–20s｜自然光实看证据：同样一笔预算，在这里自然光下能挑到通透润泽得多的缅甸天然翡翠，还配权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "前 3 秒怎么自然表达后悔没早刷到（克制不骂街）",
+        "中段怎么客观讲清孤品柜台与满盘展厅的种水落差",
+        "结尾怎么提醒先领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "泼妇骂街式攻击同行",
+        "写具体亏损阿拉伯数字"
+      ],
+      "pivotLogic": {
+        "turningReason": "趁还没下单，先了解一下拾花集珠宝展厅绝对少交学费",
+        "preferredDevices": [
+          "causal",
+          "handover"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "先领最新画册一饱眼福，值得专程细挑"
+      },
+      "mechanism": "行动成本印证展厅魅力：终于懂为什么{地区大名}好多人宁可专程跑一趟，也要约着姐妹来这家专营翡翠展厅慢慢逛一下午。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 当地代表街景/出行画面轻快切入拾花集门头与展厅全景 → 3–14s 访客花花穿梭展柜前挑货、自然光细看、上手试戴微笑 → 14–25s 花花迎镜真心分享收口 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "展厅大空间陈列感 + 2–3 张不同款式货品参考图同框。"
+      },
+      "referenceOriginals": [
+        "101#015",
+        "101#029",
+        "101#099"
+      ],
+      "themeId": "showroom",
+      "shortTag": "专程奔赴",
+      "guestLogic": {
+        "evidence": "满盘手镯平安扣蛋面任挑、自然光细比、权威鉴定证书",
+        "motive": "用大家愿意花时间专程奔赴的真实画面，侧面印证专营展厅的稀缺诱惑力",
+        "tension": "专程跑一趟值不值 vs 进厅看到满盘天然现货待一下午都不想走",
+        "emotionArc": "好奇为何专程来 → 进厅挑花眼 → 值回票价推荐"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "专程奔赴也值回票价",
+      "id": "S15",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "A",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜访客收口：想先看看里面都有哪些新款，留言口令发你拾花集珠宝最新画册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜行动成本钩子：今天总算明白为什么{地区大名}这么多爱翡翠的姐妹，宁可专程跑一趟也要来逛这家展厅。",
+        "slot_2": "3–10s｜沉浸进厅震撼：一推门满眼全是缅甸天然翡翠现货，手镯、平安扣、蛋面一排排摆出来，待一下午都挑不完。",
+        "slot_3": "10–20s｜逛展实在体验：拿到自然光下慢慢比水头、上手试圈口，每件带权威鉴定证书，逛一趟太值了。"
+      },
+      "marketFit": {
+        "avoid": [],
+        "poolNotes": {
+          "hk_cantonese": "香港语境自然说「專程過海／特登約埋姊妹過嚟睇貨」，不要硬套开车两小时。"
+        }
+      },
+      "generatorQuestions": [
+        "开头怎么自然写出专程奔赴的期待感",
+        "中段怎么写出进厅后满眼好货的沉浸感",
+        "结尾怎么顺口引导领画册"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "编造跨国坐早班机等浮夸剧情"
+      ],
+      "pivotLogic": {
+        "turningReason": "逛完才懂为什么大家都认准拾花集珠宝",
+        "preferredDevices": [
+          "endorse",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "缅甸天然翡翠源头直营，少掉层层转手加价",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不用奔波原产地，先领最新画册挑挑眼缘"
+      },
+      "mechanism": "俏皮地域羡慕体：这下其他地方爱翡翠的朋友真的要羡慕{地区大名}了，不用千里迢迢飞原产地，在家门口就能看到这么全的缅甸天然翡翠。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 当地标志性晴空街景切入花花在展厅里欣喜开口 → 3–13s 镜头逐一扫过晴水、飘花、阳绿翡翠托盘与自然光特写 → 13–23s 花花微笑迎镜留口令收口 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "展示丰富色系（晴水/飘花/阳绿）的货品参考图，突出货全感。"
+      },
+      "referenceOriginals": [
+        "101#016",
+        "101#024",
+        "101#055",
+        "101#060"
+      ],
+      "themeId": "showroom",
+      "shortTag": "地域羡慕",
+      "guestLogic": {
+        "evidence": "晴水飘花阳绿齐全、自然光水头通透、件件带权威证书",
+        "motive": "用轻松俏皮的地域专属福利感激发本地观众骄傲与好奇",
+        "tension": "过去买好翡翠要托人跑原产地 vs 家门口就能看满盘缅甸天然现货",
+        "emotionArc": "俏皮羡慕开场 → 晒满盘好货 → 本地姐妹快领画册"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "外地朋友羡慕的本地展厅",
+      "id": "S16",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜利落收口：本地姐妹别错过，留言口令先领最新翡翠图册慢慢挑 + 品牌 Slogan。",
+        "slot_1": "0–3s｜俏皮羡慕开场：这下身边外地爱翡翠的朋友真要羡慕{地区大名}了，家门口居然藏着货这么全的翡翠展厅。",
+        "slot_2": "3–10s｜逛展晒眼福：以前总觉得挑高水头好料非得托人带或跑原产地，来拾花集珠宝一逛彻底改观。",
+        "slot_3": "10–18s｜货品与透明证据：晴水、飘花、阳绿满盘陈列，自然光下水头一眼看穿，件件配权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么俏皮自然地讲出大家都要羡慕本地姐妹",
+        "中段怎么写出货全、水头透的眼福感",
+        "结尾怎么留口令领画册"
+      ],
+      "allowSuperCodename": true,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "拉踩其他国家或地区"
+      ],
+      "pivotLogic": {
+        "turningReason": "让外地朋友羡慕的源头翡翠展厅就是拾花集珠宝",
+        "preferredDevices": [
+          "reveal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "先发最新高清图册让你一次看过瘾"
+      },
+      "mechanism": "强悬念第一视角入画：先别急着划走，你猜我今天在{地区大名}逛到的这间满屋天然翡翠的展厅是哪儿，一秒吊住好奇随即爽快揭晓。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 第一视角推门进入满厅翡翠展柜的视觉冲击，花花回眸迎镜抛悬念 → 3–13s 镜头滑过展柜陈列 + 自然光起光特写 → 13–23s 花花微笑揭晓与留口令收口 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "展厅满柜纵深视觉 + 自然光下冰润起光单品特写。"
+      },
+      "referenceOriginals": [
+        "101#049",
+        "101#057",
+        "101#065",
+        "101#082"
+      ],
+      "themeId": "showroom",
+      "shortTag": "猜猜哪儿",
+      "guestLogic": {
+        "evidence": "现货密度高、自然光冰润透亮、件件配权威鉴定证书",
+        "motive": "用现场第一视角与轻悬念在 3 秒内锁住停滑",
+        "tension": "满屋翡翠的视觉冲击与未知去处 → 揭晓拾花集珠宝专营展厅",
+        "emotionArc": "悬念拉停 → 爽快揭晓 → 细节种草"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "第一视角悬念猜猜哪儿",
+      "id": "S17",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "C",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜轻快收口：想一饱眼福的姐妹留言口令，发你最新高清图册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜第一视角悬念：先别划走，{地区大名}爱翡翠的姐妹猜猜看，我今天逛到的这间满厅翡翠的地方是哪儿。",
+        "slot_2": "3–9s｜干脆破题揭晓：不卖关子了，就是专做缅甸天然翡翠的拾花集珠宝展厅，一进门满柜现货真让人挪不开眼。",
+        "slot_3": "9–18s｜第一眼震撼细节：手镯吊坠按种水摆得明明白白，自然光一照冰润起光，每件都有权威鉴定证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "前 3 秒怎么抛悬念同时自然带出地区大名（不写问号）",
+        "第 4–8 秒怎么干脆揭晓展厅",
+        "结尾怎么利落留口令"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "卖关子拖过 8 秒",
+        "口播写问号"
+      ],
+      "pivotLogic": {
+        "turningReason": "不卖关子了，这里就是拾花集珠宝专营翡翠展厅",
+        "preferredDevices": [
+          "reveal",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "category"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "自然光实拍所见即所得，挑中显白合手的那一只"
+      },
+      "mechanism": "访客柜前试戴惊喜瞬间：聚焦在展厅内亲自试戴某一只手镯、耳饰或吊坠的惊艳体感，一上手整个人气色瞬间亮起来。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 展厅内近景，花花试戴手镯/耳饰抬手端详露出惊喜微笑 → 3–13s 自然光下手腕或耳畔的佩戴特写 + 货品参考图同框 → 13–23s 花花爱不释手迎镜收口 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "聚焦单一大类试戴特写，突出清透贴肤显白感。"
+      },
+      "referenceOriginals": [
+        "101#036",
+        "101#050",
+        "101#062",
+        "101#078"
+      ],
+      "themeId": "showroom",
+      "shortTag": "柜前试戴",
+      "guestLogic": {
+        "evidence": "贴腕显白、自然光水头清透、满盘圈口任选配权威证书",
+        "motive": "把逛展种草落到具体上手一秒显白的真实情绪瞬间",
+        "tension": "担心翡翠显老气挑肤色 vs 自然光下上手一试清透显白百搭日常",
+        "emotionArc": "随手试戴 → 一眼惊艳 → 忍不住分享同系列画册"
+      },
+      "targetDuration": [
+        18,
+        24
+      ],
+      "name": "柜前上手试戴单品惊喜",
+      "id": "S18",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "A",
+      "copyBlueprint": {
+        "slot_4": "18–24s｜轻快收口：喜欢这种清透日常款的姐妹留言口令，发你同系列画册 + 品牌 Slogan。",
+        "slot_1": "0–3s｜试戴瞬间入画：刚在{地区大名}这家翡翠展厅内试戴了这只手镯/耳饰，一上手整个人气色瞬间亮了。",
+        "slot_2": "3–10s｜具体体感写活：以前总担心翡翠挑肤色显老气，没想到天然清透的种水贴在皮肤上这么显手白、搭素色衣服特别优雅。",
+        "slot_3": "10–18s｜展厅安心细节：拾花集珠宝满盘同系列现货随便试圈口，自然光看清成色，件件带权威证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么直接切进自然光下试戴惊喜的一瞬间",
+        "中段用哪两个真实体感写出显白与好搭衣服",
+        "结尾怎么利落留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "罗列过多品类失焦",
+        "访客自称老板"
+      ],
+      "pivotLogic": {
+        "turningReason": "同系列还有好多圈口和清透款式都在拾花集珠宝展厅里",
+        "preferredDevices": [
+          "anchor",
+          "handover"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "天然缅甸好翡翠越戴越润，先翻翻最新画册找眼缘"
+      },
+      "mechanism": "温暖走心悦己聊天：辛苦打拼这么久，来展厅给自己挑一件真正温润耐看、能戴一辈子的天然翡翠，才是最长情的犒劳。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 柔和自然光下花花在展厅内温柔迎镜聊天 → 3–14s 慢节奏呈现花花轻抚翡翠手镯/平安扣、自然光下的温润光晕与上手佩戴细节 → 14–25s 花花温暖从容收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "温润白月光、晴水或飘花手镯特写，画面温暖雅致不急促。"
+      },
+      "referenceOriginals": [
+        "101#008",
+        "101#081"
+      ],
+      "themeId": "showroom",
+      "shortTag": "犒劳自己",
+      "guestLogic": {
+        "evidence": "自然光温润起胶、上手提气色、权威证书安心托底",
+        "motive": "不谈廉价促销，切中成熟女性认真生活后犒劳自己的细腻心境",
+        "tension": "平时总替家庭和工作操心舍不得对自己好 vs 一件好翡翠陪你十年二十年越戴越润",
+        "emotionArc": "温柔共情 → 画面代入长久陪伴 → 心动翻画册找眼缘"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "走心犒劳自己戴一辈子",
+      "id": "S19",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜温柔收口：想给自己留份心意的姐妹留言口令，发你最新画册慢慢找眼缘 + 品牌 Slogan。",
+        "slot_1": "0–3s｜走心温柔共情：{地区大名}辛苦打拼这么久的姐妹，有时候真该停下来给自己挑一件能戴一辈子的好翡翠。",
+        "slot_2": "3–11s｜长久陪伴价值：衣服包包会过季，但一件温润的缅甸天然翡翠戴在身上越戴越亮，每次低头看心情都特别安稳。",
+        "slot_3": "11–20s｜展厅安心托底：今天来拾花集珠宝展厅慢慢挑，满盘现货在自然光下细看，一物一证很踏实。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么温柔走心不鸡汤地聊到犒劳自己",
+        "中段怎么把翡翠的温润陪伴与展厅安心挑货结合",
+        "结尾怎么温柔留口令"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "突然切回大喊降价叫卖腔",
+        "说教式鸡汤"
+      ],
+      "pivotLogic": {
+        "turningReason": "来拾花集珠宝展厅，慢慢挑那一件真正合眼缘的好翡翠",
+        "preferredDevices": [
+          "elevate",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "新手也能清清楚楚看懂种水，不花冤枉钱"
+      },
+      "mechanism": "过来人新手避坑指南：给第一次想买翡翠的姐妹提两句最实在的醒——别在普通柜台盲冲，先找专营展厅满盘对比自然光种水、再核对权威证书。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "0–3s 花花以逛展过来人姿态在展厅迎镜真诚分享 → 3–14s 依次给出满盘自然光对比特写 + 鉴定师用放大镜检视选中的那一件 → 14–25s 俯拍摊开的画册，左页一张完整翡翠实物照，右页也一张完整翡翠实物照，整版无字彩照 → 末 1s 微笑定格。",
+        "openingShot": "showroom_crowd",
+        "productFocus": "满盘自然光对比，选定一件后近拍实物细节。"
+      },
+      "referenceOriginals": [
+        "101#014",
+        "101#064",
+        "101#070",
+        "101#074"
+      ],
+      "themeId": "showroom",
+      "shortTag": "首买避坑",
+      "guestLogic": {
+        "evidence": "满盘同品自然光横比、一物一证权威鉴定证书",
+        "motive": "消除新手首买怕交学费的恐惧，以真诚姐妹分享赢取信任与留资",
+        "tension": "新手第一次挑翡翠怕看不懂买贵买假 vs 守住满盘自然光对比和证书两条铁律就稳了",
+        "emotionArc": "新手共鸣 → 两条避坑干货 → 放心领画册起步"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "首买避坑真心话",
+      "id": "S20",
+      "subThemeId": "showroom.visitor",
+      "enabled": true,
+      "family": "E",
+      "copyBlueprint": {
+        "slot_4": "20–26s｜低阻力收口：准备入手第一件翡翠的姐妹留言口令，先领最新图册做做功课 + 品牌 Slogan。",
+        "slot_1": "0–3s｜过来人真心提醒：{地区大名}第一次想买翡翠的姐妹千万别急着盲冲，记住这两条真能少走一大截弯路。",
+        "slot_2": "3–11s｜两条硬标准：第一一定要去有满盘现货的专营展厅，把几只放在自然光下横着比；第二件件必看权威鉴定证书。",
+        "slot_3": "11–20s｜展厅实景印证：像我今天逛的拾花集珠宝展厅，缅甸天然现货摆得齐整，自然光实看明明白白，新手也能挑得安心。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么像过来人给第一次买翡翠的姐妹提个醒",
+        "中段怎么把满盘自然光对比和权威证书讲得简单好记",
+        "结尾怎么引导留口令做功课"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "visitor",
+      "antiPatterns": [
+        "说教居高临下",
+        "堆砌专业黑话"
+      ],
+      "pivotLogic": {
+        "turningReason": "照这两条挑，先从拾花集珠宝的最新图册看起最省心",
+        "preferredDevices": [
+          "handover",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不怕货比货，先领自然光实拍图册自己看"
+      },
+      "mechanism": "一位顾客原以为大商场的翡翠更有优势，花花讲述两人在自然光下并排比货的反转。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "花花迎镜起势 → 顾客背影与托盘 → 自然光下手镯并排特写，由花花接画外音 → 花花正面收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "自然光下两三只高水头手镯并排特写，放大反转爽感。"
+      },
+      "referenceOriginals": [
+        "101#017",
+        "101#087"
+      ],
+      "themeId": "drama",
+      "shortTag": "买贵反转",
+      "guestLogic": {
+        "evidence": "同圈口并排自然光透度压倒性胜出、一物一证权威鉴定",
+        "motive": "一位顾客原以为大商场的翡翠更有优势，花花讲述两人在自然光下并排比货的反转。",
+        "tension": "挑剔富婆怀疑展厅水准 vs 自然光一对比当场折服",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "targetDuration": [
+        24,
+        28
+      ],
+      "name": "买贵反转剧·当场对比真香",
+      "id": "S21",
+      "subThemeId": "drama.reversal",
+      "enabled": false,
+      "family": "E",
+      "copyBlueprint": {
+        "slot_4": "花花迎镜请想亲自比较的姐妹留言拿画册。",
+        "slot_1": "花花从顾客以前只在大商场挑翡翠的习惯说起，带出当地选购情境。",
+        "slot_2": "花花端满盘同圈口翡翠到自然光下并排，让观众看到真实差别。",
+        "slot_3": "花花讲对比后的水头和预算，并展示权威鉴定证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "pivotLogic": {
+        "turningReason": "眼见为实的种水反转，让挑剔客群主动认准拾花集珠宝",
+        "preferredDevices": [
+          "causal",
+          "endorse"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ],
+        "preferredTrustLevers": [
+          "顾问一对一按手围、肤色与预算耐心帮搭",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "一物一证保天然，让一份心意陪伴家人很多年"
+      },
+      "mechanism": "故事短剧·传家温情：从一件陪伴家人多年的旧翡翠或替妈妈挑一份传家礼的故事切入，把海外华人对亲情、体面与传承的情感自然落到拾花集珠宝展厅。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "电影感温情叙事镜头：0–4s 柔和逆光下花花轻握锦盒温和讲述 → 4–15s 展厅内细选温润正装手镯/平安扣、顾问轻转选中的那件翡翠，特写保留完整轮廓 → 15–27s 花花温柔迎镜收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "端庄温润的飘花手镯、平安扣或寿桃/观音吊坠，色调温暖高级。"
+      },
+      "referenceOriginals": [
+        "101#054",
+        "101#016",
+        "101#101"
+      ],
+      "themeId": "drama",
+      "shortTag": "送礼传家",
+      "guestLogic": {
+        "evidence": "满盘正装现货按肤色圈口帮选、自然光温润大气、权威鉴定证书",
+        "motive": "借原版 #054 传家玉故事的深层亲情基因，打动重视孝心与传承的海外华人",
+        "tension": "想送长辈一份长久体面的传家礼却怕挑错买假 vs 专业展厅把关配权威证书放心托付",
+        "emotionArc": "亲情记忆共鸣 → 挑礼顾虑化解 → 安心体面托付"
+      },
+      "targetDuration": [
+        24,
+        28
+      ],
+      "name": "送礼传家剧·留给家人的好翠",
+      "id": "S22",
+      "subThemeId": "drama.family_gift",
+      "enabled": false,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "余韵软收口：想给重要的人留一份长久心意，留言口令发你最新画册慢慢选 + 品牌 Slogan。",
+        "slot_1": "温暖叙事切入：在{地区大名}打拼多年，心里一直想替妈妈或挚爱家人留一件能传下去的好翡翠。",
+        "slot_2": "现实顾虑推进：逛过不少地方却总怕买错圈口、怕强灯下看不准种水辜负这份孝心。",
+        "slot_3": "情感落地转折：走进拾花集珠宝展厅，在自然光下亲手挑中温润大气的那一只，每件配权威鉴定证书，长辈收下既体面又安心。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么用克制真挚的情感故事带出地区大名",
+        "中段怎么自然转到展厅挑礼的省心与证书保障",
+        "结尾怎么温暖留口令领画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "过度煽情哭惨",
+        "编造狗血婆媳矛盾"
+      ],
+      "pivotLogic": {
+        "turningReason": "送给最重要的人，放在拾花集珠宝这样实在透明的展厅才放心",
+        "preferredDevices": [
+          "entrust",
+          "elevate"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "戴出门自带高级气场，先领画册看看这批高水头现货"
+      },
+      "mechanism": "花花回忆下午茶场合手腕上的翡翠吸引了闺蜜的注意，顺势讲起挑货来历。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "下午茶杯沿与花花手腕特写，花花画外音 → 花花单人口播 → 自然光下的现货细节 → 花花看镜头收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "聚焦极显贵气与水头的高冰飘花或晴水手镯特写。"
+      },
+      "referenceOriginals": [
+        "101#047",
+        "101#059",
+        "101#077"
+      ],
+      "themeId": "drama",
+      "shortTag": "社交被夸",
+      "guestLogic": {
+        "evidence": "自然光下冰润起胶、压场显贵、源头展厅满盘可选配证书",
+        "motive": "花花回忆下午茶场合手腕上的翡翠吸引了闺蜜的注意，顺势讲起挑货来历。",
+        "tension": "满桌闪亮首饰却独独被一只温润翡翠抢走视线",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "targetDuration": [
+        22,
+        28
+      ],
+      "name": "社交名场面剧·一伸手就被看中",
+      "id": "S23",
+      "subThemeId": "drama.social_flex",
+      "enabled": false,
+      "family": "B",
+      "copyBlueprint": {
+        "slot_4": "花花请喜欢同类手镯的姐妹留言看画册。",
+        "slot_1": "花花从当地一次下午茶开场，说起闺蜜留意到自己的手镯。",
+        "slot_2": "花花说是在拾花集珠宝展厅内试戴挑到的。",
+        "slot_3": "花花讲通透水头与日常搭配，带出缅甸天然翡翠和证书。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "pivotLogic": {
+        "turningReason": "戴出去能被懂行闺蜜一眼追问的好成色，出自拾花集珠宝",
+        "preferredDevices": [
+          "endorse",
+          "reveal"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "只呈现经得起自然光与时间检验的天然缅甸翡翠"
+      },
+      "mechanism": "TVC 品牌形象大片：摒弃叫卖腔，用电影级光影、克制凝练的品牌独白与二十年专注缅甸天然翡翠的匠心沉淀，拉升拾花集珠宝高端心智。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "early",
+      "visualBlueprint": {
+        "shotFormula": "纯电影级 TVC 视听节奏（慢镜、低噪、高级光影，绝不拥挤吵闹）：0–4s 晨光/暮色下的当地都市天际线慢推 → 4–12s 静谧展厅自然光穿过落地窗洒在黑绒翡翠上，极慢推进微距呈现起胶光晕 → 12–20s 花花身着高定优雅立于光影中从容佩戴与细赏（画外音克制低柔）→ 20–25s 花花迎镜温柔笃定收口 → 末 1s 电影定格微笑。",
+        "openingShot": "street_landmark",
+        "productFocus": "极简高端构图，2 张顶级高冰/满绿货品参考图做微距光影展示。"
+      },
+      "referenceOriginals": [
+        "101#077",
+        "101#081"
+      ],
+      "themeId": "tvc",
+      "shortTag": "品牌大片",
+      "guestLogic": {
+        "evidence": "缅甸天然源头、纯粹自然光本色、一物一证传世品质",
+        "motive": "建立高端珠宝品牌权威与长期心智，吸引高客单价客群",
+        "tension": "喧嚣浮躁的快消费 vs 二十年沉心只做天然好翡翠的静水深流",
+        "emotionArc": "沉静引入 → 品牌厚重感 → 优雅品鉴邀约"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "品牌形象大片·二十年只为一抹翠",
+      "id": "S24",
+      "subThemeId": "tvc.brand_film",
+      "enabled": false,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "电影落版（少词留白）：留言口令品鉴典藏图册。拾花集珠宝，拾花集里，拾美好。",
+        "slot_1": "静谧开篇（1句极简金句）：在{地区大名}喧嚣之外，真正经得起时间的翡翠从不需要大声张扬。",
+        "slot_2": "光影递进（留白+轻声独白）：拾花集珠宝二十年只做一件事，深入缅甸源头甄选天然翡翠，让亿万年凝结的翠色在自然光下苏醒。",
+        "slot_3": "品牌高光主张（克制凝练）：不借强灯修饰，一物一证，只留最本真的冰润与温厚。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头如何用极简电影感金句自然融入目标地区",
+        "中段独白如何克制有留白、完全去叫卖腔",
+        "结尾怎么优雅邀约留言品鉴典藏图册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "出现促销叫卖词",
+        "语速急促像直播间喊麦"
+      ],
+      "pivotLogic": {
+        "turningReason": "时间会筛选出真正值得珍藏的品牌——拾花集珠宝",
+        "preferredDevices": [
+          "elevate",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure",
+          "category"
+        ],
+        "preferredTrustLevers": [
+          "满盘现货并排摆开，自然光下看底子和通透",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "每一件都是大自然独一无二的冰润作品"
+      },
+      "mechanism": "TVC 单品高定微距片：全程聚焦 1 件绝美翡翠单品（手镯、蛋面戒指或满绿耳饰），用极致自然光流转与精炼诗意旁白放大“一眼心动”的视觉欲望。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "奢牌高定珠宝 TVC 质感：0–4s 浅景深微距特写自然光拂过翡翠表面水头光晕（无旋转特效，靠真实柔和光线与慢移镜头）→ 4–12s 花花纤手轻戴手镯/轻触耳畔的优雅慢镜 → 12–21s 展厅静谧自然光中花花中近景从容收口 → 末 1s 微笑定格。",
+        "openingShot": "storefront_direct",
+        "productFocus": "精选 2 张同一品类极致通透的货品参考图，画面极简高定。"
+      },
+      "referenceOriginals": [
+        "101#038",
+        "101#062",
+        "101#078"
+      ],
+      "themeId": "tvc",
+      "shortTag": "单品高定",
+      "guestLogic": {
+        "evidence": "纯净自然光透度、纤手贴肤优雅质感、一物一证",
+        "motive": "以顶奢珠宝广告的极致视觉审美直接唤醒占有欲",
+        "tension": "千言万语推销不如自然光下那一道令人屏息的冰润起光",
+        "emotionArc": "光影屏息 → 佩戴优雅共鸣 → 私阅典藏画册"
+      },
+      "targetDuration": [
+        16,
+        22
+      ],
+      "name": "单品高定微距·自然光下的冰润",
+      "id": "S25",
+      "subThemeId": "tvc.macro_couture",
+      "enabled": false,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "优雅落版（极简克制）：留言口令私阅同系列画册。拾花集珠宝，拾花集里，拾美好。",
+        "slot_1": "微距定调（1句视觉诗意）：当一束自然光穿过这抹天然翠色，{地区大名}懂审美的眼睛一眼便认得出它的分量。",
+        "slot_2": "质感呼吸（极简慢镜独白）：清透如秋水，温润如凝脂，举手投足间自带柔和莹光。",
+        "slot_3": "单品高光背书：拾花集珠宝缅甸天然翡翠典藏，自然光见真章，一物一证。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么用一句干净高级的话带出自然光与地区大名",
+        "中段如何只用两三句诗意大白话写活单品光感",
+        "结尾怎么克制邀约私阅画册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "急促推销口吻",
+        "同时介绍多个品类破坏极简感"
+      ],
+      "pivotLogic": {
+        "turningReason": "把这一抹纯粹自然光带进日常，尽在拾花集珠宝",
+        "preferredDevices": [
+          "elevate",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "spokespersonLogic": {
+        "ctaIntent": [
+          "brochure"
+        ],
+        "preferredTrustLevers": [
+          "二十年专做天然翡翠，选料讲究成色稳定",
+          "满盘现货并排摆开，自然光下看底子和通透"
+        ],
+        "promise": "保留东方珠宝最耐看的温润与克制"
+      },
+      "mechanism": "TVC 东方美学氛围片：以“越是见多识广，越爱东方翡翠的含蓄温润”为核心母题，营造沉静、留白、高雅的东方老钱氛围，精准打动欧美及港澳台高审美华人群体。",
+      "dialogueMode": "single",
+      "brandRevealPolicy": "pivot",
+      "visualBlueprint": {
+        "shotFormula": "东方极简电影氛围：0–4s 静谧自然光影洒在素雅建筑或展厅窗棂，花花侧影温婉入画 → 4–14s 素色真丝/羊绒袖口轻露冰透翡翠手镯与平安扣的慢镜头特写，光影流动温润高级 → 14–25s 花花淡雅微笑迎镜轻声收口 → 末 1s 微笑定格。",
+        "openingShot": "street_landmark",
+        "productFocus": "晴水、白月光或细腻飘花等极富东方雅韵的货品参考图。"
+      },
+      "referenceOriginals": [
+        "101#008",
+        "101#050",
+        "101#077",
+        "101#081"
+      ],
+      "themeId": "tvc",
+      "shortTag": "东方美学",
+      "guestLogic": {
+        "evidence": "穿搭极简高级感、自然光温润光泽、一物一证长久珍藏",
+        "motive": "切中海外华人骨子里的文化认同与高级低调审美",
+        "tension": "浮华喧嚣的流行饰品 vs 历久弥新的东方翡翠温润风骨",
+        "emotionArc": "文化审美共鸣 → 意境沉浸 → 雅致品鉴图册"
+      },
+      "targetDuration": [
+        20,
+        26
+      ],
+      "name": "东方美学氛围片·静水流深的气韵",
+      "id": "S26",
+      "subThemeId": "tvc.oriental_mood",
+      "enabled": false,
+      "family": "D",
+      "copyBlueprint": {
+        "slot_4": "静雅落版：留言口令品鉴东方美学图册。拾花集珠宝，拾花集里，拾美好。",
+        "slot_1": "东方意象定调：在{地区大名}见过越多繁华，越会爱上天然翡翠不争不抢的东方风骨。",
+        "slot_2": "人玉相养递进：素色真丝与羊绒之间，一抹清润翠意便定住整身气场，岁月越久越显温润。",
+        "slot_3": "品牌调性主张：拾花集珠宝甄选缅甸天然翡翠，自然光实见本色，一物一证陪你细水长流。"
+      },
+      "marketFit": {
+        "avoid": []
+      },
+      "generatorQuestions": [
+        "开头怎么自然融合海外华人对东方温润美学的共鸣",
+        "中段怎么用穿搭与岁月感写出静水流深的高级感",
+        "结尾怎么雅致留口令品鉴图册"
+      ],
+      "allowSuperCodename": false,
+      "roleMode": "any",
+      "antiPatterns": [
+        "生硬叫卖",
+        "堆砌廉价促销词"
+      ],
+      "pivotLogic": {
+        "turningReason": "懂东方留白之美的人，终会在拾花集珠宝遇见心头那一抹翠",
+        "preferredDevices": [
+          "elevate",
+          "anchor"
+        ]
+      }
+    },
+    {
+      "id": "S27",
+      "name": "小活也接的匠心服务",
+      "shortTag": "小活匠心",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "B",
+      "enabled": true,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "early",
+      "targetDuration": [
+        20,
+        26
+      ],
+      "mechanism": "以小见大服务反差钩子：先讲一位当地老客小心翼翼问「只换条挂绳、改个镶嵌扣头接不接」，花花爽快接单并顺势展示展厅匠人服务与满盘缅甸天然翡翠现货，用「小活也认真做」打透信任防线。",
+      "copyBlueprint": {
+        "slot_1": "0–3s｜抓停钩子：前两天有位{地区大名}的老客小心翼翼问我，只换一条挂绳、改个吊坠扣头你们接不接？",
+        "slot_2": "3–10s｜主理人坦诚破题：我说当然接！在拾花集珠宝展厅，哪怕再小的一件翡翠微修、换绳、改镶嵌，我们的镶嵌师傅和顾问都一样用心接待。",
+        "slot_3": "10–20s｜实体展厅顺势展货：顺便带她逛了逛展厅里的缅甸天然翡翠现货，从冰种手镯、阳绿吊坠到平安扣，自然光下随便比水头，件件配权威鉴定证书。",
+        "slot_4": "20–26s｜结尾获客收口：不管你想护理旧翡翠还是挑新货，留言口令发你最新高清翡翠图册 + 品牌 Slogan。"
+      },
+      "visualBlueprint": {
+        "openingShot": "storefront_direct",
+        "shotFormula": "0–4s 展厅前台或工作台近景，@图片1 花花微笑边聊边递过精巧翡翠吊坠 → 4–12s 切换镶嵌/编绳匠人专注精细手作微距特写（静音实拍）→ 12–20s 平移到展厅自然光满盘手镯与吊坠货盘特写 → 20–25s 花花正面温和迎镜收口 → 末 1s 微笑定格。",
+        "productFocus": "前半段突出精致挂坠与手工细节，后半段切展厅满盘手镯/吊坠自然光特写，体现大店也有细致匠心。"
+      },
+      "guestLogic": {
+        "motive": "用「小单也用心接」打破珠宝展厅高冷距离感，建立高复购长期口碑信任",
+        "tension": "担心大展厅只做高价大单嫌麻烦 vs 拾花集珠宝连换绳改扣头都细致服务",
+        "evidence": "现场匠人细心编绳改扣头 + 展厅满盘缅甸天然翡翠现货 + 一物一证权威鉴定",
+        "emotionArc": "生活化小问题勾好奇 → 匠心态度卸防备 → 顺势看满盘现货留口令"
+      },
+      "pivotLogic": {
+        "turningReason": "连一件换绳改扣的小活都肯花心思的展厅，挑传家大货才更踏实",
+        "preferredDevices": [
+          "anchor",
+          "causal"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "展厅配专业镶嵌与编绳售后，换绳改扣细心服务",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "大货小活一样用心，先领最新图册慢慢看眼缘",
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ]
+      },
+      "generatorQuestions": [
+        "开头怎么用当地老客一句「换绳/改扣接不接」自然切入",
+        "中段怎么从匠人贴心售后顺滑带到展厅满盘天然翡翠",
+        "结尾怎么自然引导留口令领图册"
+      ],
+      "antiPatterns": [
+        "把维修说成纯免费薅羊毛吸引非精准客",
+        "只讲售后忘了展示展厅主推的天然翡翠现货"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#110"
+      ]
+    },
+    {
+      "id": "S28",
+      "name": "吉祥寓意逐件送福",
+      "shortTag": "寓意送福",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "D",
+      "enabled": true,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "early",
+      "targetDuration": [
+        22,
+        28
+      ],
+      "mechanism": "传统吉庆祝福高互动切口：针对重视好彩头与家宅平安的海外成熟客群，逐件展示平安扣、翡翠叶子、暖黄翡葫芦等经典题材，一件送一份好寓意，用互动式提问拉高评论率。",
+      "copyBlueprint": {
+        "slot_1": "0–3s｜祝福式抓停：{地区大名}刷到这条的姐妹先别划走，愿你和家人一路平安顺遂、福气常伴！",
+        "slot_2": "3–11s｜逐件展品讲寓意：拾花集珠宝展厅里最受欢迎的三份好彩头——温润平安扣护佑家人平安顺心，冰润翡翠叶伴你事业常青、稳稳守财，圆润黄翡葫芦祝你福禄双全、步步高升。",
+        "slot_3": "11–21s｜实体展厅与证书兜底：每一件都是缅甸天然翡翠，展厅自然光下清亮耐看，自戴安心、送长辈晚辈都体面，件件配权威鉴定证书。",
+        "slot_4": "21–28s｜互动式结尾收口：你最想把哪一份好福气带回家？留言口令发你最新高清翡翠图册慢慢选 + 品牌 Slogan。"
+      },
+      "visualBlueprint": {
+        "openingShot": "showroom_crowd",
+        "shotFormula": "0–4s 暖雅自然光展厅中近景，@图片1 花花微笑手持托盘温柔问候 → 4–15s 三段节奏明快的微距特写依次切换（平安扣 → 翡翠叶 → 葫芦/观音挂件），自然光下轻转见起胶水头 → 15–22s 俯拍展厅内同一盘经典挂件 → 22–27s 花花温柔迎镜提问收口 → 末 1s 微笑定格。",
+        "productFocus": "依次清晰展示平安扣、翡翠叶、葫芦等经典吉祥挂件微距质感，色调温润喜庆但不俗艳。"
+      },
+      "guestLogic": {
+        "motive": "借海外华人重视「好意头、护平安、送祝福」的文化心理，极易触发留言互动",
+        "tension": "日常佩戴或送家人想要既有颜值又有好寓意的天然好礼 vs 担心买到工艺粗糙或非天然材质",
+        "evidence": "逐件实拍吉祥经典题材 + 自然光水头细腻 + 一物一证权威鉴定",
+        "emotionArc": "真诚祝福抓停 → 逐件好寓意引发心头好 → 评论挑选想带回家的福气"
+      },
+      "pivotLogic": {
+        "turningReason": "好寓意配天然好种水，拾花集珠宝展厅把经典吉祥题材一次备齐",
+        "preferredDevices": [
+          "elevate",
+          "endorse"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "缅甸天然翡翠，经典吉祥题材工艺细腻温润",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "件件天然带好意头，先领最新图册挑最合眼缘的那一份",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "开头怎么用真诚不油腻的祝福语停住目标受众",
+        "中段怎么把 2–3 个吉祥翡翠题材（平安扣/叶子/葫芦等）顺口串联",
+        "结尾怎么用「最想把哪份福气带回家」自然带动留言"
+      ],
+      "antiPatterns": [
+        "迷信化夸张承诺发横财或保治病",
+        "一口气堆砌七八种题材导致画面来不及展示"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#113"
+      ]
+    },
+    {
+      "id": "S29",
+      "name": "主播实拍逐件过货",
+      "shortTag": "实拍过货",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "C",
+      "enabled": true,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "early",
+      "targetDuration": [
+        22,
+        28
+      ],
+      "mechanism": "高效选货快节奏展演：模仿直播间最容易出单的「今天新到的好货先给你过一遍」，连续实拍 2 组高颜值搭配（如白月光镯配同料吊坠 + 阳绿手镯叠戴蛋面戒），直接用实物视觉冲击打动精准买手。",
+      "copyBlueprint": {
+        "slot_1": "0–3s｜直奔主题抓停：{地区大名}爱戴翡翠的姐妹注意了，今天展厅刚到的几组好货，花花先给你们逐件过一遍！",
+        "slot_2": "3–11s｜第一组搭配实拍：先看这套清透白月光手镯配同料小吊坠，自然光下冰润起胶，日常通勤怎么搭都显气质。",
+        "slot_3": "11–21s｜第二组高光叠戴+证书：再看这只阳绿手镯，条形饱满色泽鲜亮，叠戴一枚同色蛋面戒指贵气十足，拾花集珠宝专营缅甸天然翡翠，每件都配权威鉴定证书。",
+        "slot_4": "21–28s｜结尾获客收口：想看完整现货实拍和今天新到款式，留言口令发你最新高清翡翠图册 + 品牌 Slogan。"
+      },
+      "visualBlueprint": {
+        "openingShot": "tray_macro",
+        "shotFormula": "0–3s 展厅内货盘俯拍切入，@图片1 花花微笑上手拿起第一组翡翠 → 3–11s 第一组白月光手镯+吊坠在自然光下翻转展示水头与佩戴效果 → 11–20s 切第二组阳绿手镯+蛋面戒上手叠戴微距特写，带出展厅成排货盘 → 20–27s 花花利落迎镜邀约收口 → 末 1s 微笑定格。",
+        "productFocus": "全程重实物实拍与搭配展示，2 组不同风格高颜值翡翠套组交替出镜，画面干净通透。"
+      },
+      "guestLogic": {
+        "motive": "直接满足精准客「少说废话、让我先看货」的爽快心理，高意向转化率极高",
+        "tension": "看腻空泛宣传词想直接看真实自然光货品效果 vs 花花直接上手逐件过货套组搭配",
+        "evidence": "两套风格鲜明的天然翡翠实拍叠戴效果 + 自然光下看底子和通透 + 权威鉴定证书",
+        "emotionArc": "直入主题勾兴趣 → 两套高颜值实拍连续种草 → 立刻留言要完整新货图册"
+      },
+      "pivotLogic": {
+        "turningReason": "实物水头与搭配效果最能说话，展厅还有更多现货可慢慢筛",
+        "preferredDevices": [
+          "anchor",
+          "endorse"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "自然光实拍逐件细看，实物所见即所得",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "今天新货现货实拍过一遍，领图册按圈口预算帮你筛",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "开头怎么一句直奔「今天展厅新货先过一遍」吸引精准买手",
+        "中段怎么清晰交代两组不同色系/品类的搭配亮点而不啰嗦",
+        "结尾怎么引导按圈口与喜好留言领高清图册"
+      ],
+      "antiPatterns": [
+        "硬编具体虚假跳楼低价数字导致穿帮",
+        "像背规格表一样枯燥念参数"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#131",
+        "101#105"
+      ]
+    },
+    {
+      "id": "S30",
+      "name": "度假老客连线留货",
+      "shortTag": "连线留货",
+      "themeId": "drama",
+      "subThemeId": "drama.family_gift",
+      "roleMode": "any",
+      "dialogueMode": "single",
+      "family": "B",
+      "enabled": false,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "pivot",
+      "targetDuration": [
+        24,
+        28
+      ],
+      "mechanism": "花花转述老客度假时想给妈妈留一只翡翠手镯的托付，在展厅现挑给她预留。",
+      "copyBlueprint": {
+        "slot_1": "花花转述当地老客在度假时想给妈妈挑镯的心意。",
+        "slot_2": "花花在展柜前端出新到的一盘温润手镯，说明怎么比较。",
+        "slot_3": "花花讲自己怎么留好锦盒并备齐权威证书。",
+        "slot_4": "花花迎镜邀请想给长辈挑翡翠的姐妹留言拿画册。"
+      },
+      "visualBlueprint": {
+        "openingShot": "street_landmark",
+        "shotFormula": "度假海景与手机手部特写，花花画外音 → 展厅内花花单人出镜 → 托盘与锦盒特写 → 花花收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "展厅自然光下整盘端庄大气的飘花/晴水手镯特写，传递送妈妈的温润体面感。"
+      },
+      "guestLogic": {
+        "motive": "花花转述老客度假时想给妈妈留一只翡翠手镯的托付，在展厅现挑给她预留。",
+        "tension": "人在外度假没空慢慢跑商场又想给妈妈买体面好镯 vs 一个电话托付给信得过的拾花集珠宝主理人",
+        "evidence": "老客自然熟络语气 + 展厅新到满盘自然光手镯 + 权威鉴定证书",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "pivotLogic": {
+        "turningReason": "连度假中都第一时间打电话请花花留货，老客口碑比任何广告都有说服力",
+        "preferredDevices": [
+          "entrust",
+          "endorse"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "老客口口相传与提前留货的熟客信任感",
+          "每件配权威鉴定证书，送长辈体面又安心"
+        ],
+        "promise": "选货配证全程把关，领图册先帮您留好心仪款式",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#118"
+      ]
+    },
+    {
+      "id": "S31",
+      "name": "闺蜜价格惊叹反转剧",
+      "shortTag": "闺蜜反转",
+      "themeId": "drama",
+      "subThemeId": "drama.reversal",
+      "roleMode": "any",
+      "dialogueMode": "single",
+      "family": "E",
+      "enabled": false,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "pivot",
+      "targetDuration": [
+        24,
+        28
+      ],
+      "mechanism": "花花回忆闺蜜看到冰透手镯后对预算的惊喜，带人到展厅实看源头现货。",
+      "copyBlueprint": {
+        "slot_1": "花花回忆在{地区大名}遇到闺蜜留意自己腕上冰透手镯的场面。",
+        "slot_2": "转到展厅，花花在柜前亮出几盘缅甸天然翡翠，讲清预算差别。",
+        "slot_3": "花花讲闺蜜试戴后的反应，补上一物一证。",
+        "slot_4": "花花请想挑到合预算翡翠的姐妹留言看图册。"
+      },
+      "visualBlueprint": {
+        "openingShot": "street_landmark",
+        "shotFormula": "街景与腕上手镯特写，花花画外音 → 花花在展厅内单人讲解 → 顾客试戴只拍手腕 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "手腕特写上手显白质感 + 展厅内整盘手镯/戒面/平安扣全景对比，视觉反转冲击强。"
+      },
+      "guestLogic": {
+        "motive": "花花回忆闺蜜看到冰透手镯后对预算的惊喜，带人到展厅实看源头现货。",
+        "tension": "闺蜜按专柜经验以为天价难信 vs 走进源头展厅看到满盘实在高性价比现货当场真香",
+        "evidence": "腕间上手显白特写 + 展厅满盘同品对比 + 自然光水头 + 权威鉴定证书",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "pivotLogic": {
+        "turningReason": "与其听别人说划算，不如亲眼看看拾花集珠宝展厅自然光下的满盘现货",
+        "preferredDevices": [
+          "causal",
+          "reveal"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "源头直供省去层层柜台溢价，同预算看得到更好种水",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不怕货比货，领最新高清图册自己对比种水与预算",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#119"
+      ]
+    },
+    {
+      "id": "S32",
+      "name": "保险柜传家初心故事",
+      "shortTag": "初心传家",
+      "themeId": "drama",
+      "subThemeId": "drama.family_gift",
+      "roleMode": "any",
+      "dialogueMode": "single",
+      "family": "D",
+      "enabled": false,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "pivot",
+      "targetDuration": [
+        24,
+        28
+      ],
+      "mechanism": "花花讲起展厅保险柜里旧木盒的来历，以及坚持做天然翡翠的原因。",
+      "copyBlueprint": {
+        "slot_1": "花花讲来店老客留意到保险柜里那只没标价的旧木盒。",
+        "slot_2": "花花捧出木盒，温和说起长辈托付和诚信故事。",
+        "slot_3": "花花把坚持落到自然光下的实物与权威鉴定证书。",
+        "slot_4": "花花收口邀请观众留言领取拾花集珠宝画册。"
+      },
+      "visualBlueprint": {
+        "openingShot": "storefront_direct",
+        "shotFormula": "保险柜中旧木盒特写，花花画外音 → 花花单人轻捧木盒讲述 → 近拍同一只手镯的完整内外圈 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "旧木盒与端庄传家级冰润手镯/平安扣同框，暖调自然光下近拍实物底色和飘花。"
+      },
+      "guestLogic": {
+        "motive": "花花讲起展厅保险柜里旧木盒的来历，以及坚持做天然翡翠的原因。",
+        "tension": "翡翠行业水深难辨怕买到处理货 vs 二十年诚信传家初心与一物一证透明展厅",
+        "evidence": "旧木盒品牌初心细节 + 老客动容认可 + 自然光天然翡翠与权威证书",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "pivotLogic": {
+        "turningReason": "选能戴一辈子的传家翡翠，选的是货，更是背后守得住初心的人",
+        "preferredDevices": [
+          "elevate",
+          "entrust"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "二十年坚守只做缅甸天然翡翠，守信重诺不以次充好",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "翡翠有价人心无价，领图册安心挑一件传家好翠",
+        "ctaIntent": [
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#054"
+      ]
+    },
+    {
+      "id": "S33",
+      "name": "试戴挑花眼",
+      "shortTag": "自然光下试戴",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "C",
+      "enabled": true,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "early",
+      "targetDuration": [
+        20,
+        26
+      ],
+      "mechanism": "花花转述客人试戴飘花与晴水时的纠结，亲自把两只手镯摆到自然光下比较。",
+      "copyBlueprint": {
+        "slot_1": "花花从两只手镯哪只更衬手的挑选困惑切入，自然带出{地区大名}。",
+        "slot_2": "花花把两只缅甸天然翡翠摆到自然光下，讲清色泽和上手差别。",
+        "slot_3": "花花转述客人的试戴体验，补一物一证。",
+        "slot_4": "花花邀请想按肤色和圈口试选的姐妹留言看图册。"
+      },
+      "visualBlueprint": {
+        "openingShot": "storefront_direct",
+        "shotFormula": "手镯与试戴手腕特写 → 花花单人迎镜讲比较要点 → 自然光照在腕间的同一只手镯上，花花画外音 → 花花迎镜。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "自然光下两只高颜值手镯上手显白对比特写 + 花花亲手端托盘实拍，画面高级干净。"
+      },
+      "guestLogic": {
+        "motive": "花花转述客人试戴飘花与晴水时的纠结，亲自把两只手镯摆到自然光下比较。",
+        "tension": "面对满盘好水头纠结不知选飘花还是晴水 vs 花花亲自在自然光下帮比显白与圈口",
+        "evidence": "自然光上手显白特写 + 满盘同圈口对比 + 一物一证权威鉴定",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "pivotLogic": {
+        "turningReason": "自然光一试戴就知道显不显白，花花亲自帮搭省心又踏实",
+        "preferredDevices": [
+          "anchor",
+          "endorse"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "花花亲自在自然光下对比显白度与圈口",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "先领最新高清图册按肤色圈口慢慢挑眼缘",
+        "ctaIntent": [
+          "brochure",
+          "guide"
+        ]
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#013",
+        "101#087"
+      ]
+    },
+    {
+      "id": "S34",
+      "name": "展厅同种水价差反转",
+      "shortTag": "展厅比价",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "E",
+      "enabled": true,
+      "allowSuperCodename": true,
+      "brandRevealPolicy": "early",
+      "targetDuration": [
+        20,
+        26
+      ],
+      "mechanism": "花花替观众讲出同样种水为什么价差大，用自然光下对比和权威证书讲明白。",
+      "copyBlueprint": {
+        "slot_1": "花花从同种水为什么会有差价切入，自然说到{地区大名}展厅。",
+        "slot_2": "花花亲自亮出现货托盘，说清缅甸天然翡翠来源和源头直营。",
+        "slot_3": "花花借自然光让观众看清水头和厚薄，顺手展示鉴定证书。",
+        "slot_4": "花花邀请想自己比较的姐妹留言领取画册。"
+      },
+      "visualBlueprint": {
+        "openingShot": "storefront_direct",
+        "shotFormula": "托盘与自然光下的通透度特写 → 花花单人讲解源头直营 → 顾客当场试戴只露手腕 → 花花把同一件翡翠放回托盘后迎镜收口。 配角用手势与试戴互动，花花说完后闭唇微笑定格。",
+        "productFocus": "满盘手镯与单件高冰透光特写交替呈现，突出“实在源头 + 顶级水头”的反差冲击。"
+      },
+      "guestLogic": {
+        "motive": "花花替观众讲出同样种水为什么价差大，用自然光下对比和权威证书讲明白。",
+        "tension": "富婆常逛大商场习惯高溢价心存疑虑 vs 花花亲自亮满盘现货与权威证书坦白源头逻辑",
+        "evidence": "成排货盘规模 + 自然光通透水头 + 权威鉴定证书",
+        "emotionArc": "花花带出情境 → 实地试戴或对比 → 花花说清结论"
+      },
+      "pivotLogic": {
+        "turningReason": "把中间商加价砍掉、把权威证书摆在桌面，实在源头经得起行家富婆当面细看",
+        "preferredDevices": [
+          "causal",
+          "reveal"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "源头直供展厅省去层层专柜加价，工厂价商场品质",
+          "每件配权威鉴定证书，一物一证安心踏实"
+        ],
+        "promise": "不怕货比货，先领最新高清图册自己对比种水",
+        "ctaIntent": [
+          "brochure",
+          "quote"
+        ]
+      },
+      "generatorQuestions": [
+        "花花怎么用一句自然口播带出当地情境和选题？",
+        "哪些手部、货品或证书画面可以配合花花讲述？",
+        "花花怎么自然邀请有兴趣的观众留言领画册？"
+      ],
+      "antiPatterns": [
+        "让花花以外的人开口或跟口型",
+        "用套话替代现场看货细节"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "101#047",
+        "101#119"
+      ]
+    },
+    {
+      "id": "S35",
+      "name": "首尔巡展 · 两件事点名邀约",
+      "shortTag": "两件事邀约",
+      "themeId": "showroom",
+      "subThemeId": "showroom.host",
+      "roleMode": "host",
+      "dialogueMode": "single",
+      "family": "C",
+      "enabled": true,
+      "allowSuperCodename": false,
+      "brandRevealPolicy": "pivot",
+      "targetDuration": [
+        20,
+        30
+      ],
+      "mechanism": "第一件事说到观众今天的生活，第二件事请她来替自己选。连续点名配试戴，整盘看到单件，最后只留一个回应。",
+      "copyBlueprint": {
+        "slot_1": "让花花跟{地区大名}想挑翡翠的姐姐说两件事。先用一句当季的贴心提醒接住她，再让她猜自己更适合哪一款。别急着给答案。",
+        "slot_2": "第二件事换个语气，请她来选。按年龄或穿戴场合连点两三类人，每叫到一组就给一个上身细节，最后一组用「连我也」带回花花自己的犹豫。只用已确认的巡展和招募信息。",
+        "slot_3": "让花花在拾花集珠宝把最难选的两件放到同一光线下。先看整盘，再给一件近景。用她试戴后改主意的一个瞬间回答开头。报起价时说清对应品类，没报价就只比实物。",
+        "slot_4": "让观众只回一个与选择有关的词。已确认巡展时可用一个口令索取展会位置和画册，平时就索取能继续比较这两款的画册。最后说清她会收到什么。"
+      },
+      "visualBlueprint": {
+        "openingShot": "street_landmark",
+        "shotFormula": "当地街景中花花迎面开口，第一件事轻声叮嘱 → 抬眼说第二件事，短停后加重邀请，每次点名切一处试戴，快慢交替 → 从整盘推到单件，镜头停住看清花色，拿放声落在换款处 → 花花转腕给出自己的选择，口令说清楚，留出一拍看结果。",
+        "productFocus": "同光、同角度、同一侧手腕先后试戴，袖口位置保持一致。第一次看整圈，第二次只露一段，让观众看见花色落在哪里。"
+      },
+      "guestLogic": {
+        "motive": "找到自己日常愿意戴的翡翠",
+        "tension": "柜里一眼看中的，和穿上常穿的衣服最搭的，会是同一件吗？",
+        "evidence": "同一人依次试两款，比较袖口露出的颜色",
+        "emotionArc": "被关心、被叫到、想试戴、作选择"
+      },
+      "pivotLogic": {
+        "turningReason": "点到观众常穿的那件衣服时，切到她最想看的佩戴效果",
+        "preferredDevices": [
+          "anchor",
+          "reveal"
+        ]
+      },
+      "spokespersonLogic": {
+        "preferredTrustLevers": [
+          "同光同角度试戴",
+          "整盘与单件细节相互印证"
+        ],
+        "promise": "看清两款戴起来的区别，再决定想了解哪件",
+        "ctaIntent": [
+          "location",
+          "brochure"
+        ]
+      },
+      "generatorQuestions": [
+        "第一句里的哪件事让当地观众觉得是在跟自己说话？",
+        "点到每类人时，她能看到怎样的佩戴效果？",
+        "哪个细节让花花改了主意？",
+        "观众只需做哪一个动作，能得到什么？"
+      ],
+      "antiPatterns": [
+        "复制原片名额、地点、起价或粉丝权益",
+        "把吊坠起价当作手镯起价",
+        "堆叠点赞、关注和留言",
+        "只介绍展厅，忘了第二件事"
+      ],
+      "marketFit": {
+        "avoid": []
+      },
+      "referenceOriginals": [
+        "U46f64ef73e0f5744"
+      ]
+    }
+  ],
+  "adFormats": {
+    "breaking_announce": {
+      "name": "官宣热闻体",
+      "targetSec": [
+        19,
+        26
+      ],
+      "logic": "前 3 秒抛出同城热闻、地域羡慕或悬念开场，紧接自然带出拾花集专营翡翠展厅与核心亮点，极简口令收口发图册。"
+    },
+    "warning_compare": {
+      "name": "对比算账体",
+      "targetSec": [
+        19,
+        26
+      ],
+      "logic": "前 3 秒戳中孤品难比、买晚落差或坦白底价，中段讲清专营展厅满盘自然光对比与源头实在优势，爽快收口领画册。"
+    },
+    "product_spotlight": {
+      "name": "单品高定体",
+      "targetSec": [
+        18,
+        24
+      ],
+      "logic": "聚焦一件高颜值翡翠单品或东方美学气韵，在展厅自然光下的显白度、舒适度与长久质感，短促高级。"
+    },
+    "short_punch": {
+      "name": "短平快狠话体",
+      "targetSec": [
+        16,
+        21
+      ],
+      "logic": "3–4 句利落大白话一口气打完：强现象或省心痛点 -> 展厅满盘现货与自然光实拍 -> 极简口令收口领画册。"
+    },
+    "guest_story": {
+      "name": "亲历/对戏体",
+      "targetSec": [
+        20,
+        28
+      ],
+      "logic": "保留真人逛展、口碑分享或花花×富婆展厅对戏感：自然切入真实互动，紧接展厅细节与领画册收口。"
+    },
+    "light_qa": {
+      "name": "干货避坑体",
+      "targetSec": [
+        19,
+        26
+      ],
+      "logic": "像行家或过来人随口分享 1–2 条自然光看货干货与新手避坑标准，打破广告防备心，自然承接到留口令领画册。"
+    }
+  },
+  "jinchanMotifs": [
+    {
+      "code": "P01",
+      "corpusId": "043",
+      "name": "锦蝉·「富人圈传开了」+专柜一件这里买好几件"
+    },
+    {
+      "code": "P02",
+      "corpusId": "081",
+      "name": "锦蝉·「辛苦赚钱对自己好一点」走心情感共鸣+戴一辈子好翡翠"
+    },
+    {
+      "code": "P03",
+      "corpusId": "060",
+      "name": "锦蝉·「大家都要眼红台湾了」+产地直发一件批发价包税到门"
+    },
+    {
+      "code": "P04",
+      "corpusId": "020",
+      "name": "锦蝉·「翡翠界蜜雪冰城」逛展爆火地标+忍不住挑好几件"
+    },
+    {
+      "code": "P05",
+      "corpusId": "099",
+      "name": "锦蝉·「宁愿开车两小时也要来逛」+现场试戴+专家免费鉴定"
+    },
+    {
+      "code": "P06",
+      "corpusId": "021",
+      "name": "锦蝉·九百坪源头展开幕特别优惠+4大经典品类快切"
+    },
+    {
+      "code": "P07",
+      "corpusId": "090",
+      "name": "锦蝉·翡翠购物新地标+九百坪展厅两小时逛不完+举手机拍货"
+    },
+    {
+      "code": "P08",
+      "corpusId": "076",
+      "name": "锦蝉·宝藏地标从几千入门到收藏级全价位+没人空手走"
+    },
+    {
+      "code": "P09",
+      "corpusId": "098",
+      "name": "锦蝉·「十个爱玉九个来这挑」+VIP翻画册开场+一件批发含运"
+    },
+    {
+      "code": "P10",
+      "corpusId": "079",
+      "name": "锦蝉·「一天配齐整套高质感翡翠」+搭配师一对一+工坊客制化"
+    },
+    {
+      "code": "P11",
+      "corpusId": "066",
+      "name": "锦蝉·「呼还好赶到了！」微雨夜景赶展+空运拆盒+驻场镶嵌+茶席"
+    },
+    {
+      "code": "P12",
+      "corpusId": "067",
+      "name": "锦蝉·亲民预算入手翡翠套组+挑两三件等于专柜一件+包邮包清关"
+    },
+    {
+      "code": "Z01",
+      "corpusId": "101",
+      "name": "锦蝉·35–65岁精准年龄段点名+点小心心+开盒领报价目录"
+    },
+    {
+      "code": "Z02",
+      "corpusId": "074",
+      "name": "锦蝉·全台湾7城点名买翡翠不吃亏+九百坪展厅+鉴定售后"
+    },
+    {
+      "code": "Z03",
+      "corpusId": "049",
+      "name": "锦蝉·台湾夜晚骑楼突然回眸→瞬切源头仓+省一半+同行拿货"
+    },
+    {
+      "code": "Z04",
+      "corpusId": "068",
+      "name": "锦蝉·台北101夜景「羡慕台湾」+浅米绒上千款大满盘清新视觉"
+    },
+    {
+      "code": "Z05",
+      "corpusId": "132",
+      "name": "锦蝉·2.2s干脆掀黑绒布亮整盘手镯神钩子+笑佛满盘+免费鉴定"
+    },
+    {
+      "code": "Z06",
+      "corpusId": "059",
+      "name": "锦蝉·台北101夜景「翡翠圈火了」+台币价格锚点（2500镯/"
+    },
+    {
+      "code": "Z07",
+      "corpusId": "082",
+      "name": "锦蝉·「台湾发生三件大事」强悬念+点红心送精美翡翠小礼"
+    },
+    {
+      "code": "Z08",
+      "corpusId": "133",
+      "name": "锦蝉·台北101晴空+进店惊喜好礼+单镯随心搭配+现场鉴定"
+    },
+    {
+      "code": "Z09",
+      "corpusId": "093",
+      "name": "锦蝉·「为什么台湾到处有人戴翡翠」反转+只要专柜三分之一"
+    },
+    {
+      "code": "Z10",
+      "corpusId": "072",
+      "name": "锦蝉·「全网敢公开底价」+震撼几百只手镯海+自戴/拿货包邮"
+    },
+    {
+      "code": "Z11",
+      "corpusId": "134",
+      "name": "锦蝉·台北101晚霞+自然光实拍所见即所得+一件包邮"
+    },
+    {
+      "code": "O01",
+      "corpusId": "012",
+      "name": "锦蝉·满盘高冰手镯与满绿吊坠现货直给+二十年源头经验"
+    },
+    {
+      "code": "O02",
+      "corpusId": "013",
+      "name": "锦蝉·黑金大字快问快答（哪最热闹/个人买也是源头价吗）+实体图"
+    },
+    {
+      "code": "O03",
+      "corpusId": "014",
+      "name": "锦蝉·独栋展馆人潮+满盘平安扣+礼盒配红章证书+底价单"
+    },
+    {
+      "code": "O04",
+      "corpusId": "015",
+      "name": "锦蝉·多层环形挑高大厅+满绿蛋面钻戒+高冰三连福豆微距"
+    },
+    {
+      "code": "O05",
+      "corpusId": "044",
+      "name": "锦蝉·「一年比一年难」物价共情+满绿正圈手镯手托+黑金礼箱送达"
+    },
+    {
+      "code": "O06",
+      "corpusId": "046",
+      "name": "锦蝉·展馆门头迎客+玻璃独柜高定满绿套链+叫上朋友一起逛"
+    },
+    {
+      "code": "O07",
+      "corpusId": "048",
+      "name": "锦蝉·滨海湾金沙黄昏航拍+蓝绒礼盒批量封装+紫罗兰/飘绿大蛋面"
+    },
+    {
+      "code": "O08",
+      "corpusId": "055",
+      "name": "锦蝉·豪华拱门门头+新加坡贵妇沙发VIP一对一选货+围桌拍货"
+    },
+    {
+      "code": "O09",
+      "corpusId": "057",
+      "name": "锦蝉·挑高展厅+满盘翠绿手镯+多层颈模吊坠柜+捧精装图册"
+    },
+    {
+      "code": "O10",
+      "corpusId": "064",
+      "name": "锦蝉·绿金旗舰门头+白绒分格无事牌/翡翠叶+黑金航空箱装机直发"
+    },
+    {
+      "code": "O11",
+      "corpusId": "073",
+      "name": "锦蝉·弧形现代大门进厅+全程无忧清关+窗光手托阳绿手镯"
+    },
+    {
+      "code": "O12",
+      "corpusId": "083",
+      "name": "锦蝉·新加坡晚霞大道+挑高大厅正面回应同行质疑+满盘佛公图册"
+    },
+    {
+      "code": "O13",
+      "corpusId": "089",
+      "name": "锦蝉·滨海湾金沙日落人群+门头举镯揭秘源头差价+满绿平安扣"
+    },
+    {
+      "code": "O14",
+      "corpusId": "092",
+      "name": "锦蝉·街头直击底价+墨翠套装&玻璃种套装手托对比+颈模套链"
+    },
+    {
+      "code": "O15",
+      "corpusId": "094",
+      "name": "锦蝉·展厅立柜+一排满绿手镯配证书特写+俯拍长柜+翻图册"
+    },
+    {
+      "code": "O16",
+      "corpusId": "008",
+      "name": "锦蝉·单品精推：心形满绿翡翠细链（挂架微距+素色衫锁骨试戴）"
+    },
+    {
+      "code": "O17",
+      "corpusId": "009",
+      "name": "锦蝉·门头前快问快答（去哪买/贵不贵/物流麻烦吗）+保价黑金箱"
+    },
+    {
+      "code": "O18",
+      "corpusId": "010",
+      "name": "锦蝉·鱼尾狮晴空+旗舰门头+绝美飘花平安扣微距+证书手镯同框"
+    },
+    {
+      "code": "O19",
+      "corpusId": "011",
+      "name": "锦蝉·新加坡现代CBD航拍+莲花拱门大展厅+满屏观音佛公蛋面盘"
+    },
+    {
+      "code": "O20",
+      "corpusId": "050",
+      "name": "锦蝉·单品精推：70/80后六边形满绿小坠细链（衬衫叠穿+链扣"
+    },
+    {
+      "code": "O21",
+      "corpusId": "051",
+      "name": "锦蝉·新加坡CBD水岸旗舰楼+玻璃穹顶大展厅+手镯/戒面明码惠"
+    },
+    {
+      "code": "O23",
+      "corpusId": "056",
+      "name": "锦蝉·展厅核单「五十位老客说后悔刷晚」+阳绿手镯近景+清关直达"
+    },
+    {
+      "code": "O24",
+      "corpusId": "062",
+      "name": "锦蝉·单品精推：30-55岁花枝钻镶翠绿耳坠（开盒+超微距+耳"
+    },
+    {
+      "code": "O25",
+      "corpusId": "078",
+      "name": "锦蝉·单品精推：30-50岁方形高冰绿蛋面耳钉（掌心成对+耳垂"
+    },
+    {
+      "code": "O26",
+      "corpusId": "097",
+      "name": "锦蝉·滨海湾莲花艺术馆黄昏+玻璃旗舰楼+九宫格上手手镯合集"
+    },
+    {
+      "code": "O27",
+      "corpusId": "100",
+      "name": "锦蝉·新加坡落日棕榈大道+茶席赏翠+掌心六枚高冰飘花平安扣"
+    },
+    {
+      "code": "O28",
+      "corpusId": "016",
+      "name": "锦蝉·中银大厦旗帜开场+满绿手镯与笑佛超微距+粤语「眼红啦」"
+    },
+    {
+      "code": "O29",
+      "corpusId": "017",
+      "name": "锦蝉·香港中环傍晚车流+挑高展厅+专人送礼盒到屋企门口"
+    },
+    {
+      "code": "O30",
+      "corpusId": "018",
+      "name": "锦蝉·展厅门口偶遇识货港客+满绿吊坠柜+盒装多色冰种手镯"
+    },
+    {
+      "code": "O31",
+      "corpusId": "019",
+      "name": "锦蝉·华美独栋夜景旗舰馆+满柜高冰平安扣/手镯+翻开精装图册"
+    },
+    {
+      "code": "O32",
+      "corpusId": "047",
+      "name": "锦蝉·双人街头探店：中环街头→旋转门进厅→与优雅港女对聊试看"
+    },
+    {
+      "code": "O33",
+      "corpusId": "065",
+      "name": "锦蝉·维多利亚港晴空天际线+巨型会展展厅+满盘彩翠挂件"
+    },
+    {
+      "code": "O34",
+      "corpusId": "069",
+      "name": "锦蝉·展厅二层走廊俯看+梦幻紫蓝手镯+糖果多宝手串+豪镶套链"
+    },
+    {
+      "code": "O35",
+      "corpusId": "070",
+      "name": "锦蝉·对称奢华大厅推进+满盘葫芦佛公珠链+全港包邮到屋企"
+    },
+    {
+      "code": "O36",
+      "corpusId": "077",
+      "name": "锦蝉·高端夜宴大片：礼服满绿胸针+高空窗景珠链+银色金库箱"
+    },
+    {
+      "code": "O37",
+      "corpusId": "087",
+      "name": "锦蝉·双人行家对戏：优雅富婆进厅验货+强光手电照手镯看水头"
+    },
+    {
+      "code": "O38",
+      "corpusId": "024",
+      "name": "锦蝉·商场气球开业人海+紫罗兰手镯长阵+满盘满绿蛋面戒"
+    },
+    {
+      "code": "O39",
+      "corpusId": "027",
+      "name": "锦蝉·台湾暮色大道→水晶灯一整层展厅→白冰手镯+冰观音+证书"
+    },
+    {
+      "code": "O40",
+      "corpusId": "028",
+      "name": "锦蝉·门头前「五十位老板后悔刷晚」+冰种手镯海+翻图册细看"
+    },
+    {
+      "code": "O41",
+      "corpusId": "029",
+      "name": "锦蝉·旗舰门头「翡翠界山姆」+冰种观音福豆平安扣+同行进厅拿货"
+    },
+    {
+      "code": "O42",
+      "corpusId": "031",
+      "name": "锦蝉·台北机车街景+女客专柜拿绒袋刷手机反转+满柜无优化精品"
+    },
+    {
+      "code": "O43",
+      "corpusId": "036",
+      "name": "锦蝉·单品精推：60-80后细耳针冰种叶形耳饰（开盒+耳畔实戴"
+    },
+    {
+      "code": "O44",
+      "corpusId": "037",
+      "name": "锦蝉·宽敞明亮展厅红布货桌+强光手电照阳绿正圈手镯透亮水头"
+    },
+    {
+      "code": "O45",
+      "corpusId": "038",
+      "name": "锦蝉·单品精推：40岁+细链满绿水滴吊坠（托架特写+素色衫佩戴"
+    },
+    {
+      "code": "O46",
+      "corpusId": "001",
+      "name": "锦蝉·东京夕阳车流「物价贵但翡翠实在」+满柜挂件手镯+姐妹挑货"
+    },
+    {
+      "code": "O47",
+      "corpusId": "003",
+      "name": "锦蝉·东京街头→展厅满柜+东京塔晴空+到店选款"
+    },
+    {
+      "code": "O48",
+      "corpusId": "004",
+      "name": "锦蝉·银座旗舰大楼门头+黑金礼盒开箱+展厅氛围感+实体图册"
+    },
+    {
+      "code": "N01",
+      "corpusId": "102",
+      "name": "锦蝉·展厅门头挥手+满绿蛋面套组+开幕直供福利"
+    },
+    {
+      "code": "N02",
+      "corpusId": "103",
+      "name": "锦蝉·台北101→透明精雕工坊+设计师一条龙定制+iPad图鉴"
+    },
+    {
+      "code": "N03",
+      "corpusId": "104",
+      "name": "锦蝉·台湾老街直冲大展厅+珠串手串+女客镜前试戴+证书实拍"
+    },
+    {
+      "code": "N04",
+      "corpusId": null,
+      "name": "锦蝉·与现有蜜雪冰城条重复"
+    },
+    {
+      "code": "N05",
+      "corpusId": null,
+      "name": "锦蝉·含固定过期展期"
+    },
+    {
+      "code": "N06",
+      "corpusId": "105",
+      "name": "锦蝉·高跟鞋教堂地标+三大色系套装价梯（飘花/晴水/紫罗兰）"
+    },
+    {
+      "code": "N07",
+      "corpusId": "106",
+      "name": "锦蝉·夜市街景霸气发问「同行拿什么跟我卷」+满桌证书+自有打包"
+    },
+    {
+      "code": "N08",
+      "corpusId": "107",
+      "name": "锦蝉·华丽门头+贵宾入场+品牌航空箱装车「距离不是问题」+实体"
+    },
+    {
+      "code": "N09",
+      "corpusId": "108",
+      "name": "锦蝉·快进台湾街头→千坪环形展厅「逛一天逛不完」+全家一站配齐"
+    },
+    {
+      "code": "N10",
+      "corpusId": "109",
+      "name": "锦蝉·彩带门头迎镜+满盘平安扣+鉴定专家现场仪器检测+性价比金"
+    },
+    {
+      "code": "N11",
+      "corpusId": "110",
+      "name": "锦蝉·台中客问吊坠换镶嵌/挂绳小活接不接→匠人实拍+航空箱发货"
+    },
+    {
+      "code": "N12",
+      "corpusId": "111",
+      "name": "锦蝉·高雄灯笼街→天空蓝套装+白手套放大镜细鉴冰种笑佛+传家一"
+    },
+    {
+      "code": "N13",
+      "corpusId": "112",
+      "name": "锦蝉·展厅外人流+满盘精致蛋面戒指+「送全套翡翠搭配方案」"
+    },
+    {
+      "code": "N14",
+      "corpusId": "113",
+      "name": "锦蝉·吉祥寓意祝福体（平安扣/翡翠叶/黄翡葫芦逐件拿镜送福）"
+    },
+    {
+      "code": "N15",
+      "corpusId": null,
+      "name": "锦蝉·与067条重复"
+    },
+    {
+      "code": "N16",
+      "corpusId": "114",
+      "name": "锦蝉·都市大道快推→整柜整盘吊坠/佛公+现场上手试戴手镯"
+    },
+    {
+      "code": "N17",
+      "corpusId": "115",
+      "name": "锦蝉·街边手持手镯抛悬念「没本地人带找不到」+满柜现货+亮证书"
+    },
+    {
+      "code": "N18",
+      "corpusId": "116",
+      "name": "锦蝉·气派展馆人流→白手套超微距托举飘花镯与满绿葫芦+回头客口"
+    },
+    {
+      "code": "N19",
+      "corpusId": "117",
+      "name": "锦蝉·台北庙宇夜景→挑高大厅顾问一对一服务+满盘彩翠+来了走不"
+    },
+    {
+      "code": "N22",
+      "corpusId": "120",
+      "name": "锦蝉·台北夜景→环形展厅+指托紫罗兰/黄翡笑佛+白大褂显微镜专"
+    },
+    {
+      "code": "N23",
+      "corpusId": "121",
+      "name": "锦蝉·成熟高净值夫妻柜前试看手镯+满墙佛公平安扣+比过三家就明"
+    },
+    {
+      "code": "N24",
+      "corpusId": null,
+      "name": "锦蝉·含固定过期展期"
+    },
+    {
+      "code": "N25",
+      "corpusId": "122",
+      "name": "锦蝉·灯笼街十个九个来这挑→观音佛公满盘+仓库打包「一件也发」"
+    },
+    {
+      "code": "N26",
+      "corpusId": null,
+      "name": "锦蝉·与N10重片"
+    },
+    {
+      "code": "N27",
+      "corpusId": "123",
+      "name": "锦蝉·台北101街边直击「一口价手镯」痛点+独立标圈口盒装手镯"
+    },
+    {
+      "code": "N28",
+      "corpusId": "124",
+      "name": "锦蝉·「这辈子可能刷不到我」反差钩子+素人灯下细看试戴+iPa"
+    },
+    {
+      "code": "N29",
+      "corpusId": null,
+      "name": "锦蝉·纯配乐无口播"
+    },
+    {
+      "code": "N30",
+      "corpusId": "125",
+      "name": "锦蝉·「开车20分钟逛大展」反常识拆解为什么台湾人都爱戴翡翠"
+    },
+    {
+      "code": "N31",
+      "corpusId": "126",
+      "name": "锦蝉·飞机掠过台北街头神开场+紫罗兰/白冰手镯排阵+购物新地标"
+    },
+    {
+      "code": "N32",
+      "corpusId": "127",
+      "name": "锦蝉·西门町繁华街头→指尖轻点满绿平安扣+先鉴定再买"
+    },
+    {
+      "code": "N33",
+      "corpusId": null,
+      "name": "锦蝉·与068条重复"
+    },
+    {
+      "code": "N34",
+      "corpusId": "128",
+      "name": "锦蝉·台北101夜景「宝藏工厂终于曝光」+满绿套链/手镯/戒指"
+    },
+    {
+      "code": "N35",
+      "corpusId": "129",
+      "name": "锦蝉·奉劝别先逛专柜+白冰「手镯+平安扣+蛋面戒」出门带一套就"
+    },
+    {
+      "code": "N37",
+      "corpusId": "130",
+      "name": "锦蝉·「我们在台湾居然出名了」+穹顶玻璃展柱廊道+自戴送礼与拿"
+    },
+    {
+      "code": "N38",
+      "corpusId": "131",
+      "name": "锦蝉·怕被同行说便宜→白月光套组&阳绿手镯叠戴蛋面戒逐件过货"
+    }
+  ]
+}

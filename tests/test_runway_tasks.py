@@ -244,3 +244,111 @@ async def test_client_reopens_with_daemon_alive_after_network_loss(store, monkey
         assert recover.await_count == 2 and recover.await_args.args[1] == preview["prompt"]
         runway_api.generate.assert_awaited_once()
         runway_api.finish.assert_called_once()
+
+
+async def test_extend_running_takes_without_restarting_existing_work(store):
+    release = asyncio.Event()
+
+    async def wait(*args, work_dir, **kwargs):
+        await release.wait()
+        return work_dir / "clip.mp4"
+
+    runway_api.generate.side_effect = wait
+    async with client(store) as http:
+        payload = approval((await http.get(URL)).json())
+        assert (await http.post(URL + "/generate", json=payload)).json()["status"] == "running"
+        try:
+            [first] = (await http.get("/batches")).json()["batches"]
+            extra = payload | {"count": 3, "extend_from": 1}
+            assert (await http.post(URL + "/generate", json=extra)).json()["take_count"] == 3
+            assert (await http.post(URL + "/generate", json=extra)).status_code == 409
+            cards = (await http.get("/batches")).json()["batches"]
+            assert len(cards) == 3 and first["id"] in {c["id"] for c in cards}
+            assert all(c["status"] == "running" for c in cards)
+        finally:
+            release.set()
+        assert (await wait_for_result(http))["completed_count"] == 3
+        assert runway_api.generate.await_count == 3
+
+
+async def test_parallel_takes_are_isolated_and_retry_only_missing_outputs(store):
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = []
+
+    async def generate(*args, work_dir, cache_key, **kwargs):
+        calls.append(cache_key)
+        slot = len(calls)
+        if slot == 3:
+            started.set()
+        await started.wait()
+        if slot == 1:
+            await release.wait()
+        if slot == 2:
+            raise RuntimeError("单条失败")
+        return work_dir / "clip.mp4"
+
+    runway_api.generate.side_effect = generate
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+        payload = approval(preview) | {"count": 3}
+        res = await http.post(URL + "/generate", json=payload)
+        assert res.status_code == 200 and res.json()["take_count"] == 3
+        try:
+            async with asyncio.timeout(3):
+                await started.wait()
+                while (await http.get(URL)).json()["completed_count"] != 1:
+                    await asyncio.sleep(0.01)
+            assert len(set(calls)) == 3
+            cards = (await http.get("/batches")).json()["batches"]
+            jobs = {card["jobs"][0]["index"]: card["jobs"][0] for card in cards}
+            assert {i: j["status"] for i, j in jobs.items()} == {1: "running", 2: "failed", 3: "done"}
+            assert jobs[2]["error"] == "单条失败" and Path(jobs[3]["output_path"]).is_file()
+            assert (await http.post(URL + "/generate", json=payload)).status_code == 409
+        finally:
+            release.set()
+        result = await wait_for_result(http)
+        assert result["completed_count"] == 2 and "1/3" in result["error"]
+        assert (await http.post(URL + "/generate", json=payload)).status_code == 200
+        assert (await wait_for_result(http))["status"] == "ready"
+        assert len(calls) == 4 and calls[-1] == calls[1]
+        cached = (await http.post(URL + "/generate", json=payload)).json()
+        assert cached["status"] == "ready" and cached["completed_count"] == 3 and len(calls) == 4
+        assert (await http.post(URL + "/generate", json=payload | {"count": 4, "extend_from": 3})).status_code == 200
+        assert (await wait_for_result(http))["completed_count"] == 4
+        assert len(calls) == 5 and len(set(calls)) == 4
+    async with client(store) as http:
+        cards = (await http.get("/batches")).json()["batches"]
+        assert len(cards) == len({c["jobs"][0]["output_path"] for c in cards}) == 4
+        assert all(c["jobs"][0]["status"] == "done" for c in cards)
+
+
+@pytest.mark.parametrize("failed_sibling", [False, True])
+async def test_restart_restores_disconnected_takes_without_resubmitting(store, monkeypatch, failed_sibling):
+    async def disconnect(*args, work_dir, model, cache_key, **kwargs):
+        record = {"status": "submitted", "task_id": cache_key,
+                  "inputs": {"model_id": model, "reference_sha256": runway_api.IDENTITY_SHA256}}
+        (work_dir / "libtv.json").write_text(json.dumps(record))
+        if failed_sibling and runway_api.generate.await_count == 1:
+            raise RuntimeError("已明确失败")
+        raise runway_api.PendingLibTV("offline")
+
+    runway_api.generate.side_effect = disconnect
+    async with client(store) as http:
+        preview = (await http.get(URL)).json()
+        await http.post(URL + "/generate", json=approval(preview) | {"count": 3})
+        assert (await wait_for_result(http))["status"] == "disconnected"
+        before = (await http.get("/batches")).json()["batches"]
+    recover = AsyncMock(return_value=Path("clip.mp4"))
+    monkeypatch.setattr(runway_api, "recover_libtv", recover)
+    async with client(store) as http:
+        done = await wait_for_result(http)
+        assert done["status"] == ("failed" if failed_sibling else "ready")
+        assert done["completed_count"] == 3 - int(failed_sibling)
+        after = (await http.get("/batches")).json()["batches"]
+        assert {c["id"] for c in before} == {c["id"] for c in after}
+        assert {call.args[2] for call in recover.await_args_list} == {
+            c["jobs"][0]["task_id"] for c in after if c["status"] == "done"
+        }
+        assert recover.await_count == 3 - int(failed_sibling)
+        assert runway_api.generate.await_count == 3

@@ -51,6 +51,7 @@ struct RunwayProject: Decodable {
     let ratio, resolution: String
     let duration: Int
     let grayVideoPath: String?
+    let takeCount, completedCount: Int?
     let scoringPrompt, sourcePrompt: String?
     let pinGreen: Bool
     let styleRevision: Int
@@ -64,6 +65,7 @@ struct RunwayProject: Decodable {
         case referencePath = "reference_path", musicPath = "music_path", outputDir = "output_dir"
         case silentAudio = "silent_audio", nativeAudio = "native_audio", modelTitles = "model_titles"
         case pinGreen = "pin_green", styleRevision = "style_revision", slotTimings = "slot_timings"
+        case takeCount = "take_count", completedCount = "completed_count"
         case writer, promptRevision = "prompt_revision"
         case styles, styleKeywords = "style_keywords", originalStyle = "original_style"
         case scoringPrompt = "scoring_prompt", sourcePrompt = "source_prompt"
@@ -86,6 +88,7 @@ struct RunwayProject: Decodable {
     }
     var movableCount: Int { order.count - (pinGreen ? 1 : 0) }
     var running: Bool { status == "running" }
+    var existingCount: Int { takeCount ?? 1 }
     var ready: Bool { status == "ready" && !finalPath.isEmpty }
     var isOriginal: Bool { originalStyle.map { styles == [$0] } ?? false }
     var customStyles: [String] { styles.filter { $0 != originalStyle && !styleKeywords.contains($0) } }
@@ -97,7 +100,7 @@ struct RunwayProject: Decodable {
         return musicPath.isEmpty ? "缺少 look2 音轨" : URL(fileURLWithPath: musicPath).lastPathComponent
     }
     var canGenerate: Bool {
-        !prompt.isEmpty && !running && !staleReference && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
+        !prompt.isEmpty && !staleReference && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
             !$0.isEmpty && FileManager.default.isReadableFile(atPath: $0)
         }
     }
@@ -134,6 +137,19 @@ struct RunwayApproval: Identifiable {
     let slot: Int
     let project: RunwayProject
     let titleMode: RunwayTitleMode
+    let count: Int
+
+    var localExport: Bool {
+        project.ready && project.modelTitles != true && project.titles != (titleMode == .post)
+    }
+
+    var extendFrom: Int {
+        guard let existing = project.takeCount, project.running || project.ready,
+              !localExport, count > existing else { return 0 }
+        return existing
+    }
+
+    var newCount: Int { count - extendFrom }
 
     var payload: [String: Any] {
         var payload = project.parameters
@@ -141,6 +157,8 @@ struct RunwayApproval: Identifiable {
         payload["style_revision"] = project.styleRevision
         payload["prompt_revision"] = project.promptRevision
         payload["titles"] = titleMode == .post
+        if count > 1 { payload["count"] = count }
+        if extendFrom > 0 { payload["extend_from"] = extendFrom }
         payload["confirmed"] = true
         return payload
     }
@@ -297,24 +315,24 @@ struct JadeRunwaySheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("条数", selection: Binding(get: { count }, set: { value in
+                Picker("独立款式", selection: Binding(get: { count }, set: { value in
                     guard !visible.dropFirst(value).contains(where: { $0.busy || $0.project?.running == true }) else { return }
                     let old = count
                     savedCount = value
                     selected = value > old ? old + 1 : min(selected, value)
                 })) {
                     ForEach(1...board.slots.count, id: \.self) { n in
-                        Text("\(n) 条").tag(n)
+                        Text("\(n) 组").tag(n)
                             .disabled(visible.dropFirst(n).contains { $0.busy || $0.project?.running == true })
                     }
                 }
                 .fixedSize()
-                .help("每条可独立设置款式、配色、出场顺序和视频模型。减少条数会隐藏后面的草稿。")
+                .help("每组独立设置款式、配色、出场顺序、模型和同款条数。减少组数会隐藏后面的草稿。")
                 ForEach(visible) { slot in
                     tab(slot).task(id: slot.refreshID) { await slot.refresh() }
                 }
                 if count == 1 {
-                    Button { savedCount = 2; selected = 2 } label: { Label("加一条", systemImage: "plus") }
+                    Button { savedCount = 2; selected = 2 } label: { Label("加一组", systemImage: "plus") }
                     Text("可单独选款，支持并行生成").font(.callout).foregroundStyle(.secondary)
                     Spacer()
                 } else {
@@ -323,7 +341,7 @@ struct JadeRunwaySheet: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .fixedSize()
-                    .help("核对每条的款式、提示词和费用，勾选后一起提交")
+                    .help("核对每组的款式、提示词和费用，勾选后一起提交")
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -365,9 +383,9 @@ struct JadeRunwaySheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("第 \(slot.id) 条 · \(label) · \(state)")
+        .accessibilityLabel("第 \(slot.id) 组 · \(label) · \(state)")
         .accessibilityAddTraits(active ? .isSelected : [])
-        .help("第 \(slot.id) 条 · \(project?.styles.joined(separator: "、") ?? label) · \(state)")
+        .help("第 \(slot.id) 组 · \(project?.styles.joined(separator: "、") ?? label) · \(state)")
     }
 }
 
@@ -383,7 +401,7 @@ private struct RunwayReview: Identifiable {
     @MainActor init(slots: [RunwaySlot]) {
         rows = slots.map { slot in
             let reason = slot.batchIssue
-            let job = slot.project.map { RunwayApproval(slot: slot.id, project: $0, titleMode: slot.titleMode($0)) }
+            let job = slot.project.map { slot.plan($0) }
             return Row(id: slot.id, job: job, reason: reason)
         }
     }
@@ -406,16 +424,17 @@ private struct RunwayConfirmation: View {
 
     var body: some View {
         let jobs = review.rows.filter { included.contains($0.id) }.compactMap(\.job)
+        let total = jobs.reduce(0) { $0 + $1.newCount }
         let issue = board.issue(for: jobs)
         VStack(alignment: .leading, spacing: 12) {
             Text("确认并行生成").font(.title2.bold())
-            Text("只提交已勾选的视频，按平台并发上限分批运行。命中缓存会复用，费用以各平台结算为准。")
+            Text("只提交已勾选的组，按平台并发上限分批运行。命中缓存会复用，费用以各平台结算为准。")
                 .font(.callout).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(review.rows) { row in
                         if let reason = row.reason {
-                            Text("第 \(row.id) 条 · \(reason) · 本次不提交")
+                            Text("第 \(row.id) 组 · \(reason) · 本次不提交")
                                 .font(.callout).foregroundStyle(.secondary)
                         } else if let job = row.job {
                             card(job)
@@ -426,10 +445,10 @@ private struct RunwayConfirmation: View {
             Divider()
             if let issue { Text(issue).foregroundStyle(.orange).font(.callout) }
             HStack {
-                Text("已选 \(jobs.count) 条 · 共 \(jobs.reduce(0) { $0 + $1.project.duration }) 秒")
+                Text("已选 \(jobs.count) 组 · \(total) 条 · 共 \(jobs.reduce(0) { $0 + $1.project.duration * $1.newCount }) 秒")
                 Spacer()
                 Button("返回调整") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("确认付费生成 \(jobs.count) 条") {
+                Button("确认付费生成 \(total) 条") {
                     if board.submit(jobs) { dismiss() }
                 }.buttonStyle(.borderedProminent).disabled(issue != nil)
             }
@@ -444,7 +463,7 @@ private struct RunwayConfirmation: View {
             Toggle(isOn: Binding(get: { included.contains(job.slot) }, set: { checked in
                 if checked { included.insert(job.slot) } else { included.remove(job.slot) }
             })) {
-                Text("第 \(job.slot) 条 · \(project.styles.joined(separator: "、"))").font(.headline)
+                Text("第 \(job.slot) 组 · \(job.newCount) 条 · \(project.styles.joined(separator: "、"))").font(.headline)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .toggleStyle(.checkbox)
@@ -454,7 +473,7 @@ private struct RunwayConfirmation: View {
             if job.titleMode == .model || board.slots[job.slot - 1].switchedFromModelTitles {
                 Text(RunwayTitleMode.warning).foregroundStyle(.orange)
             }
-            Text(vm.runwayEstimate(project)).fontWeight(.semibold)
+            Text(vm.runwayEstimate(project, count: job.newCount)).fontWeight(.semibold)
             PricingNotice(text: vm.libtvPricing?.notice(modelId: project.model, resolution: project.resolution))
             DisclosureGroup("核对整片提示词") {
                 Text(project.prompt).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -572,7 +591,29 @@ private struct RunwaySlotEditor: View {
     }
 
     private func settings(_ project: RunwayProject, _ spec: VideoModelSpec) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
+            modelSettings(project, spec).disabled(project.running)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("同款条数")
+                Picker("同款条数", selection: $slot.takeCount) {
+                    ForEach((project.running ? project.existingCount : 1)...10, id: \.self) { count in
+                        Text("\(count) 条").tag(count)
+                    }
+                }
+                .disabled(project.takeCount == nil || slot.plan(project).localExport || project.status == "disconnected")
+                .help("同组各条用同一份提示词独立生成。调高条数可追加，切换后期字幕时保留原条数。")
+            }
+            .frame(width: 80)
+        }
+        .font(.callout)
+        .labelsHidden()
+        .disabled(!slot.activity.isEmpty)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.secondary.opacity(0.03))
+    }
+
+    private func modelSettings(_ project: RunwayProject, _ spec: VideoModelSpec) -> some View {
+        Group {
             VStack(alignment: .leading, spacing: 5) {
                 Text("平台")
                 Picker("平台", selection: Binding(get: { spec.platform }, set: { platform in
@@ -625,11 +666,6 @@ private struct RunwaySlotEditor: View {
             }
             .frame(width: 117)
         }
-        .font(.callout)
-        .labelsHidden()
-        .disabled(project.running || !slot.activity.isEmpty)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.secondary.opacity(0.03))
     }
 
     private func setting<Value: Hashable>(_ project: RunwayProject, _ key: String, _ value: Value) -> Binding<Value> {
@@ -808,7 +844,7 @@ private struct RunwaySlotEditor: View {
                         changeStyle(project, styles: [style], clearKeywords: true)
                     }
                     .disabled(project.styles == [style])
-                    .help("将第 \(slot.id) 条设为\(style)风格")
+                    .help("将第 \(slot.id) 组设为\(style)风格")
                 }
                 Divider().frame(height: 14)
                 Text("当前").foregroundStyle(.secondary)
@@ -1118,7 +1154,7 @@ private struct RunwaySlotEditor: View {
                 slot.problem = "换款预览已变更，请刷新并核对当前款式。"
                 return
             }
-            slot.approval = RunwayApproval(slot: slot.id, project: next, titleMode: slot.titleMode(next))
+            slot.approval = slot.plan(next)
         }
     }
 
@@ -1129,6 +1165,7 @@ private struct RunwaySlotEditor: View {
         // changes the generation prompt, so wait for a fresh preview before enabling approval.
         if direct == (project.modelTitles == true) {
             slot.postTitles = mode == .post
+            if slot.plan(project).localExport { slot.takeCount = project.existingCount }
             return
         }
         var fields = project.parameters
@@ -1141,10 +1178,6 @@ private struct RunwaySlotEditor: View {
             if !direct && project.ready { slot.switchedFromModelTitles = true }
             slot.postTitles = mode == .post
         }
-    }
-
-    private func isLocalExport(_ project: RunwayProject) -> Bool {
-        project.ready && project.modelTitles != true && project.titles != slot.postTitles
     }
 
     private func titlePicker(_ project: RunwayProject) -> some View {
@@ -1168,25 +1201,35 @@ private struct RunwaySlotEditor: View {
         .font(.caption)
     }
 
-    private func actionLabel(_ project: RunwayProject) -> String {
+    private func actionLabel(_ job: RunwayApproval) -> String {
+        let project = job.project
         if project.ready {
-            if isLocalExport(project) { return slot.postTitles ? "导出杂志版" : "导出无字版" }
-            return "换款再拍"
+            if job.localExport { return slot.postTitles ? "导出杂志版" : "导出无字版" }
+            if job.extendFrom > 0 { return "同款补到 \(job.count) 条" }
+            return job.count > 1 ? "换款拍 \(job.count) 条" : "换款再拍"
         }
         if project.status == "failed" { return "按原款重试" }
-        return "生成 \(project.duration) 秒整片"
+        return job.count > 1 ? "生成 \(job.count) 条整片" : "生成 \(project.duration) 秒整片"
     }
 
     private func controls(_ project: RunwayProject) -> some View {
-        HStack(spacing: 14) {
-            titlePicker(project)
+        let job = slot.plan(project)
+        return HStack(spacing: 14) {
+            titlePicker(project).disabled(project.running)
             Spacer()
-            if project.status != "disconnected" {
-                Text(vm.runwayEstimate(project)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            if (!project.running || job.extendFrom > 0) && project.status != "disconnected" && !job.localExport {
+                Text(vm.runwayEstimate(project, count: job.newCount))
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.trailing).lineLimit(2)
             }
             if project.running {
                 ProgressView().controlSize(.small)
-                Text("生成中，可在「视频任务」查看进度")
+                Text("已完成 \(project.completedCount ?? 0)/\(project.existingCount) 条")
+                if job.extendFrom > 0 {
+                    Button("追加 \(job.newCount) 条") { slot.approval = job }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!slot.matches(job))
+                }
             } else if project.status == "disconnected" {
                 Button("重新连接原任务") { slot.submit("/reconnect", [:]) }
                     .buttonStyle(.borderedProminent)
@@ -1194,20 +1237,20 @@ private struct RunwaySlotEditor: View {
                 if !project.finalPath.isEmpty {
                     Button("查看成片") { reveal(project.finalPath) }.help(project.finalPath)
                 }
-                if !project.isOriginal || !project.ready || isLocalExport(project) {
-                    Button(actionLabel(project)) {
-                        if project.ready && !isLocalExport(project) {
+                if !project.isOriginal || !project.ready || job.localExport || job.extendFrom > 0 {
+                    Button(actionLabel(job)) {
+                        if project.ready && !job.localExport && job.extendFrom == 0 {
                             changeStyle(project, review: true)
                         } else {
-                            slot.approval = RunwayApproval(slot: slot.id, project: project, titleMode: slot.titleMode(project))
+                            slot.approval = job
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!project.canGenerate || !slot.problem.isEmpty || !slot.currentDraft(project) || vm.waitingForPrice(project.model))
+                    .disabled(!slot.matches(job))
                 }
             }
         }
-        .disabled(project.running || !slot.activity.isEmpty)
+        .disabled(!slot.activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 7)
     }
 
@@ -1216,7 +1259,8 @@ private struct RunwaySlotEditor: View {
         let provider = project.spec?.platformLabel ?? ""
         return VStack(alignment: .leading, spacing: 15) {
             HStack {
-                Text("确认生成第 \(job.slot) 条 · \(project.duration) 秒走秀视频").font(.title2.weight(.semibold))
+                Text(job.extendFrom > 0 ? "第 \(job.slot) 组追加 \(job.newCount) 条，共 \(job.count) 条"
+                     : "第 \(job.slot) 组生成 \(job.count) 条 · 每条 \(project.duration) 秒").font(.title2.weight(.semibold))
                 Text(project.styleLabel).font(.headline).foregroundStyle(.secondary)
             }
             Text(project.ordered.map(\.jade).joined(separator: "  →  ")).font(.headline)
@@ -1240,7 +1284,12 @@ private struct RunwaySlotEditor: View {
             }
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(vm.runwayEstimate(project)).fontWeight(.medium)
+                    Text(vm.runwayEstimate(project, count: job.newCount)).fontWeight(.medium)
+                    if job.extendFrom > 0 {
+                        Text("已有 \(job.extendFrom) 条，费用只估算本次追加的 \(job.newCount) 条。").font(.callout)
+                    } else if job.count > 1 {
+                        Text("同一提示词，独立出片。费用按全部 \(job.count) 条估算。").font(.callout)
+                    }
                     PricingNotice(text: vm.libtvPricing?.notice(modelId: project.model, resolution: project.resolution))
                     Text("命中缓存会复用，费用以 \(provider) 实际扣费为准。")
                         .font(.callout).foregroundStyle(.secondary)

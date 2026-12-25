@@ -1,0 +1,48 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei SC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}The hardest thing about buying good jade in Taiwan
+Dialogue: 0,0:00:00.00,0:00:01.78,Default,,0,0,0,,{\an5\pos(540,1390)}台灣想買好翡翠最難的
+Dialogue: 0,0:00:01.78,0:00:03.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}is not the budget but how hard it is to compare
+Dialogue: 0,0:00:01.78,0:00:03.82,Default,,0,0,0,,{\an5\pos(540,1390)}不是沒預算而是很難比較
+Dialogue: 0,0:00:04.45,0:00:05.52,Secondary,,0,0,0,,{\an5\pos(540,1520)}The counter only has a few pieces out
+Dialogue: 0,0:00:04.45,0:00:05.52,Default,,0,0,0,,{\an5\pos(540,1390)}櫃檯只擺了幾隻
+Dialogue: 0,0:00:05.52,0:00:06.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}and it is hard to compare them together
+Dialogue: 0,0:00:05.52,0:00:06.94,Default,,0,0,0,,{\an5\pos(540,1390)}很難放在一起比較
+Dialogue: 0,0:00:07.33,0:00:09.06,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry lays out the same
+Dialogue: 0,0:00:07.33,0:00:09.06,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶把同圈口
+Dialogue: 0,0:00:09.06,0:00:10.44,Secondary,,0,0,0,,{\an5\pos(540,1520)}size and same category in rows
+Dialogue: 0,0:00:09.06,0:00:10.44,Default,,0,0,0,,{\an5\pos(540,1390)}同品類成排擺開
+Dialogue: 0,0:00:10.87,0:00:12.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}Side by side the better piece shows at a glance
+Dialogue: 0,0:00:10.87,0:00:12.32,Default,,0,0,0,,{\an5\pos(540,1390)}貨比貨一眼見高下
+Dialogue: 0,0:00:12.78,0:00:14.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}Under natural light check the base and translucency
+Dialogue: 0,0:00:12.78,0:00:14.36,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:14.77,0:00:16.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}Texture gel and thickness are easy to see
+Dialogue: 0,0:00:14.77,0:00:16.22,Default,,0,0,0,,{\an5\pos(540,1390)}種水起膠厚薄看得清
+Dialogue: 0,0:00:16.22,0:00:17.92,Secondary,,0,0,0,,{\an5\pos(540,1520)}This is natural jade from Myanmar
+Dialogue: 0,0:00:16.22,0:00:17.92,Default,,0,0,0,,{\an5\pos(540,1390)}這是緬甸天然翡翠
+Dialogue: 0,0:00:17.92,0:00:19.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece comes with an authoritative certificate
+Dialogue: 0,0:00:17.92,0:00:19.34,Default,,0,0,0,,{\an5\pos(540,1390)}每件都配權威證書
+Dialogue: 0,0:00:19.76,0:00:20.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}Try it on at the counter and it brightens the skin
+Dialogue: 0,0:00:19.76,0:00:20.94,Default,,0,0,0,,{\an5\pos(540,1390)}櫃前試戴貼膚顯白
+Dialogue: 0,0:00:20.94,0:00:21.56,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 888 below
+Dialogue: 0,0:00:20.94,0:00:21.56,Default,,0,0,0,,{\an5\pos(540,1390)}底下打八八八
+Dialogue: 0,0:00:21.56,0:00:22.90,Secondary,,0,0,0,,{\an5\pos(540,1520)}and I will send you the latest jade catalog
+Dialogue: 0,0:00:21.56,0:00:22.90,Default,,0,0,0,,{\an5\pos(540,1390)}發你最新翡翠圖冊
+Dialogue: 0,0:00:23.20,0:00:24.04,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.20,0:00:24.04,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.21,0:00:25.07,Secondary,,0,0,0,,{\an5\pos(540,1520)}in Shihuaji
+Dialogue: 0,0:00:24.21,0:00:25.07,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:25.18,0:00:25.72,Secondary,,0,0,0,,{\an5\pos(540,1520)}gather beauty
+Dialogue: 0,0:00:25.18,0:00:25.72,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

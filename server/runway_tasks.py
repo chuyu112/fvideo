@@ -32,6 +32,11 @@ def _read(path: Path) -> dict:
         return {}
 
 
+def _index(slot: int, take_index: int) -> int:
+    # Keep single-take slot numbers and the original editor's 1–10 numbering.
+    return slot if take_index == 1 else (slot - 1) * 10 + take_index
+
+
 def _suffix(slot: int) -> str:
     return "" if slot == 1 else f"_s{slot}"
 
@@ -96,11 +101,12 @@ class RunwayTasks:
     def __init__(self, output: Path):
         self.output = output
         self.jobs = output / "jobs"
+        self.checking: dict[str, int] = {}
 
     def destination(self, key: str, titles: bool, model_titles: bool = False, *,
-                    new: bool = False, slot: int = 1) -> Path:
+                    new: bool = False, slot: int = 1, take_index: int = 1) -> Path:
         base = self.output / f"东方霓裳_{key[:12]}_{_variant(titles, model_titles)}.mp4"
-        stem = delivery_base({"index": slot, "region": "TVC", "title": base.stem})
+        stem = delivery_base({"index": _index(slot, take_index), "region": "TVC", "title": base.stem})
         current = self.output / stem / (stem + DELIVERY_SUFFIXES["video_path"])
         # Preserve every previous layout for reopening and cache checks. Only slot 1
         # existed before numbered exports, so never let another slot claim its file.
@@ -148,7 +154,8 @@ class RunwayTasks:
         has_export = any(p.is_file() for p in exports)
         for slot, titles, path in files:
             row = _read(path)
-            dest = self.destination(key, titles, row.get("model_titles", False), slot=slot)
+            dest = self.destination(key, titles, row.get("model_titles", False), slot=slot,
+                                    take_index=row.get("take_index", 1))
             if slot == 1 and not row and legacy:
                 # Before task history, only the submitted prompt, provider and final exports survived.
                 if not dest.is_file() and (has_export or any(f.exists() for _, _, f in files)
@@ -196,10 +203,11 @@ class RunwayTasks:
         self._write(path, row)
         self.records[row["run_id"]] = row
 
-    def cached_export(self, key: str, titles: bool, model_titles: bool, slot: int) -> tuple[Path, dict] | None:
+    def cached_export(self, key: str, titles: bool, model_titles: bool, slot: int,
+                      take_index: int = 1) -> tuple[Path, dict] | None:
         """Look up the original delivery only. A later edit belongs solely to its own task."""
         for candidate in (slot, *(i for i in range(1, SLOT_COUNT + 1) if i != slot)):
-            path = self.destination(key, titles, model_titles, slot=candidate)
+            path = self.destination(key, titles, model_titles, slot=candidate, take_index=take_index)
             if path.is_file() and path.stat().st_size:
                 return path, self.records.get(_task_id(key, titles, candidate), {})
         return None
@@ -207,7 +215,7 @@ class RunwayTasks:
     def active_slot(self, key: str) -> int | None:
         # Hiding a row does not cancel a submitted provider job.
         return next((row["slot"] for row in self.records.values()
-                     if row["key"] == key and row["status"] in ("running", "disconnected")), None)
+                     if row["key"] == key and row["status"] in ("running", "disconnected")), self.checking.get(key))
 
     def failure_count(self, key: str) -> int:
         """One retry budget per paid request, even across slots and restarts."""
@@ -245,6 +253,7 @@ class RunwayTasks:
         if keep_time and previous.get("edit"):
             row["edit"] = previous["edit"]
         row.update(key=key, run_id=run_id, slot=slot, titles=titles, cached=cached,
+                   take_index=data.get("take_index", 1),
                    model_titles=data.get("model_titles", False),
                    silent_audio=data.get("silent_audio", False),
                    status="done" if cached else "running",
@@ -261,13 +270,17 @@ class RunwayTasks:
             raise HTTPException(409, "这条 TVC 暂时无法剪辑")
         self._save(dict(row, edit={**row.get("edit", {}), **changes}))
 
+    def export_path(self, row: dict, *, new: bool = False) -> Path:
+        return self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"],
+                                take_index=row.get("take_index", 1), new=new)
+
     def finish(self, run_id: str, state: dict) -> None:
         status = {"ready": "done", "disconnected": "disconnected"}.get(state["status"], "failed")
         row = self.records[run_id]
         self._save(dict(row, status=status, error=state["error"]))
         if status == "done":
             self._write(self.jobs / row["key"] / "attempts.json", {"failures": 0})
-            video = self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"])
+            video = self.export_path(row)
             if video.parent.name == companion_stem(video) and video.is_file():
                 try:
                     prompt = (self.jobs / row["key"] / "prompt.txt").read_text(encoding="utf-8")
@@ -291,7 +304,7 @@ class RunwayTasks:
             raise HTTPException(404, "未找到 TVC 任务")
         spec = LIBTV_MODELS[row["model"]]
         work = self.jobs / row["key"]
-        dest = self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"])
+        dest = self.export_path(row)
         edit = row.get("edit") or {}
         if edit.get("output_path"):
             dest = Path(edit["output_path"])
@@ -318,7 +331,9 @@ class RunwayTasks:
         if edit.get("output_path") and edit.get("output_path") != edit.get("original_output_path"):
             audio = f"剪辑版 · 原片{audio}"
         shown = progress if status in ("running", "disconnected") and isinstance(progress, int) else 0
-        job = dict(id=run_id, index=row["slot"], region="TVC", variant=1, title=title, duration=row["duration"],
+        take_index = row.get("take_index", 1)
+        job = dict(id=run_id, index=_index(row["slot"], take_index), region="TVC", variant=take_index,
+                   title=title, duration=row["duration"],
                    hook="", copywriting="", video_prompt=prompt, status=status,
                    progress=100 if status == "done" else shown,
                    cached=bool(row.get("cached")), detail=detail, error=error or None,

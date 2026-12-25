@@ -2,7 +2,8 @@ import XCTest
 @testable import FVideoApp
 
 final class FlashPricingTests: XCTestCase {
-    private func quote(seconds: Int = 2, now: Int = 100, noClip: Bool = false) throws -> (Double, Double) {
+    private func quote(seconds: Int = 2, now: Int = 100, noClip: Bool = false,
+                       duration: Int = 30, count: Int = 1) throws -> (Double, Double) {
         let data = """
         {"status":"synced","message":"","membership":"","checked_at":99,"expires_at":120,
          "discounts":{"seedance_2_5_flash":{"480p":{"discount":0.6,"ends_at":120,"base_credits_per_sec":13}}},
@@ -12,7 +13,7 @@ final class FlashPricingTests: XCTestCase {
         let pricing = try JSONDecoder().decode(LibTVPricing.self, from: Data(data.utf8))
         let result = LibTVPricing.estimate(
             pricing: pricing, modelId: LibTVPricing.flash, resolution: "480P",
-            rate: 12, duration: 30, count: 1, withoutReference: noClip, now: now
+            rate: 12, duration: duration, count: count, withoutReference: noClip, now: now
         )
         return (result.credits, result.discount.factor)
     }
@@ -38,6 +39,11 @@ final class FlashPricingTests: XCTestCase {
         XCTAssertEqual(credits, 234)
         XCTAssertEqual(factor, 0.6)
         XCTAssertEqual(try quote(noClip: true).0, 234)
+    }
+
+    func testMultipleTakesRoundEachQuoteBeforeAdding() throws {
+        // 26 seconds at 13 × 0.6 = 202.8 per take. Expired reference pricing is ignored.
+        XCTAssertEqual(try quote(duration: 26, count: 3).0, 609)
     }
 
     func testNoForcedReferenceAtExpiryOrOffline() throws {

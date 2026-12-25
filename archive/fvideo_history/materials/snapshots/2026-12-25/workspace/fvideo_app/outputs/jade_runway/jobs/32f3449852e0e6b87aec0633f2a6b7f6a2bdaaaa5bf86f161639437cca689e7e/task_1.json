@@ -1,0 +1,16 @@
+{
+  "model": "wan_3_0",
+  "duration": 26,
+  "ratio": "16:9",
+  "resolution": "480P",
+  "native_audio": false,
+  "key": "32f3449852e0e6b87aec0633f2a6b7f6a2bdaaaa5bf86f161639437cca689e7e",
+  "run_id": "tvc_32f3449852e0e6b87aec0633f2a6b7f6a2bdaaaa5bf86f161639437cca689e7e_1",
+  "titles": true,
+  "cached": false,
+  "model_titles": false,
+  "silent_audio": false,
+  "status": "done",
+  "created_at": "2026-12-18T17:56:57.372762+00:00",
+  "error": ""
+}

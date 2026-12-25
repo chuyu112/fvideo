@@ -1,6 +1,7 @@
 """Independent, concurrent TVC takes through the same API the desktop uses."""
 import asyncio
 import json
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -175,6 +176,40 @@ async def test_duplicate_running_request_is_blocked_then_reuses_cache_by_slot(st
         for i, take in enumerate((original, reused), 1):
             assert records[i]["jobs"][0]["output_path"] == take["final_path"]
     runway_api.generate.assert_awaited_once()
+
+
+async def test_multiple_takes_reserve_missing_siblings_while_verifying_cache(store):
+    entered, release = threading.Event(), threading.Event()
+
+    def verify(*args):
+        entered.set()
+        assert release.wait(timeout=5)
+
+    async with studio(store) as http:
+        first = await choose(http, 1)
+        second = await preview(http, 2)
+        assert (await submit(http, first)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 1
+        runway_api.verify_soundtrack.side_effect = verify
+        pending = asyncio.create_task(submit(http, first, count=2))
+        try:
+            assert await asyncio.to_thread(entered.wait, 3)
+            assert (await submit(http, second, count=2)).status_code == 409
+        finally:
+            release.set()
+            response = await pending
+        assert response.status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 2
+        assert (await submit(http, second, count=2)).json()["completed_count"] == 2
+        assert (await submit(http, second, count=10, extend_from=2)).status_code == 200
+        assert (await settled(http, 2))["completed_count"] == 10
+        assert (await preview(http, 1))["take_count"] == 2
+    async with studio(store) as reopened:
+        cards = (await reopened.get("/batches")).json()["batches"]
+        paths = {Path(card["jobs"][0]["output_path"]) for card in cards}
+        assert len(cards) == len(paths) == 12 and all(path.is_file() for path in paths)
+        assert (await preview(reopened, 2))["completed_count"] == 10
+    assert runway_api.generate.await_count == 10
 
 
 async def test_failed_slot_and_stale_or_unapproved_requests_cannot_affect_another_take(store):

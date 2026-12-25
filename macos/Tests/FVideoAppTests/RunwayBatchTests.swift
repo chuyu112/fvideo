@@ -65,6 +65,7 @@ final class RunwayBatchTests: XCTestCase {
         let project = try decode()
         XCTAssertTrue(project.canGenerate)
         XCTAssertTrue(vm.runwayEstimate(project).contains("120 积分"))
+        XCTAssertTrue(vm.runwayEstimate(project, count: 3).contains("360 积分"))
         fields["gray_video_path"] = #filePath
         XCTAssertFalse(try decode().canGenerate)
     }
@@ -87,7 +88,51 @@ final class RunwayBatchTests: XCTestCase {
         let data = try runwayFixture(style, slot: slot.id, status: status, revision: revision)
         let project = try JSONDecoder().decode(RunwayProject.self, from: data)
         slot.project = project
-        return RunwayApproval(slot: slot.id, project: project, titleMode: slot.titleMode(project))
+        return slot.plan(project)
+    }
+
+    @MainActor func testTakeCountsAreIsolatedAndOnlyExtraTakesAreApproved() throws {
+        let board = makeBoard()
+        let slot = board.slots[1]
+        let data = try runwayFixture("新潮", slot: slot.id)
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        func plan(_ status: String, existing: Int?, count: Int) throws -> RunwayApproval {
+            fields["status"] = status
+            fields["take_count"] = existing
+            fields["completed_count"] = status == "ready" ? existing : 0
+            fields["final_path"] = status == "ready" ? #filePath : ""
+            let project = try JSONDecoder().decode(RunwayProject.self, from: JSONSerialization.data(withJSONObject: fields))
+            slot.project = project
+            slot.takeCount = count
+            return slot.plan(project)
+        }
+        let other = try prepare(board.slots[0], "复古")
+        XCTAssertNil(other.payload["count"])
+        let first = try plan("idle", existing: 1, count: 3)
+        XCTAssertNil(board.issue(for: [other, first]))
+        XCTAssertEqual(first.payload["count"] as? Int, 3)
+        XCTAssertNil(first.payload["extend_from"])
+        slot.takeCount = 2
+        XCTAssertNotNil(board.issue(for: [other, first]))
+        for status in ["running", "ready"] {
+            let extra = try plan(status, existing: 3, count: 10)
+            XCTAssertEqual(extra.newCount, 7)
+            XCTAssertEqual(extra.payload["extend_from"] as? Int, 3)
+            XCTAssertEqual(extra.payload["count"] as? Int, 10)
+            XCTAssertTrue(slot.matches(extra))
+            _ = try plan(status, existing: 4, count: 10)
+            XCTAssertFalse(slot.matches(extra))
+        }
+        slot.postTitles = false
+        let local = try plan("ready", existing: 3, count: 3)
+        XCTAssertTrue(slot.matches(local))
+        XCTAssertTrue(local.localExport)
+        XCTAssertNil(local.payload["extend_from"])
+        XCTAssertFalse(slot.matches(try plan("ready", existing: 3, count: 4)))
+        slot.postTitles = true
+        XCTAssertFalse(slot.matches(try plan("running", existing: 3, count: 3)))
+        XCTAssertFalse(slot.matches(try plan("idle", existing: 1, count: 11)))
+        XCTAssertFalse(slot.matches(try plan("idle", existing: nil, count: 2)))
     }
 
     @MainActor func testOnlyCurrentDistinctIdleDraftsCanEnterBatch() async throws {

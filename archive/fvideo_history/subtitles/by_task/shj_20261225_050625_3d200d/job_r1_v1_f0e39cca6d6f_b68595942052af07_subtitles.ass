@@ -1,0 +1,50 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei SC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:01.98,Secondary,,0,0,0,,{\an5\pos(540,1520)}Two shades of green in the same bangle size
+Dialogue: 0,0:00:00.00,0:00:01.98,Default,,0,0,0,,{\an5\pos(540,1390)}同個圈口還能挑兩種綠
+Dialogue: 0,0:00:02.20,0:00:04.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}No wonder women in Taiwan make a special trip to try them on
+Dialogue: 0,0:00:02.20,0:00:04.18,Default,,0,0,0,,{\an5\pos(540,1390)}難怪台灣的姊姊專程來試戴
+Dialogue: 0,0:00:04.18,0:00:05.86,Secondary,,0,0,0,,{\an5\pos(540,1520)}Step inside Shihuaji Jewelry
+Dialogue: 0,0:00:04.18,0:00:05.86,Default,,0,0,0,,{\an5\pos(540,1390)}走進拾花集珠寶
+Dialogue: 0,0:00:05.91,0:00:07.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}and natural Burmese jadeite is everywhere
+Dialogue: 0,0:00:05.91,0:00:07.60,Default,,0,0,0,,{\an5\pos(540,1390)}滿眼都是緬甸天然翡翠
+Dialogue: 0,0:00:07.88,0:00:09.12,Secondary,,0,0,0,,{\an5\pos(540,1520)}Bangles fill the entire display case
+Dialogue: 0,0:00:07.88,0:00:09.12,Default,,0,0,0,,{\an5\pos(540,1390)}手鐲擺滿了整櫃
+Dialogue: 0,0:00:09.40,0:00:10.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}Both fit me perfectly
+Dialogue: 0,0:00:09.40,0:00:10.32,Default,,0,0,0,,{\an5\pos(540,1390)}這兩只都合手
+Dialogue: 0,0:00:10.58,0:00:11.50,Secondary,,0,0,0,,{\an5\pos(540,1520)}The deep green brightens my complexion
+Dialogue: 0,0:00:10.58,0:00:11.50,Default,,0,0,0,,{\an5\pos(540,1390)}深綠這只顯白
+Dialogue: 0,0:00:11.50,0:00:12.60,Secondary,,0,0,0,,{\an5\pos(540,1520)}I'd wear it to a wedding banquet
+Dialogue: 0,0:00:11.50,0:00:12.60,Default,,0,0,0,,{\an5\pos(540,1390)}喝喜酒我戴它
+Dialogue: 0,0:00:12.60,0:00:13.84,Secondary,,0,0,0,,{\an5\pos(540,1520)}The lighter green looks fresh
+Dialogue: 0,0:00:12.60,0:00:13.84,Default,,0,0,0,,{\an5\pos(540,1390)}淺綠這只清爽
+Dialogue: 0,0:00:14.00,0:00:15.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}It's perfect for work
+Dialogue: 0,0:00:14.00,0:00:15.00,Default,,0,0,0,,{\an5\pos(540,1390)}上班戴剛好
+Dialogue: 0,0:00:15.21,0:00:16.78,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comparing them over tea
+Dialogue: 0,0:00:15.21,0:00:16.78,Default,,0,0,0,,{\an5\pos(540,1390)}坐在茶台邊喝茶邊比
+Dialogue: 0,0:00:16.99,0:00:18.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}I found the lighter one more translucent
+Dialogue: 0,0:00:16.99,0:00:18.32,Default,,0,0,0,,{\an5\pos(540,1390)}淺綠這只水頭更好
+Dialogue: 0,0:00:18.60,0:00:20.32,Secondary,,0,0,0,,{\an5\pos(540,1520)}Each piece comes with an authoritative appraisal certificate
+Dialogue: 0,0:00:18.60,0:00:20.32,Default,,0,0,0,,{\an5\pos(540,1390)}每件都附權威鑑定證書
+Dialogue: 0,0:00:20.38,0:00:21.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}Comment 圖冊 below
+Dialogue: 0,0:00:20.38,0:00:21.34,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言圖冊
+Dialogue: 0,0:00:21.34,0:00:23.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}I'll message you our latest jadeite catalog
+Dialogue: 0,0:00:21.34,0:00:23.36,Default,,0,0,0,,{\an5\pos(540,1390)}私訊發你最新翡翠圖冊
+Dialogue: 0,0:00:23.38,0:00:24.30,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry
+Dialogue: 0,0:00:23.38,0:00:24.30,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.30,0:00:25.21,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji
+Dialogue: 0,0:00:24.30,0:00:25.21,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:25.27,0:00:25.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}discover life's little joys
+Dialogue: 0,0:00:25.27,0:00:25.82,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好

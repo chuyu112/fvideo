@@ -1,4 +1,4 @@
-"""FVideo TVC. Independent previews and one explicitly approved generation per slot."""
+"""FVideo TVC. Independent previews and explicitly approved takes per slot."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import secrets
 import shutil
 import unicodedata
 from collections.abc import Callable
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -144,6 +144,8 @@ class WriteRequest(Selection):
 
 
 class Approval(Selection, VideoSettings):
+    count: Annotated[StrictInt, Field(ge=1, le=10)] = 1
+    extend_from: Annotated[StrictInt, Field(ge=0, le=9)] = 0
     prompt_revision: StrictInt | None = None
     style_revision: Annotated[StrictInt, Field(ge=0)]
     titles: StrictBool
@@ -180,7 +182,7 @@ def _source_prompt(output: Path, file: str) -> tuple[str, str]:
     if not file:
         return "", ""
     match = re.fullmatch(
-        r"(?:00[1-8]_(?:TVC_)?)?东方霓裳_([0-9a-f]{12})_(?:杂志版(?:_校时|_封面版)?|无字版|直出版)"
+        r"(?:[0-9]{3}_(?:TVC_)?)?东方霓裳_([0-9a-f]{12})_(?:杂志版(?:_校时|_封面版)?|无字版|直出版)"
         r"(?:_(?:原片_)?无字幕)?\.mp4",
         Path(file).name,
     )
@@ -225,7 +227,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         Path.home() / "Downloads/look2_音轨.wav",
     ]
     state: dict = {}
-    task: asyncio.Task | None = None
+    active: dict[str, asyncio.Task] = {}
 
     writing = False
     checking_audio = False
@@ -243,6 +245,8 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         if clear_drafts:
             state.update(writer="", drafts={})
         state.pop("writer_rejections", None)
+        state.pop("run_ids", None)
+        state.pop("run_id", None)
         state.update(prompt_revision=state["prompt_revision"] + 1, status="idle", error="", final_path="")
 
     @asynccontextmanager
@@ -255,17 +259,51 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         try:
             yield
         finally:
-            if task and not task.done():
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+            pending = list(active.values())
+            for worker in pending:
+                worker.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    def launch(run_id: str, coro) -> None:
+        worker = asyncio.create_task(coro, name=run_id)
+        active[run_id] = worker
+        worker.add_done_callback(lambda done: active.pop(run_id, None) if active.get(run_id) is done else None)
+
+    def current_rows() -> list[dict]:
+        ids = state.get("run_ids") or [state.get("run_id")]
+        return [tasks.records[rid] for rid in ids if rid in tasks.records and tasks.records[rid]["slot"] == slot]
+
+    def summarize() -> None:
+        # Only the editor aggregates status. The task list uses each take's own file.
+        rows = current_rows()
+        if not rows:
+            return
+        failed = [r for r in rows if r["status"] == "failed"]
+        statuses = {r["status"] for r in rows}
+        if "running" in statuses:
+            state.update(status="running", final_path="", error="")
+        elif "disconnected" in statuses:
+            state.update(status="disconnected", final_path="", error="")
+        elif failed:
+            reason = failed[0].get("error") or "TVC 生成失败"
+            if len(rows) > 1:
+                reason = f"{len(failed)}/{len(rows)} 条未完成，已完成的可在视频任务中播放。{reason}"
+            state.update(status="failed", error=reason, final_path="")
+        else:
+            path = tasks.export_path(rows[0])
+            state.update(status="ready", final_path=str(path), error="")
+
+    def complete(run_id: str, status: str, error: str = "") -> None:
+        tasks.finish(run_id, {"status": status, "error": error})
+        summarize()
+        _save(manifest, state)
 
     router = APIRouter(prefix="/tvc/runway" if slot == 1 else f"/slots/{slot}", lifespan=lifespan)
 
     async def resume(row: dict, prompt: str) -> None:
         key = row["key"]
         work = output / "jobs" / key
-        dest = tasks.destination(key, row["titles"], row.get("model_titles", False), new=True, slot=slot)
+        dest = tasks.export_path(row, new=True)
         try:
             source = await recover_libtv(work, prompt, key)
             bgm = None if row["native_audio"] or row.get("silent_audio") else _find(music, MUSIC_SHA256)
@@ -278,64 +316,60 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
                 verse_seed=state["verse_seed"], **render_options(),
             )
             state["failures"].pop(key, None)
-            state.update(status="ready", final_path=str(dest), error="")
-        except asyncio.CancelledError:
-            # Leave the durable record attached to the same submitted task.
-            raise
+            complete(row["run_id"], "ready")
         except PendingLibTV:
-            state.update(status="disconnected", error="")
+            complete(row["run_id"], "disconnected")
         except Exception as exc:
             log.exception("Failed to recover original TVC node")
             reason = str(exc)[:400] if isinstance(exc, RuntimeError) else "原节点恢复失败，请核对 LibTV 画布。"
-            state.update(status="failed", error=reason)
             tasks.record_failure(key, state, on_reconnect=True)
-        tasks.finish(row["run_id"], state)
-        _save(manifest, state)
+            complete(row["run_id"], "failed", reason)
 
     def reconnect() -> None:
-        nonlocal task
-        # Older previews lacked a run ID. Only recover an unambiguous matching take,
-        # using its saved prompt even if templates or title settings have since changed.
-        rows = []
-        for row in tasks.records.values():
-            if row["slot"] != slot:
+        # Prefer the exact persisted IDs. Legacy previews without IDs may only
+        # attach to one unambiguous matching take. Never launch a paid retry.
+        selected = current_rows()
+        legacy = not state.get("run_id")
+        matches = []
+        for row in (tasks.records.values() if legacy else selected):
+            if row["slot"] != slot or (legacy and row.get("hidden")) or row["status"] == "done":
                 continue
-            if row.get("hidden") and not state.get("run_id"):
-                continue
-            if state.get("run_id", row["run_id"]) != row["run_id"]:
+            # A disconnected sibling must not restart a terminal failure.
+            if len(selected) > 1 and row["status"] == "failed" and row.get("error") != INTERRUPTED:
                 continue
             if any(row.get(k, False) != state[k] for k in (*VideoSettings.model_fields, "titles")):
                 continue
-            if not state.get("run_id") and row.get("error") not in (
+            if legacy and row.get("error") not in (
                 INTERRUPTED, "任务已中断，可恢复原任务。", state.get("error") or INTERRUPTED,
             ):
                 continue
             work = output / "jobs" / row["key"]
-            if not (work / "libtv.json").is_file() or not (work / "prompt.txt").is_file():
+            try:
+                prompt = (work / "prompt.txt").read_text(encoding="utf-8")
+                record = json.loads((work / "libtv.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
                 continue
-            prompt = (work / "prompt.txt").read_text(encoding="utf-8")
             order = re.findall(r"｜LOOK [0-9]+｜[^｜]+ × ([^｜]+)｜", prompt)
             if order != [palette()[i - 1].jade for i in state["order"]]:
                 continue
-            rows.append((row, prompt))
-        if len(rows) == 1:
-            row, prompt = rows[0]
-            work = output / "jobs" / row["key"]
-            record = json.loads((work / "libtv.json").read_text(encoding="utf-8"))
             inputs = record.get("inputs") or {}
             if (inputs.get("reference_sha256") == IDENTITY_SHA256 and inputs.get("model_id") == row["model"]
                     and record.get("status") in ("submitted", "completed")):
-                dest = tasks.destination(row["key"], row["titles"], row.get("model_titles", False), slot=slot)
-                state.update(run_id=row["run_id"], error="")
-                if dest.is_file() and dest.stat().st_size:
-                    state.update(status="ready", final_path=str(dest))
-                    tasks.finish(row["run_id"], state)
-                    return
-                state.update(status="running", final_path="")
-                tasks.resume(row["run_id"])
-                task = asyncio.create_task(resume(row, prompt), name=f"recover-{row['run_id']}")
-                return
-        state.update(status="failed", error="未找到唯一匹配的已提交节点，请先核对原任务。")
+                matches.append((row, prompt))
+        if legacy and len(matches) == 1:
+            state["run_id"] = matches[0][0]["run_id"]
+        if not current_rows():
+            state.update(status="failed", error="未找到唯一匹配的已提交节点，请先核对原任务。")
+            return
+        for row, prompt in matches:
+            rid = row["run_id"]
+            dest = tasks.export_path(row)
+            if dest.is_file() and dest.stat().st_size:
+                tasks.finish(rid, dict(status="ready", error=""))
+            else:
+                tasks.resume(rid)
+                launch(rid, resume(row, prompt))
+        summarize()
 
     def load() -> dict:
         if state:
@@ -344,8 +378,9 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         if manifest.exists():
             saved = json.loads(manifest.read_text(encoding="utf-8"))
             Selection(order=saved["order"])
-            if saved.get("run_id"):
-                tasks.preserve_source(saved["run_id"])
+            for rid in saved.get("run_ids") or [saved.get("run_id")]:
+                if rid:
+                    tasks.preserve_source(rid)
             # Only upgrade unsubmitted drafts once. Never reinterpret a paid
             # take, a reconnect, or a later explicit choice of an older model.
             if (not saved.get("video_defaults_version") and saved.get("status") == "idle"
@@ -355,6 +390,9 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             if saved.get("identity_sha256") != IDENTITY_SHA256:
                 # Keep the chosen palette and previous files, but never present an old face as the new result.
                 saved.update(status="idle", error="", final_path="")
+            if saved["status"] == "idle":
+                saved.pop("run_ids", None)
+                saved.pop("run_id", None)
             state.update(saved)
         elif first is not None:
             # Copy configuration just once, even when the first video is still
@@ -423,6 +461,8 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         )
         if state["final_path"] and not Path(state["final_path"]).is_file():
             state.update(final_path="", status="idle")
+            state.pop("run_ids", None)
+            state.pop("run_id", None)
         if state["final_path"] and state["titles"] and not state["model_titles"]:
             base = Path(state["final_path"])
             cover = base.with_stem(base.stem.removesuffix("_校时") + "_封面版")
@@ -435,8 +475,10 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             prompt = (saved_work / "prompt.txt").read_text(encoding="utf-8")
         if source_prompt and state["status"] == "ready":
             prompt = source_prompt
+        rows = current_rows()
         return {
             "slot": slot,
+            "take_count": len(rows) or 1, "completed_count": sum(r["status"] == "done" for r in rows),
             "source_prompt": source_prompt,
             "scoring_prompt": scoring_prompt(source_prompt, settings["duration"]) if source_prompt else "",
             **{k: state[k] for k in ("order", "status", "final_path", "pin_green", "titles")},
@@ -457,7 +499,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             "error": problem or state["error"],
         }
 
-    def ensure_idle() -> None:
+    def ensure_idle(*, extending: bool = False) -> None:
         load()
         if checking_audio:
             raise HTTPException(409, "正在核对或复用本地成片，请稍后再操作。")
@@ -465,7 +507,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             raise HTTPException(409, "正在撰写提示词，请稍后再调整。")
         if state["status"] == "disconnected":
             raise HTTPException(409, "原任务仍在等待连接，请先重新连接。")
-        if task is not None and not task.done():
+        if not extending and any(not t.done() for t in active.values()):
             raise HTTPException(409, "整片正在生成，请勿重复提交或调整顺序。")
 
     @router.get("")
@@ -476,7 +518,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         if not state and not manifest.is_file():
             return
         load()
-        if state["status"] == "disconnected" and (task is None or task.done()):
+        if state["status"] == "disconnected" and not any(not t.done() for t in active.values()):
             reconnect()
             _save(manifest, state)
 
@@ -592,10 +634,16 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
 
     @router.post("/generate")
     async def submit(req: Approval, request: Request, response: Response) -> dict:
-        nonlocal task, checking_audio
+        nonlocal checking_audio
         if not req.confirmed:
-            raise HTTPException(403, f"请确认本次付费生成一条 {req.duration} 秒视频。")
-        ensure_idle()
+            raise HTTPException(403, f"请确认本次付费生成 {req.count} 条 {req.duration} 秒视频。")
+        ensure_idle(extending=bool(req.extend_from))
+        previous = current_rows() if req.extend_from else []
+        if req.extend_from and (
+            req.extend_from != len(previous) or req.count <= req.extend_from
+            or state["status"] not in ("ready", "running") or req.titles != state["titles"]
+        ):
+            raise HTTPException(409, "当前条数或字幕模式已改变，请刷新后再追加。")
         if ((req.prompt_revision is not None or state["writer"] or max(state["order"]) > 8)
                 and req.prompt_revision != state["prompt_revision"]):
             raise HTTPException(409, "提示词已更新，请重新确认当前预览。")
@@ -622,44 +670,60 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         # fingerprint. Reuse that exact take for local title changes, never
         # submit the old prompt or recompute its key without the reference.
         legacy = libtv_reference.clean_prompt(data["prompt"]) != data["prompt"]
-        if legacy:
-            key = data["_source_key"]
-            if not key or data["source_prompt"] != data["prompt"] or req.model != "seedance_2_5_flash":
-                raise HTTPException(409, "旧版参考视频任务缺少原始记录，已阻止重复提交。")
-        else:
-            key = hashlib.sha256(json.dumps(signature, ensure_ascii=False).encode()).hexdigest()
-        work = output / "jobs" / key
-        # The slot is deliberately excluded from the paid fingerprint. A
-        # second slot must not submit the same prompt while its owner runs.
-        if owner := tasks.active_slot(key):
-            raise HTTPException(409, f"第 {owner} 条正使用相同提示词生成，请换款或等它完成后复用。")
-        dest = tasks.destination(key, req.titles, req.model_titles, new=True, slot=slot)
-        cached = tasks.cached_export(key, req.titles, req.model_titles, slot)
-        if cached:
-            source, row = cached
-            checking_audio = True
-            try:
-                if not (req.native_audio or req.silent_audio):
-                    await asyncio.to_thread(verify_soundtrack, source, Path(data["music_path"]), req.duration)
-                if source != dest:
-                    await asyncio.to_thread(_copy_export, source, dest)
-            except ValueError as exc:
-                raise HTTPException(409, f"原版音乐校验未通过，未重新提交。{exc}") from exc
-            except OSError as exc:
-                raise HTTPException(409, "无法复用本地成片，请检查文件和可用空间。未重新提交。") from exc
-            finally:
-                checking_audio = False
-            state["run_id"] = tasks.start(key, data, req.titles, cached=True, source=row)
-            state["failures"].pop(key, None)
-            state.update(model=req.model, titles=req.titles, status="ready", error="", final_path=str(dest))
-            tasks.finish(state["run_id"], state)
-            _save(manifest, state)
-            return snapshot(response)
-        if tasks.failure_count(key) >= 2:
-            raise HTTPException(409, "同一生成任务已连续失败两次，请先检查 LibTV 画布。")
-        executor = request.app.state.runtime.executor
+        if legacy and (req.count != 1 or not data["_source_key"] or data["source_prompt"] != data["prompt"]
+                       or req.model != "seedance_2_5_flash"):
+            raise HTTPException(409, "旧版参考视频任务仅允许复用原始记录，已阻止重复提交。")
 
-        async def produce() -> None:
+        # Independent takes retain their cache keys across slots and local title changes.
+        plans = []
+        for index in range(1, req.count + 1):
+            inputs = signature if index == 1 else [*signature, {"take": index}]
+            key = data["_source_key"] if legacy else hashlib.sha256(
+                json.dumps(inputs, ensure_ascii=False).encode()
+            ).hexdigest()
+            if index <= req.extend_from:
+                if previous[index - 1]["key"] != key:
+                    raise HTTPException(409, "当前提示词与原任务不符，请刷新后再追加。")
+                continue
+            if owner := tasks.active_slot(key):
+                raise HTTPException(409, f"第 {owner} 条正使用相同提示词生成，请换款或等它完成后复用。")
+            dest = tasks.destination(key, req.titles, req.model_titles, new=True, slot=slot, take_index=index)
+            cached = tasks.cached_export(key, req.titles, req.model_titles, slot, take_index=index)
+            blocked = not cached and tasks.failure_count(key) >= 2
+            plans.append((key, dest, cached, blocked))
+        if all(plan[3] for plan in plans):
+            raise HTTPException(409, "同一生成任务已连续失败两次，请先检查 LibTV 画布。")
+
+        bgm = None if req.native_audio or req.silent_audio else Path(data["music_path"])
+        # Reserve *all* keys while verifying/copying cached siblings, so another
+        # slot cannot submit a missing take before its durable row is created.
+        tasks.checking.update({key: slot for key, *_ in plans})
+        checking_audio = True
+        try:
+            for _, dest, cached, _ in plans:
+                if cached:
+                    source, _ = cached
+                    if bgm:
+                        await asyncio.to_thread(verify_soundtrack, source, bgm, req.duration)
+                    if source != dest:
+                        await asyncio.to_thread(_copy_export, source, dest)
+        except ValueError as exc:
+            raise HTTPException(409, f"原版音乐校验未通过，未重新提交。{exc}") from exc
+        except OSError as exc:
+            raise HTTPException(409, "无法复用本地成片，请检查文件和可用空间。未重新提交。") from exc
+        finally:
+            for key, *_ in plans:
+                tasks.checking.pop(key, None)
+            checking_audio = False
+
+        if req.extend_from and state["status"] not in ("ready", "running"):
+            raise HTTPException(409, "原任务状态已改变，请刷新后再追加。")
+        executor = request.app.state.runtime.executor
+        options = render_options()
+        verse_seed = state["verse_seed"]
+
+        async def produce(run_id: str, key: str, dest: Path) -> None:
+            work = output / "jobs" / key
             try:
                 if legacy:
                     source = await recover_libtv(work, data["prompt"], key)
@@ -670,30 +734,38 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
                     )
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 await asyncio.to_thread(
-                    finish, source, dest,
-                    bgm=None if req.native_audio or req.silent_audio else Path(data["music_path"]),
-                    titles=req.titles, order=req.order, verse_seed=state["verse_seed"], **render_options(), **params,
+                    finish, source, dest, bgm=bgm, titles=req.titles, order=req.order,
+                    verse_seed=verse_seed, **options, **params,
                 )
-                state["failures"].pop(key, None)
-                state.update(status="ready", final_path=str(dest))
-            except asyncio.CancelledError:
-                state.update(status="failed", error="任务已中断，可恢复原任务。")
-                raise
             except PendingLibTV:
-                state.update(status="disconnected", error="")
+                complete(run_id, "disconnected")
             except Exception as exc:
-                log.exception("Runway production failed")
+                log.exception("Runway production failed for %s", run_id)
                 reason = str(exc)[:400] if isinstance(exc, (ValueError, RuntimeError)) else "任务失败，请检查本地日志。"
-                state.update(status="failed", error=reason)
                 tasks.record_failure(key, state)
-            finally:
-                _save(manifest, state)
-                tasks.finish(run_id, state)
+                complete(run_id, "failed", reason)
+            else:
+                state["failures"].pop(key, None)
+                complete(run_id, "ready")
 
-        run_id = tasks.start(key, data, req.titles, cached=False)
-        state.update(run_id=run_id, model=req.model, titles=req.titles, status="running", error="", final_path="")
+        ids = [row["run_id"] for row in previous]
+        pending = []
+        for index, (key, dest, cached, blocked) in enumerate(plans, req.extend_from + 1):
+            run_id = tasks.start(key, dict(data, take_index=index), req.titles,
+                                 cached=bool(cached), source=cached[1] if cached else None)
+            ids.append(run_id)
+            if blocked:
+                tasks.finish(run_id, dict(status="failed", error="该条已连续失败两次，请检查平台记录。"))
+            elif cached:
+                state["failures"].pop(key, None)
+                tasks.finish(run_id, dict(status="ready", error=""))
+            else:
+                pending.append((run_id, key, dest))
+        state.update(run_id=ids[0], run_ids=ids, model=req.model, titles=req.titles)
+        summarize()
         _save(manifest, state)
-        task = asyncio.create_task(produce(), name=f"runway-{key[:12]}")
+        for rid, key, dest in pending:
+            launch(rid, produce(rid, key, dest))
         return snapshot(response)
 
     return router, load

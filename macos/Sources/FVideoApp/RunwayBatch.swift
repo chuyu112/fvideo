@@ -16,6 +16,7 @@ final class RunwaySlot: ObservableObject, Identifiable {
         "/api/v1/studio/tvc/runway" + (id == 1 ? "" : "/slots/\(id)") + suffix
     }
     @Published var project: RunwayProject?
+    @Published var takeCount = 1
     @Published var postTitles = true
     @Published var switchedFromModelTitles = false
     @Published var approval: RunwayApproval?
@@ -42,6 +43,10 @@ final class RunwaySlot: ObservableObject, Identifiable {
 
     func titleMode(_ project: RunwayProject) -> RunwayTitleMode {
         project.modelTitles == true ? .model : (postTitles ? .post : .clean)
+    }
+
+    func plan(_ project: RunwayProject) -> RunwayApproval {
+        RunwayApproval(slot: id, project: project, titleMode: titleMode(project), count: takeCount)
     }
 
     func cancelPending() {
@@ -82,6 +87,7 @@ final class RunwaySlot: ObservableObject, Identifiable {
         let state = try decoder.decode(RunwayProject.self, from: JSONSerialization.data(withJSONObject: raw))
         guard let spec = state.spec, spec.ratios.contains(state.ratio),
               spec.resolutions.contains(state.resolution),
+              (1...10).contains(state.existingCount), (0...state.existingCount).contains(state.completedCount ?? 0),
               state.duration >= spec.minDuration, state.duration <= spec.maxDuration,
               Set(state.shots.map(\.id)).isSuperset(of: 1...8), Set(state.shots.map(\.id)).count == state.shots.count,
               (1...8).contains(state.order.count), state.promptRevision >= 0,
@@ -110,11 +116,16 @@ final class RunwaySlot: ObservableObject, Identifiable {
                     continue
                 }
                 guard !Task.isCancelled, revision == refreshID, activity.isEmpty, pendingWrite == nil else { return }
+                if project == nil || state.takeCount == nil {
+                    takeCount = state.existingCount
+                } else if state.running {
+                    takeCount = max(takeCount, state.existingCount)
+                }
                 if project == nil || project?.modelTitles != state.modelTitles || state.running {
                     postTitles = state.titles
                 }
                 if project?.prompt != state.prompt { copied = false }
-                let finished = project?.running == true && !state.running
+                let finished = project?.running == true && (!state.running || project?.completedCount != state.completedCount)
                 writer = state.writer
                 writeProblem = ""
                 project = state
@@ -125,7 +136,7 @@ final class RunwaySlot: ObservableObject, Identifiable {
         } catch {
             guard !Task.isCancelled, revision == refreshID else { return }
             if id > 1 && (error as NSError).code == 404 {
-                problem = "当前后台不支持独立选款，请重启新版 FVideo 再刷新。第 1 条仍可使用。"
+                problem = "当前后台不支持独立选款，请重启新版 FVideo 再刷新。第 1 组仍可使用。"
             } else {
                 problem = "状态读取失败，\(error.localizedDescription)"
             }
@@ -134,7 +145,12 @@ final class RunwaySlot: ObservableObject, Identifiable {
 
     func submit(_ suffix: String, _ payload: [String: Any], clearKeywords: Bool = false,
                 completion: ((RunwayProject) -> Void)? = nil) {
-        guard activity.isEmpty, let previous = project, !previous.running else { return }
+        guard activity.isEmpty, let previous = project else { return }
+        if previous.running {
+            guard suffix == "/generate", let existing = previous.takeCount,
+                  payload["extend_from"] as? Int == existing,
+                  let target = payload["count"] as? Int, target > existing, target <= 10 else { return }
+        }
         let wasPending = pendingWrite != nil
         cancelPending()
         submitting = suffix == "/generate"
@@ -189,7 +205,7 @@ final class RunwaySlot: ObservableObject, Identifiable {
 }
 
 extension AppViewModel {
-    func runwayEstimate(_ project: RunwayProject) -> String {
+    func runwayEstimate(_ project: RunwayProject, count: Int = 1) -> String {
         guard let spec = project.spec else { return "" }
         if waitingForPrice(spec.id) { return "正在同步报价…" }
         let key = project.resolution.lowercased()
@@ -199,7 +215,7 @@ extension AppViewModel {
             return (ordinary.map { $0.label + " · " } ?? "") + "费用以\(spec.platformLabel)结算为准"
         }
         func amount(_ discount: VideoDiscount) -> String {
-            let credits = discount.credits(rate: rate, duration: Double(project.duration), count: 1)
+            let credits = discount.credits(rate: rate, duration: Double(project.duration), count: count)
             return String(format: "%g 积分", credits)
         }
         let discount = modelDiscount(modelId: spec.id, resolution: project.resolution)
@@ -256,6 +272,10 @@ extension RunwaySlot {
 
     func matches(_ job: RunwayApproval) -> Bool {
         guard let current = project, job.slot == id, currentDraft(current),
+              (1...10).contains(job.count), job.count == takeCount, job.project.takeCount == current.takeCount,
+              (job.count == 1 || current.takeCount != nil), !current.running || job.extendFrom > 0,
+              current.status != "disconnected", current.titles == job.project.titles,
+              !job.localExport || job.count == current.existingCount,
               activity.isEmpty, problem.isEmpty, current.canGenerate, !vm.waitingForPrice(current.model)
         else { return false }
         let old = job.project
@@ -285,16 +305,16 @@ final class RunwayBoard: ObservableObject {
         for (i, job) in jobs.enumerated() {
             guard let slot = slots.first(where: { $0.id == job.slot }),
                   slot.batchIssue == nil, slot.matches(job) else {
-                return "第 \(job.slot) 条已变化，请返回重新核对"
+                return "第 \(job.slot) 组已变化，请返回重新核对"
             }
             if let other = jobs.prefix(i).first(where: { job.project.sharesGeneration(with: $0.project) }) {
-                return "第 \(other.slot) 和第 \(job.slot) 条内容相同，请取消一条或返回换款"
+                return "第 \(other.slot) 和第 \(job.slot) 组内容相同，请取消一条或返回换款"
             }
             if let other = slots.first(where: {
                 $0.id != job.slot && ($0.project?.running == true || $0.submitting) &&
                     $0.project?.sharesGeneration(with: job.project) == true
             }) {
-                return "第 \(job.slot) 条与生成中的第 \(other.id) 条相同，请先换款"
+                return "第 \(job.slot) 组与生成中的第 \(other.id) 组相同，请先换款"
             }
         }
         return nil

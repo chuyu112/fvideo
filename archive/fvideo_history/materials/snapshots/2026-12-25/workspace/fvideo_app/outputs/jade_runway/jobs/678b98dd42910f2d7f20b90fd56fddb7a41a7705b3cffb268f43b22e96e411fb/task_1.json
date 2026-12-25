@@ -1,0 +1,36 @@
+{
+  "model": "seedance_2_5_flash",
+  "duration": 26,
+  "ratio": "9:16",
+  "resolution": "480p",
+  "native_audio": true,
+  "key": "678b98dd42910f2d7f20b90fd56fddb7a41a7705b3cffb268f43b22e96e411fb",
+  "run_id": "tvc_678b98dd42910f2d7f20b90fd56fddb7a41a7705b3cffb268f43b22e96e411fb_1",
+  "titles": true,
+  "cached": false,
+  "model_titles": false,
+  "silent_audio": false,
+  "status": "done",
+  "created_at": "2026-12-18T19:06:01.165081+00:00",
+  "error": "",
+  "edit": {
+    "detail": "成片已保存",
+    "output_path": "workspace/fvideo_app/outputs/成片/东方霓裳_678b98dd4291_杂志版_封面版_成片_20261219_181334_da3ea73c.mp4",
+    "original_output_path": "workspace/fvideo_app/outputs/jade_runway/东方霓裳_678b98dd4291_杂志版_封面版.mp4",
+    "original_caption_paths": {
+      "subtitle_zh_path": null,
+      "subtitle_en_path": null,
+      "subtitle_ass_path": null,
+      "subtitle_timing_source": null
+    },
+    "post_history": [
+      "已合成 1 段素材，主视频已静音",
+      "东方霓裳_678b98dd4291_杂志版_封面版_成片_20261219_181334_da3ea73c.mp4"
+    ],
+    "saved_movie_path": "workspace/fvideo_app/outputs/成片/东方霓裳_678b98dd4291_杂志版_封面版_成片_20261219_181334_da3ea73c.mp4"
+  },
+  "writer": "agy:gemini-4-neon",
+  "styles": [
+    "美式嘻哈风:美国 嘻哈 黑人 风格"
+  ]
+}

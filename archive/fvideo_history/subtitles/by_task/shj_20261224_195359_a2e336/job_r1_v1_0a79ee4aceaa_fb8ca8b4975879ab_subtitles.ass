@@ -1,0 +1,46 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Lantinghei SC Demibold,68,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,1,0,1,4.5,0,5,140,140,0,1
+Style: Secondary,System Font,47,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,3.5,0,5,140,140,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.58,Secondary,,0,0,0,,{\an5\pos(540,1520)}I just tried this bracelet on at this jade showroom in Taiwan
+Dialogue: 0,0:00:00.00,0:00:02.58,Default,,0,0,0,,{\an5\pos(540,1390)}台灣這家翡翠展廳我剛戴上這隻鐲
+Dialogue: 0,0:00:02.58,0:00:03.94,Secondary,,0,0,0,,{\an5\pos(540,1520)}and my whole look brightened
+Dialogue: 0,0:00:02.58,0:00:03.94,Default,,0,0,0,,{\an5\pos(540,1390)}整個人氣色亮了
+Dialogue: 0,0:00:04.26,0:00:06.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}I used to worry jade would
+Dialogue: 0,0:00:04.26,0:00:06.22,Default,,0,0,0,,{\an5\pos(540,1390)}以前總怕翡翠挑膚色顯老氣
+Dialogue: 0,0:00:06.22,0:00:09.20,Secondary,,0,0,0,,{\an5\pos(540,1520)}clash with my skin and look aging
+Dialogue: 0,0:00:06.22,0:00:09.20,Default,,0,0,0,,{\an5\pos(540,1390)}沒想到清透種水貼上手這麼顯手白
+Dialogue: 0,0:00:09.20,0:00:11.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}I didn't expect this clear texture on
+Dialogue: 0,0:00:09.20,0:00:11.18,Default,,0,0,0,,{\an5\pos(540,1390)}搭素色衣服很優雅
+Dialogue: 0,0:00:11.19,0:00:13.36,Secondary,,0,0,0,,{\an5\pos(540,1520)}my hand to make it look so fair
+Dialogue: 0,0:00:11.19,0:00:13.36,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶滿盤同系列現貨
+Dialogue: 0,0:00:13.36,0:00:14.34,Secondary,,0,0,0,,{\an5\pos(540,1520)}It looks elegant with plain clothes
+Dialogue: 0,0:00:13.36,0:00:14.34,Default,,0,0,0,,{\an5\pos(540,1390)}隨便試圈口
+Dialogue: 0,0:00:14.55,0:00:16.22,Secondary,,0,0,0,,{\an5\pos(540,1520)}At Shihuaji Jewelry
+Dialogue: 0,0:00:14.55,0:00:16.22,Default,,0,0,0,,{\an5\pos(540,1390)}自然光下看底子和通透
+Dialogue: 0,0:00:16.46,0:00:17.68,Secondary,,0,0,0,,{\an5\pos(540,1520)}a full tray of the same series is in stock
+Dialogue: 0,0:00:16.46,0:00:17.68,Default,,0,0,0,,{\an5\pos(540,1390)}件件帶權威證書
+Dialogue: 0,0:00:17.98,0:00:19.00,Secondary,,0,0,0,,{\an5\pos(540,1520)}and I can try sizes freely
+Dialogue: 0,0:00:17.98,0:00:19.00,Default,,0,0,0,,{\an5\pos(540,1390)}茶台坐著賞翠
+Dialogue: 0,0:00:19.00,0:00:20.48,Secondary,,0,0,0,,{\an5\pos(540,1520)}Under natural light I can see the base and translucency
+Dialogue: 0,0:00:19.00,0:00:20.48,Default,,0,0,0,,{\an5\pos(540,1390)}喜歡清透日常款
+Dialogue: 0,0:00:20.75,0:00:21.82,Secondary,,0,0,0,,{\an5\pos(540,1520)}and each piece has an authoritative certificate
+Dialogue: 0,0:00:20.75,0:00:21.82,Default,,0,0,0,,{\an5\pos(540,1390)}底下留言六六六
+Dialogue: 0,0:00:22.01,0:00:23.08,Secondary,,0,0,0,,{\an5\pos(540,1520)}I can sit at the tea table and appreciate the jade
+Dialogue: 0,0:00:22.01,0:00:23.08,Default,,0,0,0,,{\an5\pos(540,1390)}發你同系列畫冊
+Dialogue: 0,0:00:23.34,0:00:24.24,Secondary,,0,0,0,,{\an5\pos(540,1520)}If you like this clear everyday style
+Dialogue: 0,0:00:23.34,0:00:24.24,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集珠寶
+Dialogue: 0,0:00:24.36,0:00:25.18,Secondary,,0,0,0,,{\an5\pos(540,1520)}leave 666 below and I'll send you the catalog of the same series
+Dialogue: 0,0:00:24.36,0:00:25.18,Default,,0,0,0,,{\an5\pos(540,1390)}拾花集裡
+Dialogue: 0,0:00:25.25,0:00:25.80,Secondary,,0,0,0,,{\an5\pos(540,1520)}Shihuaji Jewelry gather beauty in Shihuaji
+Dialogue: 0,0:00:25.25,0:00:25.80,Default,,0,0,0,,{\an5\pos(540,1390)}拾美好
