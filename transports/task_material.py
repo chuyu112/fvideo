@@ -161,10 +161,15 @@ class Material:
         if not cover and self.scale < 1:
             w, h, _ = _canvas(source)
             fit += f",pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"
-        # Repeat the last decoded frame of a short clip, with an exact frame count.
-        first = "trim=end_frame=1," if self.kind == "image" else ""
-        clip = (f"[1:V:0]{first}setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=-1,fps={rate},"
-                f"trim=start_frame={offset}:end_frame={offset+span},{fit},")
+        if self.kind == "image":
+            # A still has no reliable source frame rate. Repeat it on the
+            # destination time base for exactly the requested number of frames.
+            clip = f"[1:V:0]trim=end_frame=1,loop=loop={span-1}:size=1:start=0,settb={1/rate},{fit},"
+        else:
+            # Infinite padding can keep FFmpeg 7 draining the second input after
+            # concat finishes. The source offset was validated, so only pad the span.
+            clip = (f"[1:V:0]setpts=PTS-STARTPTS,fps={rate},tpad=stop_mode=clone:stop={span+1},"
+                    f"trim=start_frame={offset}:end_frame={offset+span},{fit},")
         if cover:
             x = f"(W-w)/2{self.x:+.8f}*W" if self.x else "(W-w)/2"
             y = f"(H-h)/2{self.y:+.8f}*H" if self.y else "(H-h)/2"

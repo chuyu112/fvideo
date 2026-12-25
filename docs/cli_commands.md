@@ -134,6 +134,7 @@ dreamina-canvas operation wait '<submitId>' --project-id '<projectId>' --format 
   - 视频用 `libtv node create <名称> -p <画布UUID> -t video --prompt <提示词>`。Seedance 2.6（`star-video2.6`）支持 `-s "model=Seedance 2.6" -s modeType=mixed2video -s ratio=9:16 -s resolution=720p -s duration=5 -s count=1 -s enableSound=on`，可重复添加 `--left <参考节点>`。时长 4–30 秒，分辨率有 `720p`、`1080p`、`4k`。480p 交付需先确认生成档位，再在本地缩放。
   - 以上创建命令不触发生成。付费前先查缓存。视频另需确认镜头、检查配额。仅在检查通过后调用一次 `libtv node <节点ID> -p <画布UUID> --run`。
 - **已验证支持图+音频全能参考 (`mixed2video`) 的视频模型（实测 `libtv model <key>`）**：
+  - `Seedance 2.6 Flash`（`star-video2.6-flash`）为普通视频和 TVC 新任务的默认模型，默认 `480p`，支持 `480p/720p/1080p`，时长 `4–30s`，`count=1|2|4`。2026 年 12 月 24 日画布无参考视频报价为 480P 26 秒原价 234 积分，八折后 187 积分。只保存每秒 9 积分的基础价。运行 `.venv-platform/bin/python -B -m scripts.check_libtv_offers` 可只读核查优惠并对比上次记录。普通优惠、需视频参考的条件优惠和 CLI 不适用的活动分开列出。活动变化以重新查询为准。
   - `Seedance 2.5`（`star-video2.5`）：比例 `Auto(adaptive)/16:9/9:16/4:3/1:1/3:4/21:9`，清晰度 `480p/720p/1080p/4k`，时长 `4–30s`，`enableSound=on|off`，`count=1|2|4`，`enablePortraitCheck=1|0`
   - `Seedance 2.5 Flash`（`star-video2.5-flash`）：比例同上，清晰度 `480p/720p`，时长 `4–30s`，`enableSound=on|off`，`count=1|2|4`，`enablePortraitCheck=1|0`
   - `Seedance 2.5（样片模式）`（`star-video2.5-draft`）：比例同上，清晰度 `480p`，时长 `4–30s`，`enableSound=on|off`，`count=1|2|4`，`enablePortraitCheck=1|0`

@@ -223,8 +223,13 @@ async def test_01_shihuaji_per_candidate_gate_check(
     assert job["status"] == expected_job_status
     assert body["status"] == expected_batch_status
     expected_deliverables = [cand_paths[i] for i in expected_deliverable_indices]
-    assert job["output_paths"] == expected_deliverables
-    assert job["output_path"] == (expected_deliverables[0] if expected_deliverables else None)
+    assert job.get("source_video_paths", []) == expected_deliverables
+    delivered = [Path(p) for p in job["output_paths"]]
+    assert [p.read_bytes() for p in delivered] == [Path(p).read_bytes() for p in expected_deliverables]
+    assert len({p.parent for p in delivered}) == len(delivered)
+    assert all(p.parent.parent == outputs_dir and p.name == p.parent.name + "_原片_无字幕.mp4" for p in delivered)
+    assert not job.get("saved_movie_path")  # This gate fixture has no spoken copy.
+    assert job["output_path"] == (str(delivered[0]) if delivered else None)
     failed_files = [item["file_path"] for item in job["failed_outputs"]]
     assert failed_files == [cand_paths[i] for i in expected_failed_indices]
     for item in job["failed_outputs"]:

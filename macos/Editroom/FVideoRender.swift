@@ -59,6 +59,7 @@ enum FVideoRender {
                 var doc = try JSONDecoder().decode(SavedDocument.self, from: Data(contentsOf: input))
                 guard doc.version == 1 else { throw Failure("无法识别该工程版本") }
                 doc.project.resolveMovedMedia(projectDir: input.deletingLastPathComponent())
+                doc.project.restoreFVideoSubtitleSizes()
                 try await render(doc.project, to: output)
                 FileHandle.standardOutput.write(Data((output.path + "\n").utf8))
                 exit(0)

@@ -44,7 +44,8 @@ async def test_editroom_final_selects_copy_and_reopens_bound_project(runtime, pr
     async with _client(runtime) as http:
         body = await _edit(http, url, "import_editroom", **args)
         movie = Path(body["output_path"])
-        assert movie.parent == studio_api._outputs_dir() / "成片"
+        assert movie.parent == studio_api._outputs_dir() / "成片" / movie.stem
+        assert movie.name.endswith("_无字幕.mp4")
         assert body["job"]["original_output_path"] == str(src)
         assert movie.read_bytes() == uploaded and not movie.samefile(export)
         stale = await http.post(url, json=dict(operation="import_editroom", **args))
@@ -83,7 +84,8 @@ async def test_editroom_uncouples_stale_captions_preserves_files_and_restores(ru
     async with _client(runtime) as http:
         body = await _edit(http, url, "import_editroom", expected_output_path=str(src), replacement_path=str(export))
         copied = Path(body["output_path"])
-        assert copied.parent == studio_api._outputs_dir() and copied.read_bytes() == export.read_bytes()
+        assert copied.parent == studio_api._outputs_dir() / copied.stem and copied.read_bytes() == export.read_bytes()
+        assert copied.name.endswith("_导入版.mp4")
         assert not body["job"].get("saved_movie_path") and not body["job"].get("editroom_project_path")
         assert all(not body["job"].get(field) for field in task_edits._CAPTIONS)
         captions = await http.get(f"/batches/{rid}/jobs/{jid}/subtitles")
@@ -111,6 +113,11 @@ async def test_editroom_preserves_container_and_previous_final(runtime, export, 
                             save_final=True, editroom_project_path=str(project))
         other = await _edit(http, url, "import_editroom", expected_output_path=first["output_path"],
                             replacement_path=str(second))
+        final = await _edit(http, url, "import_editroom", expected_output_path=other["output_path"],
+                            replacement_path=str(second), save_final=True)
+    imported = Path(final["output_path"])
+    assert imported.parent == studio_api._outputs_dir() / "成片" / imported.stem
+    assert imported.name.endswith(f"_导入版.{suffix}") and imported.read_bytes() == second.read_bytes()
     assert Path(first["output_path"]).read_bytes() == export.read_bytes()
     assert other["job"]["original_output_path"] == str(src)
     assert not other["job"].get("saved_movie_path") and not other["job"].get("editroom_project_path")
@@ -262,16 +269,44 @@ async def test_final_save_requires_local_source_or_valid_scored_fallback(runtime
         response = await http.post(_url(rid, jid), json=payload)
         assert response.status_code in (400, 409), response.text
     assert (await runtime.store.get_run(rid))["state"] == state
-    assert not list((studio_api._outputs_dir() / "成片").glob("*.mp4"))
+    assert not list((studio_api._outputs_dir() / "成片").glob("*"))
     runtime.executor.execute.assert_not_called()
 
 
-async def test_editroom_download_uses_visible_caption_tracks_and_edited_times(runtime, project, export):
+@pytest.mark.parametrize("base,visible,hidden", [
+    ("无字幕", "英文字幕", "无字幕"), ("中文字幕", "中英字幕", "中文字幕"),
+])
+async def test_editroom_reexport_recalculates_visible_languages(runtime, project, export, base, visible, hidden):
     import json
 
     rid, jid, src = await _batch(runtime)
+    state = (await runtime.store.get_run(rid))["state"]
+    state["jobs"][0]["burned_subtitle_mode"] = base
+    await runtime.store.update_run(rid, status=RunStatus.DONE, current_node=None, state=state)
+    async with _client(runtime) as client:
+        for hide, expected in [(False, visible), (True, hidden)]:
+            project.write_text(json.dumps({"version": 1, "project": {
+                "videoTracks": [{"id": "en", "name": "英文字幕", "hidden": hide}],
+                "clips": [{"trackID": "en", "kind": "text", "start": 0, "duration": 0.5,
+                           "text": {"string": "Jade"}}],
+            }}))
+            result = await _edit(client, _url(rid, jid), "import_editroom", expected_output_path=str(src),
+                                 replacement_path=str(export), editroom_project_path=str(project), save_final=True)
+            src = Path(result["output_path"])
+            assert src.name.endswith(f"_{expected}.mp4")
+            assert bool(result["job"].get("subtitle_en_path")) != hide
+
+
+@pytest.mark.parametrize("hide_english", [False, True])
+async def test_editroom_download_uses_visible_caption_tracks_and_edited_times(runtime, project, export, hide_english):
+    import json
+
+    rid, jid, src = await _batch(runtime)
+    state = (await runtime.store.get_run(rid))["state"]
+    state["jobs"][0].update(index=7, region="台湾", title="台湾清透手镯", copywriting="買翡翠戒指，戒圍幾號最適合？")
+    await runtime.store.update_run(rid, status=RunStatus.DONE, current_node=None, state=state)
     tracks = [
-        {"id": "zh", "name": "中文字幕"}, {"id": "en", "name": "英文字幕"},
+        {"id": "zh", "name": "中文字幕"}, {"id": "en", "name": "英文字幕", "hidden": hide_english},
         {"id": "title", "name": "品牌标题"}, {"id": "hidden", "name": "字幕", "hidden": True},
     ]
     clips = [
@@ -285,8 +320,26 @@ async def test_editroom_download_uses_visible_caption_tracks_and_edited_times(ru
                              replacement_path=str(export), editroom_project_path=str(project), save_final=True)
         answer = (await client.get(f"/batches/{rid}/jobs/{jid}/subtitles")).json()
         assert answer["timing"] == "saved"
-        for lang, expected in [("zh", [(0.1, 0.6, "翡翠手鐲")]), ("en", [(0.6, 1.0, "Jade bangle")])]:
+        movie = Path(result["output_path"])
+        assert movie.parent == studio_api._outputs_dir() / "成片" / movie.stem
+        assert movie.name == "007_台湾_清透手镯_成片_" + ("中文字幕.mp4" if hide_english else "中英字幕.mp4")
+        post = movie.with_name(f"{movie.stem}_发布文案.txt")
+        expected_tracks = {"zh": [(0.1, 0.6, "翡翠手鐲")]}
+        if hide_english:
+            assert not result["job"].get("subtitle_en_path")
+        else:
+            expected_tracks["en"] = [(0.6, 1.0, "Jade bangle")]
+        sidecars = {movie.with_name(f"{movie.stem}_{lang}.srt") for lang in expected_tracks}
+        assert set(movie.parent.iterdir()) == {movie, post, *sidecars}
+        content = post.read_text(encoding="utf-8").strip()
+        body, tags = content.rsplit("\n", 1)
+        assert tags == "#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
+        assert "鐲" in body or "镯" in body
+        assert not any(word in body for word in ["戒指", "隐藏", "标题", "-->", "#"])
+        assert result["job"]["copywriting"] == state["jobs"][0]["copywriting"]
+        for lang, expected in expected_tracks.items():
             sidecar = Path(result["job"][f"subtitle_{lang}_path"])
+            assert sidecar == movie.with_name(f"{movie.stem}_{lang}.srt")
             assert MediaProcessPool._read_srt_segments(sidecar.read_text()) == expected
             assert MediaProcessPool._read_srt_segments(answer["files"][f"{lang}.srt"]) == expected
 
@@ -329,6 +382,7 @@ async def test_installed_editor_roundtrip_with_two_caption_tracks(runtime, tmp_p
         latest = (await client.get(f"/batches/{rid}")).json()["batch"]["jobs"][0]
         assert latest["editroom_project_path"] == str(room)
         assert latest["output_path"] == latest["saved_movie_path"] == result["output_path"]
+        assert Path(latest["output_path"]).name.endswith("_中英字幕.mp4")
         assert Path(latest["output_path"]).read_bytes() == movie.read_bytes()
         assert Path(latest["subtitle_zh_path"]).read_text().strip() == zh.read_text().strip()
         assert Path(latest["subtitle_en_path"]).read_text().strip() == en.read_text().strip()

@@ -1,5 +1,17 @@
 import SwiftUI
 
+struct PricingNotice: View {
+    let text: String?
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(.caption).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(text)
+        }
+    }
+}
+
 /// The server chooses the attachment at submission. Its advertised promotion is conditional.
 struct LibTVReferenceEstimate: View {
     @ObservedObject var vm: AppViewModel
@@ -12,12 +24,12 @@ struct LibTVReferenceEstimate: View {
     let offer: LibTVPricing.Offer
 
     var body: some View {
-        if let extra = offer.billableReferenceDuration {
-            let rate = vm.creditsPerSecond(modelId: modelId, resolution: resolution)
-            let seconds = Double(duration) + extra
-            let ordinary = vm.estimateVideoCredits(
+        if let extra = offer.billableReferenceDuration,
+           let rate = vm.creditsPerSecond(modelId: modelId, resolution: resolution),
+           let ordinary = vm.estimateVideoCredits(
                 modelId: modelId, resolution: resolution, duration: duration, count: count, withoutReference: true
-            )
+           ) {
+            let seconds = Double(duration) + extra
             let base = VideoDiscount(offer: offer, beforeDiscount: true)
             let gross = base.credits(rate: rate, duration: seconds, count: count)
             let condition = VideoDiscount(offer: offer)
@@ -35,6 +47,7 @@ struct LibTVReferenceEstimate: View {
                 amount("折后预估 · \(offer.label)", credits: possible)
                     .fontWeight(.semibold).foregroundStyle(Color.accentColor)
                 Text(condition.basis).font(.caption2).foregroundStyle(.secondary)
+                PricingNotice(text: vm.libtvPricing?.notice(modelId: modelId, resolution: resolution))
                 Text("优惠资格和费用以 LibTV 结算为准。").foregroundStyle(.secondary)
                 DisclosureGroup("查看原价和无视频报价") {
                     amount("带片基础价", credits: gross)

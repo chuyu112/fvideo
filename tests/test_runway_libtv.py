@@ -1,5 +1,6 @@
 """Offline checks covering the actual provider's CLI arguments and checkpoint files."""
 
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -9,7 +10,7 @@ import pytest
 from kernel.models import CapabilityResult, CapabilityType
 from plugins.custom import flova_cli, jimeng_audio, libtv_cli
 from workflows import libtv_reference
-from workflows.runway_libtv import generate
+from workflows.runway_libtv import generate, recover_libtv
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ def offline(monkeypatch):
     return executor, calls, responses
 
 
-@pytest.mark.parametrize("model", ["seedance_2_5", "seedance_2_5_draft"])
+@pytest.mark.parametrize("model", ["seedance_2_5", "seedance_2_5_draft", "seedance_2_5_flash", "seedance_2_6_flash"])
 async def test_one_26s_video_with_one_identity_reference_reuses_completed_record(offline, inputs, model):
     executor, calls, _ = offline
     inputs.update(model=model)
@@ -195,16 +196,13 @@ async def test_libtv_model_settings_and_single_run(offline, inputs, model, sound
     executor, calls, _ = offline
     spec = libtv_cli.LIBTV_MODELS[model]
     inputs.update(model=model, ratio="16:9", duration=spec["max_duration"], resolution=spec["resolutions"][-1])
-    if model == "seedance_2_5_flash":
-        inputs.update(gray_video=libtv_reference.preset("16:9", 2),
-                      prompt=libtv_reference.bind_reference(inputs["prompt"], selected=True))
     result = await generate(executor, **inputs)
     assert await generate(executor, **inputs) == result
     create, = [cmd for cmd in calls if cmd[:2] == ["node", "create"]]
     assert {"ratio=16:9", f"resolution={inputs['resolution']}", f"duration={inputs['duration']}",
             f"model={spec['name']}", "count=1"} <= set(create)
     assert sum("--run" in cmd for cmd in calls) == 1
-    assert create.count("--left") == (2 if model == "seedance_2_5_flash" else 1)
+    assert create.count("--left") == 1
     assert executor.execute.await_args.args[0].payload["enable_sound"] is sound
     if spec["supports_sound_toggle"]:
         assert f"enableSound={'on' if sound else 'off'}" in create
@@ -213,52 +211,61 @@ async def test_libtv_model_settings_and_single_run(offline, inputs, model, sound
 
 
 @pytest.mark.parametrize("ratio", ["9:16", "16:9", "3:4", "adaptive"])
-async def test_flash_locked_gray_and_identity_survive_restart(offline, inputs, ratio):
+@pytest.mark.parametrize("model", ["seedance_2_5_flash", "seedance_2_6_flash"])
+async def test_flash_identity_survives_restart(offline, inputs, ratio, model):
     executor, calls, responses = offline
-    gray = libtv_reference.preset("9:16" if ratio in {"9:16", "3:4"} else "16:9", 2)
-    inputs.update(model="seedance_2_5_flash", gray_video=gray, ratio=ratio,
-                  prompt=libtv_reference.bind_reference(inputs["prompt"], selected=True))
+    inputs.update(model=model, ratio=ratio, resolution="720p")
     responses.append(TimeoutError())
     with pytest.raises(RuntimeError, match="未确认"):
         await generate(executor, **inputs)
     await generate(executor, **inputs)
     create, = [cmd for cmd in calls if cmd[:2] == ["node", "create"]]
-    assert create[-4:] == ["--left", "uploaded", "--left", "gray"]
-    assert create[create.index("--prompt")+1] == libtv_reference.GRAY_PREFIX + "\n@1 回眸。"
+    assert create[-2:] == ["--left", "uploaded"]
+    assert create[create.index("--prompt")+1] == "@1 回眸。"
     assert f"ratio={ratio}" in create
     assert sum("--run" in cmd for cmd in calls) == 1
     uploads = [cmd for cmd in calls if cmd[0] == "upload"]
-    assert [cmd[-1] for cmd in uploads] == ["image", "video"]
-    locked = Path(uploads[1][-3])
-    assert locked.name == gray["sha256"]+".mp4" and locked.read_bytes() == Path(gray["path"]).read_bytes()
+    assert [cmd[-1] for cmd in uploads] == ["image"]
     for call in executor.execute.await_args_list:
         request, = call.args
-        assert request.input_files == [str(inputs["reference"]), str(locked)]
-        assert request.cache_key_payload["gray_sha256"] == gray["sha256"]
+        assert request.input_files == [str(inputs["reference"])]
+        assert "gray_sha256" not in request.cache_key_payload
         if request.payload["action"] == "video_generate":
-            assert request.payload["ref_node_keys"] == ["uploaded", "gray"]
-            assert request.payload["ref_kinds"] == ["image", "video"]
+            assert request.payload["ref_node_keys"] == ["uploaded"]
+            assert request.payload["ref_kinds"] == ["image"]
 
 
-@pytest.mark.parametrize("problem", ["provider", "missing", "duplicate", "swapped", "ratio", "duration", "sha"])
-async def test_incorrect_gray_binding_rejected_before_upload(inputs, problem):
-    gray = libtv_reference.preset("9:16", 2)
+async def test_legacy_flash_node_with_gray_reference_is_read_only(monkeypatch, inputs):
+    work, key = inputs["work_dir"], inputs["cache_key"]
+    work.mkdir()
     prompt = libtv_reference.bind_reference(inputs["prompt"], selected=True)
-    inputs.update(model="seedance_2_5_flash", prompt=prompt, gray_video=gray)
-    if problem == "provider":
-        inputs.update(model="flova_seedance_2_5_flash")
-    elif problem == "missing":
-        inputs["gray_video"] = None
-    elif problem == "duplicate":
-        inputs.update(prompt=libtv_reference.GRAY_PREFIX + "\n" + prompt)
-    elif problem == "swapped":
-        inputs.update(prompt=prompt.replace("@1", "@2"))
-    elif problem == "ratio":
-        inputs.update(ratio="16:9")
-    elif problem == "duration":
-        inputs.update(gray_video=libtv_reference.preset("9:16", 4))
-    else:
-        gray["sha256"] = "f"*64
+    signature = dict(model_id="seedance_2_5_flash", cache_key=key,
+                     prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+                     gray_sha256="0" * 64, ref_kinds=["image", "video"])
+    record = dict(status="submitted", inputs=signature, node_id="render", task_id="paid",
+                  project_id="canvas", ref_node="face", gray_node="gray")
+    (work / "libtv.json").write_text(json.dumps(record))
+    params = dict(imageList=[{"nodeId": "face"}], videoList=[{"nodeId": "gray"}],
+                  mixedListOrder=["face", "gray"], prompt=prompt)
+    cli = AsyncMock(return_value={"data": {"taskInfo": {"status": 2, "taskId": "paid"},
+                                           "url": ["video"], "params": params}})
+    monkeypatch.setattr(libtv_cli, "run_libtv_cli", cli)
+    original = work / "download.mp4"
+    original.write_bytes(b"paid")
+    download = AsyncMock(return_value=[original])
+    monkeypatch.setattr(libtv_cli, "_download_libtv_video_node", download)
+    assert (await recover_libtv(work, prompt, key)).read_bytes() == b"paid"
+    assert (await recover_libtv(work, prompt, key)).read_bytes() == b"paid"
+    cli.assert_awaited_once_with(["node", "render", "-p", "canvas"], cwd=work, timeout_sec=30)
+    download.assert_awaited_once_with("render", "canvas", work)
+
+
+@pytest.mark.parametrize("changes", [
+    {"gray_video": {"path": "stale.mp4"}}, {"prompt": "@图片1 @2"},
+    {"prompt": libtv_reference.GRAY_PREFIX + "\n@1 回眸。"},
+])
+async def test_stale_gray_binding_rejected_before_upload(inputs, changes):
+    inputs.update(model="seedance_2_5_flash", **changes)
     executor = AsyncMock()
     with pytest.raises(ValueError):
         await generate(executor, **inputs)
@@ -266,7 +273,7 @@ async def test_incorrect_gray_binding_rejected_before_upload(inputs, problem):
 
 
 @pytest.mark.parametrize("changes", [
-    {"model": "seedance_2_5_flash"}, {"model": "unknown"}, {"ratio": "5:7"},
+    {"model": "seedance_2_5_flash", "duration": 3}, {"model": "unknown"}, {"ratio": "5:7"},
     {"duration": 0}, {"duration": 31}, {"duration": 4.5},
     {"resolution": "8k"}, {"model": "dreamina_wan_3_0", "duration": 16, "resolution": "720P"},
 ])

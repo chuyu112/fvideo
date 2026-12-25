@@ -24,7 +24,7 @@ async def seed(store, root, archived):
     source = root / "original.mp4"
     ff("-f", "lavfi", "-i", "color=black:s=96x128:r=24:d=1", "-an", "-c:v", "libx264", source)
     captions = source.with_suffix(".srt")
-    captions.write_text("1\n00:00:00,000 --> 00:00:00,900\n原字幕\n")
+    captions.write_text("1\n00:00:00,000 --> 00:00:00,900\n原字幕 台灣試戴翡翠手鐲\n")
     jobs = [dict(id=name, output_path=str(source), subtitle_zh_path=str(captions)) for name in ["one", "two"]]
     return await store.create_run(
         "shihuaji", "completed", dict(jobs=jobs, history_imported=archived),
@@ -74,7 +74,10 @@ async def test_only_one_concurrent_export_wins_and_conflict_cleans_its_own_files
     latest = await task_edits.edit_record(peer, None, rid)
     assert saved["state"]["jobs"] == latest["state"]["jobs"]
     movie = Path(latest["state"]["jobs"][0]["output_path"])
-    assert list((out / "成片").iterdir()) == [movie]
+    assert movie.parent == out / "成片" / movie.stem
+    assert movie.name.endswith("_导入版.mp4")
+    assert list((out / "成片").iterdir()) == [movie.parent]
+    assert list(movie.parent.iterdir()) == [movie]
     assert movie.read_bytes() == (tmp_path / "original.mp4").read_bytes()
 
 
@@ -138,8 +141,11 @@ async def test_cancel_after_sqlite_commit_keeps_published_movie_and_srt(stores, 
     latest = await task_edits.edit_record(peer, None, rid)
     job = latest["state"]["jobs"][0]
     movie, captions = Path(job["output_path"]), Path(job["subtitle_zh_path"])
-    assert movie.parent == captions.parent == out
+    assert movie.parent == captions.parent == out / movie.stem
+    assert movie.name.endswith("_无字幕.mp4")
     assert movie.is_file() and "原字幕" in captions.read_text()
+    post = movie.with_name(f"{movie.stem}_发布文案.txt")
+    assert post.read_text(encoding="utf-8").strip().splitlines()[-1] == "#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
 
 
 @pytest.mark.parametrize("archived", [False, True])
@@ -180,5 +186,5 @@ async def test_tvc_readback_failure_preserves_committed_movie(stores, tmp_path, 
         await publish(first, record, tmp_path / "outputs", runway=runway)
     assert exc.value.status_code == 409
     movie = Path(original_batch(rid)["jobs"][0]["output_path"])
-    assert movie.parent == tmp_path / "outputs" / "成片"
+    assert movie.parent == tmp_path / "outputs" / "成片" / movie.stem
     assert movie.is_file()

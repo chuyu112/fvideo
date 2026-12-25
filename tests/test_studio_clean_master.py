@@ -107,12 +107,14 @@ async def test_variable_frame_times_and_audio_offset_survive_rotation(tmp_path: 
     subprocess.run([
         *ffmpeg, "-f", "lavfi", "-i", "color=c=black:s=320x180:r=24:d=0.8",
         "-itsoffset", "0.15", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=0.7",
-        "-vf", "select='not(eq(mod(n,5),0))'", "-fps_mode:v", "vfr", "-pix_fmt", "yuv420p",
+        "-vf", "select='not(eq(mod(n,5),0))'", "-vsync", "vfr", "-pix_fmt", "yuv420p",
         "-c:v", "libx264", "-c:a", "aac", str(plain),
     ], check=True, capture_output=True)
-    subprocess.run([
-        *ffmpeg, "-copyts", "-display_rotation:v:0", "90", "-i", str(plain), "-c", "copy", str(rotated),
-    ], check=True, capture_output=True)
+    if b"-display_rotation" in subprocess.check_output([*ffmpeg, "-h", "full"]):
+        rotation = ["-display_rotation:v:0", "90", "-i", str(plain)]
+    else:
+        rotation = ["-i", str(plain), "-metadata:s:v:0", "rotate=90"]
+    subprocess.run([*ffmpeg, "-copyts", *rotation, "-c", "copy", str(rotated)], check=True, capture_output=True)
     assert abs((await MediaProcessPool().probe(rotated))["rotation"]) == 90
     master = await MediaProcessPool().export_clean_master(rotated, out)
     assert (master["width"], master["height"]) == (1080, 1920)
@@ -129,12 +131,16 @@ async def test_variable_frame_times_and_audio_offset_survive_rotation(tmp_path: 
 def test_clean_master_and_subtitles_share_canvas(ratio: str, expected: tuple[int, int]):
     w, h = map(int, ratio.split(":"))
     assert MediaProcessPool._scale_1080p({"width": w, "height": h})[:2] == expected
-    ass = MediaProcessPool.build_subtitle_files(region="香港", zh_text="试戴。", duration=3, ratio=ratio)["subtitles.ass"]
+    ass = MediaProcessPool.build_subtitle_files(
+        region="香港", zh_text="试戴。", duration=3, ratio=ratio,
+    )["subtitles.ass"]
     assert f"PlayResX: {expected[0]}\nPlayResY: {expected[1]}" in ass
 
 
 @pytest.mark.asyncio
-async def test_clean_master_rejects_source_aliases_and_preserves_target_on_validation_error(tmp_path: Path, monkeypatch):
+async def test_clean_master_rejects_source_aliases_and_preserves_target_on_validation_error(
+    tmp_path: Path, monkeypatch,
+):
     pool = MediaProcessPool()
     source = _source(tmp_path / "source.mp4", "180x320")
     original = source.read_bytes()
@@ -238,3 +244,113 @@ async def test_manual_export_button_prevents_duplicate_transcoding_and_keeps_ori
         assert not client.post(url, json={}).json()["cached"]
         src.rename(tmp_path / "removed.mp4")
         assert client.post(url, json={}).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_master_uses_each_original_delivery_not_edit_or_cache(tmp_path, monkeypatch):
+    from kernel.store import StateStore
+    from server.studio_master import save_clean_master
+
+    store = StateStore(tmp_path / "studio.db")
+    await store.init()
+    generated = tmp_path / "runs" / "job" / "generated"
+    outputs = tmp_path / "outputs" / "job"
+    generated.mkdir(parents=True)
+    sources, deliveries = [], []
+    for n in (1, 2):
+        source = generated / f"src{n}.mp4"
+        source.write_bytes(f"raw {n}".encode())
+        sources.append(str(source))
+        stem = f"版本{n}_原片_无字幕"
+        folder = outputs / stem
+        folder.mkdir(parents=True)
+        delivery = folder / f"{stem}.mp4"
+        delivery.write_bytes(b"normalised")
+        deliveries.append(str(delivery))
+        for ending in ("_zh.srt", "_en.srt", "_发布文案.txt"):
+            sibling = folder / f"{stem}{ending}"
+            if n == 2 and ending == "_en.srt":
+                sibling.symlink_to(Path(deliveries[0]).with_name("版本1_原片_无字幕_en.srt"))
+            else:
+                sibling.write_text(f"{n} {ending}")
+    edited = outputs / "edited.mp4"
+    edited.write_bytes(b"unrelated")
+    edited.with_name("edited_zh.srt").write_text("unrelated")
+    reserved = outputs / "001_版本1_1080P_无字幕"
+    reserved.mkdir()
+    other = reserved / "unrelated"
+    other.write_bytes(b"keep")
+    job = dict(id="job", status="done", output_path=str(edited), source_video_paths=sources,
+               output_paths=deliveries, subtitle_zh_path=str(edited.with_name("edited_zh.srt")))
+    await store.create_run("shihuaji", "produce_videos", {"jobs": [job], "outputs_dir": str(outputs)},
+                           run_id="master", planned_only=True)
+    calls = []
+
+    async def render(self, source, target):
+        calls.append(source)
+        target.write_bytes(source.read_bytes())
+
+    monkeypatch.setattr(MediaProcessPool, "export_clean_master", render)
+    _, paths, cached = await save_clean_master(store, "master", "job")
+    assert not cached and len(paths) == 2 and len(calls) == 2
+    assert set(generated.iterdir()) == {Path(p) for p in sources}
+    assert other.read_bytes() == b"keep"
+    for n, path in enumerate(map(Path, paths), 1):
+        assert path.name.endswith("_1080P_无字幕.mp4")
+        assert path.parent == outputs / path.stem and path.parent != reserved
+        assert path.read_bytes() == f"raw {n}".encode()
+        assert len(list(path.parent.iterdir())) == (4 if n == 1 else 3)
+        for ending in ("_zh.srt", "_en.srt", "_发布文案.txt"):
+            companion = path.with_name(path.stem + ending)
+            if n == 2 and ending == "_en.srt":
+                assert not companion.exists()
+            else:
+                assert companion.read_text() == f"{n} {ending}"
+    _, same, cached = await save_clean_master(store, "master", "job")
+    assert cached and same == paths
+    old = Path(paths[0])
+    post = Path(deliveries[0]).with_name("版本1_原片_无字幕_发布文案.txt")
+    post.write_text("原片文案手动修订")
+    _, changed, cached = await save_clean_master(store, "master", "job")
+    updated = Path(changed[0])
+    assert not cached and len(calls) == 2 and changed[1] == paths[1]
+    assert updated.parent != old.parent
+    assert updated.with_name(updated.stem + "_发布文案.txt").read_text() == post.read_text()
+    assert old.with_name(old.stem + "_发布文案.txt").read_text() == "1 _发布文案.txt"
+    updated.with_name(updated.stem + "_zh.srt").unlink()
+    _, repaired, cached = await save_clean_master(store, "master", "job")
+    fixed = Path(repaired[0])
+    assert not cached and len(calls) == 2 and repaired[1] == paths[1]
+    assert fixed.with_name(fixed.stem + "_zh.srt").read_text() == "1 _zh.srt"
+
+
+@pytest.mark.asyncio
+async def test_master_source_changes_roll_back_all_new_folders(tmp_path, monkeypatch):
+    from fastapi import HTTPException
+
+    from kernel.store import StateStore
+    from server.studio_master import save_clean_master
+
+    store = StateStore(tmp_path / "studio.db")
+    await store.init()
+    outputs = tmp_path / "outputs"
+    outputs.mkdir()
+    sources = [outputs / f"src{i}.mp4" for i in range(2)]
+    for src in sources:
+        src.write_bytes(b"video")
+        src.with_name(src.stem + "_zh.srt").write_text("字幕")
+    before = set(outputs.iterdir())
+    job = dict(id="job", status="done", source_video_paths=list(map(str, sources)))
+    await store.create_run("shihuaji", "produce_videos", {"jobs": [job]}, run_id="master", planned_only=True)
+
+    async def render(self, source, target):
+        target.write_bytes(source.read_bytes())
+        if source == sources[-1]:
+            sources[0].with_name("src0_zh.srt").write_text("字幕已被修改")
+
+    monkeypatch.setattr(MediaProcessPool, "export_clean_master", render)
+    with pytest.raises(HTTPException) as err:
+        await save_clean_master(store, "master", "job")
+    assert err.value.status_code == 409
+    assert set(outputs.iterdir()) == before
+    assert (await store.get_run("master"))["state"]["jobs"] == [job]

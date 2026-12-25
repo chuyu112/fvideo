@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-import re
+import math, re, threading
 import benchmarks, lab, live_frames, media, precision, reason, reports
 
 
@@ -14,10 +14,59 @@ def folder(k):
     return lab.DATA / "live" / k
 
 
+_TIMELINE_LOCK = threading.Lock()
+
+
+def read_timeline(k):
+    """Lazily build dense data outside the polling/SSE snapshot and the GPT payload."""
+    import timeline
+    path = lab.source(k)
+    dest = folder(k) / "timeline.json"
+    with _TIMELINE_LOCK:
+        stat = path.stat()
+        key = [1, stat.st_size, stat.st_mtime_ns, lab.read(lab.MEDIA / k / "visual.json")["sha256"]]
+        try:
+            cached = lab.read(dest)
+            if cached["key"] == key:
+                return cached["result"]
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+        result = timeline.measure(path)
+        lab.save(dest, dict(key=key, result=result))
+        return result
+
+
+def _notes(k, duration):
+    """Optional listening notes only apply to the reviewed source, never to a new cut."""
+    path = folder(k) / "notes.json"
+    if not path.is_file():
+        return None
+    try:
+        data = lab.read(path)
+        if data["sha256"] != lab.read(lab.MEDIA / k / "visual.json")["sha256"]:
+            return None
+        beats = []
+        for row in data["beats"]:
+            start = float(row["start"])
+            if math.isfinite(start) and 0 <= start < duration:
+                beats.append(dict(start=start, name=str(row["name"]), text=str(row["text"])))
+        if beats:
+            return dict(summary=str(data["summary"]), beats=beats, transcript=str(data.get("transcript", "")))
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        pass
+    return None
+
+
 def read_snapshot(k, active=None):
     record = lab.read(folder(k) / "snapshot.json")
     if record["status"] == "running" and active is not None and record["job"] not in active:
         record.update(status="error", stage="error", message="上次分析中断。可重新分析，或重新导入原文件继续。")
+    if record.get("in_library") and record.get("duration"):
+        notes = _notes(k, record["duration"])
+        if notes:
+            record["notes"] = notes
+            if notes["transcript"]:
+                record["corrected"] = notes["transcript"]
     return record
 
 
@@ -233,6 +282,12 @@ def export(k):
         "实测画面、识别文字和 GPT 判断分开记录。未提供播放、留存或转化后台数据。",
         *s["warnings"],
     ]
+    if s.get("notes"):
+        notes = s["notes"]
+        L += ["## 本片核听笔记", notes["summary"]]
+        L += [f"**{b['start']:.3f} 秒　{b['name']}**　{b['text']}" for b in notes["beats"]]
+        if notes["transcript"]:
+            L += ["## 原声核听稿", notes["transcript"]]
     if s["metrics"]:
         L += ["## 原片与 96 条基准的对照", "| 项目 | 本片 | 基准中位数 | 口径 |\n|---|---|---|---|"]
         for v in s["metrics"]:

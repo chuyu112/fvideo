@@ -192,29 +192,38 @@ struct ControlPanel: View {
             modelId: vm.selectedModelId, resolution: vm.resolution,
             duration: duration, count: vm.generateCount
         )
-        let cny = estimate.credits * vm.creditUnitPriceCNY(forPlatform: vm.activeVideoPlatform)
+        let price = vm.creditUnitPriceCNY(forPlatform: vm.activeVideoPlatform)
         let sync = vm.refreshingLibTVPricing ? "同步中…" : vm.libtvPricing?.syncLabel ?? "暂未同步"
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: "bitcoinsign.circle.fill").foregroundStyle(.orange)
                 Text("预估 \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
-                Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, cny))
-                    .fontWeight(.semibold)
+                if let estimate {
+                    Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, estimate.credits * price))
+                        .fontWeight(.semibold)
+                } else {
+                    Text("待核价").fontWeight(.semibold)
+                }
                 Spacer(minLength: 0)
                 Button("费率设置") { vm.openSettings() }.buttonStyle(.link)
             }
-            if vm.selectedModelId == LibTVPricing.flash {
-                Text("含 2 秒灰片 · 有参优惠以 LibTV 结算为准")
-            }
-            if groups > 1 {
+            if let estimate, groups > 1 {
                 Text(String(format: "%d 条合计 %g 积分 · ¥%.2f",
-                            groups * vm.generateCount, estimate.credits * Double(groups), cny * Double(groups)))
+                            groups * vm.generateCount, estimate.credits * Double(groups), estimate.credits * price * Double(groups)))
             }
             if vm.activeVideoPlatform == "libtv" {
-                Text("LibTV \(estimate.discount.label) · \(sync)")
-                    .foregroundStyle(estimate.discount.automatic ? Color.green : Color.secondary)
-                    .help(vm.libtvPricing?.message ?? sync)
-                Text(estimate.discount.basis)
+                if let estimate {
+                    Text("LibTV \(estimate.discount.label) · \(sync)")
+                        .foregroundStyle(estimate.discount.automatic ? Color.green : Color.secondary)
+                        .help(vm.libtvPricing?.message ?? sync)
+                    Text(estimate.discount.basis)
+                } else {
+                    if let offer = vm.libtvPricing?.offer(modelId: vm.selectedModelId, resolution: vm.resolution) {
+                        Text("LibTV \(offer.label) · \(sync)").foregroundStyle(.green)
+                    }
+                    Text("当前分辨率暂无基础费率，费用以 LibTV 结算为准。")
+                }
+                PricingNotice(text: vm.libtvPricing?.notice(modelId: vm.selectedModelId, resolution: vm.resolution))
             }
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit())

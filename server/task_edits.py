@@ -10,9 +10,7 @@ import os
 import re
 import shutil
 import stat
-import uuid
 from collections.abc import Callable
-from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -21,6 +19,8 @@ from fastapi import HTTPException
 
 from kernel.models import RunStatus
 from server.runway_tasks import RunwayTasks
+from workflows.delivery_names import delivery_base, version_stem
+from workflows.social_post import write_post
 
 _HISTORY_EDITS = "studio.history_edits"
 _BUSY = {RunStatus.QUEUED.value, RunStatus.RUNNING.value, RunStatus.POLLING.value}
@@ -261,6 +261,23 @@ def _editroom_captions(data: bytes, duration: float) -> dict[str, str]:
         return {}
 
 
+_SUBTITLE_MODES = {
+    "无字幕": set(), "中文字幕": {"zh"}, "英文字幕": {"en"}, "中英字幕": {"zh", "en"},
+}
+
+
+def burned_mode(job: dict) -> str:
+    mode = job.get("burned_subtitle_mode") or ("中文字幕" if job.get("subtitle_ass_path") else "无字幕")
+    return mode if mode in _SUBTITLE_MODES else "导入版"
+
+
+def with_rendered_tracks(base: str, languages) -> str:
+    visible = _SUBTITLE_MODES.get(base, set()) | set(languages)
+    if not visible:
+        return base
+    return next((name for name, tracks in _SUBTITLE_MODES.items() if visible == tracks), "导入版")
+
+
 async def save_movie(
     store, runway: RunwayTasks, record: dict, job: dict, folder: Path, *,
     editroom_export: Path | None = None, editroom_project: str | None = None, save_final: bool = True,
@@ -271,6 +288,7 @@ async def save_movie(
     from transports.media_pool import MediaProcessPool
     from workflows.studio_subtitles import read_subtitle_sidecar
 
+    previous = selected_job(record, job["id"])
     source = editroom_export or Path(job["output_path"])
     snapshot = None
     if editroom_export is not None:
@@ -288,17 +306,15 @@ async def save_movie(
         for key in (*_CAPTIONS, "draft_subtitles", "subtitle_tracks", "video_review"):
             job[key] = None
     original = Path(job["original_output_path"])
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     tag = "成片" if save_final else "Editroom"
     suffix = source.suffix.lower() if source.suffix.lower() in {".mov", ".m4v"} else ".mp4"
-    name = f"{original.stem[:48]}_{tag}_{stamp}_{uuid.uuid4().hex[:8]}{suffix}"
-    destination = folder / name
+    base = delivery_base(job, original)
     created = []
     timeline_captions = {}
     try:
         folder.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=folder, prefix=".saving-") as work:
-            video = Path(work) / name
+            video = Path(work) / ("render" + suffix)
             if editroom_export is not None:
                 job["editroom_duration_sec"] = await _copy_editroom_export(source, video)
                 if snapshot is not None and editroom_project is not None:
@@ -316,21 +332,46 @@ async def save_movie(
                     raise HTTPException(422, "无法读取视频，未保存成片") from exc
                 if not meta["has_video"] or (meta["video_duration_sec"] or meta["duration_sec"]) <= 0:
                     raise HTTPException(422, "视频没有有效画面，未保存成片")
+            # The same project can be exported again with a track hidden. Only
+            # captions baked into its input survive independently of its tracks.
+            if editroom_export is not None:
+                source_mode = burned_mode(previous) if snapshot else "导入版"
+                if snapshot and editroom_project == previous.get("editroom_project_path"):
+                    source_mode = previous.get("editroom_source_subtitle_mode") or "无字幕"
+                job["editroom_source_subtitle_mode"] = source_mode
+                mode = with_rendered_tracks(source_mode, timeline_captions)
+            else:
+                mode = burned_mode(job)
+            job["burned_subtitle_mode"] = mode
+            name = version_stem(folder, base, f"{tag}_{mode}") + suffix
+            destination = folder / Path(name).stem / name
+            # Stage the entire version. A Finder window never sees a half-filled delivery folder.
+            staged = Path(work) / "delivery"
+            staged.mkdir()
+            staged_video = staged / name
+            video.rename(staged_video)
+            zh_srt = ""
             for lang in ("zh", "en"):
                 key = f"subtitle_{lang}_path"
+                # During a one-click render the current video is in a temporary
+                # directory. Unchanged sidecars still belong to the previous cut.
+                owner = previous if previous.get(key) == job.get(key) else job
                 captions = (timeline_captions.get(lang) if editroom_export is not None
-                            else read_subtitle_sidecar(job, record["state"], lang))
+                            else read_subtitle_sidecar(owner, record["state"], lang))
+                job[key] = None
                 if captions:
+                    if lang == "zh":
+                        zh_srt = captions
                     sidecar = destination.with_name(f"{destination.stem}_{lang}.srt")
-                    with sidecar.open("x", encoding="utf-8") as stream:
-                        created.append(sidecar)
-                        stream.write(captions)
+                    (staged / sidecar.name).write_text(captions, encoding="utf-8")
                     job[key] = str(sidecar)
                     if editroom_export is not None:
                         job["subtitle_timing_source"] = "saved"
-            # A same-directory link publishes a complete copy without replacing any earlier version.
-            destination.hardlink_to(video)
-            created.append(destination)
+            if mode != "导入版" or zh_srt:
+                write_post(staged_video, job, zh_srt)
+            files = [destination.parent / entry.name for entry in staged.iterdir()]
+            staged.rename(destination.parent)
+            created.extend([destination.parent, *files])
         job["output_path"] = str(destination)
         job["saved_movie_path"] = str(destination) if save_final else None
         if editroom_export is not None:
@@ -342,8 +383,14 @@ async def save_movie(
         # they may already be referenced, even if the caller loses its reply.
         return await save_edit(store, runway, record, job, before_commit=created.clear)
     except (Exception, asyncio.CancelledError) as exc:
-        for path in created:
-            path.unlink(missing_ok=True)
+        for path in reversed(created):
+            if path.is_dir():
+                try:
+                    path.rmdir()  # Leave any files added by the user intact.
+                except OSError:
+                    pass
+            else:
+                path.unlink(missing_ok=True)
         if isinstance(exc, OSError):
             raise HTTPException(500, f"保存成片失败，{exc.strerror}") from exc
         raise
@@ -354,7 +401,7 @@ _CAPTIONS = ("subtitle_zh_path", "subtitle_en_path", "subtitle_ass_path", "subti
 
 def remember_captions(job: dict) -> None:
     if "original_caption_paths" not in job:
-        job["original_caption_paths"] = {key: job.get(key) for key in _CAPTIONS}
+        job["original_caption_paths"] = {key: job.get(key) for key in (*_CAPTIONS, "burned_subtitle_mode")}
 
 
 def retime_captions(job: dict, state: dict, destination: str, spans: list) -> None:

@@ -91,7 +91,7 @@ SKELETON_JOB_FIELDS = (
     "pivot_device", "focus_category", "role_mode",
     "opening_shot_id", "opening_shot_name", "opening_shot", "showcase_refs", "is_three_ref",
     "creative_brief", "guest_copy", "pivot_line",
-    "spokesperson_copy", "cta_keyword", "english_copywriting",
+    "spokesperson_copy", "cta_keyword", "english_copywriting", "social_copy",
     "storyboard_timeline", "skeleton_snapshot", "market_fit_note", "showroom_elements", "showroom_beat",
 )
 MAX_NARRATIVE_WAVE_CONCURRENCY = 10

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from kernel.store import StateStore
 from server import runway_api, studio_api
+from server.runway_tasks import RunwayTasks
 from tests.test_runway_api import URL, approval, wait_for_result
 
 
@@ -60,7 +61,17 @@ async def test_running_done_cached_and_reopened(store):
         done = await wait_for_result(http)
         batch = (await http.get(f"/batches/{rid}")).json()["batch"]
         assert batch["status"] == "done" and batch["jobs"][0]["output_path"] == done["final_path"]
+        video = Path(done["final_path"])
+        stem = video.parent.name
+        assert stem.startswith("001_TVC_东方霓裳_") and video.name == stem + "_原片_无字幕.mp4"
+        post = video.with_name(stem + "_发布文案.txt")
+        assert set(video.parent.iterdir()) == {video, post}
+        text = post.read_text()
+        assert text.strip().endswith("#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝")
+        assert "LOOK" not in text and not list(video.parent.glob("*.srt"))
+        post.write_text("人工调整的发布文案")
         assert (await http.post(URL + "/generate", json=payload)).json()["status"] == "ready"
+        assert post.read_text() == "人工调整的发布文案"
         assert (await http.post(URL + "/order", json={"order": [1]})).json()["prompt"] != preview["prompt"]
 
     async with client(store) as reopened:
@@ -70,6 +81,29 @@ async def test_running_done_cached_and_reopened(store):
         assert restored["jobs"][0]["cached"] and restored["status"] == "done"
     runway_api.generate.assert_awaited_once()
     runway_api.finish.assert_called_once()
+
+
+@pytest.mark.parametrize("slot", [1, 3, 8])
+def test_previous_numbered_exports_remain_usable_without_renaming(tmp_path, slot):
+    key = "b" * 64
+    tasks = RunwayTasks(tmp_path)
+    data = dict(slot=slot, prompt="旧任务提示词", model="seedance_2_5_flash", duration=15,
+                ratio="9:16", resolution="480p", native_audio=True, model_titles=True)
+    run_id = tasks.start(key, data, titles=False, cached=False)
+    stem = f"{slot:03d}_东方霓裳_{key[:12]}_直出版_无字幕"
+    original = tmp_path / stem / f"{stem}.mp4"
+    original.parent.mkdir()
+    original.write_bytes(b"original")
+    old_post = original.with_name(f"{stem}_发布文案.txt")
+    old_post.write_text("已编辑")
+    restored = RunwayTasks(tmp_path)
+    assert restored.batch(run_id)["jobs"][0]["output_path"] == str(original)
+    assert restored.cached_export(key, False, True, slot)[0] == original
+    assert runway_api._source_prompt(tmp_path, str(original)) == (key, data["prompt"])
+    new = restored.destination(key, False, True, new=True, slot=2)
+    assert new.parent.name == f"002_TVC_东方霓裳_{key[:12]}_直出版"
+    assert new.name == new.parent.name + "_原片_无字幕.mp4"
+    assert original.read_bytes() == b"original" and old_post.read_text() == "已编辑"
 
 
 async def test_failure_survives_other_takes(store):

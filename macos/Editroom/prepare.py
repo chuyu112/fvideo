@@ -45,7 +45,13 @@ text = text.replace(old, new)
 write = "    private func write(to url: URL) {\n        commitLive()"
 if text.count(write) != 1:
     raise RuntimeError("Editroom writer has changed, review auto-save before building")
-model.write_text(text.replace(write, write + "\n        if autosaveInFlight { autosaveQueue.sync {} }"))
+text = text.replace(write, write + "\n        if autosaveInFlight { autosaveQueue.sync {} }")
+# Restore old auto-fitted captions in memory before the timeline and
+# preview are built. An open alone must not force a write to the user's file.
+anchor = "        var p = p\n        for i in p.assets.indices where p.assets[i].bookmark == nil"
+if text.count(anchor) != 1:
+    raise RuntimeError("Editroom project loading changed, review subtitle compatibility")
+model.write_text(text.replace(anchor, anchor.replace("var p = p", "var p = p\n        p.restoreFVideoSubtitleSizes()")))
 
 # Scope caches/recovery to this build and don't start an agent server by default.
 for file in src.rglob("*.swift"):

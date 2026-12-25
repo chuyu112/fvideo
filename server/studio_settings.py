@@ -34,7 +34,7 @@ def default_studio_settings() -> dict[str, Any]:
         "model_rate_revision": 1,
         "model_discounts": default_model_discounts(),
         "default_host_share_tenths": 5,
-        "auto_export_subtitles": True,
+        "auto_export_subtitles": True,  # Compatibility with older clients. Always on for spoken videos.
         "auto_video_review": False,
         "video_review_model": VIDEO_REVIEW_MODEL,
         "video_review_effort": VIDEO_REVIEW_EFFORT,
@@ -102,9 +102,6 @@ def _merge_settings(raw: dict[str, Any] | None) -> dict[str, Any]:
         except (TypeError, ValueError):
             pass
 
-    if "auto_export_subtitles" in raw:
-        merged["auto_export_subtitles"] = bool(raw["auto_export_subtitles"])
-
     if "auto_video_review" in raw:
         merged["auto_video_review"] = bool(raw["auto_video_review"])
 
@@ -153,7 +150,6 @@ def save_studio_settings(payload: dict[str, Any], workspace_dir: Path | None = N
         "libtv_package_price_cny",
         "libtv_package_credits",
         "default_host_share_tenths",
-        "auto_export_subtitles",
         "auto_video_review",
     ):
         if k in payload:

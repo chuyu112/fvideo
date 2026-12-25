@@ -72,10 +72,10 @@ struct SubtitleSmoke {
             precondition(style["string"] as? String == [first, second][i])
             precondition(style["outline"] != nil && (0.7...0.9).contains(style["y"] as! Double))
             let size = style["size"] as! Double
-            precondition(size > 0 && size <= 37)
+            precondition(abs(size - 36.45) < 0.001)
             let font = NSFont.systemFont(ofSize: size * 320 / 1080, weight: .bold)
             let bounds = ([first, second][i] as NSString).boundingRect(
-                with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
+                with: CGSize(width: 180 * 0.94, height: CGFloat.greatestFiniteMagnitude),
                 options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
             precondition(bounds.width <= 180 * 0.94 && bounds.height <= 320 * 0.2)
         }
@@ -98,6 +98,7 @@ struct SubtitleSmoke {
         precondition(abs((titles[2]["duration"] as! Double) - 1.241) < 1e-6)
         let zhStyle = titles[0]["text"] as! Object, enStyle = titles[2]["text"] as! Object
         precondition(zhStyle["string"] as? String == first)
+        precondition(zhStyle["size"] as! Double == (titles[1]["text"] as! Object)["size"] as! Double)
         precondition(enStyle["string"] as? String == "Look at the color\nin daylight")
         func verticalExtent(_ style: Object) -> ClosedRange<Double> {
             let font = NSFont.systemFont(ofSize: (style["size"] as! Double) * 320 / 1080, weight: .bold)
@@ -129,6 +130,26 @@ struct SubtitleSmoke {
         precondition((englishOnly["videoTracks"] as! [Object])[1]["name"] as? String == "英文字幕")
         let englishClips = englishOnly["clips"] as! [Object]
         precondition(englishClips.count == 5 && englishClips.allSatisfy { $0["linkID"] == nil })
+        // Only the renderer should wrap. The editor must keep the source lines,
+        // size and outline, even on a very narrow canvas.
+        let long = "I just tried this bracelet on at this jade showroom in Taiwan"
+        let alternating = "1\n00:00:00,000 --> 00:00:01,000\nJade\n\n2\n00:00:01,000 --> 00:00:02,000\n" + long
+        for movie in [portrait, landscape] {
+            for chinese: Data? in [nil, Data(cue.utf8)] {
+                let doc = try run(movie, srt: chinese, english: alternating)
+                let all = doc["clips"] as! [Object]
+                let english = all.suffix(2).map { $0["text"] as! Object }
+                precondition(english.map { $0["string"] as! String } == ["Jade", long])
+                let sizes = english.map { $0["size"] as! Double }
+                let widths = english.map { ($0["outline"] as! Object)["width"] as! Double }
+                precondition(sizes[0] == sizes[1] && widths[0] == widths[1])
+                if movie == portrait && chinese != nil {
+                    precondition(abs(sizes[0] - 28.431) < 0.001)
+                    precondition(verticalExtent(english[1]).upperBound > verticalExtent(english[0]).upperBound)
+                    precondition(verticalExtent(english[1]).upperBound < 320)
+                }
+            }
+        }
         _ = try run(portrait, srt: Data(cue.utf8), english: "invalid", expected: 65)
         _ = try run(portrait, srt: nil, splits: #"{"video":["bad"],"audio":[]}"#, expected: 66)
         for invalid in ["", "00:00:02,000 --> 00:00:03,000\n片尾以外",

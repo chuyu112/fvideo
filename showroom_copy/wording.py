@@ -1,8 +1,17 @@
 """Shared content rules for showroom drafts. Keep source cases and asset names intact."""
 
+from __future__ import annotations
+
 import re
 
-from .pacing import spoken_limit
+if __package__:
+    from .pacing import spoken_limit
+else:
+    # Jade Lab loads this file via runpy on macOS Python 3.9, outside the Studio package.
+    from pathlib import Path
+    from runpy import run_path
+
+    spoken_limit = run_path(str(Path(__file__).with_name("pacing.py")))["spoken_limit"]
 
 SPEECH_SCRIPT = (
     "台湾用自然国语，香港用地道粤语。仅这两地的口播文案、对白、旁白和画外音直接用繁体中文写，其他市场用简体中文。"

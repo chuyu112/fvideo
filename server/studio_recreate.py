@@ -74,7 +74,7 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     if ratio != state.get("ratio", ratio) or resolution.lower() != str(state.get("resolution", resolution)).lower():
         warnings.append(f"当前模型支持的画幅或分辨率已变，已调整为 {ratio}、{resolution}")
     job = {k: original[k] for k in (
-        "title", "hook", "copywriting", "english_copywriting", "video_prompt", "adk_stage",
+        "title", "hook", "copywriting", "english_copywriting", "social_copy", "video_prompt", "adk_stage",
         "skeleton_id", "skeleton_name", "skeleton_family", "skeleton_short_tag", "skeleton_snapshot",
         "template_id", "role_mode", "opening_shot_id", "opening_shot_name", "is_three_ref", "opening_shot",
         "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "focus_category", "showroom_beat",

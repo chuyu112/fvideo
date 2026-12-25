@@ -79,7 +79,7 @@ from workflows.shihuaji_assets import (
     validate_sop_item,
     wrist_accessory_issue,
 )
-from workflows.studio_delivery import export_deliverables
+from workflows.studio_delivery import export_deliverables, publish_original
 from workflows.studio_subtitles import prepare_subtitles
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
 
@@ -946,14 +946,14 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     pricing = await get_libtv_pricing()
                 return pricing
 
-        # Flash always uses the two-second clip. Other models follow the active
-        # reference offer. Existing cloud nodes retain the original input bytes.
+        # Only a current reference offer can add an input. Existing cloud
+        # nodes retain the original input bytes when retrieving their output.
         reference_video = None
         upload_refs_by_slot.pop(libtv_reference.SLOT, None)
         if model_id in libtv_reference.SUPPORTED_MODELS and video_provider == "libtv.cli":
             if not recover:
                 ctx.state[libtv_reference.SLOT] = await asyncio.to_thread(
-                    libtv_reference.select_video, {} if model_id == libtv_reference.FLASH else await batch_pricing(),
+                    libtv_reference.select_video, await batch_pricing(),
                     model_id, resolution, ratio,
                     ctx.state.get(libtv_reference.SLOT),
                 )
@@ -1155,10 +1155,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 # A previously submitted node must keep its original inputs on recovery.
                 offers = await batch_pricing() if video_platform == "libtv" and not has_cloud_ckpt else {}
                 active_ref = reference_video
-                if not has_cloud_ckpt and model_id == libtv_reference.FLASH and video_provider == "libtv.cli":
-                    if not active_ref or not 2 <= active_ref["duration"] < 2.1:
-                        raise RuntimeError("Seedance 2.5 Flash 缺少 2 秒灰片，已停止提交。")
-                elif active_ref and not has_cloud_ckpt:
+                if active_ref and not has_cloud_ckpt:
                     rule = effective_offer(offers, model_id, resolution, with_video=True)
                     if not rule or not 0 <= active_ref["duration"] - rule["reference_seconds"] < 0.1:
                         active_ref = None
@@ -1203,7 +1200,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 if active_ref:
                     fp_src += "|" + active_ref["sha256"]
                 job_fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:12]
-                out_mp4 = outputs_dir / f"shj_{safe_region}_{job_fp}.mp4"
+                # Cached results can be shared by later runs. Deleting the first run's
+                # disposable work directory must not strand other tasks' source files.
+                out_mp4 = outputs_dir / ".generated" / f"shj_{safe_region}_{job_fp}.mp4"
+                out_mp4.parent.mkdir(parents=True, exist_ok=True)
                 # Pricing must never change the generation fingerprint or a recovered quote.
                 settings = load_studio_settings()
                 resuming = has_cloud_ckpt or (job.get("node_fp") == job_fp and job.get("node_id"))
@@ -1266,7 +1266,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             node_name=f"video_{job['id']}",
                             payload=video_payload,
                             # A queue row ID is bookkeeping, not a generation parameter.
-                            cache_key_payload={k: v for k, v in video_payload.items() if k != "job_id"},
+                            cache_key_payload={
+                                **{k: v for k, v in video_payload.items() if k != "job_id"},
+                                "output_path": str(outputs_dir / out_mp4.name),
+                            },
                             input_files=ref_files,
                             preferred_provider=video_provider,
                             allow_fallback=False,
@@ -1416,19 +1419,26 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         job["error"] = f"交付体检未通过（0/{len(produced_paths)} 条合格）：{reason_summary}"
                         job["detail"] = job["error"]
                     else:
-                        produced_path = passed_paths[0]
-                        job["output_path"] = produced_path
-                        job["output_paths"] = passed_paths
-                        job["gate_check"] = first_passed_report
-
                         job["source_video_paths"] = [
                             path for path, gate in zip(original_paths, gate_checks, strict=True) if gate["passed"]
                         ]
-                        srt_note = ""
-                        if settings.get("auto_export_subtitles", True):
-                            job.update(progress=95, detail="正在本机导出独立字幕…")
-                            await checkpoint()
-                            srt_note = await export_deliverables(ctx, job, passed_paths, first_speech)
+                        job.update(progress=95, detail="正在本机保存原片、压制中英字幕版并整理发布文件…")
+                        await checkpoint()
+                        published = []
+                        for index, path in enumerate(passed_paths, start=1):
+                            try:
+                                target = await asyncio.to_thread(publish_original, Path(path), outputs_dir, job, index)
+                                published.append(str(target))
+                            except OSError:
+                                # A disk error must never trigger another paid generation.
+                                published.append(path)
+                        produced_path = published[0]
+                        job.update(output_path=produced_path, output_paths=published, gate_check=first_passed_report,
+                                   burned_subtitle_mode="无字幕")
+                        # Every approved spoken take, including cache hits, gets both versions.
+                        srt_note = await export_deliverables(
+                            ctx, job, published, first_speech, delivery_root=outputs_dir,
+                        )
 
                         # Mark video DONE immediately so the user can play it with 0s delay.
                         # Run independent multimodal AI review (visual + audio + subtitles) in the background.

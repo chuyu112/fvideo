@@ -1,4 +1,4 @@
-"""FVideo TVC. One approved video, with local typography and soundtrack."""
+"""FVideo TVC. Independent previews and one explicitly approved generation per slot."""
 
 from __future__ import annotations
 
@@ -8,21 +8,32 @@ import json
 import logging
 import re
 import secrets
+import shutil
 import unicodedata
+from collections.abc import Callable
 from contextlib import asynccontextmanager, suppress
+from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
-from plugins.custom.libtv_cli import LIBTV_MODELS, normalize_ratio, normalize_resolution
-from server.runway_tasks import INTERRUPTED, RunwayTasks
+from plugins.custom.libtv_cli import (
+    DEFAULT_VIDEO_MODEL_ID,
+    DEFAULT_VIDEO_RESOLUTION,
+    LIBTV_MODELS,
+    normalize_ratio,
+    normalize_resolution,
+)
+from server.runway_tasks import INTERRUPTED, SLOT_COUNT, RunwayTasks
 from server.runway_writer import InvalidDraft, write_directions
 from workflows import libtv_reference
 from workflows.runway_libtv import PendingLibTV, generate, recover_libtv
 from workflows.runway_media import finish, verify_soundtrack
 from workflows.runway_template import (
+    DEFAULT_STYLES,
     IDENTITY_SHA256,
     MUSIC_SHA256,
     NAME,
@@ -38,6 +49,9 @@ from workflows.runway_template import (
 )
 
 log = logging.getLogger(__name__)
+_DEFAULT_MODEL = DEFAULT_VIDEO_MODEL_ID
+_DEFAULT_RESOLUTION = DEFAULT_VIDEO_RESOLUTION
+_PREVIOUS_DEFAULTS = {"seedance_2_5"}
 
 
 class Selection(BaseModel):
@@ -73,6 +87,10 @@ class VideoSettings(BaseModel):
         if model not in LIBTV_MODELS:
             raise ValueError("请选择制作台中的视频模型。")
         return model
+
+    def model_post_init(self, __context: object) -> None:
+        if self.model == _DEFAULT_MODEL and "resolution" not in self.model_fields_set:
+            self.resolution = _DEFAULT_RESOLUTION
 
     def compatible(self) -> dict:
         if self.native_audio and self.silent_audio:
@@ -144,13 +162,6 @@ def _settings(state: dict) -> dict:
     return {field: state[field] for field in VideoSettings.model_fields}
 
 
-def _gray_video(model: str, ratio: str) -> dict | None:
-    if model != "seedance_2_5_flash":
-        return None
-    orientation = "9:16" if ratio in ("9:16", "3:4") else "16:9"
-    return libtv_reference.preset(orientation, 2)
-
-
 def _find(files: list[Path], digest: str) -> str:
     for path in files:
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest:
@@ -164,23 +175,48 @@ def _save(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
-def _source_prompt(output: Path, file: str) -> str:
+def _source_prompt(output: Path, file: str) -> tuple[str, str]:
     """Only import the text saved with this take, never a later preview."""
     if not file:
-        return ""
-    match = re.fullmatch(r"东方霓裳_([0-9a-f]{12})_(?:杂志版(?:_校时|_封面版)?|无字版|直出版)\.mp4", Path(file).name)
+        return "", ""
+    match = re.fullmatch(
+        r"(?:00[1-8]_(?:TVC_)?)?东方霓裳_([0-9a-f]{12})_(?:杂志版(?:_校时|_封面版)?|无字版|直出版)"
+        r"(?:_(?:原片_)?无字幕)?\.mp4",
+        Path(file).name,
+    )
     if not match:
-        return ""
+        return "", ""
     jobs = output / "jobs"
     paths = list(jobs.glob(match[1] + "*/prompt.txt"))
-    if len(paths) == 1 and paths[0].resolve().is_relative_to(jobs.resolve()):
-        return paths[0].read_text(encoding="utf-8")
-    return ""
+    if (len(paths) == 1 and paths[0].resolve().is_relative_to(jobs.resolve())
+            and re.fullmatch("[0-9a-f]{64}", paths[0].parent.name)):
+        return paths[0].parent.name, paths[0].read_text(encoding="utf-8")
+    return "", ""
 
 
 def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = None) -> APIRouter:
     tasks = tasks or RunwayTasks(output)
-    manifest = output / "manifest.json"
+    recover_others: dict[int, Callable[[], None]] = {}
+    router, first = _slot_router(root, output, tasks, 1, recover_others)
+    for slot in range(2, SLOT_COUNT + 1):
+        child, _ = _slot_router(root, output, tasks, slot, recover_others, first)
+        router.include_router(child)
+    return router
+
+
+def _copy_export(source: Path, dest: Path) -> None:
+    """Reuse the approved video while keeping each slot's editable files independent."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=dest.parent, prefix=".copy-") as tmp:
+        pending = Path(tmp) / dest.name
+        shutil.copyfile(source, pending)
+        pending.replace(dest)
+
+
+def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
+                 recover_others: dict[int, Callable[[], None]],
+                 first: Callable[[], dict] | None = None) -> tuple[APIRouter, Callable[[], dict]]:
+    manifest = output / ("manifest.json" if slot == 1 else f"manifest_{slot}.json")
     library = root / "assets_library"
     references = [library / "refs/花花基准TVC.png"]
     music = [
@@ -224,17 +260,18 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                 with suppress(asyncio.CancelledError):
                     await task
 
-    router = APIRouter(prefix="/tvc/runway", lifespan=lifespan)
+    router = APIRouter(prefix="/tvc/runway" if slot == 1 else f"/slots/{slot}", lifespan=lifespan)
 
     async def resume(row: dict, prompt: str) -> None:
         key = row["key"]
         work = output / "jobs" / key
-        dest = tasks.destination(key, row["titles"], row.get("model_titles", False))
+        dest = tasks.destination(key, row["titles"], row.get("model_titles", False), new=True, slot=slot)
         try:
             source = await recover_libtv(work, prompt, key)
             bgm = None if row["native_audio"] or row.get("silent_audio") else _find(music, MUSIC_SHA256)
             if bgm == "":
                 raise RuntimeError("已保留原片，请检查原始 look2_音轨.wav。")
+            dest.parent.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(
                 finish, source, dest, bgm=Path(bgm) if bgm else None, titles=row["titles"], order=state["order"],
                 ratio=row["ratio"], resolution=row["resolution"], duration=row["duration"],
@@ -251,6 +288,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             log.exception("Failed to recover original TVC node")
             reason = str(exc)[:400] if isinstance(exc, RuntimeError) else "原节点恢复失败，请核对 LibTV 画布。"
             state.update(status="failed", error=reason)
+            tasks.record_failure(key, state, on_reconnect=True)
         tasks.finish(row["run_id"], state)
         _save(manifest, state)
 
@@ -260,7 +298,11 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         # using its saved prompt even if templates or title settings have since changed.
         rows = []
         for row in tasks.records.values():
-            if row.get("hidden") or state.get("run_id", row["run_id"]) != row["run_id"]:
+            if row["slot"] != slot:
+                continue
+            if row.get("hidden") and not state.get("run_id"):
+                continue
+            if state.get("run_id", row["run_id"]) != row["run_id"]:
                 continue
             if any(row.get(k, False) != state[k] for k in (*VideoSettings.model_fields, "titles")):
                 continue
@@ -283,7 +325,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             inputs = record.get("inputs") or {}
             if (inputs.get("reference_sha256") == IDENTITY_SHA256 and inputs.get("model_id") == row["model"]
                     and record.get("status") in ("submitted", "completed")):
-                dest = tasks.destination(row["key"], row["titles"], row.get("model_titles", False))
+                dest = tasks.destination(row["key"], row["titles"], row.get("model_titles", False), slot=slot)
                 state.update(run_id=row["run_id"], error="")
                 if dest.is_file() and dest.stat().st_size:
                     state.update(status="ready", final_path=str(dest))
@@ -295,26 +337,44 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                 return
         state.update(status="failed", error="未找到唯一匹配的已提交节点，请先核对原任务。")
 
-    def load() -> None:
+    def load() -> dict:
         if state:
-            return
+            return state
         output.mkdir(parents=True, exist_ok=True)
         if manifest.exists():
             saved = json.loads(manifest.read_text(encoding="utf-8"))
             Selection(order=saved["order"])
             if saved.get("run_id"):
                 tasks.preserve_source(saved["run_id"])
+            # Only upgrade unsubmitted drafts once. Never reinterpret a paid
+            # take, a reconnect, or a later explicit choice of an older model.
+            if (not saved.get("video_defaults_version") and saved.get("status") == "idle"
+                    and not saved.get("final_path") and saved.get("model") in _PREVIOUS_DEFAULTS):
+                saved.update(model=_DEFAULT_MODEL, resolution=_DEFAULT_RESOLUTION,
+                             prompt_revision=saved.get("prompt_revision", 0) + 1)
             if saved.get("identity_sha256") != IDENTITY_SHA256:
                 # Keep the chosen palette and previous files, but never present an old face as the new result.
                 saved.update(status="idle", error="", final_path="")
             state.update(saved)
+        elif first is not None:
+            # Copy configuration just once, even when the first video is still
+            # running. No task IDs, writer drafts or mutable palette are shared.
+            template = first()
+            fields = (*VideoSettings.model_fields, "titles", "pin_green", "styles", "style_revision",
+                      "order", "custom_colors", "verse_seed")
+            state.update({field: deepcopy(template[field]) for field in fields})
+            if template["status"] != "idle" and template["model"] in _PREVIOUS_DEFAULTS | {"seedance_2_5_flash"}:
+                state.update(model=_DEFAULT_MODEL, resolution=_DEFAULT_RESOLUTION)
+            state.update(status="idle", final_path="", error="", failures={})
         else:
             state.update(
                 order=_shuffle(list(range(1, 9)), []), status="idle", final_path="", error="",
-                model="seedance_2_5", titles=True, failures={},
+                model=_DEFAULT_MODEL, resolution=_DEFAULT_RESOLUTION, titles=True, failures={},
             )
+        state.setdefault("video_defaults_version", 2)
         # Preserve old exports and retries. New or unsubmitted previews open with in-camera lettering.
         state.setdefault("model_titles", state["status"] == "idle")
+        state.setdefault("failures", {})
         if state["model_titles"]:
             state["titles"] = False
         state.setdefault("pin_green", False)
@@ -325,7 +385,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         state.setdefault("drafts", {})
         if "verse_seed" not in state:
             state["verse_seed"] = secrets.randbits(32)
-        state.setdefault("styles", list(STYLE_KEYWORDS))
+        state.setdefault("styles", list(DEFAULT_STYLES))
         settings = VideoSettings(**{k: state[k] for k in VideoSettings.model_fields if k in state})
         state.update(settings.compatible())
         state["identity_sha256"] = IDENTITY_SHA256
@@ -339,6 +399,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         ):
             reconnect()
         _save(manifest, state)
+        return state
 
     def snapshot(response: Response, *, for_submit: bool = False) -> dict:
         response.headers["Cache-Control"] = "no-store"
@@ -349,11 +410,6 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if not bgm and not state["native_audio"] and not state["silent_audio"]:
             problem += "未找到原始 look2_音轨.wav。"
         settings = _settings(state)
-        try:
-            gray = _gray_video(settings["model"], settings["ratio"])
-        except ValueError as exc:
-            gray = None
-            problem += f"2 秒灰卡不可用，{exc}"
         if for_submit and problem:
             raise HTTPException(422, problem)
         styles = tuple(state["styles"])
@@ -365,7 +421,6 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             model_titles=state["model_titles"], verse_seed=state["verse_seed"],
             palette=palette(), drafts=state["drafts"],
         )
-        prompt = libtv_reference.bind_reference(prompt, selected=gray is not None)
         if state["final_path"] and not Path(state["final_path"]).is_file():
             state.update(final_path="", status="idle")
         if state["final_path"] and state["titles"] and not state["model_titles"]:
@@ -373,7 +428,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
             cover = base.with_stem(base.stem.removesuffix("_校时") + "_封面版")
             if cover.is_file() and cover.stat().st_size:
                 state["final_path"] = str(cover)
-        source_prompt = _source_prompt(output, state["final_path"])
+        source_key, source_prompt = _source_prompt(output, state["final_path"])
         # A local title toggle must keep the approved generation key after template upgrades.
         if state["status"] in ("running", "disconnected") and state.get("run_id") in tasks.records:
             saved_work = output / "jobs" / tasks.records[state["run_id"]]["key"]
@@ -381,12 +436,13 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         if source_prompt and state["status"] == "ready":
             prompt = source_prompt
         return {
+            "slot": slot,
             "source_prompt": source_prompt,
             "scoring_prompt": scoring_prompt(source_prompt, settings["duration"]) if source_prompt else "",
             **{k: state[k] for k in ("order", "status", "final_path", "pin_green", "titles")},
             **settings, "models": list(LIBTV_MODELS.values()),
-            "gray_video_path": gray["path"] if gray else "",
-            **({"_gray": gray} if for_submit else {}),
+            "gray_video_path": "",
+            **({"_source_key": source_key} if for_submit else {}),
             "name": NAME, "reference_path": reference, "music_path": bgm, "output_dir": str(output),
             "original_style": ORIGINAL_STYLE,
             "style_keywords": list(STYLE_KEYWORDS), "styles": styles, "style_revision": revision,
@@ -404,7 +460,7 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
     def ensure_idle() -> None:
         load()
         if checking_audio:
-            raise HTTPException(409, "正在核对原版音乐，请稍后再操作。")
+            raise HTTPException(409, "正在核对或复用本地成片，请稍后再操作。")
         if writing:
             raise HTTPException(409, "正在撰写提示词，请稍后再调整。")
         if state["status"] == "disconnected":
@@ -416,17 +472,29 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
     async def preview(response: Response) -> dict:
         return snapshot(response)
 
-    @router.post("/reconnect")
-    async def reattach(response: Response) -> dict:
-        # The desktop may have closed while the daemon stayed alive. Polling
-        # the task list never starts another attempt after a network outage.
+    def reconnect_existing() -> None:
         if not state and not manifest.is_file():
-            return {"status": "idle"}
+            return
         load()
         if state["status"] == "disconnected" and (task is None or task.done()):
             reconnect()
             _save(manifest, state)
-        return snapshot(response)
+
+    if slot != 1:
+        recover_others[slot] = reconnect_existing
+
+    @router.post("/reconnect")
+    async def reattach(response: Response) -> dict:
+        # The desktop makes one startup call even if the daemon stayed alive.
+        # Reattach to submitted nodes only, without opening unused previews.
+        if slot == 1:
+            for index, recover in recover_others.items():
+                try:
+                    recover()
+                except (OSError, ValueError, KeyError, TypeError, IndexError, HTTPException):
+                    log.exception("Could not reconnect TVC slot %d", index)
+        reconnect_existing()
+        return snapshot(response) if state else {"status": "idle"}
 
     @router.post("/settings")
     async def settings(req: VideoSettings, response: Response) -> dict:
@@ -545,47 +613,68 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         limit = LIBTV_MODELS[req.model]["prompt_limit"]
         if len(data["prompt"]) > limit:
             raise HTTPException(422, f"提示词超过模型上限 {limit} 字，请精简风格描述。")
-        gray = data["_gray"]
         params = {"ratio": req.ratio, "resolution": req.resolution, "duration": req.duration}
         # Local titles do not change the paid video cache key.
         provider = LIBTV_MODELS[req.model]["provider"]
         signature = [provider, req.model, req.ratio, req.resolution, req.duration, req.native_audio,
                      IDENTITY_SHA256, data["prompt"]]
-        if gray:
-            signature.append(gray["sha256"])
-        key = hashlib.sha256(json.dumps(signature, ensure_ascii=False).encode()).hexdigest()
+        # A legacy Flash take included a second, grey reference in its paid
+        # fingerprint. Reuse that exact take for local title changes, never
+        # submit the old prompt or recompute its key without the reference.
+        legacy = libtv_reference.clean_prompt(data["prompt"]) != data["prompt"]
+        if legacy:
+            key = data["_source_key"]
+            if not key or data["source_prompt"] != data["prompt"] or req.model != "seedance_2_5_flash":
+                raise HTTPException(409, "旧版参考视频任务缺少原始记录，已阻止重复提交。")
+        else:
+            key = hashlib.sha256(json.dumps(signature, ensure_ascii=False).encode()).hexdigest()
         work = output / "jobs" / key
-        dest = tasks.destination(key, req.titles, req.model_titles)
-        if dest.is_file() and dest.stat().st_size:
-            if not (req.native_audio or req.silent_audio):
-                checking_audio = True
-                try:
-                    await asyncio.to_thread(verify_soundtrack, dest, Path(data["music_path"]), req.duration)
-                except ValueError as exc:
-                    raise HTTPException(409, f"原版音乐校验未通过，未重新提交。{exc}") from exc
-                finally:
-                    checking_audio = False
-            state["run_id"] = tasks.start(key, data, req.titles, cached=True)
+        # The slot is deliberately excluded from the paid fingerprint. A
+        # second slot must not submit the same prompt while its owner runs.
+        if owner := tasks.active_slot(key):
+            raise HTTPException(409, f"第 {owner} 条正使用相同提示词生成，请换款或等它完成后复用。")
+        dest = tasks.destination(key, req.titles, req.model_titles, new=True, slot=slot)
+        cached = tasks.cached_export(key, req.titles, req.model_titles, slot)
+        if cached:
+            source, row = cached
+            checking_audio = True
+            try:
+                if not (req.native_audio or req.silent_audio):
+                    await asyncio.to_thread(verify_soundtrack, source, Path(data["music_path"]), req.duration)
+                if source != dest:
+                    await asyncio.to_thread(_copy_export, source, dest)
+            except ValueError as exc:
+                raise HTTPException(409, f"原版音乐校验未通过，未重新提交。{exc}") from exc
+            except OSError as exc:
+                raise HTTPException(409, "无法复用本地成片，请检查文件和可用空间。未重新提交。") from exc
+            finally:
+                checking_audio = False
+            state["run_id"] = tasks.start(key, data, req.titles, cached=True, source=row)
+            state["failures"].pop(key, None)
             state.update(model=req.model, titles=req.titles, status="ready", error="", final_path=str(dest))
+            tasks.finish(state["run_id"], state)
             _save(manifest, state)
             return snapshot(response)
-        failures = state["failures"]
-        if failures.get(key, 0) >= 2:
+        if tasks.failure_count(key) >= 2:
             raise HTTPException(409, "同一生成任务已连续失败两次，请先检查 LibTV 画布。")
         executor = request.app.state.runtime.executor
 
         async def produce() -> None:
             try:
-                source = await generate(
-                    executor, model=req.model, prompt=data["prompt"], reference=Path(data["reference_path"]),
-                    work_dir=work, cache_key=key, gray_video=gray, enable_sound=req.native_audio, **params,
-                )
+                if legacy:
+                    source = await recover_libtv(work, data["prompt"], key)
+                else:
+                    source = await generate(
+                        executor, model=req.model, prompt=data["prompt"], reference=Path(data["reference_path"]),
+                        work_dir=work, cache_key=key, enable_sound=req.native_audio, **params,
+                    )
+                dest.parent.mkdir(parents=True, exist_ok=True)
                 await asyncio.to_thread(
                     finish, source, dest,
                     bgm=None if req.native_audio or req.silent_audio else Path(data["music_path"]),
                     titles=req.titles, order=req.order, verse_seed=state["verse_seed"], **render_options(), **params,
                 )
-                failures.pop(key, None)
+                state["failures"].pop(key, None)
                 state.update(status="ready", final_path=str(dest))
             except asyncio.CancelledError:
                 state.update(status="failed", error="任务已中断，可恢复原任务。")
@@ -594,9 +683,9 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
                 state.update(status="disconnected", error="")
             except Exception as exc:
                 log.exception("Runway production failed")
-                failures[key] = failures.get(key, 0) + 1
                 reason = str(exc)[:400] if isinstance(exc, (ValueError, RuntimeError)) else "任务失败，请检查本地日志。"
                 state.update(status="failed", error=reason)
+                tasks.record_failure(key, state)
             finally:
                 _save(manifest, state)
                 tasks.finish(run_id, state)
@@ -607,4 +696,4 @@ def build_runway_router(root: Path, output: Path, tasks: RunwayTasks | None = No
         task = asyncio.create_task(produce(), name=f"runway-{key[:12]}")
         return snapshot(response)
 
-    return router
+    return router, load

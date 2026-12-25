@@ -64,6 +64,7 @@ from workflows.product_showcase_library import (
     format_showcase_shots_for_prompt,
     select_showcase_shots,
 )
+from workflows.social_post import SOCIAL_BRIEF
 from workflows.wardrobe_quality import load_ratings, rating_for_path, recommendation_weight
 
 SHIHUAJI_SHOWROOM_AREA = "近千平米"
@@ -1244,7 +1245,7 @@ SINGLE_REGION_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["variant", "duration", "title", "hook", "copywriting", "video_prompt"],
+                "required": ["variant", "duration", "title", "hook", "copywriting", "video_prompt", "social_copy"],
                 "properties": {
                     "variant": {"type": "integer"},
                     "duration": {
@@ -1254,6 +1255,7 @@ SINGLE_REGION_SCHEMA: dict[str, Any] = {
                     "title": {"type": "string"},
                     "hook": {"type": "string"},
                     "copywriting": {"type": "string"},
+                    "social_copy": {"type": "string"},
                     "video_prompt": {"type": "string"},
                 },
             },
@@ -1902,6 +1904,7 @@ def build_shihuaji_director_prompt(
 {voiceover_line_guide}
 {SPEECH_SCRIPT}
 {feedback_block}
+{SOCIAL_BRIEF}
 请严格按 JSON Schema 输出 `items`（长度必须正好为 {batch_size}，variant 字段严格依次为 [{variant_list_str}]，每条口播与分镜角度完全独立不雷同）。"""
     return prompt
 
@@ -2035,6 +2038,7 @@ def build_fallback_sop_items(
                 "hook": first_sentence(copy),
                 "role_mode": role_mode,
                 "copywriting": copy,
+                "social_copy": "",  # Local fallback is built against the delivered captions.
                 "video_prompt": prompt,
             }
         )
@@ -2833,7 +2837,9 @@ def load_recent_skeleton_history(
 _STAGE1_BRIEF_TEXT_FIELDS = (
     "persona", "scene", "trigger", "tension", "evidence", "emotion_arc", "turning_reason", "promise",
 )
-_STAGE1_TEXT_FIELDS = ("title", "copywriting", "hook", *SKELETON_COPY_FIELDS, "cta_keyword", "english_copywriting")
+_STAGE1_TEXT_FIELDS = (
+    "title", "copywriting", "hook", *SKELETON_COPY_FIELDS, "cta_keyword", "english_copywriting", "social_copy",
+)
 STAGE1_COPY_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,

@@ -72,6 +72,12 @@ final class EditroomHandoffTests: XCTestCase {
         XCTAssertNil(vm.editroomSubtitles(for: saved.path, job: version, mode: .automatic).0)
         let alt = base.appendingPathComponent("result_zh.srt")
         try Data("alternate".utf8).write(to: alt)
+        version.burnedSubtitleMode = "中英字幕"
+        XCTAssertNil(vm.editroomSubtitles(for: original.path, job: version, mode: .automatic).0)
+        XCTAssertNotNil(vm.editroomSubtitles(for: original.path, job: version, mode: .captions).0)
+        version.burnedSubtitleMode = "无字幕"
+        XCTAssertNotNil(vm.editroomSubtitles(for: original.path, job: version, mode: .automatic).0)
+        version.burnedSubtitleMode = nil
         version.subtitleAssPath = "current.ass"
         XCTAssertEqual(vm.editroomSubtitles(for: saved.path, job: version, mode: .automatic).0?.path, alt.path)
         XCTAssertNil(vm.editroomSubtitles(for: original.path, job: version, mode: .automatic).0)

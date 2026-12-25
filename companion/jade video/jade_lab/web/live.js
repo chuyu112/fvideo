@@ -9,10 +9,10 @@ const percent=value=>Math.max(0,Math.min(100,Math.round(+value||0)));
 const array=a=>Array.isArray(a)?a:[];
 const tx=v=>Array.isArray(v)?v.filter(Boolean).join('\n'):String(v??'');
 const list=new Map(), cache=new Map(), watchers=new Map(), memories=new Map();
-const setup={file:null, id:'', deep:false, preference:null, sending:false, hint:''};
+const setup={file:null, id:'', url:'', linkNotice:null, deep:false, preference:null, sending:false, hint:''};
 let mounted=null, previous='', latestJobs=0;
 const stageNames={queued:'等待处理',frames:'抽帧识字',transcript:'口播转写',compare:'样本对照',gpt:'GPT 深拆',done:'分析完成',error:'分析未完成'};
-const titles={review:'内容分析',diagnosis:'逐段复盘',segments:'原片分镜',text:'口播字幕',compare:'样本对照',draft:'升级稿'};
+const titles={review:'内容分析',diagnosis:'逐段复盘',segments:'原片分镜',timeline:'逐帧音轨',text:'口播字幕',compare:'样本对照',draft:'升级稿'};
 const active=()=>mounted&&mounted.el.isConnected;
 const selected=()=>active()?cache.get(mounted.id):null;
 const completed=row=>row?.status==='done';
@@ -154,6 +154,15 @@ function showFailure(message){
   if(!active())return;
   $('#lv-board').innerHTML=`<div class="lv-error">${msg(message,true)}${viewButton('reload','重新读取','repeat')}</div>`;
 }
+function setLink(value=''){
+  setup.linkNotice=null;
+  if(value){
+    // A local file can default to GPT. Carry over only an explicit, active check.
+    if(!setup.url)setup.deep=!!mounted.gpt&&setup.deep&&setup.preference===true;
+    setup.file=null;setup.id='';
+  }
+  setup.url=value;
+}
 function choose(files){
   if(!active()||setup.sending)return;
   if(files.length!==1){toast('实时拆解一次选择一个视频。',true);return}
@@ -161,7 +170,7 @@ function choose(files){
   if(!/\.(mp4|mov|m4v|webm)$/i.test(file.name)||file.size<=0||file.size>500*1024*1024){
     toast('请选择非空且不超过 500 MB 的 MP4、MOV、M4V 或 WebM 视频。',true);return;
   }
-  setup.file=file;setup.id='';setup.hint='';
+  setLink();setup.file=file;setup.id='';setup.hint='';
   setup.deep=!!mounted.gpt&&(setup.preference??true);
   updateForm();
 }
@@ -184,31 +193,66 @@ function upload(file,deep){
     xhr.send(file);
   });
 }
+async function downloadLink(url,deep){
+  if(url.length>4096||url.indexOf('://')!==url.lastIndexOf('://')||
+    !/^https:\/\/weixin\.qq\.com\/sph\/[A-Za-z0-9_-]{1,256}\/?(?:[?#][^\s\x00-\x1f\x7f]*)?$/.test(url)){
+    throw Error('请粘贴完整的视频号分享链接，例如 https://weixin.qq.com/sph/…');
+  }
+  // JadeHost.request only forwards the error message. Keep the login code here.
+  const response=await fetch('/api/live/wechat',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url,gpt:!!deep})});
+  let data;
+  try{data=await response.json()}catch{throw Error('无法读取下载结果，请检查本机服务后重试。')}
+  if(!response.ok||data?.error){
+    const error=Error(data?.error||'下载失败，请稍后重试。');
+    error.code=data?.code;
+    throw error;
+  }
+  return data;
+}
+const linkError=err=>err instanceof TypeError?'无法连接本机服务，请检查后重试。':err.message;
+async function login(){
+  if(!active()||setup.sending||!setup.linkNotice?.login)return;
+  setup.sending=true;setup.hint='等待元宝登录…';
+  setup.linkNotice={message:'请在打开的窗口中登录元宝，最多等待 5 分钟。',ok:true};
+  badge();updateForm();
+  try{
+    const result=await request('/api/live/wechat/login',{});
+    if(!result?.ok)throw Error('未确认登录，请重新登录元宝。');
+    setup.linkNotice={message:'已登录元宝，请再次点击下载并拆解。',ok:true};
+  }catch(err){
+    setup.linkNotice={message:linkError(err),login:true};
+  }finally{setup.sending=false;setup.hint='';badge();updateForm()}
+}
 async function submit({id=setup.id,file=setup.file,deep=setup.deep,automatic=false}={}){
-  if(!active()||(!file&&!id))return;
+  const url=automatic?'':setup.url.trim();
+  if(!active()||(!file&&!id&&!url))return;
   const page=mounted;
   if(setup.sending){
     if(automatic)showFailure('上一个视频尚在传输，请稍后重新读取。');
     return;
   }
-  setup.sending=true;setup.hint=file?'准备导入…':'正在准备分析…';badge();updateForm();
+  if(url)setup.linkNotice=null;
+  setup.sending=true;setup.hint=url?'正在下载视频…':file?'准备导入…':'正在准备分析…';badge();updateForm();
   try{
-    const answer=file?await upload(file,deep):await request('/api/live/analyze',{id,gpt:!!deep});
-    const k=answer.id;
+    const answer=url?await downloadLink(url,deep):file?await upload(file,deep):await request('/api/live/analyze',{id,gpt:!!deep});
+    const k=answer?.id;
     if(!k||!answer.job)throw Error('未收到有效任务编号');
-    const row={id:k,title:file?.name||page.cases.find(x=>x.id===k)?.title||k,cover:page.cases.find(x=>x.id===k)?.cover,
+    const row={id:k,title:answer.title||file?.name||page.cases.find(x=>x.id===k)?.title||k,cover:page.cases.find(x=>x.id===k)?.cover,
       job:answer.job,status:'running',progress:0,stage:'queued',deep:!!deep,message:'等待本机处理',version:-1};
     setup.sending=false;
     mark(k,row,true);watch(row);
+    if(url)setLink();
     if(setup.file===file)setup.file=null;
-    if(page===mounted&&active()){
-      setup.id=k;
+    if(active()&&(page===mounted||(url&&mounted.id===page.id))){
+      if(!automatic||(!setup.url&&!setup.file))setup.id=k;
       if(location.hash===routeTo(k)||automatic){
         mounted.id=k;previous=k;renderSnapshot();
       }else location.hash=routeTo(k);
     }
   }catch(err){
-    if(page===mounted&&active()){
+    if(url)setup.linkNotice={message:linkError(err),login:err.code==='login_required'};
+    else if(page===mounted&&active()){
       if(automatic)showFailure(err.message);
       else toast(err.message,true);
     }
@@ -232,7 +276,15 @@ function catalogue(cases){
 }
 function updateForm(){
   if(!active()||!$('#lv-start'))return;
-  const file=setup.file;
+  const {file,url,linkNotice}=setup;
+  const link=$('#lv-wechat');
+  if(link.value!==url)link.value=url;
+  link.disabled=setup.sending;
+  $('#lv-link-note').hidden=!linkNotice;
+  $('#lv-link-note').classList.toggle('ok',!!linkNotice?.ok);
+  $('#lv-link-message').textContent=linkNotice?.message||'';
+  $('#lv-login').hidden=!linkNotice?.login;
+  $('#lv-login').disabled=setup.sending;
   $('#lv-upload').disabled=setup.sending;
   $('#lv-file-label').textContent=file?file.name:'点击选择或拖入一个视频';
   $('#lv-file-note').textContent=file?(file.size/1048576).toFixed(1)+' MB · 点击替换':'MP4 / MOV / M4V / WebM · ≤500MB、5分钟';
@@ -242,27 +294,31 @@ function updateForm(){
   $('#lv-scope').disabled=setup.sending;
   $('#lv-deep').checked=!!setup.deep;
   $('#lv-deep').disabled=setup.sending||!mounted.gpt;
-  $('#lv-other').hidden=!setup.file&&!setup.id;
+  $('#lv-other').hidden=!file&&!setup.id&&!url;
   $('#lv-other').disabled=setup.sending;
-  $('#lv-mode-note').textContent=setup.deep?'先显示本地结果，再用 GPT 复核分镜和转化。关键帧、字幕和转写将发送给 OpenAI。长片会分批处理，消耗账号额度。':'在本机识别画面与口播，对照 '+baselineLabel()+'，不向外部发送素材。'+(mounted.gpt?'':'本机暂未连接 GPT。');
+  $('#lv-mode-note').textContent=setup.deep?'先显示本地结果，再用 GPT 复核分镜和转化。关键帧、字幕和转写将发送给 OpenAI。长片会分批处理，消耗账号额度。':url?'通过元宝下载，在本机分析画面和口播。':'在本机识别画面与口播，对照 '+baselineLabel()+'，不向外部发送素材。'+(mounted.gpt?'':'本机暂未连接 GPT。');
   const running=setup.id&&list.get(setup.id)?.status==='running';
   const button=$('#lv-start');
-  button.disabled=setup.sending||!file&&!setup.id||!!running;
-  button.innerHTML=svg(setup.deep?'sparkle':'pulse')+h(setup.hint||(running?'正在分析此片':setup.deep?'开始 GPT 深拆':'开始本地拆解'));
+  button.disabled=setup.sending||!file&&!setup.id&&!url||!!running;
+  const action=url?'下载并拆解':running?'正在分析此片':setup.deep?'开始 GPT 深拆':'开始本地拆解';
+  button.innerHTML=svg(url?'download':setup.deep?'sparkle':'pulse')+h(setup.hint||action);
 }
 function mount({main,id,cases,gpt}){
   const el=document.createElement('div');
   el.className='lv';
   main.replaceChildren(el);
   const key=id||previous||'';
-  if(id&&setup.id!==id&&!setup.sending&&!(id===previous&&setup.file)){setup.file=null;setup.id=id;setup.deep=false}
+  if(id&&setup.id!==id&&!setup.sending&&!(id===previous&&(setup.file||setup.url))){setLink();setup.file=null;setup.id=id;setup.deep=false}
   if(!gpt)setup.deep=false;
-  mounted={el,cases,gpt,id:key,tab:memories.get(key)?.tab||'review'};
+  mounted={el,cases,gpt,id:key,tab:memories.get(key)?.tab||'review',timelineSeq:0};
   el.innerHTML=`
     <aside class="lv-side">
       <div class="lv-form">
         <div class="row"><h1>${svg('pulse',20)}爆款实时拆解</h1><button type="button" id="lv-other" data-lv="clear" hidden>清空</button></div>
         <div id="lv-total"></div>
+        <label class="lv-link">视频号分享链接
+          <input id="lv-wechat" type="url" placeholder="https://weixin.qq.com/sph/…" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="lv-link-message">
+        </label>
         <label id="lv-drop">
           ${svg('upload',22)}<strong id="lv-file-label"></strong><small id="lv-file-note"></small>
           <input type="file" accept=".mp4,.mov,.m4v,.webm" id="lv-upload" aria-label="导入单个本地视频">
@@ -271,17 +327,24 @@ function mount({main,id,cases,gpt}){
         <label class="lv-switch"><input id="lv-deep" type="checkbox"><i></i>GPT 深度分析</label>
         <p id="lv-mode-note"></p>
         <button type="button" class="btn primary" data-lv="start" id="lv-start"></button>
+        <div id="lv-link-note" hidden><span id="lv-link-message" role="status"></span>
+          <button type="button" class="btn sm" id="lv-login" data-lv="login" hidden>登录元宝</button>
+        </div>
       </div>
       <div class="lv-recents"><div class="row"><h2>最近任务</h2><button class="icon" data-lv="refresh" title="刷新最近任务" aria-label="刷新最近任务">${svg('repeat',15)}</button></div><div id="lv-history"></div></div>
     </aside>
     <section id="lv-board"></section>
     <div class="lv-overlay" hidden>松开鼠标，选择这个视频</div>`;
   catalogue(cases);historyList();updateForm();
+  $('#lv-wechat').oninput=e=>{setLink(e.target.value.trim());updateForm()};
+  $('#lv-wechat').onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing&&!e.repeat&&setup.url){e.preventDefault();submit()}
+  };
   $('#lv-upload').onchange=e=>{choose(e.target.files);e.target.value=''};
   $('#lv-scope').onchange=()=>{setup.id='';catalogue(mounted.cases);updateForm()};
   $('#lv-choose').onchange=e=>{
     setup.id=e.target.value;
-    if(setup.id)setup.file=null;
+    if(setup.id){setLink();setup.file=null}
     updateForm();
   };
   $('#lv-deep').onchange=e=>{setup.deep=e.target.checked;setup.preference=setup.deep;updateForm()};
@@ -358,7 +421,7 @@ function detailHeader(){
   const ref=mounted.cases.find(c=>c.id===id);
   const available=raw.in_library||!!ref;
   const info=[ref?.template_no?'模板 '+ref.template_no:null,ref&&ref.source!=='import'?id:'',ref?.version_label,raw.duration?seconds(raw.duration):'',
-    raw.frames?.length?raw.frames.length+' 帧':'',raw.shots?.length?raw.shots.length+' 镜':''].filter(Boolean);
+    raw.frames?.length?'抽样识字 '+raw.frames.length+' 帧':'',raw.shots?.length?'候选镜头 '+raw.shots.length+' 个':''].filter(Boolean);
   $('#lv-detail-head').innerHTML=`
     <div><h2 title="${h(showTitle(row))}">${h(showTitle(row))}</h2>
     <p class="lv-caption">${h(info.join(' · ')||'正在准备原片')}</p></div>
@@ -400,15 +463,18 @@ function renderSnapshot(){
     holder.innerHTML=`<video id="lv-video" muted controls playsinline preload="metadata" poster="${local(s.cover||frames[0]?.image)}" src="${source}" aria-label="实时拆解原片"></video>`;
     const player=$('#lv-video');
     player.muted=true;
+    player.onplay=player.onpause=player.onvolumechange=()=>{if(player.isConnected)syncListen()};
     player.ontimeupdate=()=>{if(player.isConnected)highlight(player.currentTime)};
     player.onloadedmetadata=()=>{
       if(!player.isConnected)return;
       const t=memories.get(id)?.time||0;
       if(t>0&&t<player.duration)player.currentTime=t;
+      syncListen();
     };
     player.onerror=()=>{
       if(!player.isConnected)return;
       player.hidden=true;
+      syncListen();
       holder.insertAdjacentHTML('beforeend','<div class="lv-still"></div><small>当前格式不能回放，请点选下方实帧。</small>');
       highlight(0,true);
     };
@@ -421,7 +487,7 @@ function renderSnapshot(){
   const frameKey=frames.map(f=>f.image).join('|');
   if(track.dataset.total!==frameKey){
     track.innerHTML=frames.length?`
-      <header class="row"><h3>${svg('film')}原片实帧 <small>${frames.length}</small></h3><div class="actions"><span class="lv-caption" id="lv-mark"></span>${viewButton('prev','上一帧')}${viewButton('next','下一帧')}</div></header>
+      <header class="row"><h3>${svg('film')}画面抽样 <small>${frames.length}</small></h3><div class="actions"><span class="lv-caption" id="lv-mark"></span>${viewButton('prev','上一张')}${viewButton('next','下一张')}</div></header>
       <div class="lv-filmstrip">${frames.map((f,i)=>`<button type="button" data-lv-frame="${i}" aria-label="定位 ${time(f.time)} 的画面">${img(f.image,'',i>15)}<time>${time(f.time)}</time></button>`).join('')}</div>`:'';
     track.dataset.total=frameKey;
     if(frames.length)$('.lv-filmstrip',track).scrollLeft=prior;
@@ -436,6 +502,7 @@ function highlight(t,force=false){
   if(!active())return;
   const a=mounted.frames||[];
   mounted.position=t;
+  if(mounted.tab==='timeline')syncTimeline(t);
   if(!a.length)return;
   const current=a.reduce((at,f,i)=>Math.abs(+f.time-t)<Math.abs(+a[at].time-t)?i:at,0);
   const root=$('#lv-frames');
@@ -459,7 +526,7 @@ function highlight(t,force=false){
   if(back)back.disabled=current===0;
   if(next)next.disabled=current>=a.length-1;
 }
-function seek(t){
+function seek(t,scroll=true){
   if(!active()||!Number.isFinite(+t))return;
   const player=$('#lv-video');
   if(player&&!player.hidden){
@@ -467,15 +534,156 @@ function seek(t){
     try{player.currentTime=+t}catch{}
   }
   highlight(+t,true);
-  if(window.innerWidth<700&&$('#lv-play')?.getBoundingClientRect().bottom<0)$('#lv-play').scrollIntoView({block:'center'});
+  if(scroll&&window.innerWidth<700&&$('#lv-play')?.getBoundingClientRect().bottom<0)$('#lv-play').scrollIntoView({block:'center'});
+}
+
+// Keep a few recently viewed timelines, including in-flight reads when switching tabs.
+const timelines=new Map();
+function readTimeline(id,job){
+  const key=id+'/'+job,prior=timelines.get(key);
+  if(prior&&prior.until>Date.now())return prior.result;
+  const result=request('/api/live/timeline/'+encoded(id)).then(data=>{
+    const times=array(data?.times);
+    if(!times.length||!Number.isFinite(data.duration)||data.duration<=times.at(-1)||
+      times.some((t,i)=>!Number.isFinite(t)||t<0||(i>0&&t<=times[i-1])))throw Error('没有可用的逐帧时间戳。');
+    return data;
+  }).catch(err=>{
+    if(timelines.get(key)?.result===result)timelines.delete(key);
+    throw err;
+  });
+  timelines.set(key,{result,until:Date.now()+120000});
+  if(timelines.size>3)timelines.delete(timelines.keys().next().value);
+  return result;
+}
+function frameAt(times,t){
+  let lo=0,hi=times.length;
+  while(lo+1<hi){
+    const mid=(lo+hi)>>1;
+    if(times[mid]<=t)lo=mid;else hi=mid;
+  }
+  return lo;
+}
+const reading=(v,unit='')=>Number.isFinite(v)?v.toFixed(1)+unit:'—';
+function drawLevels(canvas,data){
+  const {times,duration}=data,{width,height}=canvas,ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  for(const [values,color] of [[data.peak,'#9dcbb4'],[data.rms,'#18755c']]){
+    ctx.fillStyle=color;
+    times.forEach((t,i)=>{
+      if(!Number.isFinite(values?.[i]))return;
+      const x=t/duration*width,end=(times[i+1]??duration)/duration*width;
+      const level=Math.max(0,Math.min(1,1+values[i]/60))*height;
+      ctx.fillRect(x,height-level,Math.max(1,end-x),level);
+    });
+  }
+}
+function syncTimeline(t){
+  const data=mounted.timeline;
+  if(!data)return;
+  const i=frameAt(data.times,t),field=$('#lv-frame-no');
+  if(!field||mounted.index===i)return;
+  mounted.index=i;
+  const start=data.times[i],end=data.times[i+1]??data.duration;
+  if(document.activeElement!==field)field.value=i;
+  $('#lv-frame-time').textContent=start.toFixed(6)+' – '+end.toFixed(6)+' 秒';
+  $('#lv-frame-range').value=(start+end)/2;
+  $('#lv-frame-range').setAttribute('aria-valuetext','第 '+i+' 帧');
+  $('#lv-frame-prev').disabled=i===0;
+  $('#lv-frame-next').disabled=i===data.times.length-1;
+  $('#lv-frame-diff').textContent=reading(data.diff?.[i]);
+  $('#lv-frame-rms').textContent=reading(data.rms?.[i],' dBFS');
+  $('#lv-frame-peak').textContent=reading(data.peak?.[i],' dBFS');
+}
+function syncListen(){
+  const button=$('#lv-listen'),player=$('#lv-video');
+  if(!button||!active())return;
+  button.disabled=!player||player.hidden;
+  button.textContent=button.disabled?'原片暂不可播放':!player.paused&&!player.muted?'暂停回听':'原声回听';
+  cancelAnimationFrame(mounted.tick);
+  if(!button.disabled&&!player.paused){
+    const tick=()=>{
+      if(!button.isConnected||player.paused||!active())return;
+      syncTimeline(player.currentTime);
+      mounted.tick=requestAnimationFrame(tick);
+    };
+    mounted.tick=requestAnimationFrame(tick);
+  }
+}
+function stopListen(){
+  const player=$('#lv-video');
+  if(player&&mounted.listening){player.pause();player.muted=true}
+  mounted.listening=false;
+}
+async function renderTimeline(p,row){
+  const page=mounted,id=page.id,token=++page.timelineSeq;
+  const current=()=>active()&&mounted===page&&page.id===id&&page.tab==='timeline'&&page.timelineSeq===token;
+  page.timeline=null;page.index=-1;
+  p.innerHTML='<div class="loading">正在读取逐帧画面和混音电平…</div>';
+  try{
+    const data=await readTimeline(id,row.job);
+    if(!current())return;
+    page.timeline=data;
+    const {times,duration,audio}=data,last=times.length-1;
+    const metrics=audio?[audio.codec,audio.rate?audio.rate+' Hz':'',audio.channels?audio.channels+' 声道':'',
+      '响度 '+reading(audio.lufs,' LUFS'),'响度范围 '+reading(audio.lra,' LU'),'真峰值 '+reading(audio.true_peak,' dBTP')].filter(Boolean):[];
+    p.innerHTML=`
+      <div class="lv-frame-controls">
+        <label>帧号 <input id="lv-frame-no" type="number" inputmode="numeric" min="0" max="${last}" step="1" aria-label="帧号，从 0 开始"> / ${last}</label>
+        <div class="actions"><button class="btn sm" id="lv-frame-prev">上一帧</button><button class="btn sm" id="lv-frame-next">下一帧</button>
+        ${audio?'<button class="btn sm primary" id="lv-listen">原声回听</button>':''}</div>
+      </div>
+      <p class="lv-caption" id="lv-frame-time"></p>
+      <div class="lv-level-head"><b>${audio?'原片混音 · 全片电平':'画面时间轴'}</b><small>${audio?'浅色峰值 · 深色 RMS · −60 至 0 dBFS':'拖动定位'}</small></div>
+      <div class="lv-levels">${audio?'<canvas width="1440" height="136" aria-hidden="true"></canvas>':''}
+        <input id="lv-frame-range" type="range" min="0" max="${duration}" step="any" aria-label="拖动定位原片帧">
+      </div>
+      <div class="row"><small>0 秒</small><small>共 ${times.length} 帧</small><small>${duration.toFixed(3)} 秒</small></div>
+      <div class="lv-readings">
+        <div><small>帧间亮度差 · 0–255</small><b id="lv-frame-diff"></b></div>
+        <div><small>本帧 RMS</small><b id="lv-frame-rms"></b></div>
+        <div><small>本帧峰值</small><b id="lv-frame-peak"></b></div>
+      </div>
+      <p class="note">${audio?h(metrics.join(' · ')):data.warning?'音轨数值不可用，可逐帧查看画面。':'此视频没有音轨，可逐帧查看画面。'}</p>
+      ${data.warning?msg(data.warning,true):''}`;
+    const field=$('#lv-frame-no'),slider=$('#lv-frame-range');
+    const go=value=>{
+      const i=Number.isInteger(value)?Math.min(last,Math.max(0,value)):page.index;
+      field.value=i;
+      seek((times[i]+(times[i+1]??duration))/2,false);
+    };
+    field.onchange=()=>go(field.valueAsNumber);
+    field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();field.blur()}};
+    field.onblur=()=>{field.value=page.index};
+    slider.oninput=()=>go(frameAt(times,slider.valueAsNumber));
+    slider.onkeydown=e=>{
+      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(page.index+(e.key==='ArrowLeft'?-1:1))}
+    };
+    $('#lv-frame-prev').onclick=()=>go(page.index-1);
+    $('#lv-frame-next').onclick=()=>go(page.index+1);
+    if(audio){
+      drawLevels($('canvas',p),data);
+      $('#lv-listen').onclick=async()=>{
+        const player=$('#lv-video');
+        if(!player||player.hidden)return;
+        if(!player.paused&&!player.muted){player.pause();return}
+        page.listening=true;player.muted=false;
+        try{await player.play()}catch{player.muted=true;if(current())toast('原声暂时无法播放，请检查原片。',true)}
+      };
+      syncListen();
+    }
+    syncTimeline($('#lv-video')?.currentTime||page.position||0);
+  }catch(err){
+    if(current())p.innerHTML=msg(err.message,true)+viewButton('retry-timeline','重新读取','repeat');
+  }
 }
 function renderPane(preserve=false){
   const p=$('#lv-pane'),s=selected()||{},row=statusRow(),tab=mounted.tab;
   if(!p)return;
   const scrollTop=preserve?(p.scrollTop||(!p.dataset.tab?memories.get(mounted.id)?.scroll:0)):0;
-  if(tab==='diagnosis'&&!s.diagnosis){mounted.tab='review';return renderPane()}
+  if(tab==='diagnosis'&&!s.diagnosis||tab==='timeline'&&!completed(row)){mounted.tab='review';return renderPane()}
+  if(tab!=='timeline'&&p.dataset.tab==='timeline')stopListen();
   $$('.lv-tabs button').forEach(el=>{
-    el.hidden=el.dataset.lvTab==='diagnosis'&&!s.diagnosis;
+    el.hidden=el.dataset.lvTab==='diagnosis'&&!s.diagnosis||el.dataset.lvTab==='timeline'&&!completed(row);
     const active=el.dataset.lvTab===tab;
     el.setAttribute('aria-selected',String(active));el.tabIndex=active?0:-1;
   });
@@ -484,10 +692,16 @@ function renderPane(preserve=false){
   const running=row.status==='running',a=s.analysis||{},frames=array(s.frames),windows=array(s.windows),shots=array(s.shots);
   const text=s.corrected||s.transcript;
   const latest=[...frames].reverse().find(f=>f.text);
+  if(tab==='timeline')renderTimeline(p,row);
   if(tab==='review'){
     const signals=array(s.signals);
+    const notes=s.notes,beats=array(notes?.beats).filter(beat=>beat?.text||beat?.name);
     const points=[['hook','开场钩子'],['structure','叙事与证据'],['audience','目标观众'],['strength','值得保留'],['weakness','流失风险'],['upgrade','改进方向']].filter(([key])=>a[key]);
     p.innerHTML=`
+      ${notes?.summary||beats.length?`<section class="lv-signals lv-notes"><h3>本片核听笔记</h3>
+        ${notes.summary?`<p>${h(notes.summary)}</p>`:''}
+        ${beats.map(beat=>`<section><header><b>${h(beat.name||'')}</b>${Number.isFinite(beat.start)?seekButton(beat.start):''}</header>
+          <p>${h(beat.text||'')}</p></section>`).join('')}</section>`:''}
       ${a.verdict?`<div class="overview"><h3>${svg('sparkle')}${h(s.model||'已存分析')}${!s.deep&&s.model?' · 复用已有分析':''}</h3><p>${h(a.verdict)}</p></div>`:''}
       ${signals.length?`<div class="lv-signals">${signals.map(signal=>`
         <section><header><b>${h(signal.name)}</b>${Number.isFinite(signal.time)?seekButton(signal.time):''}</header>
@@ -502,7 +716,7 @@ function renderPane(preserve=false){
       ${points.length?`<dl class="insights">${points.map(([k,label])=>`<div><dt>${label}</dt><dd>${h(a[k])}</dd></div>`).join('')}</dl>`:''}
       ${array(s.tips).length?`<section class="lv-tips"><h3>改拍建议</h3>${s.tips.map(t=>`<p>${h(t)}</p>`).join('')}</section>`:''}
       ${s.source_cta?`<p class="lv-source-action"><b>原片引导</b>　${h(s.source_cta)}</p>`:''}
-      ${!signals.length&&!points.length&&!running&&!s.tips?.length?empty('暂无可核实的内容特征','可先从分镜和字幕核对实际内容。'):''}
+      ${!notes?.summary&&!beats.length&&!signals.length&&!points.length&&!running&&!s.tips?.length?empty('暂无可核实的内容特征','可先从分镜和字幕核对实际内容。'):''}
       ${signals.length&&!a.verdict?'<p class="note">依据画面文字和口播定位，点击时间回看。内容判断需结合实际投放数据验证。</p>':''}`;
   }
   if(tab==='diagnosis'){
@@ -530,7 +744,7 @@ function renderPane(preserve=false){
     p.innerHTML=`
       ${s.source_prompt?`<details class="lv-prompt"><summary>反推原片拍摄提示词</summary><div class="row"><small>根据可见画面推演，原始输入未知。</small>${copyButton('prompt')}</div><p class="prose">${h(s.source_prompt)}</p></details>`:''}
       ${windows.length?`<h3>关键时段</h3>${windows.map((r,i)=>renderSegment(r,i,false)).join('')}`:''}
-      ${shots.length?`<div class="row lv-section"><h3>实测分镜 · ${shots.length} 镜</h3>${copyButton('shots')}</div>${shots.map((r,i)=>renderSegment(r,i,true)).join('')}`:''}
+      ${shots.length?`<div class="row lv-section"><h3>候选分镜 · ${shots.length} 镜</h3>${copyButton('shots')}</div>${shots.map((r,i)=>renderSegment(r,i,true)).join('')}`:''}
       ${!windows.length&&!shots.length?empty(running?'等待分镜结果':'暂未检出分镜','下方实帧可点击定位。'):''}`;
   }
   if(tab==='text'){
@@ -581,13 +795,16 @@ function onClick(e){
   if(d.lvTab){if(mounted.tab!==d.lvTab){mounted.tab=d.lvTab;renderPane()}return}
   switch(d.lv){
     case 'start':submit();break;
-    case 'clear':setup.file=null;setup.id='';setup.hint='';catalogue(mounted.cases);updateForm();break;
+    case 'login':login();break;
+    case 'clear':setLink();setup.file=null;setup.id='';setup.hint='';catalogue(mounted.cases);updateForm();break;
     case 'refresh':recent();api.loadCases().catch(()=>{});break;
     case 'reload':open(mounted.id);break;
+    case 'retry-timeline':renderPane();break;
     case 'prev':seek(mounted.frames[mounted.activeFrame-1]?.time);break;
     case 'next':seek(mounted.frames[mounted.activeFrame+1]?.time);break;
     case 'prepare-gpt':
-      setup.file=null;setup.id=mounted.id;setup.deep=true;catalogue(mounted.cases);updateForm();
+      if(setup.sending)break;
+      setLink();setup.file=null;setup.id=mounted.id;setup.deep=true;catalogue(mounted.cases);updateForm();
       $('#lv-deep').focus();
       break;
     case 'copy':{

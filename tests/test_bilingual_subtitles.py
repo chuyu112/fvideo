@@ -695,6 +695,22 @@ async def test_post_edit_translate_subtitles_populates_english_without_reencodin
     assert rt.executor.calls[0].capability == CapabilityType.LLM_STRUCTURED
 
 
+def test_split_translation_keeps_certificate_and_comment_at_their_original_cues():
+    text = "怕顯老，試戴後很顯白。搭素色上衣。件件有證書。喜歡這款，留言六六六，傳畫冊給你。"
+    chunks = MediaProcessPool.segment_subtitle_text(text)
+    saved = MediaProcessPool._render_srt_entries([
+        {"zh": line, "start_sec": i, "end_sec": i + 1} for i, line in enumerate(chunks)
+    ], field="zh")
+    en = "Would it age me?\nIt brightens my complexion.\nTry a plain top.\nEach comes certified.\n" \
+         "Like this style, comment 666, and I will send you the matching catalog."
+    files = MediaProcessPool.build_subtitle_files(region="台湾", zh_text=text, en_text=en, zh_srt=saved,
+                                                  duration=len(chunks), ratio="9:16")
+    english = MediaProcessPool._read_srt_segments(files["en.srt"])
+    assert len(english) == len(chunks)
+    assert english[3] == (3.0, 4.0, "Each comes certified")
+    assert english[5] == (5.0, 6.0, "comment 666")
+
+
 def test_english_srt_stays_aligned_by_chinese_sentence_groups_without_drift():
     zh_srt = "\n".join(
         [

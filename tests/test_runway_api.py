@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -243,6 +244,9 @@ async def test_pinned_green_drag_and_shuffle(studio, tmp_path):
 
 async def test_settings_persist_and_validate_all_models(studio, tmp_path):
     state = (await studio.get(URL)).json()
+    assert (state["model"], state["resolution"].lower()) == ("seedance_2_6_flash", "480p")
+    default = (await studio.post(URL + "/settings", json={"model": state["model"]})).json()
+    assert default["resolution"].lower() == "480p"
     assert {s["id"] for s in state["models"]} == set(api.LIBTV_MODELS)
     assert {s["platform"] for s in state["models"]} == {"libtv", "dreamina", "flova"}
     for spec in state["models"]:
@@ -255,7 +259,7 @@ async def test_settings_persist_and_validate_all_models(studio, tmp_path):
             assert all(data[k] == v for k, v in params.items())
             assert f"{duration}.00秒横屏视频，16:9" in data["prompt"]
             assert data["beat_frames"][-1] == 24 * duration
-            assert bool(data["gray_video_path"]) == (spec["id"] == "seedance_2_5_flash")
+            assert not data["gray_video_path"]
     params = dict(model="dreamina_wan_3_0", duration=45, ratio="21:9", resolution="4k")
     result = (await studio.post(URL + "/settings", json=params)).json()
     assert (result["duration"], result["ratio"], result["resolution"]) == (15, "9:16", "720P")
@@ -265,8 +269,9 @@ async def test_settings_persist_and_validate_all_models(studio, tmp_path):
         assert (await studio.post(URL + "/settings", json=params | invalid)).status_code == 422
 
 
-async def test_flash_automatic_video_preview_upload_cache_and_removal(studio, monkeypatch):
-    settings = dict(model="seedance_2_5_flash", duration=19, ratio="16:9", resolution="720p")
+@pytest.mark.parametrize("model", ["seedance_2_5_flash", "seedance_2_6_flash"])
+async def test_flash_preview_and_submit_use_only_the_identity(studio, monkeypatch, model):
+    settings = dict(model=model, duration=19, ratio="16:9", resolution="720p")
     sent = []
 
     async def submit(executor, **kwargs):
@@ -281,16 +286,15 @@ async def test_flash_automatic_video_preview_upload_cache_and_removal(studio, mo
 
     monkeypatch.setattr(api, "generate", submit)
     monkeypatch.setattr(api, "finish", render)
-    for ratio, suffix in [("16:9", "16x9"), ("9:16", "9x16"), ("3:4", "9x16")]:
+    for ratio in ("16:9", "9:16", "3:4"):
         settings["ratio"] = ratio
         flash = (await studio.post(URL + "/settings", json=settings)).json()
-        assert flash["gray_video_path"].endswith(f"neutral_gray_2s_{suffix}.mp4")
-        assert flash["prompt"].startswith(api.libtv_reference.GRAY_PREFIX)
-        assert flash["prompt"].count("@1") == flash["prompt"].count("@2") == 1
+        assert not flash["gray_video_path"] and "@2" not in flash["prompt"]
+        assert flash["prompt"].count("@图片1") == 1 and "灰色调" not in flash["prompt"]
         assert flash["beat_frames"][-1] == 456
         assert (await studio.post(URL + "/generate", json=approval(flash))).status_code == 200
         assert (await wait_for_result(studio))["status"] == "ready"
-        assert sent[-1]["gray_video"]["path"] == flash["gray_video_path"]
+        assert "gray_video" not in sent[-1]
         assert sent[-1]["prompt"] == flash["prompt"] and sent[-1]["duration"] == 19
         plain = (await studio.post(URL + "/settings", json=settings | {"model": "seedance_2_5"})).json()
         assert not plain["gray_video_path"] and "@2" not in plain["prompt"]
@@ -299,18 +303,63 @@ async def test_flash_automatic_video_preview_upload_cache_and_removal(studio, mo
     assert len({job["cache_key"] for job in sent}) == 3
 
 
-async def test_missing_gray_fails_closed(studio, monkeypatch):
-    submit = AsyncMock()
+@pytest.mark.parametrize("model", ["seedance_2_5", "seedance_2_5_flash", "seedance_2_6_flash", "wan_3_0"])
+async def test_upgrade_old_idle_tvc_draft_only_once(studio, tmp_path, model):
+    resolution = "720p" if model.endswith("_flash") else "480p"
+    state = (await studio.post(URL + "/settings", json={"model": model, "resolution": resolution})).json()
+    path = tmp_path / "output" / "manifest.json"
+    saved = json.loads(path.read_text())
+    saved.pop("video_defaults_version")
+    path.write_text(json.dumps(saved))
+    async with client(tmp_path) as reopened:
+        preview = (await reopened.get(URL)).json()
+        if model != "seedance_2_5":
+            assert preview == state
+            return
+        assert (preview["model"], preview["resolution"].lower()) == ("seedance_2_6_flash", "480p")
+        assert preview["order"] == state["order"]
+        assert (await reopened.post(URL + "/generate", json=approval(state))).status_code == 409
+        second = (await reopened.get(URL + "/slots/2")).json()
+        assert second["model"] == preview["model"] and second["resolution"] == preview["resolution"]
+        picked = (await reopened.post(URL + "/settings", json={"model": model, "resolution": "480p"})).json()
+    async with client(tmp_path) as reopened:
+        assert (await reopened.get(URL)).json() == picked
 
-    def missing(*args):
-        raise ValueError("素材缺失")
 
-    monkeypatch.setattr(api, "generate", submit)
-    monkeypatch.setattr(api.libtv_reference, "preset", missing)
-    state = (await studio.post(URL + "/settings", json={"model": "seedance_2_5_flash"})).json()
-    assert "灰卡" in state["error"] and not state["gray_video_path"]
-    assert (await studio.post(URL + "/generate", json=approval(state))).status_code == 422
-    submit.assert_not_called()
+async def test_completed_flash_legacy_titles_reuse_paid_node_without_gray_or_new_upload(studio, tmp_path, monkeypatch):
+    preview = (await studio.post(URL + "/settings", json={
+        "model": "seedance_2_5_flash", "native_audio": True, "model_titles": False,
+    })).json()
+    output = tmp_path / "output"
+    path = output / "manifest.json"
+    saved = json.loads(path.read_text())
+    saved.pop("video_defaults_version")
+    key = "e" * 64
+    tasks = api.RunwayTasks(output)
+    prompt = api.libtv_reference.bind_reference(preview["prompt"], selected=True)
+    rid = tasks.start(key, dict(preview, prompt=prompt), False, cached=False)
+    dest = tasks.destination(key, False)
+    dest.write_bytes(b"old")
+    saved.update(status="ready", final_path=str(dest), titles=False, run_id=rid)
+    tasks.finish(rid, saved)
+    path.write_text(json.dumps(saved))
+    paid = AsyncMock()
+    recover = AsyncMock(return_value=tmp_path / "clip.mp4")
+    monkeypatch.setattr(api, "generate", paid)
+    monkeypatch.setattr(api, "recover_libtv", recover)
+    monkeypatch.setattr(api, "finish", lambda src, dest, **kw: dest.write_bytes(b"new titles"))
+    async with client(tmp_path) as reopened:
+        take = (await reopened.get(URL)).json()
+        assert take["model"] == preview["model"] and take["prompt"] == prompt
+        fresh = (await reopened.get(URL + "/slots/2")).json()
+        assert (fresh["model"], fresh["resolution"].lower()) == ("seedance_2_6_flash", "480p")
+        assert (await reopened.post(URL + "/generate", json=approval(take))).status_code == 200
+        updated = await wait_for_result(reopened)
+        assert Path(updated["final_path"]).read_bytes() == b"new titles"
+        assert dest.read_bytes() == b"old"
+        assert (output / "jobs" / key / "prompt.txt").read_text() == prompt
+        recover.assert_awaited_once_with(output / "jobs" / key, prompt, key)
+        paid.assert_not_awaited()
 
 
 @pytest.mark.parametrize("duration", [2, 4, 10, 13, 15, 20, 26, 30, 45])
@@ -330,9 +379,10 @@ async def test_free_style_preview_and_stale_approval(studio, monkeypatch, tmp_pa
     monkeypatch.setattr(api, "generate", submit)
     state = (await studio.get(URL)).json()
     assert state["name"] == "新中式高定汉服珠宝翡翠走秀"
-    assert state["style_keywords"] == state["styles"] == [
+    assert state["styles"] == [
         "新中式", "唐代", "宋代", "现代", "前卫", "潮牌", "复古", "高定西装", "民国复古风", "科幻风",
     ]
+    assert state["style_keywords"] == [*state["styles"], "新潮", "新生代"]
     for invalid in [[], ["唐代", "唐代"], ["  "], ["@图片1"], ["一" * 121], ["风格\n另一组"]]:
         r = await studio.post(URL + "/styles", json={"styles": invalid, "style_revision": 0})
         assert r.status_code == 422
@@ -373,7 +423,7 @@ async def test_style_change_keeps_finished_file_but_distinguishes_new_shoot(stud
         done = await wait_for_result(studio)
         paths.append(Path(done["final_path"]))
         assert done["status"] == "ready" and done["prompt"] == calls[-1]["prompt"] == state["prompt"]
-        assert done["prompt"].count("@2") == 1
+        assert "@2" not in done["prompt"] and done["prompt"].count("@图片1") == 1
         state = (await studio.post(URL + "/styles", json={"style_revision": rev})).json()
     assert calls[0]["cache_key"] != calls[1]["cache_key"]
     assert paths[0] != paths[1] and all(p.is_file() for p in paths)
@@ -404,6 +454,7 @@ def test_every_style_combination_preserves_clothing_and_all_four_stones():
 
 @pytest.mark.parametrize("name, required", [
     ("高定西装", "西装"), ("潮牌", "裤"), ("民国复古风", "手推波纹"), ("科幻风", "科技面料"),
+    ("复古", "波浪发"), ("新潮", "湿发感"), ("新生代", "轻盈高马尾"),
 ])
 def test_editorial_styles_do_not_inherit_hanfu_costumes(name, required):
     text = runway_prompt(list(range(1, 9)), styles=(name,))
@@ -521,7 +572,8 @@ async def test_original_hanfu_and_native_magazine_titles(studio, monkeypatch, tm
     assert (await studio.post(URL + "/generate", json=approval(state) | {"titles": True})).status_code == 422
     assert (await studio.post(URL + "/generate", json=approval(state))).status_code == 200
     done = await wait_for_result(studio)
-    assert done["final_path"].endswith("直出版.mp4") and done["source_prompt"] == prompt and modes == [False]
+    assert done["final_path"].endswith("直出版_原片_无字幕.mp4")
+    assert done["source_prompt"] == prompt and modes == [False]
     post = (await studio.post(URL + "/settings", json={"model": state["model"], "model_titles": False})).json()
     assert "生成的视频保持无字" in post["prompt"]
     assert (await studio.post(URL + "/generate", json=approval(state))).status_code == 409

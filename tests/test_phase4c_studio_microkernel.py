@@ -311,6 +311,7 @@ class _MockDirectorLLMProvider(BaseProvider):
             items.append({
                 "variant": v, "duration": duration, "title": f"{region}挑选{subject}",
                 "hook": hook, "copywriting": copy,
+                "social_copy": f"同一排{subject}，你第一眼会选哪一件？试戴后再看，最衬肤色的那件也许会让你意外。",
                 "video_prompt": (
                     "@图片1 锁定花花原貌；@图片2 锁定拾花集珠宝展厅；"
                     f"@音频3 锁定花花干声。全程无背景音乐（no music）。版本编号{v}。"
@@ -555,29 +556,23 @@ def test_shihuaji_sop_gates_24_templates_and_ag_routing() -> None:
     assert eff == "high"
     assert "AG 反重力" in label
 
-    # Lowest-cost default video settings: Wan 3.0 (2-30s video, <=14s ref audio) + 9:16 + 480P + Sound ON + count=1
-    assert DEFAULT_VIDEO_MODEL_ID == "wan_3_0"
+    # Desktop and HTTP defaults must select the same model and resolution.
+    assert DEFAULT_VIDEO_MODEL_ID == "seedance_2_6_flash"
     assert DEFAULT_VIDEO_RATIO == "9:16"
-    assert DEFAULT_VIDEO_RESOLUTION == "480P"
+    assert DEFAULT_VIDEO_RESOLUTION == "480p"
     assert DEFAULT_ENABLE_SOUND is True
-    wan_args = build_video_node_args(
-        model_id=DEFAULT_VIDEO_MODEL_ID,
-        prompt="拾花集 2.1 SOP 粵語分鏡",
-        resolution=DEFAULT_VIDEO_RESOLUTION,
-        ratio=DEFAULT_VIDEO_RATIO,
-        duration=27,
-        project_id="proj_1",
-        node_name="FVideo-wan3",
-        ref_node_keys=["k1", "k2", "k3"],
-        enable_sound=DEFAULT_ENABLE_SOUND,
-        count=1,
-    )
-    assert "model=Wan 3.0" in wan_args
-    assert "resolution=480P" in wan_args
-    assert "ratio=9:16" in wan_args
-    assert "duration=27" in wan_args
-    assert "enableSound=on" in wan_args
-    assert "count=1" in wan_args
+    for model, resolution, cli_name in [
+        (DEFAULT_VIDEO_MODEL_ID, DEFAULT_VIDEO_RESOLUTION, "Seedance 2.6 Flash"),
+        ("seedance_2_5_flash", "480p", "Seedance 2.5 Flash"),
+        ("wan_3_0", "480P", "Wan 3.0"),
+    ]:
+        args = build_video_node_args(
+            model_id=model, prompt="拾花集 2.1 SOP 粵語分鏡", resolution=resolution, ratio=DEFAULT_VIDEO_RATIO,
+            duration=27, project_id="proj_1", node_name="FVideo", ref_node_keys=["k1", "k2", "k3"],
+            enable_sound=DEFAULT_ENABLE_SOUND, count=1,
+        )
+        assert {f"model={cli_name}", f"resolution={resolution}", "ratio=9:16", "duration=27",
+                "enableSound=on", "count=1"} <= set(args)
 
     # Seed Audio 1.5 & LibTV AI subtitle removal CLI arg contracts
     sa_args = build_seed_audio_node_args(
@@ -796,7 +791,20 @@ class _MockJimengAudioProvider(BaseProvider):
 
 
 def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def burn(self, video_path, out_mp4, *, zh_srt, en_srt):
+        assert zh_srt and en_srt
+        Path(out_mp4).write_bytes(b"bilingual video")
+        return {"output_path": str(out_mp4), "bilingual": True}
+
+    monkeypatch.setattr("transports.media_pool.MediaProcessPool.burn_bilingual_srt", burn)
     monkeypatch.setenv("FVIDEO_APP_WORKSPACE", str(tmp_path / "fvideo_settings"))
+    # A setting from a previous app version must not skip the automatic
+    # bilingual movie, even when the video provider returns a cache hit.
+    from server.studio_settings import load_studio_settings, save_studio_settings, settings_path
+
+    settings_path().parent.mkdir(parents=True, exist_ok=True)
+    settings_path().write_text('{"auto_export_subtitles":false}', encoding="utf-8")
+    assert load_studio_settings()["auto_export_subtitles"] is True
     reg_copy = _offline_registry(tmp_path)
     app = create_control_plane_app(
         db_path=tmp_path / "studio.db",
@@ -886,11 +894,23 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         done_batch = _wait_run(run_id)
         assert done_batch["status"] == "done"
         assert done_batch["jobs"][0]["status"] == "done"
-        assert Path(done_batch["jobs"][0]["output_path"]).is_file()
+        first_job = done_batch["jobs"][0]
+        first_video = Path(first_job["output_path"])
+        base = first_video.parent.name
+        assert first_video.is_file() and first_video.name == base + "_原片_无字幕.mp4"
+        saved = first_video.with_name(base + "_成片_中英字幕.mp4")
+        assert first_job["saved_movie_path"] == first_job["subtitle_tracks"][0]["saved_movie_path"] == str(saved)
+        assert saved.read_bytes() == b"bilingual video" and first_video.read_bytes() != saved.read_bytes()
+        post = first_video.with_name(base + "_发布文案.txt")
+        assert "同一排" in post.read_text() and "同一排" not in mock_libtv.recorded_prompts[-1]
+        assert set(first_video.parent.iterdir()) == {
+            first_video, saved, post, first_video.with_name(base + "_zh.srt"), first_video.with_name(base + "_en.srt"),
+        }
         assert mock_libtv.video_calls == 1
         assert mock_libtv.recorded_ref_counts == [3]
 
         # 5. Identical second run with same prompt + refs + params hits microkernel SHA-256 cache (0 extra video calls!)
+        assert save_studio_settings({"auto_export_subtitles": False})["auto_export_subtitles"] is True
         plan2_resp = client.post(
             "/api/v1/studio/batches",
             json={
@@ -913,6 +933,12 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         assert done2["status"] == "done"
         assert done2["jobs"][0]["cached"] is True
         assert mock_libtv.video_calls == 1
+        cached_sources = [Path(p) for p in done2["jobs"][0]["source_video_paths"]]
+        assert cached_sources and all(p.parent.name == ".generated" for p in cached_sources)
+        assert client.delete(f"/api/v1/studio/batches/{run_id}").status_code == 200
+        assert all(p.is_file() and p.stat().st_size for p in cached_sources)
+        assert Path(done2["jobs"][0]["output_path"]).is_file()
+        assert Path(done2["jobs"][0]["saved_movie_path"]).read_bytes() == b"bilingual video"
 
         # 6. Director chat powered by ContextCompiler + AG 反重力 returns structured actions & persists history
         chat_resp = client.post(
@@ -1008,9 +1034,9 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
         )
         assert range_resp.status_code == 200
         range_batch = _wait_run(range_resp.json()["run_id"])
-        assert range_batch["model_id"] == "wan_3_0"
+        assert range_batch["model_id"] == "seedance_2_6_flash"
         assert range_batch["ratio"] == "9:16"
-        assert range_batch["resolution"] == "480P"
+        assert range_batch["resolution"] == "480p"
         assert range_batch["enable_sound"] is True
         assert range_batch["count"] == 1
         assert range_batch["min_duration"] == 25
@@ -1049,6 +1075,8 @@ def test_unified_microkernel_studio_api_end_to_end(tmp_path: Path, monkeypatch: 
                 },
                 "regions": ["香港"],
                 "variants_per_region": 5,
+                "model_id": "wan_3_0",
+                "resolution": "480P",
                 "use_fallback_planner": True,
                 "min_duration": 25,
                 "duration": 28,

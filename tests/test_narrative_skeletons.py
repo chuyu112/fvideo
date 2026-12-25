@@ -364,6 +364,7 @@ def _copy(skeleton: dict[str, Any], number: int = 0, *, market: str = "sg") -> d
         "title": "下班路上遇见一眼难忘的翡翠",
         "hook": hook, "guest_copy": guest, "pivot_line": pivot, "spokesperson_copy": spokesperson,
         "copywriting": guest + pivot + spokesperson, "duration": 26, "cta_keyword": "加一",
+        "social_copy": "手上那一抹淡淡的飘花，配你今天穿的衣服好看吗？想看更多款式，留言「加一」。",
         "english_copywriting": (
             "Picked up my sister after work.\n"
             "My friend handed me a jadeite bangle with pale green wisps.\n"

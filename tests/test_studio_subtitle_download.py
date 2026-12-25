@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from kernel.models import CapabilityResult, CapabilityType
 from server.studio_api import _prompt_preview, build_studio_router
+from transports.media_pool import MediaProcessPool
 from workflows.studio_delivery import export_deliverables
 from workflows.studio_subtitles import download_subtitles, prepare_subtitles
 
@@ -106,13 +107,21 @@ def test_missing_or_invalid_subtitles(api, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tmp_path: Path):
+async def test_legacy_delivery_burns_separate_copies_using_each_candidates_own_timing(tmp_path: Path, monkeypatch):
     job = example()
     sources = [tmp_path / f"candidate{i}.mp4" for i in range(2)]
     for src in sources:
         src.write_bytes(b"source")
     job["output_path"] = str(sources[0])
     calls = []
+    burned = {}
+
+    async def burn(self, video_path, out_mp4, *, zh_srt, en_srt):
+        burned[Path(video_path)] = (zh_srt, en_srt)
+        Path(out_mp4).write_bytes(b"burned " + Path(video_path).name.encode())
+        return {"output_path": str(out_mp4), "bilingual": True}
+
+    monkeypatch.setattr(MediaProcessPool, "burn_bilingual_srt", burn)
 
     async def execute(req, budget):
         assert req.capability == CapabilityType.MEDIA_PROCESS
@@ -132,6 +141,8 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
     note = await export_deliverables(ctx, job, [str(p) for p in sources], {"segments": []})
     assert calls == ["export_bilingual_srt"] * 2
     assert all(src.read_bytes() == b"source" for src in sources)
+    assert job["output_path"] == str(sources[0]) and set(burned) == set(sources)
+    assert job["saved_movie_path"] == job["subtitle_tracks"][0]["saved_movie_path"]
     assert not job["clean_master_paths"] and not job["clean_master_path"]
     assert not list(tmp_path.glob("*1080p.mp4"))
     for track, sec in zip(job["subtitle_tracks"], (1, 3), strict=True):
@@ -140,6 +151,11 @@ async def test_delivery_all_candidates_each_keep_their_own_timing_and_no_burn(tm
         assert zh.splitlines()[1] == en.splitlines()[1] == f"00:00:0{sec},250 --> 00:00:06,500"
         assert zh.endswith("這隻手鐲很透亮\n") and en.endswith("A bright bangle\n")
         source = Path(track["video_path"])
+        assert burned[source] == (zh, en)
+        assert track["social_copy_path"] == str(tmp_path / f"{source.stem}_发布文案.txt")
+        movie = tmp_path / f"{source.stem}_成片_中英字幕.mp4"
+        assert track["saved_movie_path"] == str(movie)
+        assert movie.read_bytes() == b"burned " + source.name.encode()
         assert set(tmp_path.glob(f"{source.stem}*.srt")) == {
             tmp_path / f"{source.stem}_zh.srt", tmp_path / f"{source.stem}_en.srt",
         }

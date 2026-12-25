@@ -14,7 +14,6 @@ from kernel.guard import GuardedExecutor
 from kernel.models import CapabilityRequest, CapabilityType
 from plugins.custom import libtv_cli
 from plugins.custom.libtv_cli import LIBTV_MODELS, mixed_video_prompt
-from workflows import libtv_reference
 
 _IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -55,29 +54,6 @@ def _output(work_dir: Path, value: str, record: dict) -> Path:
     if record.get("output_sha256") and _sha256(path) != record["output_sha256"]:
         raise RuntimeError("缓存视频已变化，请检查原任务下载结果。")
     return path
-
-
-def _gray_selection(
-    model: str, ratio: str, prompt: str, gray_video: dict | None,
-) -> libtv_reference.LibTVReference | None:
-    if gray_video is None:
-        if model == "seedance_2_5_flash":
-            raise ValueError("LibTV Seedance 2.5 Flash 缺少 2 秒灰卡，已停止提交。")
-        if not re.search(r"(?<![A-Za-z0-9._])@图片1(?![0-9A-Za-z_])", prompt):
-            raise ValueError("视频须以花花基准TVC @图片1 作为唯一人物参考。")
-        mixed_video_prompt(prompt, ["face"], ["image"])  # reject stray tags before upload
-        return None
-    if model != "seedance_2_5_flash":
-        raise ValueError("仅 LibTV Seedance 2.5 Flash 可绑定 TVC 灰片。")
-    selection = libtv_reference.LibTVReference.model_validate(gray_video)
-    orientation = "9:16" if ratio in {"9:16", "3:4"} else "16:9"
-    if not 2 <= selection.duration < 2.1 or Path(selection.path) != libtv_reference.preset_path(orientation, 2):
-        raise ValueError("请使用匹配画幅的内置 2 秒灰片。")
-    if (prompt != libtv_reference.bind_reference(prompt, selected=True)
-            or not re.search(r"(?<![A-Za-z0-9._])@1(?![0-9A-Za-z_])", prompt)
-            or mixed_video_prompt(prompt, ["face", "gray"], ["image", "video"]).count("@2") != 1):
-        raise ValueError("TVC 全能参考须绑定 @1 人物、@2 灰片，且只添加一次灰片说明。")
-    return selection
 
 
 async def recover_libtv(
@@ -189,8 +165,11 @@ async def generate(
         raise ValueError("请检查提示词和任务标识。")
     if len(prompt) > spec["prompt_limit"]:
         raise ValueError(f"视频提示词超过 {spec['name']} 字数限制。")
-    gray = _gray_selection(model, ratio, prompt, gray_video)
-    kinds = ["image", "video"] if gray else ["image"]
+    if gray_video is not None:
+        raise ValueError("TVC 已取消自动灰片，请刷新预览。")
+    if not re.search(r"(?<![A-Za-z0-9._])@图片1(?![0-9A-Za-z_])", prompt):
+        raise ValueError("视频须以花花基准TVC @图片1 作为唯一人物参考。")
+    mixed_video_prompt(prompt, ["face"], ["image"])  # reject stale extra tags before upload
     reference = reference.resolve()
     if reference.suffix.lower() not in _IMAGES or not reference.is_file() or not reference.stat().st_size:
         raise ValueError("缺少有效的参考图。")
@@ -200,15 +179,13 @@ async def generate(
     record = work_dir / f"{spec['platform']}.json"
     options = {
         "model_id": model, "duration": duration, "ratio": ratio, "resolution": allowed[resolution.lower()],
-        "count": 1, "ref_kinds": kinds, "enable_sound": enable_sound, "enable_portrait_check": True,
+        "count": 1, "ref_kinds": ["image"], "enable_sound": enable_sound, "enable_portrait_check": True,
     }
     signature = {
         "cache_key": cache_key, **options,
         "reference_sha256": await asyncio.to_thread(_sha256, reference),
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
     }
-    if gray:
-        signature["gray_sha256"] = gray.sha256
     fingerprint = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
     job = f"runway-{fingerprint}"
     state = {}
@@ -218,8 +195,7 @@ async def generate(
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"{platform} 任务记录损坏，已停止提交。") from exc
         if (not isinstance(state, dict) or not state.get("status") or state.get("inputs") != signature
-                or not state.get("project_id") or not state.get("ref_node")
-                or (gray and (not state.get("gray_node") or state["gray_node"] == state["ref_node"]))):
+                or not state.get("project_id") or not state.get("ref_node")):
             raise RuntimeError(f"{platform} 任务记录与本次输入不符，已停止提交。")
         if state.get("status") == "completed":
             return await asyncio.to_thread(_output, work_dir, state.get("output") or "", state)
@@ -228,14 +204,6 @@ async def generate(
         "slot": "identity", "label": "花花基准TVC", "kind": "image",
         "path": str(reference), "sha256": signature["reference_sha256"],
     }]
-    if gray:
-        pinned = await asyncio.to_thread(libtv_reference.locked_video, gray, work_dir, recover=bool(state))
-        if pinned["duration"] != gray.duration or pinned["size"] != gray.size:
-            raise ValueError("灰片与所选素材不一致，已停止提交。")
-        refs.append({
-            "slot": libtv_reference.SLOT, "label": "灰片参考视频", "kind": "video",
-            "path": pinned["path"], "sha256": gray.sha256,
-        })
     budget = {"limits": {"hero_video_shots": 1}}
 
     async def execute(action: str, payload: dict):
@@ -265,18 +233,16 @@ async def generate(
             raise RuntimeError(f"{platform} 未确认参考素材绑定，已停止生成。")
         for item in refs:
             digest = hashes.get(item["slot"])
-            if (digest or gray) and digest != item["sha256"]:
+            if digest and digest != item["sha256"]:
                 raise RuntimeError(f"{platform} 参考素材校验失败，已停止生成。")
             if await asyncio.to_thread(_sha256, Path(item["path"])) != item["sha256"]:
                 raise RuntimeError("参考素材在上传时发生变化，已停止生成。")
         state = {"inputs": signature, "project_id": project, "ref_node": keys[0], "status": "ready"}
-        if gray:
-            state["gray_node"] = keys[1]
         _save(record, state)
 
     payload = {
         **options, "project_id": state["project_id"],
-        "ref_node_keys": [state["ref_node"], state["gray_node"]] if gray else [state["ref_node"]],
+        "ref_node_keys": [state["ref_node"]],
         "prompt": prompt, "job_id": job, "checkpoint_key": fingerprint,
         "node_name": f"TVC-{fingerprint[:12]}", "output_path": str(work_dir / "clip.mp4"),
     }

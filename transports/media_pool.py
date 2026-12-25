@@ -9,6 +9,7 @@ import shutil
 import signal
 import struct
 import unicodedata
+from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -2174,7 +2175,7 @@ class MediaProcessPool:
             # No fps, -r, or -shortest. Preserve fractional frame rates and varying frame intervals.
             cmd.extend([
                 "-vf", scale, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
-                "-pix_fmt", "yuv420p", "-fps_mode:v", "passthrough",
+                "-pix_fmt", "yuv420p", "-vsync", "0",  # passthrough, including FFmpeg 4.4
             ])
             if source["video_time_base"]:
                 cmd.extend(["-enc_time_base:v", source["video_time_base"]])
@@ -3064,53 +3065,15 @@ class MediaProcessPool:
         bottom_ratio: float = 0.16,
         blur_strength: int = 12,
     ) -> dict[str, Any]:
-        """Zero-cost FFmpeg bottom subtitle region blur (keeps video resolution & audio intact)."""
-        src = Path(video_path)
-        dst = Path(out_mp4)
-        if not src.is_file():
-            raise NonRetryableTransportError(f"Source video not found: {src}")
-        dst.parent.mkdir(parents=True, exist_ok=True)
+        """Compatibility for older scripts using a single bottom percentage."""
+        from transports.subtitle_removal import remove_subtitles
+
         ratio = max(0.06, min(0.35, float(bottom_ratio)))
-        rad = max(3, min(25, int(blur_strength)))
-        y_frac = 1.0 - ratio
-        fc = (
-            f"[0:v]split=2[base][sub];"
-            f"[sub]crop=iw:trunc(ih*{ratio:.4f}/2)*2:0:trunc(ih*{y_frac:.4f}/2)*2,"
-            f"boxblur={rad}:2[blurred];"
-            f"[base][blurred]overlay=0:trunc(H*{y_frac:.4f}/2)*2[outv]"
+        data = await remove_subtitles(
+            self, Path(video_path), Path(out_mp4), mode="blur",
+            rect=(0.0, 1.0 - ratio, 1.0, ratio), blur_strength=max(3, min(25, int(blur_strength))),
         )
-        ffmpeg = resolve_media_binary("ffmpeg")
-        cmd = [
-            ffmpeg,
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(src),
-            "-filter_complex",
-            fc,
-            "-map",
-            "[outv]",
-            "-map",
-            "0:a?",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "20",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "copy",
-            "-movflags",
-            "+faststart",
-            str(dst),
-        ]
-        code, _, stderr = await self._run_cmd(cmd, timeout_sec=240.0)
-        if code != 0 or not dst.is_file() or dst.stat().st_size == 0:
-            raise NonRetryableTransportError(f"ffmpeg blur_subtitle_region failed: {stderr[-300:]}")
-        meta = await self.probe(dst)
-        return {"output_path": str(dst), "probe": meta, "bottom_ratio": ratio}
+        return {**data, "bottom_ratio": ratio}
 
     @staticmethod
     def subtitle_script_for_region(region: str | None, requested: str | None = None) -> str:
@@ -3198,6 +3161,9 @@ class MediaProcessPool:
             return [cleaned]
         slots = [cleaned]
         clause_re = re.compile(r"(?<=[.!?;,:])\s+|(?<=[—–])\s*")
+        clauses = [part.strip() for part in clause_re.split(cleaned) if part.strip()]
+        if len(clauses) == count:
+            return clauses
         while len(slots) < count:
             longest_idx = max(range(len(slots)), key=lambda i: len(slots[i].split()))
             candidate = slots[longest_idx]
@@ -3391,6 +3357,18 @@ class MediaProcessPool:
                 secondary_text=raw,
                 expected_groups=len(groups),
             )
+            # Older translations sometimes split one two-clause sentence into
+            # two lines. Only join them when there is a single matching boundary.
+            if len(en_units) == len(groups) + 1:
+                candidates = [
+                    i for i, (start, stop) in enumerate(groups)
+                    if stop - start == 2 and all(
+                        not re.search(r"(?<=[.!?;,:])\s+", line) for line in en_units[i:i + 2]
+                    )
+                ]
+                if len(candidates) == 1:
+                    i = candidates[0]
+                    en_units[i:i + 2] = [" ".join(en_units[i:i + 2])]
             if groups and len(en_units) == len(groups):
                 aligned: list[str] = []
                 for (g_start, g_end), en_sent in zip(groups, en_units, strict=True):
@@ -3450,6 +3428,19 @@ class MediaProcessPool:
         return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
     @staticmethod
+    def _caption_boundaries(chunks: list[str], text: str, zh_script: str) -> list[str]:
+        # SRT display text is punctuation-free. Recover sentence boundaries
+        # only for an exact cue-by-cue match, never across a user edit.
+        pool = MediaProcessPool
+        planned = pool.segment_subtitle_text(pool.convert_chinese_script(text, zh_script))
+        if len(chunks) == len(planned) and all(
+            re.sub(r"[\W_]", "", a) == re.sub(r"[\W_]", "", b)
+            for a, b in zip(chunks, planned, strict=True)
+        ):
+            return planned
+        return chunks
+
+    @staticmethod
     def _build_timed_bilingual_entries(
         text: str,
         duration_sec: float,
@@ -3462,6 +3453,8 @@ class MediaProcessPool:
         """Build 1-to-1 synchronized ZH + EN caption timeline entries."""
         if timed_segments:
             chunks = [seg for _, _, seg in timed_segments]
+            if secondary_text or secondary_lines:
+                chunks = MediaProcessPool._caption_boundaries(chunks, text, zh_script)
         else:
             converted = MediaProcessPool.convert_chinese_script(text, zh_script)
             chunks = MediaProcessPool.segment_subtitle_text(converted)
@@ -3662,10 +3655,11 @@ class MediaProcessPool:
             # Keep identical (start_sec, end_sec) with each Chinese cue while aligning strictly
             # inside Chinese sentence groups so English never drifts AND Jianying never flips tracks.
             zh_only = [e for e in entries if e.get("zh")]
+            chunks = [str(e["zh"]) for e in zh_only]
             lines = pool._align_secondary_lines(
                 len(zh_only),
                 secondary_text=en_text,
-                primary_chunks=[str(e.get("zh") or "") for e in zh_only],
+                primary_chunks=pool._caption_boundaries(chunks, text, zh_script),
             )
             for entry, line in zip(zh_only, lines, strict=True):
                 entry["en"] = line
@@ -3716,6 +3710,7 @@ class MediaProcessPool:
         zh_y_pos: int = -430,
         en_y_pos: int = -560,
         entries: list[dict[str, Any]] | None = None,
+        separate_tracks: bool = False,
         subtitle_color: str = "#FFFFFF",
         outline_color: str = "#000000",
         outline_width: float | None = None,
@@ -3786,6 +3781,14 @@ class MediaProcessPool:
 
             zh_position = f"{{\\an5\\pos({cx},{zh_cy})}}"
             en_position = f"{{\\an5\\pos({cx},{en_cy})}}"
+            if separate_tracks:
+                # Anchor the adjacent edges. Additional lines grow away from the
+                # other language, with the same font size for every cue.
+                split = (zh_cy + en_cy) // 2
+                zh_bottom = min(zh_cy + font_size // 2, split - 10)
+                en_top = max(en_cy - eff_en_fs // 2, split + 10)
+                zh_position = f"{{\\an2\\pos({cx},{zh_bottom})}}"
+                en_position = f"{{\\an8\\pos({cx},{en_top})}}"
             styles = [
                 f"Style: Default,{primary_font},{font_size},{colors},"
                 f"{zh_bold_flag},0,0,0,100,100,1,0,{border(zh_outline)},5,{side_margin},{side_margin},0,1"
@@ -4016,6 +4019,110 @@ class MediaProcessPool:
             "duration_sec": dur,
             "segment_count": len(entries),
             "entries": entries,
+        }
+
+    async def burn_bilingual_srt(
+        self,
+        video_path: str | Path,
+        out_mp4: str | Path,
+        *,
+        zh_srt: str,
+        en_srt: str,
+    ) -> dict[str, Any]:
+        """Burn two independently timed SRT tracks without realigning or modifying the original."""
+        src, dst = Path(video_path), Path(out_mp4)
+        if dst.suffix.lower() != ".mp4" or dst.exists() or dst.is_symlink():
+            raise NonRetryableTransportError("中英字幕成片需要新的 MP4 文件路径，不能覆盖已有文件")
+        source = await self.probe(src)
+        duration = source["video_duration_sec"] or source["duration_sec"]
+        if not source["has_video"] or not duration or duration <= 0:
+            raise NonRetryableTransportError("中英字幕成片需要有效的视频画面")
+
+        # Test actual presentation times, including variable-rate footage. An
+        # interval inside the container duration can still fall between frames.
+        async def frame_times(path: Path) -> list[float]:
+            code, stdout, _ = await self._run_cmd([
+                resolve_media_binary("ffprobe"), "-v", "error", "-select_streams", "V:0",
+                "-show_entries", "packet=pts_time", "-of", "json", "-protocol_whitelist", "file",
+                str(path.resolve()),
+            ])
+            packets = json.loads(stdout).get("packets", []) if not code else []
+            times = sorted(float(p["pts_time"]) for p in packets if "pts_time" in p)
+            if not times:
+                raise NonRetryableTransportError("无法核对字幕对应的视频帧时间")
+            return times
+
+        frames = await frame_times(src)
+        entries = []
+        for field, label, body in (("zh", "中文", zh_srt), ("en", "英文", en_srt)):
+            visible = False
+            for start, end, text in self._read_srt_segments(body):
+                if not self.subtitle_display_text(text):
+                    continue
+                # ASS rounds to centiseconds and excludes the end timestamp.
+                index = bisect_left(frames, round(start * 100) / 100)
+                if index < len(frames) and frames[index] < round(end * 100) / 100:
+                    visible = True
+                    entries.append({"start_sec": start, "end_sec": end, field: text})
+            if not visible:
+                raise NonRetryableTransportError(f"{label}字幕为空、格式错误或未覆盖任何视频帧")
+
+        # A virtual canvas keeps the typography proportional even for 480p.
+        # The actual frame dimensions and timing are left untouched.
+        w, h, _ = self._scale_1080p(source)
+        zh_size, en_size = self._jianying_font_sizes(13, 10, w, h)
+        family, font = self._subtitle_font()
+        ass = self._build_ass_from_copywriting(
+            "", duration, entries=sorted(entries, key=lambda e: e["start_sec"]), play_res_x=w, play_res_y=h,
+            preset_style="jianying_9x16", zh_font_name=family, font_size=zh_size, en_font_size=en_size,
+            separate_tracks=True,
+        )
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".fvideo-sub-", dir=dst.parent) as scratch, TemporaryDirectory() as tmp:
+            pending = Path(scratch) / "video.mp4"
+            script = Path(tmp) / "bilingual.ass"
+            script.write_text(ass, encoding="utf-8")
+            fonts = Path(tmp) / "fonts"
+            fonts.mkdir()
+            for path in {font, _MAC_SYSTEM_FONT}:
+                if path and path.is_file():
+                    (fonts / path.name).symlink_to(path.resolve())
+            vf = f"ass='{script}':fontsdir='{fonts}'"
+            cmd = [
+                resolve_media_binary("ffmpeg"), "-nostdin", "-hide_banner", "-v", "error", "-xerror",
+                "-copyts", "-i", str(src.resolve()), "-map", "0:V:0", "-map", "0:a?", "-sn", "-dn",
+                "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-vsync", "0", "-c:a", "copy",
+            ]
+            if source["video_time_base"]:
+                cmd.extend(["-enc_time_base:v", source["video_time_base"]])
+            cmd.extend(["-movflags", "+faststart", str(pending)])
+            code, _, err = await self._run_cmd(cmd, timeout_sec=600.0)
+            if code or not pending.is_file() or not pending.stat().st_size:
+                raise NonRetryableTransportError(f"中英字幕烧录失败：{err.strip()[-500:]}")
+            result = await self.probe(pending)
+            rendered = await frame_times(pending)
+            if len(frames) != len(rendered) or any(abs(a - b) > 0.001 for a, b in zip(frames, rendered, strict=True)):
+                raise NonRetryableTransportError("中英字幕成片与原片的视频帧时间不一致")
+            size = source["width"], source["height"]
+            if round(source["rotation"] / 90) % 2:
+                size = size[::-1]
+            if (
+                (result["width"], result["height"]) != size or result["rotation"]
+                or result["video_codec"] != "h264" or result["has_subtitles"]
+                or (source["video_frames"] and result["video_frames"] != source["video_frames"])
+                or result["has_audio"] != source["has_audio"] or result["audio_codec"] != source["audio_codec"]
+                or any(source[key] is not None and (result[key] is None or abs(source[key] - result[key]) > 0.08)
+                       for key in ("video_duration_sec", "audio_duration_sec", "video_start_sec", "audio_start_sec"))
+            ):
+                raise NonRetryableTransportError("中英字幕成片的画面、时间或音轨校验失败")
+            try:
+                os.link(pending, dst)  # Atomic publish, also refuses files created during rendering.
+            except FileExistsError as exc:
+                raise NonRetryableTransportError("中英字幕成片已存在，未覆盖") from exc
+        return {
+            "output_path": str(dst), "probe": {**result, "path": str(dst)},
+            "subtitle_mode": "burned_bilingual_ass", "bilingual": True, "timing_source": "saved",
         }
 
     async def burn_styled_subtitles(
@@ -4440,6 +4547,14 @@ class MediaPoolProvider(BaseProvider):
                 list(req.payload.get("audio_paths") or []),
                 req.payload["output_path"],
                 pause_ms=int(req.payload.get("pause_ms", 350)),
+            )
+        elif op == "remove_subtitles_ffmpeg":
+            from transports.subtitle_removal import remove_subtitles
+
+            data = await remove_subtitles(
+                self.pool, Path(file_path), Path(req.payload["output_path"]),
+                mode=req.payload["mode"], rect=tuple(req.payload["rect"]),
+                blur_strength=int(req.payload.get("blur_strength", 12)),
             )
         elif op == "blur_subtitle_region":
             data = await self.pool.blur_subtitle_region(

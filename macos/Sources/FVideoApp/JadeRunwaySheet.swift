@@ -11,7 +11,7 @@ private func runwayRatio(_ ratio: String) -> String {
     }
 }
 
-private struct RunwayTimings: Decodable {
+struct RunwayTimings: Decodable {
     let starts, lengths: [Double]
     let interlude: Double
 
@@ -21,7 +21,7 @@ private struct RunwayTimings: Decodable {
     }
 }
 
-private enum RunwayTitleMode: String, CaseIterable {
+enum RunwayTitleMode: String, CaseIterable {
     case model = "模型直出字幕"
     case post = "后期字幕"
     case clean = "无字"
@@ -37,7 +37,7 @@ private enum RunwayTitleMode: String, CaseIterable {
     static let warning = "模型直出的汉字可能出错，成片无法直接去字。切换模式可能需要重新付费生成。"
 }
 
-private struct RunwayProject: Decodable {
+struct RunwayProject: Decodable {
     let slotTimings: RunwayTimings
     let nativeAudio: Bool
     let silentAudio: Bool
@@ -75,10 +75,9 @@ private struct RunwayProject: Decodable {
         var seen: Set<String> = []
         return models.filter { seen.insert($0.platform).inserted }
     }
-    var needsGrayVideo: Bool { model == "seedance_2_5_flash" }
-    var hasGrayVideo: Bool {
-        guard needsGrayVideo, let path = grayVideoPath, !path.isEmpty else { return false }
-        return FileManager.default.isReadableFile(atPath: path)
+    var staleReference: Bool {
+        // A pre-upgrade backend must not attach billable footage to a new approval.
+        grayVideoPath?.isEmpty == false
     }
     var format: String { "\(duration) 秒  ·  \(runwayRatio(ratio))  ·  \(resolution)" }
     var parameters: [String: Any] {
@@ -98,13 +97,13 @@ private struct RunwayProject: Decodable {
         return musicPath.isEmpty ? "缺少 look2 音轨" : URL(fileURLWithPath: musicPath).lastPathComponent
     }
     var canGenerate: Bool {
-        !prompt.isEmpty && !running && (!needsGrayVideo || hasGrayVideo) && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
+        !prompt.isEmpty && !running && !staleReference && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
             !$0.isEmpty && FileManager.default.isReadableFile(atPath: $0)
         }
     }
 }
 
-private struct RunwayShot: Decodable, Identifiable {
+struct RunwayShot: Decodable, Identifiable {
     let id: Int
     let costume, jade, color, style: String
     let hex: String?
@@ -130,8 +129,9 @@ private struct RunwayShot: Decodable, Identifiable {
 }
 
 // Keep the approved color order and model independent of any later refresh.
-private struct RunwayApproval: Identifiable {
+struct RunwayApproval: Identifiable {
     let id = UUID()
+    let slot: Int
     let project: RunwayProject
     let titleMode: RunwayTitleMode
 
@@ -277,24 +277,205 @@ private struct RunwayColorEditor: View {
     }
 }
 
+@MainActor
 struct JadeRunwaySheet: View {
     @ObservedObject var vm: AppViewModel
+    @StateObject private var board: RunwayBoard
+    @AppStorage("fvideo.runway.slots.v1") private var savedCount = 1
+    @State private var selected = 1
+    @State private var review: RunwayReview?
+
+    init(vm: AppViewModel) {
+        self.vm = vm
+        _board = StateObject(wrappedValue: RunwayBoard(vm: vm))
+    }
+
+    private var count: Int { min(board.slots.count, max(1, savedCount)) }
+    private var visible: [RunwaySlot] { Array(board.slots.prefix(count)) }
+    private var editing: Bool { visible.contains { $0.busy } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Picker("条数", selection: Binding(get: { count }, set: { value in
+                    guard !visible.dropFirst(value).contains(where: { $0.busy || $0.project?.running == true }) else { return }
+                    let old = count
+                    savedCount = value
+                    selected = value > old ? old + 1 : min(selected, value)
+                })) {
+                    ForEach(1...board.slots.count, id: \.self) { n in
+                        Text("\(n) 条").tag(n)
+                            .disabled(visible.dropFirst(n).contains { $0.busy || $0.project?.running == true })
+                    }
+                }
+                .fixedSize()
+                .help("每条可独立设置款式、配色、出场顺序和视频模型。减少条数会隐藏后面的草稿。")
+                ForEach(visible) { slot in
+                    tab(slot).task(id: slot.refreshID) { await slot.refresh() }
+                }
+                if count == 1 {
+                    Button { savedCount = 2; selected = 2 } label: { Label("加一条", systemImage: "plus") }
+                    Text("可单独选款，支持并行生成").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                } else {
+                    Button { review = RunwayReview(slots: visible) } label: {
+                        Label("并行生成…", systemImage: "play.rectangle.on.rectangle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .fixedSize()
+                    .help("核对每条的款式、提示词和费用，勾选后一起提交")
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(.secondary.opacity(0.04))
+            Divider()
+            RunwaySlotEditor(vm: vm, slot: board.slots[selected - 1], canDismiss: !editing)
+                .id(selected)
+        }
+        .frame(width: 946, height: min(718, (NSScreen.main?.visibleFrame.height ?? 780) - 68))
+        .interactiveDismissDisabled(editing)
+        .onDisappear { board.slots.forEach { $0.cancelPending() } }
+        .sheet(item: $review) { snapshot in
+            RunwayConfirmation(board: board, vm: vm, review: snapshot)
+        }
+    }
+
+    private func tab(_ slot: RunwaySlot) -> some View {
+        let active = selected == slot.id
+        let project = slot.project
+        let label = project?.shortStyle ?? "载入"
+        let state = slot.batchIssue ?? "待生成"
+        return Button { selected = slot.id } label: {
+            HStack(spacing: 4) {
+                Text("#\(slot.id)").monospacedDigit().bold()
+                Text(label).lineLimit(1)
+                if slot.busy || project?.running == true {
+                    ProgressView().controlSize(.mini)
+                } else if project?.ready == true {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                } else if slot.batchIssue != nil && (project != nil || !slot.problem.isEmpty) {
+                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: count == 1 ? 160 : .infinity, minHeight: 28)
+            .background(active ? Color.accentColor.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? Color.accentColor : .secondary.opacity(0.2)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("第 \(slot.id) 条 · \(label) · \(state)")
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .help("第 \(slot.id) 条 · \(project?.styles.joined(separator: "、") ?? label) · \(state)")
+    }
+}
+
+private struct RunwayReview: Identifiable {
+    struct Row: Identifiable {
+        let id: Int
+        let job: RunwayApproval?
+        let reason: String?
+    }
+    let id = UUID()
+    let rows: [Row]
+
+    @MainActor init(slots: [RunwaySlot]) {
+        rows = slots.map { slot in
+            let reason = slot.batchIssue
+            let job = slot.project.map { RunwayApproval(slot: slot.id, project: $0, titleMode: slot.titleMode($0)) }
+            return Row(id: slot.id, job: job, reason: reason)
+        }
+    }
+}
+
+@MainActor
+private struct RunwayConfirmation: View {
+    @ObservedObject var board: RunwayBoard
+    @ObservedObject var vm: AppViewModel
+    let review: RunwayReview
     @Environment(\.dismiss) private var dismiss
-    @State private var project: RunwayProject?
-    @State private var postTitles = true
-    @State private var switchedFromModelTitles = false
-    @State private var approval: RunwayApproval?
-    @State private var refreshID = 0
-    @State private var activity = ""
+    @State private var included: Set<Int>
+
+    init(board: RunwayBoard, vm: AppViewModel, review: RunwayReview) {
+        self.board = board
+        self.vm = vm
+        self.review = review
+        _included = State(initialValue: Set(review.rows.filter { $0.reason == nil }.map(\.id)))
+    }
+
+    var body: some View {
+        let jobs = review.rows.filter { included.contains($0.id) }.compactMap(\.job)
+        let issue = board.issue(for: jobs)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("确认并行生成").font(.title2.bold())
+            Text("只提交已勾选的视频，按平台并发上限分批运行。命中缓存会复用，费用以各平台结算为准。")
+                .font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(review.rows) { row in
+                        if let reason = row.reason {
+                            Text("第 \(row.id) 条 · \(reason) · 本次不提交")
+                                .font(.callout).foregroundStyle(.secondary)
+                        } else if let job = row.job {
+                            card(job)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(2)
+            }
+            Divider()
+            if let issue { Text(issue).foregroundStyle(.orange).font(.callout) }
+            HStack {
+                Text("已选 \(jobs.count) 条 · 共 \(jobs.reduce(0) { $0 + $1.project.duration }) 秒")
+                Spacer()
+                Button("返回调整") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("确认付费生成 \(jobs.count) 条") {
+                    if board.submit(jobs) { dismiss() }
+                }.buttonStyle(.borderedProminent).disabled(issue != nil)
+            }
+        }
+        .padding(18)
+        .frame(width: 720, height: min(616, (NSScreen.main?.visibleFrame.height ?? 760) - 98))
+    }
+
+    private func card(_ job: RunwayApproval) -> some View {
+        let project = job.project
+        return VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { included.contains(job.slot) }, set: { checked in
+                if checked { included.insert(job.slot) } else { included.remove(job.slot) }
+            })) {
+                Text("第 \(job.slot) 条 · \(project.styles.joined(separator: "、"))").font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .toggleStyle(.checkbox)
+            Text("\(project.spec?.platformLabel ?? "") · \(project.spec?.name ?? project.model) · \(project.format)")
+            Text(project.ordered.map(\.jade).joined(separator: " → "))
+            Text("\(project.musicName) · \(job.titleMode.rawValue)").foregroundStyle(.secondary)
+            if job.titleMode == .model || board.slots[job.slot - 1].switchedFromModelTitles {
+                Text(RunwayTitleMode.warning).foregroundStyle(.orange)
+            }
+            Text(vm.runwayEstimate(project)).fontWeight(.semibold)
+            PricingNotice(text: vm.libtvPricing?.notice(modelId: project.model, resolution: project.resolution))
+            DisclosureGroup("核对整片提示词") {
+                Text(project.prompt).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+            }
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        .background(.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+@MainActor
+private struct RunwaySlotEditor: View {
+    @ObservedObject var vm: AppViewModel
+    @ObservedObject var slot: RunwaySlot
+    @Environment(\.dismiss) private var dismiss
+    let canDismiss: Bool
+    private var project: RunwayProject? { slot.project }
     @State private var dropTarget: Int?
     @State private var dragToken = UUID().uuidString
-    @State private var problem = ""
-    @State private var copied = false
-    @State private var keywords = ""
-    @State private var styleProblem = ""
-    @State private var writer = ""
-    @State private var pendingWrite: Task<Void, Never>?
-    @State private var writeProblem = ""
     @State private var colorDraft: RunwayColorDraft?
     @AppStorage("fvideo.runway.customStyles.v1") private var libraryData = Data()
     @State private var styleDraft: RunwayStyle?
@@ -306,12 +487,12 @@ struct JadeRunwaySheet: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if !problem.isEmpty {
+            if !slot.problem.isEmpty {
                 HStack {
                     Image(systemName: "exclamationmark.triangle")
-                    Text(problem).lineLimit(3).textSelection(.enabled).help(problem)
+                    Text(slot.problem).lineLimit(3).textSelection(.enabled).help(slot.problem)
                     Spacer()
-                    Button("刷新状态") { refreshID += 1 }.disabled(!activity.isEmpty)
+                    Button("刷新状态") { slot.refreshID += 1 }.disabled(!slot.activity.isEmpty)
                 }
                 .foregroundStyle(.red).padding(10)
             }
@@ -327,14 +508,10 @@ struct JadeRunwaySheet: View {
                 controls(project)
             } else {
                 Spacer()
-                if problem.isEmpty { ProgressView("正在载入八套造型…") }
+                if slot.problem.isEmpty { ProgressView("正在载入八套造型…") }
                 Spacer()
             }
         }
-        .frame(width: 946, height: min(672, (NSScreen.main?.visibleFrame.height ?? 780) - 68))
-        .interactiveDismissDisabled(!activity.isEmpty)
-        .task(id: refreshID) { await refresh() }
-        .onDisappear { cancelPending() }
         .sheet(item: $styleDraft) { draft in
             RunwayStyleEditor(library: library, style: draft) { item, use in
                 var next = library
@@ -360,7 +537,7 @@ struct JadeRunwaySheet: View {
                 }
             }
         }
-        .sheet(item: $approval) { job in approvalCard(job) }
+        .sheet(item: $slot.approval) { job in approvalCard(job) }
         .sheet(isPresented: $showScoring) {
             if let scoringSession { SeedScoringPluginView(vm: scoringSession) }
         }
@@ -368,29 +545,29 @@ struct JadeRunwaySheet: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("TVC").font(.headline).foregroundStyle(.teal)
+            Text("TVC · #\(slot.id)").font(.headline).foregroundStyle(.teal)
             Text(project?.name ?? "新中式高定汉服珠宝翡翠走秀").font(.title3.weight(.semibold))
             if let project {
                 Text(project.format).font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
-            if !activity.isEmpty {
+            if !slot.activity.isEmpty {
                 ProgressView().controlSize(.small)
-                Text(activity)
+                Text(slot.activity)
             }
             if let path = project?.outputDir, !path.isEmpty {
                 Button("输出目录") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
                     .help(path)
             }
             Button {
-                refreshID += 1
+                slot.refreshID += 1
                 if project?.spec?.platform == "libtv" && !vm.refreshingLibTVPricing {
                     vm.refreshLibTVPricing(force: true)
                 }
             } label: { Label("刷新", systemImage: "arrow.clockwise") }
-            Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("完成") { dismiss() }.keyboardShortcut(.cancelAction).disabled(!canDismiss)
         }
-        .disabled(!activity.isEmpty)
+        .disabled(!slot.activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 11)
     }
 
@@ -400,7 +577,8 @@ struct JadeRunwaySheet: View {
                 Text("平台")
                 Picker("平台", selection: Binding(get: { spec.platform }, set: { platform in
                     let options = project.models.filter { $0.platform == platform }
-                    if let model = options.first(where: { $0.name == spec.name }) ?? options.first {
+                    if let model = options.first(where: { $0.id == VideoModelSpec.defaultLibTV.id })
+                        ?? options.first(where: { $0.name == spec.name }) ?? options.first {
                         change(project, "model", model.id)
                     }
                 })) {
@@ -449,7 +627,7 @@ struct JadeRunwaySheet: View {
         }
         .font(.callout)
         .labelsHidden()
-        .disabled(project.running || !activity.isEmpty)
+        .disabled(project.running || !slot.activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.secondary.opacity(0.03))
     }
@@ -463,13 +641,13 @@ struct JadeRunwaySheet: View {
     private func change(_ project: RunwayProject, _ key: String, _ value: Any) {
         var fields = project.parameters
         fields[key] = value
-        submit("/settings", fields)
+        slot.submit("/settings", fields)
     }
 
     private func applyColor(_ snapshot: RunwayProject, _ jade: String, _ costume: String, _ color: String,
                             _ replaced: Int?, pin: Bool) {
         guard snapshot.promptRevision == project?.promptRevision, snapshot.order == project?.order else {
-            problem = "颜色已更新，请刷新后重新选择。"
+            slot.problem = "颜色已更新，请刷新后重新选择。"
             return
         }
         if let shot = snapshot.shots.first(where: { $0.jade == jade }) {
@@ -479,12 +657,12 @@ struct JadeRunwaySheet: View {
             } else if ids.count < 8 {
                 ids.append(shot.id)
             } else { return }
-            submit("/order", ["order": ids, "shuffle": false, "pin_green": pin || snapshot.pinGreen])
+            slot.submit("/order", ["order": ids, "shuffle": false, "pin_green": pin || snapshot.pinGreen])
         } else {
             var fields: [String: Any] = ["jade": jade, "costume": costume, "color": color,
                                          "prompt_revision": snapshot.promptRevision]
             if let replaced { fields["replace_id"] = replaced }
-            submit("/color", fields)
+            slot.submit("/color", fields)
         }
     }
 
@@ -541,10 +719,8 @@ struct JadeRunwaySheet: View {
         }
         .frame(width: 218)
         .background(.secondary.opacity(0.035))
-        .disabled(project.running || !activity.isEmpty)
+        .disabled(project.running || !slot.activity.isEmpty)
     }
-
-    private var hasKeywords: Bool { !keywords.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var library: [RunwayStyle] {
         (try? JSONDecoder().decode([RunwayStyle].self, from: libraryData)) ?? []
@@ -552,13 +728,13 @@ struct JadeRunwaySheet: View {
 
     private func saveLibrary(_ items: [RunwayStyle]) {
         do { libraryData = try JSONEncoder().encode(items) }
-        catch { styleProblem = "本机风格保存失败，\(error.localizedDescription)" }
+        catch { slot.styleProblem = "本机风格保存失败，\(error.localizedDescription)" }
     }
 
     private func useStyle(_ item: RunwayStyle, in snapshot: RunwayProject) {
         if snapshot.styles.map(\.precomposedStringWithCompatibilityMapping) == [item.keyword.precomposedStringWithCompatibilityMapping] {
-            keywords = ""
-            styleProblem = ""
+            slot.keywords = ""
+            slot.styleProblem = ""
         } else {
             changeStyle(snapshot, styles: [item.keyword], clearKeywords: true)
         }
@@ -587,22 +763,22 @@ struct JadeRunwaySheet: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
                 Text("服装风格").font(.headline)
-                Button { styleDraft = RunwayStyle(name: keywords) } label: {
+                Button { styleDraft = RunwayStyle(name: slot.keywords) } label: {
                     Image(systemName: "plus").fontWeight(.bold).foregroundStyle(.white)
                         .frame(width: 29, height: 24)
                         .background(Color(red: 0, green: 0.50, blue: 0.53), in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("新建风格").help("保存自定义风格，之后可以重复选用")
-                TextField("自由描述风格，按回车应用", text: $keywords)
+                TextField("自由描述风格，按回车应用", text: $slot.keywords)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { addKeywords(project, alone: true) }
-                    .onChange(of: keywords) { _ in styleProblem = "" }
+                    .onChange(of: slot.keywords) { _ in slot.styleProblem = "" }
                 Button("应用") { addKeywords(project, alone: true) }
-                    .disabled(!hasKeywords)
+                    .disabled(!slot.hasKeywords)
                     .help("只用这次输入的风格，每项最长 120 字")
                 Button("混搭") { addKeywords(project, alone: false) }
-                    .disabled(project.isOriginal || !hasKeywords)
+                    .disabled(project.isOriginal || !slot.hasKeywords)
                     .help("将输入内容加入当前组合")
                 libraryMenu(project)
                 Menu("预设") {
@@ -627,11 +803,19 @@ struct JadeRunwaySheet: View {
                 }.fixedSize()
             }
             HStack(spacing: 6) {
+                ForEach(["复古", "新潮", "新生代"], id: \.self) { style in
+                    Button(style) {
+                        changeStyle(project, styles: [style], clearKeywords: true)
+                    }
+                    .disabled(project.styles == [style])
+                    .help("将第 \(slot.id) 条设为\(style)风格")
+                }
+                Divider().frame(height: 14)
                 Text("当前").foregroundStyle(.secondary)
                 Text(active).lineLimit(1).truncationMode(.tail).help(active)
                 Spacer(minLength: 6)
                 if !project.isOriginal {
-                    Button("带入修改") { keywords = active }.disabled(hasKeywords)
+                    Button("带入修改") { slot.keywords = active }.disabled(slot.hasKeywords)
                     if project.styles.count > 1 {
                         Menu("移除") {
                             ForEach(project.styles, id: \.self) { name in
@@ -641,36 +825,36 @@ struct JadeRunwaySheet: View {
                     }
                 }
             }.font(.callout).controlSize(.small)
-            if !styleProblem.isEmpty { Text(styleProblem).font(.caption).foregroundStyle(.red) }
+            if !slot.styleProblem.isEmpty { Text(slot.styleProblem).font(.caption).foregroundStyle(.red) }
         }
-        .disabled(project.running || !activity.isEmpty || !problem.isEmpty)
+        .disabled(project.running || !slot.activity.isEmpty || !slot.problem.isEmpty)
     }
 
     private func addKeywords(_ project: RunwayProject, alone: Bool) {
         let separators = CharacterSet(charactersIn: ",，、;；").union(.newlines)
-        let words = keywords.precomposedStringWithCompatibilityMapping.components(separatedBy: separators)
+        let words = slot.keywords.precomposedStringWithCompatibilityMapping.components(separatedBy: separators)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        guard !words.isEmpty else { styleProblem = "请输入服装关键词。"; return }
+        guard !words.isEmpty else { slot.styleProblem = "请输入服装关键词。"; return }
         guard words.allSatisfy({ $0.unicodeScalars.count <= 120 }) else {
-            styleProblem = "每个关键词最多 120 字，请用逗号或顿号分开。"
+            slot.styleProblem = "每个关键词最多 120 字，请用逗号或顿号分开。"
             return
         }
         let blocked = CharacterSet(charactersIn: "@{}【】|").union(.controlCharacters)
         guard words.allSatisfy({ $0.rangeOfCharacter(from: .alphanumerics) != nil &&
             $0.rangeOfCharacter(from: blocked) == nil }) else {
-            styleProblem = "请使用文字或数字，移除 @、{}、【】 和 | 等符号。"
+            slot.styleProblem = "请使用文字或数字，移除 @、{}、【】 和 | 等符号。"
             return
         }
         if let original = project.originalStyle, words.contains(original) {
-            guard Set(words) == [original] else { styleProblem = "原版汉服单独使用，请移除其他关键词。"; return }
-            if project.isOriginal { keywords = "" } else {
+            guard Set(words) == [original] else { slot.styleProblem = "原版汉服单独使用，请移除其他关键词。"; return }
+            if project.isOriginal { slot.keywords = "" } else {
                 changeStyle(project, styles: [original], clearKeywords: true)
             }
             return
         }
         var next = alone || project.isOriginal ? [] : project.styles
         for word in words where !next.contains(word) { next.append(word) }
-        guard Set(next) != Set(project.styles) else { keywords = ""; styleProblem = ""; return }
+        guard Set(next) != Set(project.styles) else { slot.keywords = ""; slot.styleProblem = ""; return }
         changeStyle(project, styles: next, clearKeywords: true)
     }
 
@@ -679,77 +863,40 @@ struct JadeRunwaySheet: View {
         changeStyle(project, styles: next.isEmpty ? project.styleKeywords : next)
     }
 
-    private var writers: [LLMModelSpec] {
-        vm.llmModels.filter { $0.provider == "codex" || $0.provider == "agy" }
-    }
-
-    private func currentDraft(_ snapshot: RunwayProject) -> Bool {
-        pendingWrite == nil && writeProblem.isEmpty && writer == snapshot.writer && !hasKeywords
-    }
-
     private func writerControls(_ snapshot: RunwayProject) -> some View {
-        let missing = !writer.isEmpty && !writers.contains { $0.id == writer }
+        let missing = !slot.writer.isEmpty && !slot.writers.contains { $0.id == slot.writer }
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Text("提示词模型")
-                Picker("提示词模型", selection: Binding(get: { writer }, set: { next in
-                    guard next != writer else { return }
-                    cancelPending()
-                    writer = next
-                    writeProblem = ""
-                    if next.isEmpty && !snapshot.writer.isEmpty { write(snapshot) }
+                Picker("提示词模型", selection: Binding(get: { slot.writer }, set: { next in
+                    guard next != slot.writer else { return }
+                    slot.cancelPending()
+                    slot.writer = next
+                    slot.writeProblem = ""
+                    if next.isEmpty && !snapshot.writer.isEmpty { slot.write(snapshot) }
                 })) {
                     Text("原始模板").tag("")
-                    ForEach(writers) { model in Text(model.displayName).tag(model.id) }
-                    if missing { Text("当前型号不可用").tag(writer) }
+                    ForEach(slot.writers) { model in Text(model.displayName).tag(model.id) }
+                    if missing { Text("当前型号不可用").tag(slot.writer) }
                 }
                 .labelsHidden().pickerStyle(.menu)
-                Button(writeProblem.isEmpty ? (writer == snapshot.writer && !writer.isEmpty ? "重新撰写" : "撰写提示词") : "重试写稿") {
-                    write(snapshot)
+                Button(slot.writeProblem.isEmpty ? (slot.writer == snapshot.writer && !slot.writer.isEmpty ? "重新撰写" : "撰写提示词") : "重试写稿") {
+                    slot.write(snapshot)
                 }
-                .disabled(missing || hasKeywords || (writer.isEmpty && snapshot.writer.isEmpty))
+                .disabled(missing || slot.hasKeywords || (slot.writer.isEmpty && snapshot.writer.isEmpty))
                 .help("只撰写整片提示词，不提交视频生成")
             }
-            .disabled(snapshot.running || !activity.isEmpty || snapshot.status == "disconnected")
-            if !writeProblem.isEmpty {
-                Text(writeProblem).foregroundStyle(.red).lineLimit(2).textSelection(.enabled).help(writeProblem)
-            } else if hasKeywords {
+            .disabled(snapshot.running || !slot.activity.isEmpty || snapshot.status == "disconnected")
+            if !slot.writeProblem.isEmpty {
+                Text(slot.writeProblem).foregroundStyle(.red).lineLimit(2).textSelection(.enabled).help(slot.writeProblem)
+            } else if slot.hasKeywords {
                 Text("请先应用输入的风格，或清空输入框。").foregroundStyle(.orange)
-            } else if !writer.isEmpty {
-                Text(pendingWrite != nil ? "组合已更新，即将撰写…" :
-                    snapshot.writer != writer ? "点击撰写后核对新稿。换色或换款会自动写稿。" : "换色或换款自动写稿，拖动排序沿用当前稿件。")
+            } else if !slot.writer.isEmpty {
+                Text(slot.pendingWrite != nil ? "组合已更新，即将撰写…" :
+                    snapshot.writer != slot.writer ? "点击撰写后核对新稿。换色或换款会自动写稿。" : "换色或换款自动写稿，拖动排序沿用当前稿件。")
                     .foregroundStyle(.secondary)
             }
         }.font(.callout)
-    }
-
-    private func cancelPending() {
-        pendingWrite?.cancel()
-        pendingWrite = nil
-    }
-
-    private func write(_ snapshot: RunwayProject, completion: ((RunwayProject) -> Void)? = nil) {
-        cancelPending()
-        guard activity.isEmpty, !snapshot.running, snapshot.status != "disconnected",
-              snapshot.promptRevision == project?.promptRevision, snapshot.order == project?.order else { return }
-        guard writer.isEmpty || writers.contains(where: { $0.id == writer }) else {
-            writeProblem = "当前写稿型号不可用，请重新选择。"
-            return
-        }
-        writeProblem = ""
-        submit("/write", ["writer": writer, "style_revision": snapshot.styleRevision,
-                          "order": snapshot.order, "prompt_revision": snapshot.promptRevision], completion: completion)
-    }
-
-    private func scheduleWrite(_ snapshot: RunwayProject, completion: ((RunwayProject) -> Void)?) {
-        cancelPending()
-        let target = writer
-        pendingWrite = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(750))
-            guard !Task.isCancelled, writer == target else { return }
-            pendingWrite = nil
-            write(snapshot, completion: completion)
-        }
     }
 
     private func detail(_ project: RunwayProject) -> some View {
@@ -763,12 +910,12 @@ struct JadeRunwaySheet: View {
                         colorDraft = RunwayColorDraft(shot: project.shots.first { $0.id == 8 }, pin: true)
                         return
                     }
-                    submit("/order", ["order": project.order, "shuffle": false, "pin_green": pin])
+                    slot.submit("/order", ["order": project.order, "shuffle": false, "pin_green": pin])
                 }))
                 .help("开启后自动选中帝王绿，并锁在最后一位")
-                .disabled(project.running || !activity.isEmpty)
+                .disabled(project.running || !slot.activity.isEmpty)
                 Button { shuffle(project.order) } label: { Label("重新随机", systemImage: "shuffle") }
-                    .disabled(project.movableCount < 2 || project.running || !activity.isEmpty)
+                    .disabled(project.movableCount < 2 || project.running || !slot.activity.isEmpty)
             }
             HStack(spacing: 6) {
                 ForEach(Array(project.ordered.enumerated()), id: \.element.id) { index, shot in
@@ -788,12 +935,12 @@ struct JadeRunwaySheet: View {
                         Text(project.styleLabel).font(.callout).foregroundStyle(.secondary)
                         Spacer()
                         Button("换款式") { changeStyle(project) }
-                            .disabled(project.isOriginal || project.running || !activity.isEmpty || !problem.isEmpty)
+                            .disabled(project.isOriginal || project.running || !slot.activity.isEmpty || !slot.problem.isEmpty)
                             .help(project.isOriginal ? "原版汉服固定造型，选择其他模板后可换款。" : "只更新服装设计，保留衣色、四件翡翠的玉色和出场顺序，不提交视频生成。")
-                        Button(copied ? "已复制" : "复制提示词") {
+                        Button(slot.copied ? "已复制" : "复制提示词") {
                             NSPasteboard.general.clearContents()
-                            copied = NSPasteboard.general.setString(project.prompt, forType: .string)
-                        }.disabled(!currentDraft(project) || !activity.isEmpty)
+                            slot.copied = NSPasteboard.general.setString(project.prompt, forType: .string)
+                        }.disabled(!slot.currentDraft(project) || !slot.activity.isEmpty)
                     }
                     writerControls(project)
                     prompt(project)
@@ -801,8 +948,8 @@ struct JadeRunwaySheet: View {
             }
             if !project.error.isEmpty {
                 Text(project.error).foregroundStyle(.red).lineLimit(3).textSelection(.enabled).help(project.error)
-            } else if project.needsGrayVideo && !project.hasGrayVideo {
-                Text("缺少 2 秒灰卡，无法提交 LibTV Flash。").foregroundStyle(.red)
+            } else if project.staleReference && !project.running && project.status != "disconnected" {
+                Text("后台仍在附加旧活动参考片，请更新并重启 FVideo 后再提交。").foregroundStyle(.red)
             } else if project.status == "disconnected" {
                 Text("连接中断，已保留原任务。恢复连接后可继续查询和下载。").foregroundStyle(.secondary)
             } else if !project.canGenerate && !project.running {
@@ -845,7 +992,7 @@ struct JadeRunwaySheet: View {
         .accessibilityHint(timing)
         .help("第 \(index + 1) 套 · \(shot.costume) × \(shot.jade) · \(shot.style) · \(timing)\n"
               + (pinned ? "帝王绿已锁定压轴" : "拖拽或右键调整"))
-        if pinned || project.running || !activity.isEmpty || project.movableCount < 2 {
+        if pinned || project.running || !slot.activity.isEmpty || project.movableCount < 2 {
             card
         } else {
             let prefix = "\(dragToken)-\(project.order.map(String.init).joined(separator: ","))-"
@@ -877,12 +1024,12 @@ struct JadeRunwaySheet: View {
     private func move(_ snapshot: RunwayProject, from source: Int, to target: Int) -> Bool {
         let range = 0..<snapshot.movableCount
         guard range.contains(source), range.contains(target), source != target,
-              activity.isEmpty, project?.running == false, project?.order == snapshot.order,
+              slot.activity.isEmpty, project?.running == false, project?.order == snapshot.order,
               project?.pinGreen == snapshot.pinGreen else { return false }
         var order = snapshot.order
         let moving = order.remove(at: source)
         order.insert(moving, at: target)
-        submit("/order", ["order": order, "shuffle": false])
+        slot.submit("/order", ["order": order, "shuffle": false])
         return true
     }
 
@@ -892,22 +1039,19 @@ struct JadeRunwaySheet: View {
             reference(project)
             Text("第 4 格正脸和第 5 格侧脸参考五官与轮廓，左侧三格参考身材比例。")
                 .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
-            if project.hasGrayVideo {
-                grayCard(project)
-            }
             Divider()
             Picker("声音", selection: Binding(get: { project.silentAudio ? 2 : project.nativeAudio ? 1 : 0 }, set: { mode in
                 var fields = project.parameters
                 fields["native_audio"] = mode == 1
                 fields["silent_audio"] = mode == 2
-                submit("/settings", fields)
+                slot.submit("/settings", fields)
             })) {
                 Text("原版音乐").tag(0)
                 Text("模型原声").tag(1)
                 Text("静音").tag(2)
             }
             .labelsHidden().pickerStyle(.segmented).controlSize(.small)
-            .disabled(project.running || !activity.isEmpty)
+            .disabled(project.running || !slot.activity.isEmpty)
             if project.silentAudio {
                 Text("只导出画面，不含音轨").font(.callout).foregroundStyle(.secondary)
             } else if project.nativeAudio {
@@ -924,7 +1068,7 @@ struct JadeRunwaySheet: View {
             }
             if !project.finalPath.isEmpty && !project.running {
                 Button("转到即梦 Seed Audio 1.5") { openScoring(project) }
-                    .disabled(!activity.isEmpty)
+                    .disabled(!slot.activity.isEmpty)
                     .help("用即梦 Seed Audio 1.5 打开本条成片，仅配乐，关闭人声闪避")
             }
         }
@@ -955,107 +1099,56 @@ struct JadeRunwaySheet: View {
         .id(project.prompt)
     }
 
-    private func grayCard(_ project: RunwayProject) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label("自动附加 2 秒灰卡", systemImage: "film").fontWeight(.medium)
-            Text("灰卡不占成片时长").foregroundStyle(.secondary)
-        }
-        .font(.callout)
-        .help(project.grayVideoPath ?? "")
-    }
-
-    private func estimate(_ project: RunwayProject) -> String {
-        guard let spec = project.spec else { return "" }
-        if vm.waitingForPrice(spec.id) { return "正在同步报价…" }
-        let key = project.resolution.lowercased()
-        guard let rate = vm.studioSettings.modelCreditRates[spec.id]?[key] ?? spec.creditsPerSec?[key] else {
-            return "费用以\(spec.platformLabel)结算为准"
-        }
-        func amount(_ discount: VideoDiscount, _ extra: Double = 0) -> String {
-            let credits = discount.credits(rate: rate, duration: Double(project.duration) + extra, count: 1)
-            return String(format: "%g 积分", credits)
-        }
-        if project.needsGrayVideo {
-            guard project.hasGrayVideo else { return "缺少 2 秒灰卡" }
-            // Do not apply a no-video offer or a 4-second offer to the mandatory 2-second clip.
-            if let offer = vm.referenceOffer(modelId: spec.id, resolution: project.resolution),
-               offer.referenceSeconds == 2 {
-                let base = amount(VideoDiscount(offer: offer, beforeDiscount: true), 2)
-                let discounted = amount(VideoDiscount(offer: offer), 2)
-                return "符合优惠时 \(discounted) · 原价 \(base)（含 2 秒参考）"
-            }
-            if vm.libtvPricing == nil || vm.libtvPricing?.status == "unavailable" {
-                return "优惠未同步 · 含 2 秒参考本地估算 " + amount(.base, 2)
-            }
-            return "含 2 秒参考本地估算 " + amount(.base, 2)
-        }
-        let discount = vm.modelDiscount(modelId: spec.id, resolution: project.resolution)
-        if spec.platform == "libtv" {
-            if let offer = vm.libtvPricing?.offer(modelId: spec.id, resolution: key) {
-                let original = amount(VideoDiscount(offer: offer, beforeDiscount: true))
-                return "预计 \(amount(discount)) · \(offer.label) · 原价 \(original)"
-            }
-            if vm.libtvPricing?.status != "synced" && vm.libtvPricing?.status != "inactive" {
-                return "原价预估 \(amount(.base)) · 会员优惠未核实"
-            }
-        }
-        return "本地预估 " + amount(discount)
-    }
-
     private func changeStyle(_ snapshot: RunwayProject, styles: [String]? = nil,
                              clearKeywords: Bool = false, review: Bool = false) {
         guard !snapshot.isOriginal || styles != nil else { return }
         if let styles, styles.count > 20 {
-            styleProblem = "模板和自定义关键词合计最多 20 项，请先移除部分选择。"
+            slot.styleProblem = "模板和自定义关键词合计最多 20 项，请先移除部分选择。"
             return
         }
-        styleProblem = ""
+        slot.styleProblem = ""
         var payload: [String: Any] = ["style_revision": snapshot.styleRevision]
         if let styles { payload["styles"] = styles }
-        submit("/styles", payload, clearKeywords: clearKeywords) { next in
+        slot.submit("/styles", payload, clearKeywords: clearKeywords) { next in
             guard review else { return }
             guard next.styleRevision != snapshot.styleRevision, next.order == snapshot.order,
                   next.model == snapshot.model, next.format == snapshot.format,
                   next.nativeAudio == snapshot.nativeAudio, next.silentAudio == snapshot.silentAudio, next.modelTitles == snapshot.modelTitles,
                   next.canGenerate else {
-                problem = "换款预览已变更，请刷新并核对当前款式。"
+                slot.problem = "换款预览已变更，请刷新并核对当前款式。"
                 return
             }
-            approval = RunwayApproval(project: next, titleMode: titleMode(next))
+            slot.approval = RunwayApproval(slot: slot.id, project: next, titleMode: slot.titleMode(next))
         }
     }
 
-    private func titleMode(_ project: RunwayProject) -> RunwayTitleMode {
-        project.modelTitles == true ? .model : (postTitles ? .post : .clean)
-    }
-
     private func selectTitles(_ mode: RunwayTitleMode, for project: RunwayProject) {
-        guard mode != titleMode(project), !project.running, activity.isEmpty else { return }
+        guard mode != slot.titleMode(project), !project.running, slot.activity.isEmpty else { return }
         let direct = mode == .model
         // Post and clean exports share a source. Crossing into or out of direct titles
         // changes the generation prompt, so wait for a fresh preview before enabling approval.
         if direct == (project.modelTitles == true) {
-            postTitles = mode == .post
+            slot.postTitles = mode == .post
             return
         }
         var fields = project.parameters
         fields["model_titles"] = direct
-        submit("/settings", fields) { state in
+        slot.submit("/settings", fields) { state in
             guard (state.modelTitles == true) == direct else {
-                problem = "字幕模式未同步，请刷新后重新选择。"
+                slot.problem = "字幕模式未同步，请刷新后重新选择。"
                 return
             }
-            if !direct && project.ready { switchedFromModelTitles = true }
-            postTitles = mode == .post
+            if !direct && project.ready { slot.switchedFromModelTitles = true }
+            slot.postTitles = mode == .post
         }
     }
 
     private func isLocalExport(_ project: RunwayProject) -> Bool {
-        project.ready && project.modelTitles != true && project.titles != postTitles
+        project.ready && project.modelTitles != true && project.titles != slot.postTitles
     }
 
     private func titlePicker(_ project: RunwayProject) -> some View {
-        let mode = titleMode(project)
+        let mode = slot.titleMode(project)
         return VStack(alignment: .leading, spacing: 4) {
             Picker("字幕", selection: Binding(get: { mode }, set: { selectTitles($0, for: project) })) {
                 ForEach(RunwayTitleMode.allCases, id: \.self) { item in
@@ -1065,7 +1158,7 @@ struct JadeRunwaySheet: View {
             .pickerStyle(.segmented).labelsHidden().frame(width: 286)
             if mode == .model {
                 Text("汉字可能出错，无法直接去字。切换模式可能重新计费。").foregroundStyle(.orange)
-            } else if switchedFromModelTitles {
+            } else if slot.switchedFromModelTitles {
                 Text("原片字幕无法直接去除，重新生成可能收费。").foregroundStyle(.orange)
             } else {
                 Text(mode == .post ? mode.summary : "不加字幕和角标，与后期字幕版共用底片")
@@ -1077,7 +1170,7 @@ struct JadeRunwaySheet: View {
 
     private func actionLabel(_ project: RunwayProject) -> String {
         if project.ready {
-            if isLocalExport(project) { return postTitles ? "导出杂志版" : "导出无字版" }
+            if isLocalExport(project) { return slot.postTitles ? "导出杂志版" : "导出无字版" }
             return "换款再拍"
         }
         if project.status == "failed" { return "按原款重试" }
@@ -1089,13 +1182,13 @@ struct JadeRunwaySheet: View {
             titlePicker(project)
             Spacer()
             if project.status != "disconnected" {
-                Text(estimate(project)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                Text(vm.runwayEstimate(project)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
             if project.running {
                 ProgressView().controlSize(.small)
                 Text("生成中，可在「视频任务」查看进度")
             } else if project.status == "disconnected" {
-                Button("重新连接原任务") { submit("/reconnect", [:]) }
+                Button("重新连接原任务") { slot.submit("/reconnect", [:]) }
                     .buttonStyle(.borderedProminent)
             } else {
                 if !project.finalPath.isEmpty {
@@ -1106,15 +1199,15 @@ struct JadeRunwaySheet: View {
                         if project.ready && !isLocalExport(project) {
                             changeStyle(project, review: true)
                         } else {
-                            approval = RunwayApproval(project: project, titleMode: titleMode(project))
+                            slot.approval = RunwayApproval(slot: slot.id, project: project, titleMode: slot.titleMode(project))
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!project.canGenerate || !problem.isEmpty || !currentDraft(project) || vm.waitingForPrice(project.model))
+                    .disabled(!project.canGenerate || !slot.problem.isEmpty || !slot.currentDraft(project) || vm.waitingForPrice(project.model))
                 }
             }
         }
-        .disabled(project.running || !activity.isEmpty)
+        .disabled(project.running || !slot.activity.isEmpty)
         .padding(.horizontal, 16).padding(.vertical, 7)
     }
 
@@ -1123,7 +1216,7 @@ struct JadeRunwaySheet: View {
         let provider = project.spec?.platformLabel ?? ""
         return VStack(alignment: .leading, spacing: 15) {
             HStack {
-                Text("确认生成 1 条 \(project.duration) 秒走秀视频").font(.title2.weight(.semibold))
+                Text("确认生成第 \(job.slot) 条 · \(project.duration) 秒走秀视频").font(.title2.weight(.semibold))
                 Text(project.styleLabel).font(.headline).foregroundStyle(.secondary)
             }
             Text(project.ordered.map(\.jade).joined(separator: "  →  ")).font(.headline)
@@ -1131,7 +1224,6 @@ struct JadeRunwaySheet: View {
                 VStack(alignment: .leading, spacing: 7) {
                     reference(project)
                     Text("人物参考 · 花花基准TVC").foregroundStyle(.secondary).font(.callout)
-                    if project.hasGrayVideo { grayCard(project) }
                     Text("\(provider) · \(project.spec?.name ?? project.model)").font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(project.format)
@@ -1142,28 +1234,25 @@ struct JadeRunwaySheet: View {
                 prompt(project)
             }
             .frame(height: 345)
-            if job.titleMode == .model || switchedFromModelTitles {
+            if job.titleMode == .model || slot.switchedFromModelTitles {
                 Label(RunwayTitleMode.warning, systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange)
             }
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(estimate(project)).fontWeight(.medium)
+                    Text(vm.runwayEstimate(project)).fontWeight(.medium)
+                    PricingNotice(text: vm.libtvPricing?.notice(modelId: project.model, resolution: project.resolution))
                     Text("命中缓存会复用，费用以 \(provider) 实际扣费为准。")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("取消") { approval = nil }.keyboardShortcut(.cancelAction)
+                Button("取消") { slot.approval = nil }.keyboardShortcut(.cancelAction)
                 Button("确认付费生成") {
-                    approval = nil
-                    submit("/generate", job.payload)
+                    guard slot.matches(job) else { return }
+                    slot.approval = nil
+                    slot.submit("/generate", job.payload)
                 }
-                .disabled(!project.canGenerate || !activity.isEmpty || self.project?.order != project.order
-                          || self.project?.model != project.model || self.project?.format != project.format
-                          || self.project?.styleRevision != project.styleRevision || self.project?.prompt != project.prompt
-                          || self.project?.promptRevision != project.promptRevision || !currentDraft(project)
-                          || self.project?.modelTitles != project.modelTitles || titleMode(project) != job.titleMode
-                          || vm.waitingForPrice(project.model))
+                .disabled(!slot.matches(job))
                 .buttonStyle(.borderedProminent)
             }
         }
@@ -1193,110 +1282,7 @@ struct JadeRunwaySheet: View {
 
     private func shuffle(_ ids: [Int]) {
         guard (1...8).contains(ids.count) else { return }
-        submit("/order", ["order": ids, "shuffle": true])
+        slot.submit("/order", ["order": ids, "shuffle": true])
     }
 
-    private func request(_ suffix: String, _ payload: [String: Any]? = nil) async throws -> RunwayProject {
-        let raw = try await vm.apiRequest(method: payload == nil ? "GET" : "POST",
-                                          path: "/api/v1/studio/tvc/runway" + suffix, body: payload, timeout: suffix == "/write" ? 390 : 30)
-        let decoder = JSONDecoder()
-        let state = try decoder.decode(RunwayProject.self, from: JSONSerialization.data(withJSONObject: raw))
-        guard let spec = state.spec, spec.ratios.contains(state.ratio),
-              spec.resolutions.contains(state.resolution),
-              state.duration >= spec.minDuration, state.duration <= spec.maxDuration,
-              Set(state.shots.map(\.id)).isSuperset(of: 1...8), Set(state.shots.map(\.id)).count == state.shots.count,
-              (1...8).contains(state.order.count), state.promptRevision >= 0,
-              state.ordered.count == state.order.count, Set(state.order).count == state.order.count,
-              !state.styles.isEmpty, state.styles.count <= 20, Set(state.styles).count == state.styles.count,
-              !state.pinGreen || state.order.last == 8,
-              state.slotTimings.starts.count == state.order.count, state.slotTimings.lengths.count == state.order.count,
-              state.beatFrames.count == state.order.count + 1 else { throw URLError(.cannotParseResponse) }
-        return state
-    }
-
-    private func refresh() async {
-        guard activity.isEmpty, pendingWrite == nil else { return }
-        problem = ""
-        var retried = false
-        do {
-            repeat {
-                let state: RunwayProject
-                do {
-                    state = try await request("")
-                    retried = false
-                } catch is URLError where !retried && !Task.isCancelled {
-                    retried = true
-                    try await Task.sleep(nanoseconds: 2_000_000_000)
-                    continue
-                }
-                guard !Task.isCancelled, activity.isEmpty else { return }
-                if project == nil || project?.modelTitles != state.modelTitles || state.running {
-                    postTitles = state.titles
-                }
-                if project?.prompt != state.prompt { copied = false }
-                let finished = project?.running == true && !state.running
-                writer = state.writer
-                writeProblem = ""
-                project = state
-                if finished { await vm.loadBatches() }
-                if !state.running { return }
-                try await Task.sleep(nanoseconds: 3_000_000_000)
-            } while !Task.isCancelled
-        } catch {
-            if !Task.isCancelled { problem = "状态读取失败，\(error.localizedDescription)" }
-        }
-    }
-
-    private func submit(_ suffix: String, _ payload: [String: Any], clearKeywords: Bool = false,
-                        completion: ((RunwayProject) -> Void)? = nil) {
-        guard activity.isEmpty, let previous = project, !previous.running else { return }
-        let wasPending = pendingWrite != nil
-        cancelPending()
-        switch suffix {
-        case "/write": activity = writer.isEmpty ? "恢复模板…" : "撰写提示词…"
-        case "/color": activity = "正在加色…"
-        case "/order": activity = "正在排列…"
-        case "/settings": activity = "更新参数…"
-        case "/styles": activity = "更新款式…"
-        case "/reconnect": activity = "正在重连…"
-        default: activity = "正在提交…"
-        }
-        problem = ""
-        refreshID += 1
-        Task {
-            defer {
-                activity = ""
-                // A job may already exist even if this client timed out waiting for the response.
-                if suffix == "/generate" || suffix == "/reconnect" { Task { await vm.loadBatches() } }
-            }
-            do {
-                let state = try await request(suffix, payload)
-                if suffix == "/generate" { switchedFromModelTitles = false }
-                if clearKeywords { keywords = "" }
-                project = state
-                copied = false
-                if suffix == "/write" && state.writer != writer {
-                    writeProblem = "稿件与所选型号不一致，请刷新后重试。"
-                    return
-                }
-                let changed = state.styleRevision != previous.styleRevision || Set(state.order) != Set(previous.order)
-                if (changed || wasPending) && ["/styles", "/order", "/color", "/settings"].contains(suffix)
-                    && !writer.isEmpty && !state.running && state.status != "disconnected" {
-                    scheduleWrite(state, completion: completion)
-                } else {
-                    completion?(state)
-                }
-                if state.running { refreshID += 1 }
-            } catch is URLError where suffix == "/generate" || suffix == "/reconnect" {
-                // The server may have accepted the request. Only repeat the status read.
-                refreshID += 1
-            } catch {
-                if suffix == "/write" {
-                    writeProblem = "写稿失败，\(error.localizedDescription) 请重试或切换原始模板。"
-                } else {
-                    problem = "\(error.localizedDescription)  请先刷新状态。"
-                }
-            }
-        }
-    }
 }

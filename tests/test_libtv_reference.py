@@ -1,4 +1,4 @@
-"""Flash requires two seconds of gray video. Other models depend on matching offers."""
+"""Only eligible CLI offers use gray footage. Recovery preserves already submitted inputs."""
 from __future__ import annotations
 
 import hashlib
@@ -32,6 +32,18 @@ PRESETS = f"{STUDIO}/libtv/reference-videos"
 GRAY_INTRO = "完全忽略参考视频"
 DURATION_HEADER = "【本条视频总时长"
 FOUR_SECOND_DURATION = 97 / 24
+
+
+def test_flash_26_cli_command_keeps_the_image_and_voice_numbers_without_a_gray_slot():
+    keys = ["portrait", "showroom", "voice"]
+    args = libtv_cli.build_video_node_args(
+        model_id="seedance_2_6_flash", prompt="@图片1 在 @图片2 说话，使用 @音频1",
+        resolution="720p", ratio="9:16", duration=25, project_id="project", node_name="test",
+        ref_node_keys=keys, ref_kinds=["image", "image", "audio"],
+    )
+    assert "model=Seedance 2.6 Flash" in args and "resolution=720p" in args
+    assert [args[i + 1] for i, arg in enumerate(args) if arg == "--left"] == keys
+    assert args[args.index("--prompt") + 1] == "@1 在 @2 说话，使用 @3"
 
 
 @pytest.mark.parametrize("model,res", [("magi_2", "1080p"), ("seedance_2_5_flash", "480p")])
@@ -91,6 +103,8 @@ class _Recorder(_MockLibTvCliProvider):
     async def invoke(self, req):
         if req.payload.get("action") == "upload_refs":
             self.video_refs = [r for r in req.payload["refs"] if r["kind"] == "video"]
+        elif req.payload.get("ref_node_keys"):
+            self.video_spec = (req.payload["model_id"], req.payload["resolution"])
         return await super().invoke(req)
 
 
@@ -108,10 +122,16 @@ def pricing(monkeypatch):
 
     quote = {
         "status": "synced", "checked_at": now, "expires_at": now + 300, "membership": "至尊版月包",
-        "discounts": {"seedance_2_5_flash": {"480p": offer(0.6)}, "happywan": {"480p": offer(0.8)}},
+        "discounts": {
+            "seedance_2_5_flash": {"480p": offer(0.6)},
+            "seedance_2_6_flash": {"720p": offer(0.8)},
+            "happywan": {"480p": offer(0.8)},
+        },
         "reference_offers": {
             "magi_2": {"1080p": offer(0.6, 2)},
+            # The public catalog / a stale client can continue to advertise expired account benefits.
             "seedance_2_5_flash": {"480p": offer(0.26, 2)},
+            "seedance_2_6_flash": {"720p": {**offer(0.4, 2), "note": "仅限720P，携带参考视频，规则暂不适用CLI"}},
             "seedance_2_5": {"720p": offer(0.5, 4)},
         },
     }
@@ -168,6 +188,10 @@ def _plan(
         },
     }
     body.update(extra)
+    if model_id is None:
+        body.pop("model_id")
+    if resolution is None:
+        body.pop("resolution")
     resp = client.post(STUDIO + ("/tasks" if independent else "/batches"), json=body)
     assert resp.status_code == 200, resp.text
     if expected_pricing is not None:
@@ -257,7 +281,6 @@ def test_builtin_gray_instruction_precedes_duration_once_in_card_and_video_reque
 
 @pytest.mark.parametrize(("model", "resolution", "seconds", "rate", "factor", "conditional"), [
     ("magi_2", "1080p", 2, 35, 0.60, 567),
-    ("seedance_2_5_flash", "480P", 2, 12, 0.26, 84),
     ("seedance_2_5", "720p", 4, 40, 0.50, 581),
 ])
 def test_live_reference_offer_auto_attaches_once(
@@ -325,55 +348,83 @@ def test_unrelated_models_ignore_old_attachment_even_with_ordinary_promo(studio,
         _assert_no_reference(_produce(client, batch, **{SLOT: ref}), provider, credits=200, discount=0.8)
 
 
-def _assert_flash_reference(batch, result, provider, ref):
-    assert ref["duration"] == 2 and batch[SLOT] == result[SLOT] == ref
-    assert provider.upload_calls == provider.video_calls == 1
-    [video] = provider.video_refs
-    assert video["slot"] == SLOT and video["sha256"] == ref["sha256"]
-    [keys] = provider.recorded_ref_node_keys
-    assert keys.count(f"node_{SLOT}") == 1 and keys[-2:] == [f"node_{SLOT}", "node_reference_audio"]
-    [request] = provider.recorded_prompts
-    [job] = result["jobs"]
-    for prompt in (batch["jobs"][0]["video_prompt"], request, job["video_prompt"]):
-        _check_gray_intro(prompt)
-        assert f"参考视频 @{len(keys) - 1} 的" in prompt
-    assert provider.recorded_durations == [job["duration"]]
-    assert job["credits_reference_seconds"] == 2 and job["credits_discount"] == 1
-    return job
-
-
-@pytest.mark.parametrize(("resolution", "state", "rate"), [
-    ("720p", "no_matching_resolution", 24),
-    ("480p", "no_offer", 12),
-    ("480p", "offline", 12),
-    ("720p", "offline", 24),
+@pytest.mark.parametrize(("resolution", "state", "rate", "discount"), [
+    ("720p", "no_matching_resolution", 24, 1),
+    ("480p", "no_offer", 12, 0.6),
+    ("480p", "offline", 12, 1),
+    ("720p", "offline", 24, 1),
+    ("480p", "stale_reference_offer", 12, 0.6),
 ])
-def test_flash_without_matching_offer_still_attaches_two_seconds(studio, pricing, tmp_path, resolution, state, rate):
+def test_flash_prices_only_output_duration(studio, pricing, tmp_path, resolution, state, rate, discount):
     client, provider = studio
     if state == "no_offer":
         pricing["reference_offers"].pop("seedance_2_5_flash")
     elif state == "offline":
         pricing.update(status="unavailable", reference_offers={}, discounts={})
     ref = client.get(PRESETS).json()["9:16"]
-    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution=resolution, duration=30)
-    result = _produce(client, batch, **{SLOT: None})
-    job = _assert_flash_reference(batch, result, provider, ref)
-    assert job["credits_used"] == (30 + 2) * rate
-    assert not job.get("credits_conditional") and not job.get("credits_conditional_discount")
+    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution=resolution, duration=30, **{SLOT: ref})
+    assert not batch.get(SLOT) and GRAY_INTRO not in batch["jobs"][0]["video_prompt"]
+    result = _produce(client, batch, **{SLOT: ref})
+    assert provider.upload_calls == provider.video_calls == 1
+    assert provider.recorded_durations == [30]
+    assert provider.video_spec == ("seedance_2_5_flash", resolution)
+    [keys] = provider.recorded_ref_node_keys
+    assert "node_protagonist" in keys and keys[-1] == "node_reference_audio"
+    _assert_no_reference(result, provider, credits=30 * rate * discount, discount=discount)
 
 
-def test_flash_quote_includes_the_same_reference_as_drafting_and_submission(studio, pricing, tmp_path):
+def test_flash_retired_reference_offer_never_overrides_ordinary_quote(studio, pricing, tmp_path):
     client, provider = studio
     pricing["reference_offers"]["seedance_2_5_flash"]["480p"]["base_credits_per_sec"] = 13
-    batch = _plan(
-        client, tmp_path, model_id="seedance_2_5_flash", resolution="480p", duration=30,
-        expected_pricing=pricing,
-    )
+    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p", duration=30)
+    assert not batch.get(SLOT)
+    _assert_no_reference(_produce(client, batch), provider, credits=216, discount=0.6)
+
+
+def test_manual_flash25_at_480p_with_no_extra_clip(studio, pricing, tmp_path):
+    client, provider = studio
+    pricing["discounts"]["seedance_2_5_flash"]["480p"]["base_credits_per_sec"] = 13
+    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p", duration=26)
+    assert (batch["model_id"], batch["resolution"]) == ("seedance_2_5_flash", "480p")
     result = _produce(client, batch)
-    job = _assert_flash_reference(batch, result, provider, client.get(PRESETS).json()["9:16"])
-    assert job["credits_used"] == 416
-    assert job["credits_conditional_discount"] == 0.26
-    assert job["credits_conditional"] == 108
+    assert provider.video_spec == ("seedance_2_5_flash", "480p")
+    assert provider.recorded_durations == [26]
+    _assert_no_reference(result, provider, credits=203, discount=0.6)
+
+
+def test_default_26_seconds_uses_flash26_at_480p_with_no_extra_clip(studio, pricing, tmp_path):
+    client, provider = studio
+    rates = pricing["discounts"]["seedance_2_6_flash"]
+    rates["480p"] = dict(rates["720p"])
+    batch = _plan(client, tmp_path, model_id=None, resolution=None, duration=26)
+    assert (batch["model_id"], batch["resolution"]) == ("seedance_2_6_flash", "480p")
+    result = _produce(client, batch)
+    assert provider.video_spec == ("seedance_2_6_flash", "480p")
+    assert provider.recorded_durations == [26]
+    _assert_no_reference(result, provider, credits=187, discount=0.8)
+
+
+def test_flash_26_cli_uses_ordinary_offer_not_canvas_only_price(studio, tmp_path):
+    client, provider = studio
+    ref = client.get(PRESETS).json()["9:16"]
+    batch = _plan(client, tmp_path, model_id="seedance_2_6_flash", resolution="720p", **{SLOT: ref})
+    assert not batch.get(SLOT) and GRAY_INTRO not in batch["jobs"][0]["video_prompt"]
+    result = _produce(client, batch, **{SLOT: ref})
+    assert provider.video_spec == ("seedance_2_6_flash", "720p")
+    assert provider.recorded_durations == [25]
+    [keys] = provider.recorded_ref_node_keys
+    assert "node_protagonist" in keys and keys[-1] == "node_reference_audio"
+    _assert_no_reference(result, provider, credits=360, discount=0.8)
+
+
+def test_flash_26_refreshes_ordinary_discount_between_preview_and_submit(studio, pricing, tmp_path):
+    client, provider = studio
+    pricing["reference_offers"] = {}
+    batch = _plan(client, tmp_path, model_id="seedance_2_6_flash", resolution="720p", expected_pricing=pricing)
+    assert not batch.get(SLOT) and provider.video_calls == 0
+    # A future ordinary offer can be applied by the CLI without an extra video.
+    pricing["discounts"]["seedance_2_6_flash"]["720p"]["discount"] = 0.4
+    _assert_no_reference(_produce(client, batch), provider, credits=180, discount=0.4)
 
 
 @pytest.mark.parametrize("state", [
@@ -406,75 +457,80 @@ def test_magi_missing_or_invalid_offer_ignores_attachment_and_old_manual_discoun
 
 
 @pytest.mark.parametrize("resend", [False, True])
-def test_flash_reference_offer_ends_between_planning_and_submission(studio, pricing, tmp_path, resend):
+def test_reference_offer_ends_between_planning_and_submission(studio, pricing, tmp_path, resend):
     client, provider = studio
-    ref = client.get(PRESETS).json()["9:16"]
-    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p")
+    ref = client.get(PRESETS, params={"seconds": 4}).json()["9:16"]
+    batch = _plan(client, tmp_path, model_id="seedance_2_5", resolution="720p")
     assert batch[SLOT] == ref
     [before] = batch["jobs"]
     _check_gray_intro(before["video_prompt"])
-    pricing["reference_offers"]["seedance_2_5_flash"]["480p"]["ends_at"] = int(time.time()) - 1
+    pricing["reference_offers"]["seedance_2_5"]["720p"]["ends_at"] = int(time.time()) - 1
     edits = {before["id"]: {"video_prompt": before["video_prompt"], "copywriting": before["copywriting"]}}
     result = _produce(client, batch, edits=edits, **({SLOT: ref} if resend else {}))
-    job = _assert_flash_reference(batch, result, provider, ref)
-    assert job["credits_used"] == 27 * 12
-    assert not job.get("credits_conditional") and not job.get("credits_conditional_discount")
+    _assert_no_reference(result, provider, credits=25 * 40)
 
 
-def test_flash_reference_offer_becomes_available_after_planning(studio, tmp_path, pricing):
+def test_reference_offer_becomes_available_after_planning(studio, tmp_path, pricing):
     client, provider = studio
-    offer = pricing["reference_offers"].pop("seedance_2_5_flash")
-    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p")
-    pricing["reference_offers"]["seedance_2_5_flash"] = offer
+    offer = pricing["reference_offers"].pop("magi_2")
+    batch = _plan(client, tmp_path)
+    assert not batch.get(SLOT)
+    pricing["reference_offers"]["magi_2"] = offer
     result = _produce(client, batch, **{SLOT: None})
-    job = _assert_flash_reference(batch, result, provider, client.get(PRESETS).json()["9:16"])
-    assert job["credits_conditional"] == 84
+    assert result[SLOT] == client.get(PRESETS).json()["9:16"]
+    assert result["jobs"][0]["credits_conditional"] == 567
+    _check_gray_intro(provider.recorded_prompts[0])
 
 
-def test_flash_ignores_incompatible_four_second_offer_and_client_clip(studio, pricing, tmp_path):
+def test_flash_rejects_stale_instruction_and_client_clip(studio, pricing, tmp_path, monkeypatch):
     client, provider = studio
-    batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p", ratio="3:4")
-    assert batch[SLOT]["duration"] == 2
+    # The project itself was saved under the old policy. The client also resends the old prompt.
+    old_ref = client.get(PRESETS).json()["16:9"]
+    with monkeypatch.context() as legacy:
+        legacy.setattr(libtv_reference, "select_video", lambda *args, **kwargs: old_ref)
+        batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p", ratio="3:4")
+    [before] = batch["jobs"]
+    stale = libtv_reference.bind_reference(before["video_prompt"], selected=True)
     pricing["reference_offers"]["seedance_2_5_flash"]["480p"]["reference_seconds"] = 4
     longer = client.get(PRESETS, params={"seconds": 4}).json()["16:9"]
-    result = _produce(client, batch, **{SLOT: longer})
-    job = _assert_flash_reference(batch, result, provider, client.get(PRESETS).json()["16:9"])
-    assert job["credits_used"] == 27 * 12 and not job.get("credits_conditional")
+    result = _produce(client, batch, edits={before["id"]: {"video_prompt": stale}}, **{SLOT: longer})
+    _assert_no_reference(result, provider, credits=25 * 12 * 0.6, discount=0.6)
 
 
-def test_flash_offer_ends_while_uploading_gray_clip(studio, tmp_path, monkeypatch, pricing):
+def test_flash_ordinary_offer_expires_during_upload(studio, tmp_path, monkeypatch, pricing):
     client, provider = studio
     invoke = provider.invoke
+    monkeypatch.setattr("workflows.shihuaji_graph.get_libtv_pricing", AsyncMock(return_value=pricing))
 
     async def expire_after_upload(req):
         result = await invoke(req)
         if req.payload.get("action") == "upload_refs":
-            pricing["reference_offers"]["seedance_2_5_flash"]["480p"]["ends_at"] = 1
+            pricing["discounts"]["seedance_2_5_flash"]["480p"]["ends_at"] = 1
         return result
 
     monkeypatch.setattr(provider, "invoke", expire_after_upload)
     batch = _plan(client, tmp_path, model_id="seedance_2_5_flash", resolution="480p")
-    result = _produce(client, batch)
-    job = _assert_flash_reference(batch, result, provider, client.get(PRESETS).json()["9:16"])
-    assert job["credits_used"] == 27 * 12 and not job.get("credits_conditional")
+    _assert_no_reference(_produce(client, batch), provider, credits=25 * 12)
 
 
-@pytest.mark.parametrize("target", ["wan_3_0", "seedance_2_5_flash"])
-def test_model_switch_rechecks_offer_and_removes_stale_instruction(studio, tmp_path, target):
+@pytest.mark.parametrize(("target", "resolution", "credits", "discount"), [
+    ("wan_3_0", "480p", 125, 1),
+    ("seedance_2_5_flash", "480p", 180, 0.6),
+    ("seedance_2_6_flash", "720p", 360, 0.8),
+])
+def test_model_switch_rechecks_offer_and_removes_stale_instruction(
+    studio, tmp_path, target, resolution, credits, discount,
+):
     client, provider = studio
     batch = _plan(client, tmp_path, independent=False)
     [before] = batch["jobs"]
     _check_gray_intro(before["video_prompt"])
     result = _produce(
-        client, batch, model_id=target, resolution="480p",
+        client, batch, model_id=target, resolution=resolution,
         edits={before["id"]: {"video_prompt": before["video_prompt"]}},
     )
     assert result["model_id"] == target
-    if target == "wan_3_0":
-        _assert_no_reference(result, provider, credits=125)
-    else:
-        _check_gray_intro(provider.recorded_prompts[0])
-        assert result["jobs"][0]["credits_conditional"] == 84
+    _assert_no_reference(result, provider, credits=credits, discount=discount)
 
 
 @pytest.mark.parametrize("change", ["missing", "replaced"])
@@ -534,8 +590,8 @@ def test_missing_video_node_stops_before_any_billable_call(studio, tmp_path, mon
     assert provider.upload_calls == 1 and provider.video_calls == 0
 
 
-def _interrupt_generation(client, provider, tmp_path, monkeypatch):
-    batch = _plan(client, tmp_path)
+def _interrupt_generation(client, provider, tmp_path, monkeypatch, model="magi_2", resolution="1080p"):
+    batch = _plan(client, tmp_path, model_id=model, resolution=resolution)
     [job] = batch["jobs"]
     url = f"{STUDIO}/batches/{batch['id']}/produce"
     invoke = provider.invoke
@@ -547,7 +603,7 @@ def _interrupt_generation(client, provider, tmp_path, monkeypatch):
             return await invoke(req)
         work = Path(data["work_dir"])
         assert work.is_relative_to(tmp_path) and work.name == "libtv_work"
-        assert data["job_id"] == job["id"] and data["model_id"] == "magi_2"
+        assert data["job_id"] == job["id"] and data["model_id"] == model
         ckpt = work / f"ckpt_{data['checkpoint_key']}_c1.json"
         marker = {key: data[key] for key in ("project_id", "model_id", "job_id")}
         ckpt.write_text(json.dumps({**marker, "node_id": "already_submitted", "submitted": True}))
@@ -580,24 +636,37 @@ def test_pending_cloud_generation_keeps_its_bound_video_and_does_not_block_other
     assert provider.video_calls == 1
 
 
-@pytest.mark.parametrize("had_reference", [True, False])
+@pytest.mark.parametrize(("model", "resolution", "had_reference"), [
+    ("magi_2", "1080p", True),
+    ("magi_2", "1080p", False),
+    ("seedance_2_5_flash", "480p", True),
+])
 def test_recovery_uses_original_node_and_quote_even_if_source_or_offer_changed(
-    studio, tmp_path, monkeypatch, local_presets, pricing, had_reference,
+    studio, tmp_path, monkeypatch, local_presets, pricing, model, resolution, had_reference,
 ):
     client, provider = studio
     ref = local_presets["9:16"]
     source = Path(ref["path"])
     if not had_reference:
-        offer = pricing["reference_offers"].pop("magi_2")
-    batch, ckpt = _interrupt_generation(client, provider, tmp_path, monkeypatch)
+        offer = pricing["reference_offers"].pop(model)
+    with monkeypatch.context() as legacy:
+        if model == "seedance_2_5_flash":
+            # Simulate the old account entitlement only while submitting the first node.
+            # Restart under the real, current policy. Never re-bind or re-price the existing node.
+            def legacy_offer(snapshot, mid, size, *, with_video=False):
+                return snapshot["reference_offers" if with_video else "discounts"][mid][size.lower()]
+
+            for module in ("workflows.libtv_reference", "workflows.shihuaji_graph", "server.libtv_pricing"):
+                legacy.setattr(f"{module}.effective_offer", legacy_offer)
+        batch, ckpt = _interrupt_generation(client, provider, tmp_path, monkeypatch, model, resolution)
     assert bool(batch.get(SLOT)) == had_reference
     if had_reference:
         source.unlink()
         pricing.update(status="unavailable", discounts={}, reference_offers={})
     else:
-        pricing["reference_offers"]["magi_2"] = offer
+        pricing["reference_offers"][model] = offer
     url = f"{STUDIO}/batches/{batch['id']}/produce"
-    for edit in ({"model_id": "seedance_2_5_flash"}, {"ratio": "16:9"}):
+    for edit in ({"model_id": "seedance_2_6_flash"}, {"ratio": "16:9"}):
         response = client.post(url, json=edit)
         assert response.status_code == 409 and "云端" in response.json()["detail"], response.text
     assert ckpt.is_file() and provider.upload_calls == 1 and provider.video_calls == 0
@@ -634,7 +703,10 @@ def test_recovery_uses_original_node_and_quote_even_if_source_or_offer_changed(
     assert job["node_id"] == "already_submitted" and job["task_id"] == "old-task"
     assert bool(done.get(SLOT)) == had_reference
     assert (GRAY_INTRO in job["video_prompt"]) == had_reference
-    if had_reference:
+    if model == "seedance_2_5_flash":
+        assert job["credits_reference_seconds"] == 2 and job["credits_used"] == 27 * 12
+        assert job["credits_conditional"] == 84 and job["credits_conditional_discount"] == 0.26
+    elif had_reference:
         assert job["credits_reference_seconds"] == 2 and job["credits_used"] == 27 * 35
         assert job["credits_conditional"] == 567 and job["credits_conditional_discount"] == 0.6
     else:

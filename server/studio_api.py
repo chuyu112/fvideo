@@ -82,8 +82,10 @@ from server.studio_history import history_subtitle_fallback, sync_studio_history
 from server.studio_master import save_clean_master
 from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
+from server.subtitle_removal_api import LABELS as REMOVAL_LABELS, RemovalOptions, removal_router
 from server.task_edits import (
-    edit_record, remember_captions, retime_captions, save_edit, save_movie, selected_job, with_local_edits,
+    burned_mode, edit_record, remember_captions, retime_captions, save_edit, save_movie, selected_job,
+    with_local_edits, with_rendered_tracks,
 )
 from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
@@ -107,6 +109,7 @@ from workflows.clean_script_engine import (
     assign_showroom_element_sets,
     clamp_host_share_tenths,
 )
+from workflows.delivery_names import delivery_base, version_stem
 from workflows.pronunciation import PronunciationMode, saved_mode
 from workflows.shihuaji import (
     NarrativeDraftError,
@@ -456,7 +459,7 @@ async def _automatic_reference(
     if model not in libtv_reference.SUPPORTED_MODELS:
         return None
     if pricing is None:
-        pricing = {} if model == libtv_reference.FLASH else await get_libtv_pricing()
+        pricing = await get_libtv_pricing()
     try:
         return await asyncio.to_thread(libtv_reference.select_video, pricing, model, resolution, ratio, previous)
     except ValueError as exc:
@@ -618,6 +621,7 @@ class PostEditJobReq(BaseModel):
     export_srt_files: bool = True
     bottom_ratio: float = 0.16
     blur_strength: int = 12
+    subtitle_removal: RemovalOptions | None = None
     resolution: str = "480p"
     enable_sound: bool = True
     model_id: str = "seedance_2_5_flash"
@@ -690,6 +694,7 @@ def _invalidate_translation(job: dict[str, Any]) -> None:
     job.pop("subtitle_ass_path", None)
     job.pop("subtitle_tracks", None)
     job["hook"] = first_sentence(str(job.get("copywriting") or ""))
+    job.pop("social_copy", None)
     job["english_copywriting"] = ""
     job["subtitle_zh_path"] = job["subtitle_en_path"] = None
 
@@ -1302,7 +1307,7 @@ async def submit_studio_batch(
     model_min_dur = int(spec["min_duration"])
     model_max_dur = int(spec["max_duration"])
     clamped_max_dur = max(model_min_dur, min(model_max_dur, int(req.duration)))
-    if req.two_stage_copy and not req.use_fallback_planner and clamped_max_dur < 4:
+    if req.two_stage_copy and not req.use_fallback_planner and req.duration < 4:
         raise HTTPException(status_code=422, detail="两阶段分镜至少需要四秒")
     clamped_min_dur = (
         max(model_min_dur, min(clamped_max_dur, int(req.min_duration)))
@@ -1424,6 +1429,7 @@ def build_studio_router() -> APIRouter:
     router = APIRouter(prefix="/api/v1/studio", tags=["studio"], dependencies=[Depends(_protect_imported_history)])
     runway = RunwayTasks(_outputs_dir() / "jade_runway")
     router.include_router(build_runway_router(_project_root(), runway.output, runway))
+    router.include_router(removal_router(_outputs_dir))
     regenerating: set[str] = set()
     produce_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
     master_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
@@ -3662,11 +3668,17 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(409, "这条任务正在处理，请稍后再试")
         async with lock:
             try:
+                if (req.save_final and not req.preview_only
+                        and req.operation.strip().lower() in {"compose_materials", "reframe", "add_subtitles"}):
+                    with TemporaryDirectory(dir=_outputs_dir(), prefix=".render-") as scratch:
+                        return await _post_edit(run_id, job_id, req, _rt(request), scratch=Path(scratch))
                 return await _post_edit(run_id, job_id, req, _rt(request))
             except RuntimeError as exc:
                 _raise_clean_plugin_http_error(exc)
 
-    async def _post_edit(run_id: str, job_id: str, req: PostEditJobReq, rt: ControlPlaneRuntime) -> dict:
+    async def _post_edit(
+        run_id: str, job_id: str, req: PostEditJobReq, rt: ControlPlaneRuntime, *, scratch: Path | None = None,
+    ) -> dict:
         rec = await edit_record(rt.store, runway, run_id)
         state = rec["state"]
         job = selected_job(rec, job_id, req.expected_output_path)
@@ -3697,6 +3709,7 @@ def build_studio_router() -> APIRouter:
             if not orig or not Path(orig).is_file():
                 raise HTTPException(status_code=400, detail="没有可恢复的原始成片记录")
             job["output_path"] = orig
+            job["burned_subtitle_mode"] = None
             job.update(job.get("original_caption_paths") or {})
             job["detail"] = "已恢复原始生成成片"
             history = list(job.get("post_history") or [])
@@ -3728,7 +3741,7 @@ def build_studio_router() -> APIRouter:
             return await separate_task_voice(Path(src_video), _outputs_dir())
         stamp = datetime.now().strftime("%H%M%S") + "_" + uuid.uuid4().hex[:8]
         src_path = Path(src_video)
-        out_dir = _outputs_dir()
+        out_dir = scratch or _outputs_dir()
         base_stem = re.sub(
             r"_(?:trim|cut|merge|mute|sub|bisub|blursub|cleansub|seedaudio|doubao|audio|voice|shot|reframe|layers)"
             r"_\d{6}(?:_[0-9a-f]{8})?$",
@@ -3752,10 +3765,56 @@ def build_studio_router() -> APIRouter:
         remember_captions(job)
         if op in {"save_movie", "import_editroom"}:
             return await result()
+
+        # A trim may invalidate the old ASS file, but it cannot unburn text.
+        job["burned_subtitle_mode"] = burned_mode(job)
+
+        soft_only = (
+            op == "remove_subtitles_ffmpeg" and req.subtitle_removal is not None and req.subtitle_removal.mode == "soft"
+        )
+
+        def render_path(tag: str) -> Path:
+            if scratch or (op == "compose_materials" and req.preview_only):
+                folder = scratch or out_dir / ".material_previews"
+                folder.mkdir(parents=True, exist_ok=True)
+                return folder / f"{base_stem[:48]}_{tag}_{stamp}.mp4"
+            mode = "无字幕" if op.startswith("remove_subtitles_") and not soft_only else burned_mode(job)
+            title = delivery_base(job, Path(job["original_output_path"]))
+            stem = version_stem(out_dir / "剪辑版本", title, f"{tag}_{mode}")
+            folder = out_dir / "剪辑版本" / stem
+            folder.mkdir(parents=True)
+            return folder / f"{stem}.mp4"
+
+        def collect_companions(video: Path) -> None:
+            # A pending final render is packaged by save_movie. Intermediate
+            # versions also get their own copies, never references to older cuts.
+            if scratch or not video.is_file():
+                return
+            from workflows.social_post import write_post
+
+            previous = selected_job(rec, job_id)
+            for lang in ("zh", "en"):
+                key = f"subtitle_{lang}_path"
+                if not job.get(key) or job[key] != previous.get(key) or video == src_path:
+                    continue
+                text = read_subtitle_sidecar(previous, state, lang)
+                job[key] = None
+                if text:
+                    sidecar = video.with_name(f"{video.stem}_{lang}.srt")
+                    with sidecar.open("x", encoding="utf-8") as stream:
+                        stream.write(text)
+                    job[key] = str(sidecar)
+            try:
+                zh = read_subtitle_sidecar(job, state, "zh")
+                if zh or burned_mode(job) != "导入版":
+                    write_post(video, job, zh)
+            except FileExistsError:
+                pass  # Preserve any edits to an existing publishing draft.
+            except (OSError, ValueError):
+                job["detail"] += " · 发布文案未写入"
+
         if op == "compose_materials":
-            folder = out_dir / ".material_previews" if req.preview_only else out_dir
-            folder.mkdir(parents=True, exist_ok=True)
-            destination = folder / f"{base_stem}_layers_{stamp}.mp4"
+            destination = render_path("layers")
             shifts = await compose(rt.executor, run_id, src_path, destination, req.materials, req.mute_original)
             if req.preview_only:
                 return {"ok": True, "preview_path": str(destination), "insertions": shifts}
@@ -3773,6 +3832,7 @@ def build_studio_router() -> APIRouter:
             if req.mute_original and req.materials:
                 job["detail"] += "，主视频已静音"
             job["post_history"] = [*(job.get("post_history") or []), job["detail"]][-10:]
+            collect_companions(destination)
             return await result(insertions=shifts, picture_insertions=picture_shifts, audio_insertions=audio_shifts)
         if op in {"replace_audio", "replace_voice_range", "replace_video_range"}:
             shot = op == "replace_video_range"
@@ -3784,7 +3844,7 @@ def build_studio_router() -> APIRouter:
                 "replace_voice_range": ("voice", "选区语音覆盖"),
                 "replace_video_range": ("shot", "替换选区画面，保留原声"),
             }[op]
-            out_mp4 = out_dir / f"{base_stem}_{tag}_{stamp}.mp4"
+            out_mp4 = render_path(tag)
             payload = {"operation": op, "file_path": src_video, "output_path": str(out_mp4)}
             edit_inputs = [src_video, material]
             if op != "replace_audio":
@@ -3825,7 +3885,7 @@ def build_studio_router() -> APIRouter:
             limit = (1 + req.frame_scale) / 2 - min(0.1, req.frame_scale / 2)
             if max(abs(req.frame_x), abs(req.frame_y)) > limit:
                 raise HTTPException(400, "画面偏移超出可视范围")
-            out_mp4 = out_dir / f"{base_stem}_reframe_{stamp}.mp4"
+            out_mp4 = render_path("reframe")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS, run_id=run_id, node_name=f"post.reframe.{job_id}",
@@ -3840,7 +3900,7 @@ def build_studio_router() -> APIRouter:
             scope = "选区" if req.start_sec or req.end_sec is not None else "整片"
             label = f"{scope}画面调整（缩放 {req.frame_scale:.0%}）"
         elif op == "mute":
-            out_mp4 = out_dir / f"{base_stem}_mute_{stamp}.mp4"
+            out_mp4 = render_path("mute")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS,
@@ -3859,7 +3919,7 @@ def build_studio_router() -> APIRouter:
             )
             label = "FFmpeg 屏蔽原声（静音）"
         elif op == "trim_crop":
-            out_mp4 = out_dir / f"{base_stem}_trim_{stamp}.mp4"
+            out_mp4 = render_path("trim")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS,
@@ -3882,7 +3942,7 @@ def build_studio_router() -> APIRouter:
             dur_after = float((res.data.get("probe") or {}).get("duration_sec") or 0.0)
             label = f"FFmpeg 剪裁完成（{dur_after:.1f}s）"
         elif op == "cut_ranges":
-            out_mp4 = out_dir / f"{base_stem}_cut_{stamp}.mp4"
+            out_mp4 = render_path("cut")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS,
@@ -3910,7 +3970,7 @@ def build_studio_router() -> APIRouter:
             missing = [p for p in clips if not Path(p).is_file()]
             if missing:
                 raise HTTPException(status_code=400, detail=f"待合并视频不存在：{missing[0]}")
-            out_mp4 = out_dir / f"{base_stem}_merge_{stamp}.mp4"
+            out_mp4 = render_path("merge")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.MEDIA_PROCESS,
@@ -4051,8 +4111,7 @@ def build_studio_router() -> APIRouter:
                 if res.data.get("zh_srt_path"):
                     job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
                     job["subtitle_timing_source"] = res.data.get("timing_source")
-                if res.data.get("en_srt_path"):
-                    job["subtitle_en_path"] = str(res.data["en_srt_path"])
+                job["subtitle_en_path"] = str(res.data["en_srt_path"]) if res.data.get("en_srt_path") else None
                 script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
                 asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
                 label = (
@@ -4061,7 +4120,10 @@ def build_studio_router() -> APIRouter:
                     else f"导出中文 SRT（{script_tag}{asr_tag}）"
                 )
             else:
-                out_mp4 = out_dir / f"{base_stem}_{'bisub' if req.bilingual else 'sub'}_{stamp}.mp4"
+                bilingual = req.bilingual and bool(secondary_text.strip() or any(secondary_lines or []))
+                languages = {"zh", "en"} if bilingual else {"zh"}
+                job["burned_subtitle_mode"] = with_rendered_tracks(burned_mode(job), languages)
+                out_mp4 = render_path("字幕")
                 res = await rt.executor.execute(
                     CapabilityRequest(
                         capability=CapabilityType.MEDIA_PROCESS,
@@ -4101,8 +4163,7 @@ def build_studio_router() -> APIRouter:
                 if res.data.get("zh_srt_path"):
                     job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
                     job["subtitle_timing_source"] = res.data.get("timing_source")
-                if res.data.get("en_srt_path"):
-                    job["subtitle_en_path"] = str(res.data["en_srt_path"])
+                job["subtitle_en_path"] = str(res.data["en_srt_path"]) if res.data.get("en_srt_path") else None
                 script_tag = {"zh_hans": "简体", "zh_hant": "繁体"}.get(zh_script, "原样")
                 asr_tag = " · 听音对齐" if res.data.get("timing_source") in {"asr_aligned", "asr_direct"} else ""
                 label = (
@@ -4111,29 +4172,51 @@ def build_studio_router() -> APIRouter:
                     else f"FFmpeg 压制字幕（{script_tag}{asr_tag}）"
                 )
         elif op == "remove_subtitles_ffmpeg":
-            out_mp4 = out_dir / f"{base_stem}_blursub_{stamp}.mp4"
-            res = await rt.executor.execute(
-                CapabilityRequest(
-                    capability=CapabilityType.MEDIA_PROCESS,
-                    run_id=run_id,
-                    node_name=f"post.blursub.{job_id}",
-                    payload={
-                        "operation": "blur_subtitle_region",
-                        "file_path": src_video,
-                        "output_path": str(out_mp4),
-                        "bottom_ratio": req.bottom_ratio,
-                        "blur_strength": req.blur_strength,
-                    },
-                    input_files=[src_video],
-                    idempotent=False,
-                ),
-                budget_state={},
+            if req.preview_only:
+                raise HTTPException(400, "请使用去字幕预览接口查看单帧")
+            # Older desktop builds send only a bottom percentage. New ones
+            # always specify a mode, the selected rectangle and a source version.
+            if req.subtitle_removal is not None and not req.expected_output_path:
+                raise HTTPException(400, "请确认当前任务视频版本")
+            ratio = min(0.35, max(0.06, req.bottom_ratio))
+            options = req.subtitle_removal or RemovalOptions(
+                mode="blur", rect=(0, 1 - ratio, 1, ratio), blur_strength=min(25, max(3, req.blur_strength)),
             )
-            label = f"FFmpeg 底部去字幕模糊（{int(req.bottom_ratio * 100)}%）"
+            label = "FFmpeg " + REMOVAL_LABELS[options.mode]
+            out_mp4 = render_path(REMOVAL_LABELS[options.mode])
+            try:
+                res = await rt.executor.execute(
+                    CapabilityRequest(
+                        capability=CapabilityType.MEDIA_PROCESS,
+                        run_id=run_id,
+                        node_name=f"post.remove_subtitles.{job_id}",
+                        payload={
+                            "operation": "remove_subtitles_ffmpeg",
+                            "file_path": src_video,
+                            "output_path": str(out_mp4),
+                            **options.model_dump(mode="json"),
+                        },
+                        input_files=[src_video],
+                        preferred_provider="local.ffmpeg_pool",
+                        allow_fallback=False,
+                        timeout_sec=840,
+                        idempotent=False,
+                    ),
+                    budget_state={},
+                )
+                if not out_mp4.is_file() or not out_mp4.stat().st_size:
+                    raise HTTPException(502, "FFmpeg 未输出有效视频，已保留当前版本")
+            finally:
+                # The renderer publishes atomically. Only remove an unused, empty version directory.
+                if not out_mp4.exists():
+                    try:
+                        out_mp4.parent.rmdir()
+                    except OSError:
+                        pass
         elif op == "remove_subtitles_libtv":
             post_work_dir = out_dir.parent / "post_work" / run_id
             post_work_dir.mkdir(parents=True, exist_ok=True)
-            out_mp4 = out_dir / f"{base_stem}_cleansub_{stamp}.mp4"
+            out_mp4 = render_path("cleansub")
             res = await rt.executor.execute(
                 CapabilityRequest(
                     capability=CapabilityType.VIDEO_GENERATE,
@@ -4171,11 +4254,15 @@ def build_studio_router() -> APIRouter:
             spans = [[res.data["start_sec"], res.data["end_sec"]]]
         if op in {"trim_crop", "cut_ranges", "merge_videos"}:
             retime_captions(job, state, new_path, spans)
+        if op in {"remove_subtitles_ffmpeg", "remove_subtitles_libtv"} and not soft_only:
+            job["burned_subtitle_mode"] = "无字幕"
         job["output_path"] = new_path
         job["detail"] = f"后期完成：{label}"
         history = list(job.get("post_history") or [])
         history.append(label)
         job["post_history"] = history[-10:]
+        if op != "translate_subtitles":
+            collect_companions(Path(new_path))
         return await result(keep_ranges=spans)
 
     @router.post("/batches/{run_id}/jobs/{job_id}/transcribe")

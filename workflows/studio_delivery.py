@@ -3,14 +3,21 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import subprocess
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from kernel.graph import ExecutionContext
 from kernel.models import CapabilityRequest, CapabilityType
+from transports.base import NonRetryableTransportError
 from transports.media_pool import MediaProcessPool as Media
+from transports.media_pool import resolve_media_binary
+from workflows.delivery_names import DELIVERY_SUFFIXES, companion_path, delivery_base, reserve_delivery_folder
 from workflows.shihuaji_assets import DEFAULT_LLM_MODEL, DEFAULT_REASONING_EFFORT, resolve_llm_route
+from workflows.social_post import write_post
 
 logger = logging.getLogger(__name__)
 
@@ -115,13 +122,14 @@ async def _captions(
         en_srt = en_path.read_text(encoding="utf-8") if timing != "estimated" and en_path.is_file() else ""
         files = Media.build_subtitle_files(
             region=job.get("region", ""), zh_text=zh, en_text=en, zh_script=script,
-            ratio=ctx.state.get("ratio") or "9:16", duration=float(job.get("duration") or ctx.state.get("duration") or 0),
+            ratio=ctx.state.get("ratio") or "9:16",
+            duration=float(job.get("duration") or ctx.state.get("duration") or 0),
             video_prompt=job.get("video_prompt") or "", zh_srt=zh_srt, en_srt=en_srt, include_ass=False,
         )
         published = {"subtitle_timing_source": timing}
         for name, field in (("zh.srt", "subtitle_zh_path"), ("en.srt", "subtitle_en_path")):
             if name in files:
-                target = src.with_name(f"{src.stem}_{name}")
+                target = companion_path(src, field)
                 staging = scratch / name
                 staging.write_text(files[name], encoding="utf-8")
                 os.replace(staging, target)
@@ -129,19 +137,82 @@ async def _captions(
         return published
 
 
-async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str], first_speech: dict | None) -> str:
+def publish_original(src: Path, folder: Path, job: dict, index: int) -> Path:
+    """Keep the provider cache immutable and isolate each approved take, including repeat exports."""
+    base = delivery_base(job)
+    if index > 1:
+        base += f"_备选{index:02d}"
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder, prefix=".publishing-") as tmp:
+        staged = Path(tmp) / "original.mp4"
+        if src.suffix.lower() == ".mp4":
+            shutil.copyfile(src, staged)
+        else:
+            # Keep the original streams. A different container must not just be renamed.
+            try:
+                subprocess.run(
+                    [resolve_media_binary("ffmpeg"), "-nostdin", "-v", "error", "-n", "-i", str(src),
+                     "-map", "0:v:0", "-map", "0:a?", "-c", "copy", str(staged)],
+                    check=True, timeout=120, stderr=subprocess.PIPE,
+                )
+            except (subprocess.SubprocessError, NonRetryableTransportError) as exc:
+                raise OSError("无法无损封装为 MP4，已保留源文件") from exc
+        if not staged.stat().st_size:
+            raise OSError("原片为空")
+        group = reserve_delivery_folder(folder, base)
+        target = group / (group.name + DELIVERY_SUFFIXES["video_path"])
+        try:
+            staged.rename(target)
+        except OSError:
+            with suppress(OSError):
+                group.rmdir()
+            raise
+    return target
+
+
+async def _save_bilingual_movie(src: Path, track: dict) -> Path:
+    """Burn the two actual sidecars, preserving their independent cue timings."""
+    dest = companion_path(src, "saved_movie_path")
+    if os.path.lexists(dest):
+        raise FileExistsError(dest)
+    zh, en = (Path(track[f"subtitle_{lang}_path"]).read_text(encoding="utf-8-sig") for lang in ("zh", "en"))
+    if not Media._read_srt_segments(zh) or not Media._read_srt_segments(en):
+        raise ValueError("中英文字幕不完整")
+    await Media().burn_bilingual_srt(src, dest, zh_srt=zh, en_srt=en)
+    if not dest.is_file() or not dest.stat().st_size:
+        raise OSError("未生成字幕版视频")
+    return dest
+
+
+async def export_deliverables(
+    ctx: ExecutionContext, job: dict, paths: list[str], first_speech: dict | None, *, captions: bool = True,
+    delivery_root: Path | None = None,
+) -> str:
     """Run only after the provider delivered footage. A local error must not cause another paid render."""
     job.update(clean_master_path=None, clean_master_paths=[], clean_master_error=None,
                subtitle_zh_path=None, subtitle_en_path=None, subtitle_ass_path=None, subtitle_timing_source=None,
-               subtitle_tracks=[])
+               subtitle_tracks=[], saved_movie_path=None)
     job.pop("draft_subtitles", None)
     copy = str(job.get("copywriting") or "").strip()
     script = Media.subtitle_script_for_region(job.get("region"))
-    zh = Media.convert_chinese_script(copy, script)
-    en = await _english(ctx, job, Media.segment_subtitle_text(zh)) if zh and any(Path(p).is_file() for p in paths) else ""
+    zh = Media.convert_chinese_script(copy, script) if captions else ""
+    en = ""
+    def published(src: Path) -> bool:
+        # Legacy callers explicitly supply flat paths. A new generation must never
+        # write sidecars or a rendered MP4 beside a provider's fallback/cache file.
+        return delivery_root is None or (
+            src.parent.parent == delivery_root and src.name == src.parent.name + DELIVERY_SUFFIXES["video_path"]
+        )
+
+    if zh and any(published(Path(p)) and Path(p).is_file() for p in paths):
+        en = await _english(ctx, job, Media.segment_subtitle_text(zh))
     for index, raw in enumerate(paths, start=1):
         src = Path(raw)
         track: dict[str, Any] = {"video_path": raw}
+        if not published(src):
+            track["delivery_error"] = "分文件夹保存失败，保留原文件"
+            job["subtitle_tracks"].append(track)
+            continue
         if zh and src.is_file():
             try:
                 sidecars = await _captions(ctx, job, src, index, zh, en, script, first_speech if index == 1 else None)
@@ -151,6 +222,43 @@ async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str]
             except Exception:
                 logger.warning("Could not write subtitle files for %s", job["id"], exc_info=True)
                 track["subtitle_error"] = "字幕写入失败，可在任务中重新下载"
+        if src.is_file():
+            try:
+                caption = track.get("subtitle_zh_path")
+                zh_srt = Path(caption).read_text(encoding="utf-8") if caption else ""
+                post = write_post(src, job, zh_srt)
+                if post:
+                    track["social_copy_path"] = str(post)
+                else:
+                    track["social_copy_error"] = "发布文案未写入"
+            except Exception:
+                logger.warning("Could not save publishing text for %s", job["id"], exc_info=True)
+                track["social_copy_error"] = "发布文案未写入"
+            if zh and track.get("subtitle_zh_path") and track.get("subtitle_en_path"):
+                try:
+                    movie = await _save_bilingual_movie(src, track)
+                    track["saved_movie_path"] = str(movie)
+                    # Keep output_path clean for subsequent edits and review.
+                    if index == 1:
+                        job["saved_movie_path"] = str(movie)
+                except Exception:
+                    logger.warning("Local bilingual export failed for %s", job["id"], exc_info=True)
+                    track["movie_error"] = "中英字幕版压制失败，已保留原片和字幕文件"
+            elif zh and not track.get("subtitle_error"):
+                track["movie_error"] = "中英文字幕不完整，未生成中英字幕版"
+        if delivery_root is not None and captions:
+            missing = []
+            for field, suffix in DELIVERY_SUFFIXES.items():
+                expected = src.parent / (src.parent.name + suffix)
+                try:
+                    ok = (track.get(field) == str(expected) and not expected.is_symlink()
+                          and expected.is_file() and expected.stat().st_size > 0)
+                except OSError:
+                    ok = False
+                if not ok:
+                    missing.append(suffix.lstrip("_"))
+            if missing:
+                track["delivery_error"] = f"{src.parent.name} 缺少{'、'.join(missing)}"
         job["subtitle_tracks"].append(track)
     note = ""
     if job["subtitle_zh_path"]:
@@ -159,4 +267,16 @@ async def export_deliverables(ctx: ExecutionContext, job: dict, paths: list[str]
             note += "（时间轴为估算）"
     if any(t.get("subtitle_error") for t in job["subtitle_tracks"]):
         note += " · 字幕写入失败，可重新下载"
+    if job["saved_movie_path"]:
+        note += " · 已保存中英字幕版 MP4"
+    for error in dict.fromkeys(t.get("movie_error") for t in job["subtitle_tracks"]):
+        if error:
+            note += " · " + error
+    if any(t.get("social_copy_error") for t in job["subtitle_tracks"]):
+        note += " · 发布文案未写入"
+    elif any(t.get("social_copy_path") for t in job["subtitle_tracks"]):
+        note += " · 已附发布文案"
+    for track in job["subtitle_tracks"]:
+        if track.get("delivery_error"):
+            note += " · " + track["delivery_error"]
     return note

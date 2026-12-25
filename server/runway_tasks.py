@@ -13,9 +13,12 @@ from fastapi import HTTPException
 
 from kernel.models import utc_now
 from plugins.custom.libtv_cli import LIBTV_MODELS
+from workflows.delivery_names import DELIVERY_SUFFIXES, companion_stem, delivery_base
+from workflows.social_post import write_post
 
 log = logging.getLogger(__name__)
 INTERRUPTED = "上次任务中断。请在 TVC 中核对原任务。"
+SLOT_COUNT = 8
 
 
 def _read(path: Path) -> dict:
@@ -29,8 +32,16 @@ def _read(path: Path) -> dict:
         return {}
 
 
-def _task_id(key: str, titles: bool) -> str:
-    return f"tvc_{key}_{int(titles)}"
+def _suffix(slot: int) -> str:
+    return "" if slot == 1 else f"_s{slot}"
+
+
+def _task_id(key: str, titles: bool, slot: int = 1) -> str:
+    return f"tvc_{key}_{int(titles)}{_suffix(slot)}"
+
+
+def _task_file(work: Path, titles: bool, slot: int) -> Path:
+    return work / f"task_{int(titles)}{_suffix(slot)}.json"
 
 
 def _variant(titles: bool, model_titles: bool = False) -> str:
@@ -86,14 +97,26 @@ class RunwayTasks:
         self.output = output
         self.jobs = output / "jobs"
 
-    def destination(self, key: str, titles: bool, model_titles: bool = False) -> Path:
+    def destination(self, key: str, titles: bool, model_titles: bool = False, *,
+                    new: bool = False, slot: int = 1) -> Path:
         base = self.output / f"东方霓裳_{key[:12]}_{_variant(titles, model_titles)}.mp4"
-        if titles and not model_titles:
-            for suffix in ("_封面版", "_校时"):
-                edition = base.with_stem(base.stem + suffix)
-                if edition.is_file() and edition.stat().st_size:
-                    return edition
-        return base
+        stem = delivery_base({"index": slot, "region": "TVC", "title": base.stem})
+        current = self.output / stem / (stem + DELIVERY_SUFFIXES["video_path"])
+        # Preserve every previous layout for reopening and cache checks. Only slot 1
+        # existed before numbered exports, so never let another slot claim its file.
+        numbered = f"{slot:03d}_{base.stem}_无字幕"
+        candidates = [current]
+        if slot == 1:
+            if titles and not model_titles:
+                candidates.extend(base.with_stem(base.stem + suffix) for suffix in ("_封面版", "_校时"))
+            candidates.append(self.output / base.stem / base.name)
+        candidates.append(self.output / numbered / f"{numbered}.mp4")
+        if slot == 1:
+            candidates.append(base)
+        for path in candidates:
+            if path.is_file() and path.stat().st_size:
+                return path
+        return current if new or slot != 1 else base
 
     @cached_property
     def records(self) -> dict[str, dict]:
@@ -113,19 +136,23 @@ class RunwayTasks:
 
     def _restore(self, work: Path, saved: dict):
         key = work.name
-        files = [work / f"task_{i}.json" for i in (0, 1)]
+        files = [(1, bool(i), _task_file(work, bool(i), 1)) for i in (0, 1)]
+        for path in work.glob("task_*_s*.json"):
+            match = re.fullmatch(r"task_([01])_s([2-8])\.json", path.name)
+            if match:
+                files.append((int(match[2]), bool(int(match[1])), path))
         provider = next((p for p in ("libtv", "flova", "dreamina") if (work / f"{p}.json").is_file()), None)
         inputs = _read(work / f"{provider}.json").get("inputs", {}) if provider else {}
         legacy = inputs.get("cache_key") == key and inputs.get("model_id") in LIBTV_MODELS
         exports = [self.destination(key, titles) for titles in (False, True)]
         has_export = any(p.is_file() for p in exports)
-        for i, path in enumerate(files):
+        for slot, titles, path in files:
             row = _read(path)
-            dest = self.destination(key, bool(i), row.get("model_titles", False))
-            if not row and legacy:
+            dest = self.destination(key, titles, row.get("model_titles", False), slot=slot)
+            if slot == 1 and not row and legacy:
                 # Before task history, only the submitted prompt, provider and final exports survived.
-                if not dest.is_file() and (has_export or any(f.exists() for f in files)
-                                           or bool(i) != saved.get("titles", True)):
+                if not dest.is_file() and (has_export or any(f.exists() for _, _, f in files)
+                                           or titles != saved.get("titles", True)):
                     continue
                 stamp = (work / "prompt.txt").stat().st_mtime
                 row = dict(model=inputs["model_id"], duration=inputs["duration"], ratio=inputs["ratio"],
@@ -135,7 +162,7 @@ class RunwayTasks:
                     row.update(status="failed", error=saved.get("error") or "TVC 生成失败")
             if not row or row.get("model") not in LIBTV_MODELS:
                 continue
-            row.update(key=key, titles=bool(i), run_id=_task_id(key, bool(i)))
+            row.update(key=key, titles=titles, slot=slot, run_id=_task_id(key, titles, slot))
             if "writer" not in row:
                 row.update(_legacy_source(work, row, saved))
             if row["status"] == "running":
@@ -150,7 +177,7 @@ class RunwayTasks:
         row = self.records.get(run_id)
         if not row or row.get("writer_inferred"):
             return
-        path = self.jobs / row["key"] / f"task_{int(row['titles'])}.json"
+        path = _task_file(self.jobs / row["key"], row["titles"], row["slot"])
         original = _read(path)
         if original and "writer" not in original:
             try:
@@ -165,24 +192,60 @@ class RunwayTasks:
         temp.replace(path)
 
     def _save(self, row: dict) -> None:
-        path = self.jobs / row["key"] / f"task_{int(row['titles'])}.json"
+        path = _task_file(self.jobs / row["key"], row["titles"], row["slot"])
         self._write(path, row)
         self.records[row["run_id"]] = row
 
-    def start(self, key: str, data: dict, titles: bool, *, cached: bool) -> str:
-        run_id = _task_id(key, titles)
+    def cached_export(self, key: str, titles: bool, model_titles: bool, slot: int) -> tuple[Path, dict] | None:
+        """Look up the original delivery only. A later edit belongs solely to its own task."""
+        for candidate in (slot, *(i for i in range(1, SLOT_COUNT + 1) if i != slot)):
+            path = self.destination(key, titles, model_titles, slot=candidate)
+            if path.is_file() and path.stat().st_size:
+                return path, self.records.get(_task_id(key, titles, candidate), {})
+        return None
+
+    def active_slot(self, key: str) -> int | None:
+        # Hiding a row does not cancel a submitted provider job.
+        return next((row["slot"] for row in self.records.values()
+                     if row["key"] == key and row["status"] in ("running", "disconnected")), None)
+
+    def failure_count(self, key: str) -> int:
+        """One retry budget per paid request, even across slots and restarts."""
+        path = self.jobs / key / "attempts.json"
+        if path.exists():
+            count = _read(path).get("failures")
+        else:
+            # Pre-batch installations kept this in the original preview.
+            count = _read(self.output / "manifest.json").get("failures", {}).get(key, 0)
+        if type(count) is not int or count < 0:
+            raise HTTPException(409, "同一生成任务的重试记录损坏，请先检查原任务。")
+        return count
+
+    def record_failure(self, key: str, state: dict, *, on_reconnect: bool = False) -> None:
+        # A network error while polling isn't a failed generation. Only the
+        # provider can confirm that the job we reattached to actually failed.
+        if on_reconnect and _read(self.jobs / key / "libtv.json").get("status") != "failed":
+            return
+        count = self.failure_count(key) + 1
+        state["failures"][key] = count
+        self._write(self.jobs / key / "attempts.json", {"failures": count})
+
+    def start(self, key: str, data: dict, titles: bool, *, cached: bool, source: dict | None = None) -> str:
+        slot = data.get("slot", 1)
+        run_id = _task_id(key, titles, slot)
         previous = self.records.get(run_id, {})
         work = self.jobs / key
         work.mkdir(parents=True, exist_ok=True)
         (work / "prompt.txt").write_text(data["prompt"], encoding="utf-8")
         row = {k: data[k] for k in ("model", "duration", "ratio", "resolution", "native_audio")}
         keep_time = cached and previous and not previous.get("hidden")
-        source = previous if cached and previous else data
+        source = (source or previous or data) if cached else data
         row.update(writer=source.get("writer", ""), styles=list(source.get("styles") or []),
                    writer_inferred=source.get("writer_inferred", "writer" not in source))
         if keep_time and previous.get("edit"):
             row["edit"] = previous["edit"]
-        row.update(key=key, run_id=run_id, titles=titles, cached=cached, model_titles=data.get("model_titles", False),
+        row.update(key=key, run_id=run_id, slot=slot, titles=titles, cached=cached,
+                   model_titles=data.get("model_titles", False),
                    silent_audio=data.get("silent_audio", False),
                    status="done" if cached else "running",
                    created_at=previous["created_at"] if keep_time else utc_now())
@@ -200,14 +263,26 @@ class RunwayTasks:
 
     def finish(self, run_id: str, state: dict) -> None:
         status = {"ready": "done", "disconnected": "disconnected"}.get(state["status"], "failed")
-        self._save(dict(self.records[run_id], status=status, error=state["error"]))
+        row = self.records[run_id]
+        self._save(dict(row, status=status, error=state["error"]))
+        if status == "done":
+            self._write(self.jobs / row["key"] / "attempts.json", {"failures": 0})
+            video = self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"])
+            if video.parent.name == companion_stem(video) and video.is_file():
+                try:
+                    prompt = (self.jobs / row["key"] / "prompt.txt").read_text(encoding="utf-8")
+                    write_post(video, {"region": "TVC", "video_prompt": prompt})
+                except FileExistsError:
+                    pass
+                except (OSError, ValueError):
+                    log.warning("Could not save TVC publishing text for %s", run_id, exc_info=True)
 
     def hide(self, run_id: str) -> None:
         row = self.records.get(run_id)
         if not row or row.get("hidden"):
             raise HTTPException(404, "未找到 TVC 任务")
-        if row["status"] == "running":
-            raise HTTPException(409, "TVC 正在生成，请在任务结束后移除。")
+        if row["status"] in ("running", "disconnected"):
+            raise HTTPException(409, "TVC 正在生成或等待重连，请在任务结束后移除。")
         self._save(dict(row, hidden=True))
 
     def batch(self, run_id: str) -> dict:
@@ -216,7 +291,7 @@ class RunwayTasks:
             raise HTTPException(404, "未找到 TVC 任务")
         spec = LIBTV_MODELS[row["model"]]
         work = self.jobs / row["key"]
-        dest = self.destination(row["key"], row["titles"], row.get("model_titles", False))
+        dest = self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"])
         edit = row.get("edit") or {}
         if edit.get("output_path"):
             dest = Path(edit["output_path"])
@@ -243,7 +318,7 @@ class RunwayTasks:
         if edit.get("output_path") and edit.get("output_path") != edit.get("original_output_path"):
             audio = f"剪辑版 · 原片{audio}"
         shown = progress if status in ("running", "disconnected") and isinstance(progress, int) else 0
-        job = dict(id=run_id, index=1, region="TVC", variant=1, title=title, duration=row["duration"],
+        job = dict(id=run_id, index=row["slot"], region="TVC", variant=1, title=title, duration=row["duration"],
                    hook="", copywriting="", video_prompt=prompt, status=status,
                    progress=100 if status == "done" else shown,
                    cached=bool(row.get("cached")), detail=detail, error=error or None,

@@ -39,6 +39,8 @@ _MODELS = {
     "wan3": "wan_3_0",
     "happywan": "happywan",
     "happywanprime": "happywan_prime",
+    "sd2.6flash": "seedance_2_6_flash",
+    "seedance2.6flash": "seedance_2_6_flash",
     "sd2.5flash": "seedance_2_5_flash",
     "seedance2.5flash": "seedance_2_5_flash",
     "sd2.5": "seedance_2_5",
@@ -54,6 +56,24 @@ _CONDITIONAL = re.compile(
     r"新购|新开通|首购|首次|领取|兑换|首单|限享|限量|购买|白名单|指定用户|邀请|前\d+[次条]|"
     r"限[每个]|限\d+[天次条]|每日|仅限新|折上折|参考视频时长|(?:开通|生效)后"
 )
+_NO_CLI = re.compile(
+    r"(?:不适用|不支持|不含|不包含|不面向|不覆盖|排除|不开放|不适用于|不包括).{0,8}(?:CLI|命令行)"
+    r"|(?:CLI|命令行).{0,8}(?:不适用|不支持|不可用|不享受|不参与|除外)"
+    r"|仅限(?:网页|网站|画布|Web端|App端)", re.I,
+)
+
+
+_RETIRED_FLASH_END = int(datetime(2026, 12, 25, tzinfo=_CST).timestamp())
+
+
+def _restriction(model: str, with_video: bool, discount: float, desc: str, starts_at: int) -> str:
+    if _NO_CLI.search(re.sub(r"\s+", "", desc)):
+        return "活动不适用于 CLI，未计入报价"
+    # The old 14-day benefit may still appear in a membership catalogue after
+    # this account's entitlement ended. Other verified promotions remain live.
+    if with_video and model == "seedance_2_5_flash" and discount == 0.26 and starts_at < _RETIRED_FLASH_END:
+        return "优惠已结束，未计入报价"
+    return ""
 
 
 def _window(text: str, now: int) -> tuple[int, int] | None:
@@ -133,7 +153,11 @@ def _offers(benefits: list[dict], now: int) -> dict[tuple[bool, str, str], dict]
                     continue
                 key = (wants_video, model, size)
                 offer = {"discount": round(float(price[1]) / 10, 4), "ends_at": window[1]}
+                reason = _restriction(model, wants_video, offer["discount"], desc, window[0])
+                if reason:
+                    offer["restriction"] = reason
                 if wants_video:
+                    offer["starts_at"] = window[0]
                     offer["note"] = desc[:400]
                 if has_rates and model == mid and size == quoted_resolution and rate and 0 < float(rate[1]) < 1000:
                     offer["discounted_credits_per_sec"] = float(rate[1])
@@ -159,7 +183,9 @@ def _allowance(name: str) -> str:
     return match[1] if match else ""
 
 
-def match_benefits(catalog: list[dict], member: str, now: int) -> tuple[dict, int, dict]:
+def match_benefits(
+    catalog: list[dict], member: str, now: int, *, notices: dict | None = None,
+) -> tuple[dict, int, dict]:
     """Only apply rates common to all matching packages when the plan is ambiguous."""
     tier, period, allowance = _tier(member), _period(member), _allowance(member)
     options = []
@@ -186,6 +212,25 @@ def match_benefits(catalog: list[dict], member: str, now: int) -> tuple[dict, in
     for key, value in options[0].items():
         if all(option.get(key) == value for option in options):
             wants_video, model, size = key
+            if reason := value.get("restriction"):
+                if notices is not None:
+                    label = "有参" if wants_video else ""
+                    end = datetime.fromtimestamp(value["ends_at"], _CST).strftime("%m月%d日 %H:%M")
+                    heading = f"{value['discount'] * 10:g} 折{label}"
+                    model_notices = notices.setdefault(model, {})
+                    # The model picker advertises a single discount across resolutions.
+                    # Explain its actual scope without copying the rate to other sizes.
+                    if "CLI" in reason and wants_video:
+                        limited = sorted(set(re.findall(r"\d{3,4}P|\dK", value["note"].upper())))
+                        scope = f"仅限 {'/'.join(limited)} 且" if limited else ""
+                        heading = f"限时 {value['discount'] * 10:g} 折{scope}需参考视频，"
+                    message = f"{heading}{reason}（活动表截至北京时间 {end}）"
+                    model_notices[size] = message
+                    if "CLI" in reason and wants_video:
+                        for res in LIBTV_MODELS[model]["resolutions"]:
+                            model_notices.setdefault(res.lower(), message)
+                    expires = min(expires, value["ends_at"])
+                continue
             target = reference if wants_video else discounts
             target.setdefault(model, {})[size] = value
     return discounts, expires, reference
@@ -260,6 +305,9 @@ def effective_offer(pricing: dict, model: str, resolution: str, *, with_video: b
     rule = group.get(model, {}).get(resolution.strip().lower())
     if not rule or now >= rule.get("ends_at", 0) or not 0 < rule.get("discount", 0) < 1:
         return None
+    start = rule.get("starts_at", 0)
+    if now < start or _restriction(model, with_video, rule["discount"], str(rule.get("note") or ""), start):
+        return None
     if with_video:
         if model not in LIBTV_VIDEO_REFERENCE_MODELS or rule.get("reference_seconds") not in (2, 4):
             return None
@@ -284,7 +332,8 @@ async def _read_pricing(refresh: bool) -> dict[str, Any]:
         rows = await _fetch_catalog(kind)
         fetched = int(time.time())
     now = int(time.time())
-    discounts, expires, scenario = match_benefits(rows, member, now)
+    notices: dict[str, dict[str, str]] = {}
+    discounts, expires, scenario = match_benefits(rows, member, now, notices=notices)
     _catalogs[kind] = (fetched, rows)
     available = list(scenario)
     # Never discard a verified ordinary discount if optional video schema probes stall.
@@ -293,9 +342,13 @@ async def _read_pricing(refresh: bool) -> dict[str, Any]:
             lengths = await asyncio.gather(*(_input_length(model, refresh) for model in available))
     except TimeoutError:
         lengths = [None] * len(available)
+    unverified = []
     for model, length in zip(available, lengths, strict=True):
         if not length:
             scenario.pop(model)
+            # A failed schema request is distinct from a confirmed unsupported input.
+            if model not in _durations:
+                unverified.append(model)
         else:
             for offer in scenario[model].values():
                 offer["reference_seconds"] = length
@@ -303,7 +356,8 @@ async def _read_pricing(refresh: bool) -> dict[str, Any]:
     label = ("团队" if kind == 4 else "") + _tier(member) + (_period(member) + "包" if _period(member) else "")
     return {
         "status": "synced", "membership": label, "checked_at": now, "expires_at": expires,
-        "discounts": discounts, "reference_offers": scenario,
+        "discounts": discounts, "reference_offers": scenario, "notices": notices,
+        "unverified_reference_models": unverified,
         "message": f"{len(discounts)} 个模型可用普通折扣，{len(scenario)} 个模型有参考视频优惠条件",
     }
 

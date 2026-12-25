@@ -47,6 +47,8 @@ final class AppViewModel: ObservableObject {
     @Published var isSavingSettings = false
     @Published var studioSettings: StudioAppSettings = .defaults
     @Published private(set) var libtvPricing: LibTVPricing?
+    @Published var pricingChangeNotice: String?
+    private var lastVerifiedPricing: LibTVPricing?
     @Published private(set) var refreshingLibTVPricing = false
     private var libtvPricingTask: Task<Void, Never>?
     @Published var creationMode: CreationMode = .template
@@ -131,9 +133,8 @@ final class AppViewModel: ObservableObject {
     }
     @Published var directLoadTaiwanTemplate: Bool = true
 
-    // LibTV video model & exact LibTV settings (lowest-cost defaults: Wan 3.0 + 9:16 + 480P + Sound ON + 2-30s)
     @Published var models: [VideoModelSpec] = VideoModelSpec.defaults
-    @Published var selectedModelId: String = "seedance_2_5_flash" {
+    @Published var selectedModelId: String = VideoModelSpec.defaultLibTV.id {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var ratio: String = "9:16" {
@@ -142,7 +143,7 @@ final class AppViewModel: ObservableObject {
     @Published var duration: Int = 26 {
         didSet { persistSeparatedModelSelections() }
     }
-    @Published var resolution: String = "480P" {
+    @Published var resolution: String = VideoModelSpec.defaultLibTV.defaultResolution {
         didSet { persistSeparatedModelSelections() }
     }
     @Published var enableSound: Bool = true {
@@ -326,6 +327,7 @@ final class AppViewModel: ObservableObject {
     @Published var showSeedScoringPlugin: Bool = false
     // Standalone & task-linked Local Video Partial Color-Fix Mini-Tool state
     @Published var showColorFixPlugin: Bool = false
+    @Published var subtitleRemovalSource: SubtitleRemovalSource?
     @Published var colorFixInitialVideoPath: String = ""
     @Published var colorFixRunId: String = ""
     @Published var colorFixJobId: String = ""
@@ -766,7 +768,9 @@ final class AppViewModel: ObservableObject {
             return
         }
         let currentName = currentModelSpec.name.lowercased()
-        if let matched = candidates.first(where: { $0.name.lowercased() == currentName }) {
+        if let preferred = candidates.first(where: { $0.id == VideoModelSpec.defaultLibTV.id }) {
+            selectedModelId = preferred.id
+        } else if let matched = candidates.first(where: { $0.name.lowercased() == currentName }) {
             selectedModelId = matched.id
         } else if let hw = candidates.first(where: { $0.id.contains("happywan") }) {
             selectedModelId = hw.id
@@ -2829,7 +2833,7 @@ final class AppViewModel: ObservableObject {
                     batch.jobs[idx] = decodedJob
                     if currentBatch?.id == runId { currentBatch = batch }
                     upsertBatch(batch)
-                    if currentBatch?.id == runId, let path = decodedJob.outputPath, previewVideoPath == nil {
+                    if currentBatch?.id == runId, previewVideoPath == nil, let path = decodedJob.preferredPlaybackPath {
                         previewVideoPath = path
                     }
                 }
@@ -2906,7 +2910,7 @@ final class AppViewModel: ObservableObject {
 
     private func notifyBatchCompletion(_ decoded: BatchRecord) {
         let doneCount = decoded.jobs.filter { $0.status == "done" }.count
-        if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath {
+        if let firstVideo = decoded.jobs.first(where: { $0.outputPath != nil })?.preferredPlaybackPath {
             previewVideoPath = firstVideo
         }
         if decoded.status == "planned" {
@@ -3288,6 +3292,7 @@ final class AppViewModel: ObservableObject {
 
     func createVideoTasks() {
         guard !isCreatingVideoTasks, !isSavingSkeletons, !waitingForPrice(selectedModelId) else { return }
+        guard canQuoteSeedance(selectedModelId) else { return }
         refreshWardrobeFromDisk()
         let regions = orderedSelectedRegions
         guard !regions.isEmpty else {
@@ -3680,7 +3685,7 @@ final class AppViewModel: ObservableObject {
         libtvPricingTask?.cancel()
         libtvPricingTask = nil
         // The task creation response already includes a fresh account check.
-        if let snapshot { libtvPricing = snapshot }
+        if let snapshot { applyLibTVPricing(snapshot) }
         refreshingLibTVPricing = force || (snapshot == nil && libtvPricing == nil)
         libtvPricingTask = Task { [weak self] in
             var initial = snapshot
@@ -3697,9 +3702,23 @@ final class AppViewModel: ObservableObject {
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
                 // Returning to the foreground starts a fresh check, including after sleep.
-                guard NSApp.isActive else { return }
+                guard NSApp.isActive else {
+                    self?.libtvPricingTask = nil
+                    return
+                }
             }
         }
+    }
+
+    private func applyLibTVPricing(_ updated: LibTVPricing) {
+        libtvPricing = updated
+        guard updated.isCurrent() || updated.status == "inactive" else { return }
+        defer { lastVerifiedPricing = updated }
+        guard let previous = lastVerifiedPricing else { return }
+        let names = updated.changedModels(since: previous, models: models)
+        guard !names.isEmpty else { return }
+        let suffix = names.count > 3 ? " 等 \(names.count) 个模型" : ""
+        pricingChangeNotice = "LibTV 优惠已更新 · " + names.prefix(3).joined(separator: "、") + suffix
     }
 
     private func loadLibTVPricing(force: Bool) async {
@@ -3719,11 +3738,7 @@ final class AppViewModel: ObservableObject {
             updated = nil
         }
         guard !Task.isCancelled else { return }
-        if let updated {
-            libtvPricing = updated
-        } else if libtvPricing == nil {
-            libtvPricing = nil
-        }
+        if let updated { applyLibTVPricing(updated) }
         refreshingLibTVPricing = false
     }
 
@@ -3747,8 +3762,22 @@ final class AppViewModel: ObservableObject {
     }
 
     func referenceDuration(modelId: String, resolution: String) -> Double? {
-        if modelId == LibTVPricing.flash { return 2 }
         return referenceOffer(modelId: modelId, resolution: resolution)?.billableReferenceDuration
+    }
+
+    // The previous backend could attach the now retired clip regardless of the UI estimate.
+    private func canQuoteSeedance(_ model: String) -> Bool {
+        if [LibTVPricing.flash, LibTVPricing.seedance26].contains(model),
+           !models.contains(where: { $0.id == LibTVPricing.seedance26 }) {
+            showNotice("当前后台仍使用旧版 Seedance 报价，请更新并重启 FVideo。", isError: true)
+            return false
+        }
+        return true
+    }
+
+    func pricingNotice(for settings: BatchRecord, job: BatchJob) -> String? {
+        guard settings.isScriptBatch, !settings.submitted(job), !settings.isHistory else { return nil }
+        return libtvPricing?.notice(modelId: settings.modelId, resolution: settings.resolution)
     }
 
     func previewPrefix(for settings: BatchRecord) -> String? {
@@ -3775,8 +3804,14 @@ final class AppViewModel: ObservableObject {
         return "自动附加 " + LibTVReferenceVideo.description(seconds: seconds, ratio: settings.ratio)
     }
 
-    func creditsPerSecond(modelId: String, resolution: String) -> Double {
+    func creditsPerSecond(modelId: String, resolution: String) -> Double? {
         let resKey = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if modelId == LibTVPricing.seedance26 {
+            // A known 720p price is not an estimate for another resolution.
+            let local = studioSettings.modelCreditRates[modelId]
+            return local?[resKey] ?? local?[resKey.uppercased()]
+                ?? models.first(where: { $0.id == modelId })?.creditsPerSec?[resKey]
+        }
         if let customMap = studioSettings.modelCreditRates[modelId] {
             if let v = customMap[resKey] ?? customMap[resKey.uppercased()] { return v }
             if let first = customMap.values.first { return first }
@@ -3825,8 +3860,10 @@ final class AppViewModel: ObservableObject {
 
     func estimateVideoCredits(
         modelId: String, resolution: String, duration: Int, count: Int = 1, withoutReference: Bool = false
-    ) -> (credits: Double, discount: VideoDiscount) {
-        let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
+    ) -> (credits: Double, discount: VideoDiscount)? {
+        let offer = libtvPricing?.offer(modelId: modelId, resolution: resolution)
+        guard let rate = creditsPerSecond(modelId: modelId, resolution: resolution)
+                ?? offer?.baseCreditsPerSec ?? offer?.discountedCreditsPerSec else { return nil }
         if isLibTVModel(modelId) {
             return LibTVPricing.estimate(
                 pricing: libtvPricing, modelId: modelId, resolution: resolution, rate: rate,
@@ -3865,18 +3902,18 @@ final class AppViewModel: ObservableObject {
         }
         if run.isRunway { return "" }
         if job.status == "done" { return "未记录积分" }
-        let flash = run.modelId == LibTVPricing.flash
-        let gray = flash && (!submitted || run.libtvReferenceVideo != nil)
-        if platform == "libtv" && libtvPricing?.isCurrent() != true && libtvPricing?.status != "inactive" {
-            let pending = refreshingLibTVPricing ? "正在核价" : "优惠未核实"
-            return gray ? "含 2 秒灰片 · " + pending : pending
+        if platform == "libtv" && ![LibTVPricing.flash, LibTVPricing.seedance26].contains(run.modelId)
+            && libtvPricing?.isCurrent() != true && libtvPricing?.status != "inactive" {
+            return refreshingLibTVPricing ? "正在核价" : "优惠未核实"
         }
-        let estimate = estimateVideoCredits(
+        guard let estimate = estimateVideoCredits(
             modelId: run.modelId, resolution: run.resolution, duration: run.duration, count: run.count ?? 1,
             withoutReference: submitted && run.libtvReferenceVideo == nil
-        )
-        let tag = (gray ? " · 含 2 秒灰片" : "")
-            + (estimate.discount.factor < 1 ? " · \(estimate.discount.label)" : "")
+        ) else {
+            let offer = submitted ? nil : libtvPricing?.offer(modelId: run.modelId, resolution: run.resolution)
+            return (offer.map { $0.label + " · " } ?? "") + "待核价 · 以 LibTV 结算为准"
+        }
+        let tag = estimate.discount.factor < 1 ? " · \(estimate.discount.label)" : ""
         return String(format: "预估 %g 积分%@ · ¥%.2f", estimate.credits, tag, estimate.credits * unitPrice)
     }
 
@@ -4122,8 +4159,8 @@ final class AppViewModel: ObservableObject {
                         currentBatch = batches.first(where: \.isScriptBatch)
                     }
                     if let curPreview = previewVideoPath,
-                       !batches.contains(where: { b in b.jobs.contains(where: { $0.outputPath == curPreview }) }) {
-                        previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                       !batches.contains(where: { b in b.jobs.contains(where: { $0.matchesPreviewPath(curPreview) }) }) {
+                        previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.preferredPlaybackPath
                     }
                 } else if let rawBatch = obj["batch"],
                           let bData = try? JSONSerialization.data(withJSONObject: rawBatch),
@@ -4134,8 +4171,8 @@ final class AppViewModel: ObservableObject {
                     }
                     if let curPreview = previewVideoPath,
                        currentBatch?.id == decoded.id,
-                       !decoded.jobs.contains(where: { $0.outputPath == curPreview }) {
-                        previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                       !decoded.jobs.contains(where: { $0.matchesPreviewPath(curPreview) }) {
+                        previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.preferredPlaybackPath
                     }
                 }
                 selectedJobIds.remove(jobId)
@@ -4179,8 +4216,8 @@ final class AppViewModel: ObservableObject {
                     }
                     if let curPreview = previewVideoPath,
                        currentBatch?.id == decoded.id,
-                       !decoded.jobs.contains(where: { $0.outputPath == curPreview }) {
-                        previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                       !decoded.jobs.contains(where: { $0.matchesPreviewPath(curPreview) }) {
+                        previewVideoPath = decoded.jobs.first(where: { $0.outputPath != nil })?.preferredPlaybackPath
                     }
                 }
                 for jid in uniqueIds {
@@ -4211,7 +4248,7 @@ final class AppViewModel: ObservableObject {
                 currentBatch = batches.first(where: \.isScriptBatch)
                 selectedJobIds.removeAll()
                 expandedJobIds.removeAll()
-                previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.outputPath
+                previewVideoPath = currentBatch?.jobs.first(where: { $0.outputPath != nil })?.preferredPlaybackPath
                 showNotice("已删除历史批次「\(targetName)」", isError: false)
             } catch {
                 showNotice("删除历史批次失败：\(error.localizedDescription)", isError: true)
@@ -4980,6 +5017,7 @@ final class AppViewModel: ObservableObject {
         }
         let independent = batch.independentTask == true
         let submission = videoSettings(for: batch)
+        guard canQuoteSeedance(submission.modelId) else { return }
         let needsReferences = !independent || batch.hasCoreReferences != true
         guard !needsReferences || coreThreeReferencesLocked else {
             showNotice("请至少在左侧上传并锁定 3 份核心参考（花花、大厅、参考音频；4素材提示词另需门头），再点击生成视频", isError: true)
@@ -5570,7 +5608,7 @@ final class AppViewModel: ObservableObject {
         if let vp = videoPath, !vp.isEmpty {
             let vURL = URL(fileURLWithPath: vp)
             let dir = vURL.deletingLastPathComponent()
-            let stem = vURL.deletingPathExtension().lastPathComponent
+            let stem = DeliveryFiles.companionStem(vURL)
             if zhPath == nil {
                 let cand = dir.appendingPathComponent("\(stem)_zh.srt").path
                 if fm.fileExists(atPath: cand) { zhPath = cand }
@@ -5599,14 +5637,25 @@ final class AppViewModel: ObservableObject {
     }
 
     func revealInFinder(path: String) {
+        if path.hasSuffix("_成片_中英字幕.mp4"),
+           let movie = DeliveryFiles.existing(URL(fileURLWithPath: path)) {
+            NSWorkspace.shared.activateFileViewerSelecting([movie])
+            return
+        }
         let fm = FileManager.default
         let matchedJob = batches
             .flatMap(\.jobs)
             .first(where: { $0.outputPath == path || $0.scoredVideoPath == path || ($0.outputPaths?.contains(path) == true) })
-        let pair = resolveCompanionSubtitlePaths(for: path, job: matchedJob)
+        let saved = matchedJob?.outputPath == path && matchedJob?.originalOutputPath == nil
+            ? matchedJob?.savedMoviePath : nil
+        if let movie = DeliveryFiles(videoPath: path, savedMoviePath: saved)?.bilingualMovie {
+            NSWorkspace.shared.activateFileViewerSelecting([movie])
+            return
+        }
+        let pair = resolveCompanionSubtitlePaths(for: path, job: matchedJob?.outputPath == path ? matchedJob : nil)
         var urls: [URL] = []
         var seen: Set<String> = []
-        for candidate in [path, pair.zh, pair.en].compactMap({ $0 }) where !candidate.isEmpty {
+        for candidate in [path, pair.zh, pair.en, SocialPostFile.url(for: path)?.path].compactMap({ $0 }) where !candidate.isEmpty {
             let std = URL(fileURLWithPath: candidate).standardizedFileURL
             if fm.fileExists(atPath: std.path), !seen.contains(std.path) {
                 seen.insert(std.path)
@@ -5620,10 +5669,13 @@ final class AppViewModel: ObservableObject {
     }
 
     func openColorFix(videoPath: String = "", runId: String = "", jobId: String = "", expectedOutputPath: String = "") {
-        colorFixInitialVideoPath = videoPath
+        let source = videoPath.hasSuffix("_成片_中英字幕.mp4")
+            ? batches.lazy.flatMap(\.jobs).compactMap { $0.editingSource(forPreview: videoPath) }.first
+            : nil
+        colorFixInitialVideoPath = source ?? videoPath
         colorFixRunId = runId
         colorFixJobId = jobId
-        colorFixExpectedOutputPath = expectedOutputPath.isEmpty ? videoPath : expectedOutputPath
+        colorFixExpectedOutputPath = expectedOutputPath.isEmpty ? colorFixInitialVideoPath : expectedOutputPath
         showColorFixPlugin = true
     }
 

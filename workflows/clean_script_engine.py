@@ -37,6 +37,7 @@ from showroom_copy.wording import (
     wording_issue,
 )
 from workflows.pronunciation import is_cantonese_region_or_prompt
+from workflows.social_post import SOCIAL_BRIEF
 from workflows.product_showcase_library import (
     load_showcase_prompt_library,
     matches_high_ice_bangle,
@@ -1119,7 +1120,10 @@ def build_clean_stage1_prompt(
 除上述品牌事实外，具体售价、价差、库存、销量、客户证言、优惠和活动日期须有本批事实依据。缺少数字就用可比较的实物说明优势。
 3. 输出 JSON。标题 title 和非台词说明用简体中文。对白和旁白（含口播、画外音）直接用{script_type}写作。先写整篇口播 copywriting，再按{split_at}原样拆为 guest_copy / pivot_line / spokesperson_copy。
 三段各有发声字，直拼等于 copywriting。附 hook（第一句）、cta_keyword、duration（整数秒）。
-english_copywriting 为逐句对应的精简英文参考字幕，换行分隔，品牌译为 Shihuaji Jewelry。"""
+english_copywriting 是精简英文字幕，按中文口播的逗号、句号、问号、叹号等分句。
+每个短分句对应一行英文，严格同序，不合并、不增删。留言、领取内容、品牌和口号也逐句换行。
+品牌译为 Shihuaji Jewelry。
+{SOCIAL_BRIEF}"""
     return prompt
 
 

@@ -27,7 +27,7 @@ async def test_save_then_edit_and_save_selects_latest_movie_without_losing_origi
     async with _client(runtime) as http:
         first = await _edit(http, url, "save_movie", expected_output_path=str(original))
         first_file = Path(first["output_path"])
-        assert first_file.parent == folder and first_file.suffix == ".mp4"
+        assert first_file.parent == folder / first_file.stem and first_file.suffix == ".mp4"
         assert first["job"]["saved_movie_path"] == str(first_file)
         assert first["job"]["original_output_path"] == str(original)
         first_bytes = first_file.read_bytes()
@@ -36,8 +36,9 @@ async def test_save_then_edit_and_save_selects_latest_movie_without_losing_origi
         muted = await _edit(http, url, "compose_materials", expected_output_path=str(first_file), mute_original=True)
         latest = await _edit(http, url, "save_movie", expected_output_path=muted["output_path"])
         last_file = Path(latest["output_path"])
-        assert last_file.parent == folder and last_file.suffix == ".mp4"
+        assert last_file.parent == folder / last_file.stem and last_file.suffix == ".mp4"
         assert last_file != first_file
+        assert last_file.parent != first_file.parent
         assert latest["job"]["saved_movie_path"] == str(last_file)
         assert latest["job"]["original_output_path"] == str(original)
         assert stream_hash(last_file, "v") == stream_hash(original, "v")
@@ -46,7 +47,8 @@ async def test_save_then_edit_and_save_selects_latest_movie_without_losing_origi
 
         stale = await http.post(url, json={"operation": "save_movie", "expected_output_path": str(first_file)})
         assert stale.status_code == 409
-        assert set(folder.glob("*.mp4")) == {first_file, last_file}
+        assert set(folder.iterdir()) == {first_file.parent, last_file.parent}
+        assert set(folder.rglob("*.mp4")) == {first_file, last_file}
 
     async with _client(runtime) as reopened:
         [batch] = (await reopened.get("/batches")).json()["batches"]
@@ -65,6 +67,62 @@ async def test_save_then_edit_and_save_selects_latest_movie_without_losing_origi
         assert await runtime.store.get_run(rid) == initial
 
 
+async def test_save_movie_groups_each_version_with_its_own_post_without_subtitles(runtime, media):
+    rid, jid, source = await _batch(runtime)
+    source.write_bytes((media / "原片.mp4").read_bytes())
+    state = (await runtime.store.get_run(rid))["state"]
+    spoken = "你試過一整盤翡翠手鐲嗎？我戴了三隻，最後留了那隻淡綠的。"
+    state["jobs"][0].update(region="台湾", copywriting=spoken)
+    await runtime.store.update_run(rid, status=RunStatus.DONE, current_node=None, state=state)
+
+    current = source
+    posts = []
+    async with _client(runtime) as http:
+        for _ in range(2):
+            result = await _edit(http, _url(rid, jid), "save_movie", expected_output_path=str(current))
+            current = Path(result["output_path"])
+            assert current.parent == studio_api._outputs_dir() / "成片" / current.stem
+            assert current.name.endswith("_无字幕.mp4")
+            post = current.with_name(f"{current.stem}_发布文案.txt")
+            assert set(current.parent.iterdir()) == {current, post}
+            body, tags = post.read_text(encoding="utf-8").strip().rsplit("\n", 1)
+            assert tags == "#翡翠 #台湾 #翡翠手镯 #翡翠吊坠 #翡翠珠宝"
+            assert body.strip() and body.strip() != spoken and "#" not in body
+            assert result["job"]["copywriting"] == spoken
+            if not posts:
+                post.write_text("第一版手動修改過的文案", encoding="utf-8")
+            posts.append(post)
+    assert posts[0].parent != posts[1].parent
+    assert posts[0].read_text(encoding="utf-8") == "第一版手動修改過的文案"
+    runtime.executor.execute.assert_not_called()
+
+
+async def test_second_edit_retains_both_sidecars_outside_original_run_directory(runtime, media, renderer):
+    rid, jid, src = await _batch(runtime)
+    state = (await runtime.store.get_run(rid))["state"]
+    folder = src.parent / rid
+    folder.mkdir()
+    src = folder / src.name
+    src.write_bytes((media / "原片.mp4").read_bytes())
+    state["outputs_dir"] = str(folder)
+    state["jobs"][0].update(output_path=str(src), copywriting="翡翠手镯")
+    for lang in ("zh", "en"):
+        sidecar = src.with_name(f"{src.stem}_{lang}.srt")
+        sidecar.write_text(f"1\n00:00:00,250 --> 00:00:00,750\n{lang}1\n", encoding="utf-8")
+        state["jobs"][0][f"subtitle_{lang}_path"] = str(sidecar)
+    await runtime.store.update_run(rid, status=RunStatus.DONE, current_node=None, state=state)
+    async with _client(runtime) as http:
+        current = src
+        for op, options in [("save_movie", {}), ("compose_materials", {"mute_original": True, "save_final": True}),
+                            ("compose_materials", {"mute_original": True}), ("save_movie", {})]:
+            result = await _edit(http, _url(rid, jid), op, expected_output_path=str(current), **options)
+            current = Path(result["output_path"])
+            assert current.stem == current.parent.name and current.name.endswith("_无字幕.mp4")
+            for lang in ("zh", "en"):
+                caption = Path(result["job"][f"subtitle_{lang}_path"])
+                assert caption.parent == current.parent and f"{lang}1" in caption.read_text()
+
+
 async def test_one_click_mute_saves_the_pending_edit_and_restore_recovers_audio(runtime, media, renderer):
     rid, jid, src = _tvc()
     src.write_bytes((media / "原片.mp4").read_bytes())
@@ -74,7 +132,7 @@ async def test_one_click_mute_saves_the_pending_edit_and_restore_recovers_audio(
         saved = await _edit(http, _url(rid, jid), "compose_materials", expected_output_path=str(src),
                             mute_original=True, materials=[], save_final=True)
         movie = Path(saved["output_path"])
-        assert movie.parent == studio_api._outputs_dir() / "成片"
+        assert movie.parent == studio_api._outputs_dir() / "成片" / movie.stem
         assert saved["job"]["saved_movie_path"] == str(movie)
         assert saved["job"]["original_output_path"] == str(src)
         samples = _samples(movie)
@@ -95,7 +153,7 @@ async def test_save_rejects_unplayable_movie_and_keeps_task_intact(runtime, medi
         response = await http.post(_url(rid, jid), json={"operation": "save_movie", "expected_output_path": str(src)})
         assert response.status_code == 422, response.text
     assert await runtime.store.get_run(rid) == before
-    assert not list((studio_api._outputs_dir() / "成片").glob("*.mp4"))
+    assert not list((studio_api._outputs_dir() / "成片").glob("*"))
 
 
 @pytest.mark.parametrize(("kind", "mode"), [
@@ -124,7 +182,8 @@ async def test_insert_save_keeps_captions_on_the_audio_timeline(runtime, rendere
     assert edited["picture_insertions"] == [[0.5, 0.5]]
     assert edited["audio_insertions"] == ([] if mode == "insert_picture" else [[0.5, 0.5]])
     movie = Path(edited["output_path"])
-    assert movie.parent == studio_api._outputs_dir() / "成片"
+    assert movie.parent == studio_api._outputs_dir() / "成片" / movie.stem
+    assert movie.name.endswith("_无字幕.mp4")  # SRT sidecars alone do not put text on the picture.
     assert str(movie) == edited["job"]["saved_movie_path"] != first["output_path"]
     frames = test_task_materials._frames(movie, await MediaProcessPool().probe(movie), 60)
     assert [f[0] for f in frames] == pytest.approx([64]*12 + [255]*12 + [64]*6 + [128]*30, abs=6)
@@ -173,7 +232,8 @@ async def test_save_final_burns_bilingual_styled_captions_and_preserves_original
             background_color="#0000FF", background_opacity=0.5, upscale_1080p=False, target_fps=24,
         )
     out = Path(saved["output_path"])
-    assert out.parent == studio_api._outputs_dir() / "成片"
+    assert out.parent == studio_api._outputs_dir() / "成片" / out.stem
+    assert out.name.endswith("_中英字幕.mp4")
     assert saved["job"]["saved_movie_path"] == str(out)
     assert saved["job"]["original_output_path"] == str(src)
     assert src.read_bytes() == black_movie.read_bytes()

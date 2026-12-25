@@ -609,6 +609,7 @@ struct StudioAppSettings: Codable, Equatable {
         libtvPackagePriceCny: 736,
         libtvPackageCredits: 92000,
         modelCreditRates: [
+            LibTVPricing.seedance26: ["480p": 9, "720p": 18],
             "seedance_2_5_flash": ["480p": 12, "720p": 24],
             "magi_2": ["1080p": 35],
             "happywan": ["480p": 10, "720p": 20, "1080p": 35],
@@ -659,6 +660,7 @@ struct StudioAppSettings: Codable, Equatable {
 // Short-lived account offers are deliberately separate from persisted, user-edited rates.
 struct LibTVPricing: Decodable {
     static let flash = "seedance_2_5_flash"
+    static let seedance26 = "seedance_2_6_flash"
 
     static func estimate(
         pricing: Self?, modelId: String, resolution: String, rate: Double,
@@ -667,8 +669,7 @@ struct LibTVPricing: Decodable {
         let reference = withoutReference ? nil : pricing?.referenceOffer(
             modelId: modelId, resolution: resolution, now: now
         )
-        let extra = reference?.billableReferenceDuration ?? (modelId == flash && !withoutReference ? 2 : 0)
-        // A no-video concession never applies to Flash's mandatory gray clip.
+        let extra = reference?.billableReferenceDuration ?? 0
         let offer = extra > 0 ? reference : pricing?.offer(modelId: modelId, resolution: resolution, now: now)
         let discount = offer.map { VideoDiscount(offer: $0) } ?? .base
         return (discount.credits(rate: rate, duration: Double(duration) + extra, count: count), discount)
@@ -680,6 +681,7 @@ struct LibTVPricing: Decodable {
 
     struct Offer: Decodable {
         let discount: Double
+        let startsAt: Int?
         let endsAt: Int
         let note: String?
         let baseCreditsPerSec: Double?
@@ -689,6 +691,11 @@ struct LibTVPricing: Decodable {
 
         var label: String { (discount * 10).formatted(.number.precision(.fractionLength(0...3))) + " 折" }
 
+        var excludesCLI: Bool {
+            let text = (note ?? "").lowercased().filter { !$0.isWhitespace }
+            return ["不适用cli", "不适用于cli", "cli不适用", "不支持cli", "cli暂不支持"].contains { text.contains($0) }
+        }
+
         // The minimum identifies the asset. Billing uses the full clip, including any safety frame.
         var billableReferenceDuration: Double? {
             guard let minimum = referenceSeconds, minimum == 2 || minimum == 4 else { return nil }
@@ -697,7 +704,7 @@ struct LibTVPricing: Decodable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case discount, note, endsAt = "ends_at"
+            case discount, note, startsAt = "starts_at", endsAt = "ends_at"
             case baseCreditsPerSec = "base_credits_per_sec"
             case discountedCreditsPerSec = "discounted_credits_per_sec"
             case referenceSeconds = "reference_seconds"
@@ -711,14 +718,22 @@ struct LibTVPricing: Decodable {
     let checkedAt: Int
     let expiresAt: Int
     let discounts: [String: [String: Offer]]
+    let notices: [String: [String: String]]?
     let referenceOffers: [String: [String: Offer]]?
     let referencePromptPrefix: String?
 
     enum CodingKeys: String, CodingKey {
-        case status, message, membership, discounts
+        case status, message, membership, discounts, notices
         case checkedAt = "checked_at", expiresAt = "expires_at"
         case referenceOffers = "reference_offers"
         case referencePromptPrefix = "reference_prompt_prefix"
+    }
+
+    func notice(modelId: String, resolution: String, now: Int = Int(Date().timeIntervalSince1970)) -> String? {
+        let key = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard isCurrent(at: now), let text = notices?[modelId]?[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty else { return nil }
+        return text
     }
 
     func offer(modelId: String, resolution: String, now: Int = Int(Date().timeIntervalSince1970)) -> Offer? {
@@ -729,16 +744,38 @@ struct LibTVPricing: Decodable {
     func referenceOffer(modelId: String, resolution: String, now: Int = Int(Date().timeIntervalSince1970)) -> Offer? {
         let key = resolution.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let offer = valid(referenceOffers?[modelId]?[key], now: now),
+              // Ignore undated quotes for the retired offer from older servers.
+              !(modelId == Self.flash && offer.discount == 0.26 && offer.startsAt == nil),
               offer.discount < (self.offer(modelId: modelId, resolution: resolution, now: now)?.discount ?? 1),
-              let seconds = offer.billableReferenceDuration,
-              modelId != Self.flash || (seconds >= 2 && seconds < 2.1) else { return nil }
+              offer.billableReferenceDuration != nil else { return nil }
         return offer
     }
 
     private func valid(_ offer: Offer?, now: Int) -> Offer? {
-        guard isCurrent(at: now), let offer,
-              now < offer.endsAt, offer.discount > 0, offer.discount < 1 else { return nil }
+        guard isCurrent(at: now), let offer, !offer.excludesCLI,
+              (offer.startsAt ?? 0) <= now, now < offer.endsAt, offer.discount > 0, offer.discount < 1 else { return nil }
         return offer
+    }
+
+    // Compare each snapshot at its own sync time. A timer refresh alone isn't a price change.
+    private func benefit(model: String, resolution: String) -> [String] {
+        func describe(_ offer: Offer?) -> String {
+            guard let offer else { return "" }
+            let rates = [offer.discount, offer.baseCreditsPerSec ?? 0, offer.discountedCreditsPerSec ?? 0,
+                         offer.billableReferenceDuration ?? 0].map { String($0) }.joined(separator: "/")
+            return rates + "/" + String(offer.endsAt) + "/" + (offer.note ?? "")
+        }
+        return [describe(offer(modelId: model, resolution: resolution, now: checkedAt)),
+                describe(referenceOffer(modelId: model, resolution: resolution, now: checkedAt)),
+                notice(modelId: model, resolution: resolution, now: checkedAt) ?? ""]
+    }
+
+    func changedModels(since previous: Self, models: [VideoModelSpec]) -> [String] {
+        models.filter { spec in
+            spec.platform == "libtv" && spec.resolutions.contains { resolution in
+                benefit(model: spec.id, resolution: resolution) != previous.benefit(model: spec.id, resolution: resolution)
+            }
+        }.map(\.name)
     }
 
     var syncLabel: String {
@@ -912,10 +949,30 @@ struct VideoModelSpec: Identifiable, Codable, Hashable {
         creditsPerSec = try? c.decode([String: Double].self, forKey: .creditsPerSec)
     }
 
+    static let defaultLibTV = VideoModelSpec(
+        id: LibTVPricing.seedance26,
+        platform: "libtv",
+        platformLabel: "LibTV",
+        tier: "primary",
+        key: "star-video2.6-flash",
+        name: "Seedance 2.6 Flash",
+        label: "【主力】Seedance 2.6 Flash（480P/720P/1080P）",
+        resolutions: ["480p", "720p", "1080p"],
+        defaultResolution: "480p",
+        minDuration: 4,
+        maxDuration: 30,
+        ratios: ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+        counts: [1, 2, 4],
+        supportsSoundToggle: true,
+        supportsPortraitCheck: true,
+        creditsPerSec: StudioAppSettings.defaults.modelCreditRates[LibTVPricing.seedance26]
+    )
+
     static let defaults: [VideoModelSpec] = [
         // LibTV（主力 → 替补）
+        defaultLibTV,
         VideoModelSpec(
-            id: "seedance_2_5_flash",
+            id: LibTVPricing.flash,
             platform: "libtv",
             platformLabel: "LibTV",
             tier: "primary",
@@ -1380,6 +1437,18 @@ enum SpokenTiming {
     }
 }
 
+struct SubtitleDelivery: Codable, Equatable {
+    var videoPath: String?
+    var savedMoviePath: String?
+    var movieError: String?
+    var subtitleError: String?
+
+    enum CodingKeys: String, CodingKey {
+        case videoPath = "video_path", savedMoviePath = "saved_movie_path"
+        case movieError = "movie_error", subtitleError = "subtitle_error"
+    }
+}
+
 struct BatchJob: Identifiable, Codable, Equatable {
     let id: String
     var historyImported: Bool?
@@ -1403,6 +1472,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var detail: String
     var outputPath: String?
     var savedMoviePath: String?
+    var subtitleTracks: [SubtitleDelivery]?
     var editroomProjectPath: String?
     var editroomOutputPath: String?
     var outputPaths: [String]?
@@ -1410,6 +1480,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var cleanMasterPath: String?
     var cleanMasterPaths: [String]?
     var cleanMasterError: String?
+    var burnedSubtitleMode: String?
     var subtitleAssPath: String?
     var subtitleZhPath: String?
     var subtitleEnPath: String?
@@ -1475,6 +1546,17 @@ struct BatchJob: Identifiable, Codable, Equatable {
     }
 
     var isDrafting: Bool { status == "drafting" }
+    var subtitleExportWarning: String? {
+        guard status == "done", let tracks = subtitleTracks else { return nil }
+        for (index, track) in tracks.enumerated() {
+            if let reason = track.movieError ?? track.subtitleError {
+                let prefix = tracks.count > 1 ? "第\(index + 1)条 · " : ""
+                return prefix + reason
+            }
+        }
+        return nil
+    }
+    var deliveryWarning: String? { subtitleExportWarning ?? masterExportWarning }
     var masterExportWarning: String? {
         guard let detail = cleanMasterError?.trimmingCharacters(in: .whitespacesAndNewlines),
               !detail.isEmpty else { return nil }
@@ -1510,6 +1592,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         if copyReviewPending == true && status != "done" { return "文案待复核" }
         switch status {
         case "done":
+            if subtitleExportWarning != nil { return "字幕版未完成" }
             if masterExportWarning != nil { return "底片异常" }
             return cached ? "已命中缓存" : "已完成"
         case "running":
@@ -1540,6 +1623,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case cloudCompleted = "cloud_completed"
         case outputPath = "output_path"
         case savedMoviePath = "saved_movie_path"
+        case subtitleTracks = "subtitle_tracks"
         case editroomProjectPath = "editroom_project_path"
         case editroomOutputPath = "editroom_output_path"
         case outputPaths = "output_paths"
@@ -1547,6 +1631,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case cleanMasterPath = "clean_master_path"
         case cleanMasterPaths = "clean_master_paths"
         case cleanMasterError = "clean_master_error"
+        case burnedSubtitleMode = "burned_subtitle_mode"
         case subtitleAssPath = "subtitle_ass_path"
         case subtitleZhPath = "subtitle_zh_path"
         case subtitleEnPath = "subtitle_en_path"

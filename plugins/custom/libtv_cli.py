@@ -20,9 +20,9 @@ from transports.base import BaseProvider, NonRetryableTransportError, RetryableT
 
 MIN_VIDEO_COUNT = 1
 MAX_VIDEO_COUNT = 20
-DEFAULT_VIDEO_MODEL_ID = "wan_3_0"
+DEFAULT_VIDEO_MODEL_ID = "seedance_2_6_flash"
 DEFAULT_VIDEO_RATIO = "9:16"
-DEFAULT_VIDEO_RESOLUTION = "480P"
+DEFAULT_VIDEO_RESOLUTION = "480p"
 DEFAULT_ENABLE_SOUND = True
 LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC = 3600.0
 LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC = 240.0
@@ -164,6 +164,31 @@ VIDEO_PLATFORMS: list[dict[str, str]] = [
 
 LIBTV_MODELS: dict[str, dict[str, Any]] = {
     # ---------------- LibTV 平台（主力 → 替补） ----------------
+    "seedance_2_6_flash": {
+        "id": "seedance_2_6_flash",
+        "platform": "libtv",
+        "platform_label": "LibTV",
+        "provider": "libtv.cli",
+        "tier": "primary",
+        "key": "star-video2.6-flash",
+        "name": "Seedance 2.6 Flash",
+        "label": "【主力】Seedance 2.6 Flash",
+        "resolutions": ["480p", "720p", "1080p"],
+        "default_resolution": DEFAULT_VIDEO_RESOLUTION,
+        "min_duration": 4,
+        "max_duration": 30,
+        "max_ref_audio_sec": 30.0,
+        "ratios": ["adaptive", "16:9", "9:16", "4:3", "1:1", "3:4", "21:9"],
+        "counts": [1, 2, 4],
+        "min_count": MIN_VIDEO_COUNT,
+        "max_count": MAX_VIDEO_COUNT,
+        "supports_audio": True,
+        "supports_sound_toggle": True,
+        "supports_portrait_check": True,
+        "prompt_limit": 15000,
+        # LibTV canvas 2026-12-24, no video input: 234 credits / 26s at 480p and 90 / 5s at 720p.
+        "credits_per_sec": {"480p": 9.0, "720p": 18.0},
+    },
     "seedance_2_5_flash": {
         "id": "seedance_2_5_flash",
         "platform": "libtv",
@@ -602,7 +627,7 @@ def estimate_video_credits(
     platform = str(spec.get("platform") or "libtv")
     res_key = str(resolution or spec.get("default_resolution") or "480p").strip().lower()
     rates_map = (model_credit_rates or {}).get(model_id) or spec.get("credits_per_sec") or {}
-    per_sec = float(rates_map.get(res_key, rates_map.get(res_key.upper(), next(iter(rates_map.values()), 12.0))))
+    raw_rate = rates_map.get(res_key, rates_map.get(res_key.upper()))
     raw_disc = (model_discounts or {}).get(model_id, 1.0)
     try:
         discount = max(0.0, min(1.0, float(raw_disc)))
@@ -610,6 +635,13 @@ def estimate_video_credits(
         discount = 1.0
     dur = max(1.0, float(duration_sec or 15.0))
     cnt = max(1, int(count or 1))
+    if raw_rate is None and model_id == "seedance_2_6_flash" and not discounted_rate:
+        return {
+            "platform": platform, "credits": None, "credits_per_sec": None,
+            "discount": automatic_discount or 1.0, "cost_cny": None,
+            "unit_price_cny": (credit_unit_price_cny or {}).get(platform, DEFAULT_CREDIT_UNIT_PRICE_CNY[platform]),
+        }
+    per_sec = float(raw_rate if raw_rate is not None else next(iter(rates_map.values()), 12.0))
     if platform == "libtv" and automatic_discount is not None and 0 < automatic_discount <= 1:
         discount = automatic_discount
         effective_rate = Decimal(str(per_sec)) * Decimal(str(discount))
@@ -1067,7 +1099,7 @@ def build_video_node_args(
         raise ValueError(f"提示词为空或超过 {spec['prompt_limit']} 字符限制")
     if not ref_node_keys:
         raise ValueError("全能参考模式至少需要 1 个上传的参考节点")
-    if ref_kinds is not None or model_id in {"magi_2", "seedance_2_5_flash"}:
+    if ref_kinds is not None or model_id in {"magi_2", "seedance_2_5_flash", "seedance_2_6_flash"}:
         clean_prompt = mixed_video_prompt(clean_prompt, ref_node_keys, ref_kinds)
         if len(clean_prompt) > spec["prompt_limit"]:
             raise ValueError("素材引用转换后提示词超过 LibTV 字符上限")
@@ -2004,7 +2036,14 @@ class LibTvCliProvider(BaseProvider):
         if not project_id:
             raise NonRetryableTransportError(f"{self.name}: project_id is required")
 
-        model_id = str(payload.get("model_id") or DEFAULT_VIDEO_MODEL_ID)
+        # Older recovery requests omitted model_id. Resolve their exact cloud
+        # node before applying a new default so a download cannot create a job.
+        model_id = str(payload.get("model_id") or "")
+        if not model_id and payload.get("checkpoint_key"):
+            first = _read_ckpt(work_dir / f"ckpt_{payload['checkpoint_key']}_c1.json")
+            if first and first.get("project_id") == project_id and first.get("node_id"):
+                model_id = str(first.get("model_id") or "")
+        model_id = model_id or DEFAULT_VIDEO_MODEL_ID
         spec = LIBTV_MODELS.get(model_id)
         if not spec:
             raise NonRetryableTransportError(f"不支持的 LibTV 模型：{model_id}")

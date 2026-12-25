@@ -80,7 +80,11 @@ async def test_reframe_single_frame_at_fractional_time(source, tmp_path):
 
 async def test_reframe_rotated_silent_input_moves_in_display_axes(source, tmp_path):
     rotated = tmp_path / "手机横屏.mp4"
-    _ffmpeg("-i", source, "-c:v", "copy", "-an", "-metadata:s:v:0", "rotate=90", rotated)
+    if b"-display_rotation" in _ffmpeg("-h", "full"):
+        _ffmpeg("-display_rotation:v:0", "90", "-i", source, "-c:v", "copy", "-an", rotated)
+    else:
+        _ffmpeg("-i", source, "-c:v", "copy", "-an", "-metadata:s:v:0", "rotate=90", rotated)
+    assert abs((await MediaProcessPool().probe(rotated))["rotation"]) == 90
     probe, frames = await _render(rotated, tmp_path / "旋转后移动.mp4", frame_x=0.25)
     assert (probe["width"], probe["height"], probe["rotation"]) == (160, 96, 0)
     assert not probe["has_audio"]

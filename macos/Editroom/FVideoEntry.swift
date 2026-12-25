@@ -149,7 +149,6 @@ enum FVideoEntry {
         let width = Double(project.width), height = Double(project.height)
         let scale = height / 1080
         let size = min(48 * scale, width * 0.06) * (english && bilingual ? 0.78 : 1)
-        let maxHeight = height * (bilingual ? 0.10 : 0.20)
         var captions: [Clip] = []
         for (index, block) in blocks.enumerated() {
             var lines = block
@@ -177,13 +176,10 @@ enum FVideoEntry {
             clip.text.string = body.joined(separator: "\n")
             clip.text.fontName = ""
             clip.text.y = bilingual ? (english ? 0.88 : 0.745) : 0.82
-            // Measure at the native resolution, then convert to TextRenderer's 1080-height units.
-            let font = TextRenderer.font(clip.text, size: size)
-            let bounds = (clip.text.string as NSString).boundingRect(
-                with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
-                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-            let fit = min(1, width * 0.88 / max(1, bounds.width), maxHeight / max(1, bounds.height))
-            clip.text.size = size * fit / scale
+            // Both tracks use fixed sizes. TextRenderer word-wraps the
+            // attributed string inside the canvas for both playback and export.
+            // Keep the editable string (including explicit SRT breaks) intact.
+            clip.text.size = size / scale
             clip.text.outline = TextOutline(width: clip.text.size * 0.06)
             captions.append(clip)
         }
@@ -194,5 +190,43 @@ enum FVideoEntry {
         }
         project.videoTracks[trackIndex].rename(name)
         project.clips.append(contentsOf: captions)
+    }
+
+    @MainActor
+    static func legacyFittedSize(_ style: TextStyle, size: Double, width: Double, maxHeight: Double, scale: Double) -> Double {
+        let font = TextRenderer.font(style, size: size)
+        let bounds = (style.string as NSString).boundingRect(
+            with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        let fit = min(1, width * 0.88 / max(1, bounds.width), maxHeight / max(1, bounds.height))
+        return size * fit / scale
+    }
+}
+
+extension Project {
+    /// Older FVideo rooms stored a different auto-fit size for every cue.
+    /// Only repair a match to the old importer, never a user-selected size.
+    @MainActor
+    mutating func restoreFVideoSubtitleSizes() {
+        guard width > 0, height > 0 else { return }
+        let w = Double(width), h = Double(height), scale = h / 1080
+        for i in clips.indices where clips[i].kind == .text {
+            let style = clips[i].text
+            guard style.fontName.isEmpty, style.bold, style.x == 0.5,
+                  let outline = style.outline, abs(outline.width - style.size * 0.06) < 0.000001,
+                  let track = videoTracks.first(where: { $0.id == clips[i].trackID }) else { continue }
+            switch (track.name, style.y) {
+            case ("英文字幕", 0.88), ("英文字幕", 0.82), ("中文字幕", 0.745), ("字幕", 0.82): break
+            default: continue
+            }
+            let dual = style.y != 0.82
+            let size = min(48 * scale, w * 0.06) * (style.y == 0.88 ? 0.78 : 1)
+            guard style.size < size / scale - 0.000001 else { continue }
+            let oldSize = FVideoEntry.legacyFittedSize(style, size: size, width: w,
+                                                 maxHeight: h * (dual ? 0.10 : 0.20), scale: scale)
+            guard abs(oldSize - style.size) < 0.000001 else { continue }
+            clips[i].text.size = size / scale
+            clips[i].text.outline?.width = size / scale * 0.06
+        }
     }
 }

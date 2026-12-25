@@ -323,6 +323,23 @@ _FASHION = {
         ("微压纹科技织物", "柔哑涂层面料", "同色微孔提花", "半哑光弹力织物"),
     ),
 }
+# Keep the original mix (and its cache keys) when no style has been selected.
+DEFAULT_STYLES = tuple(_FASHION)
+_FASHION.update({
+    "新潮": Fashion(
+        ("斜裁短西装叠低领背心配落地阔腿裤", "短款廓形夹克配高腰弧线裤",
+         "露锁骨的单肩长上衣配直筒西裤", "宽肩短马甲配不对称裹身长裙"),
+        ("利落斜向拼缝从肩外侧收至腰间", "下摆错落叠出两道锐角",
+         "外侧用宽幅折边勾勒轮廓", "腰间同色哑光皮革拼接"),
+        ("涂层斜纹棉", "挺括双面缎", "细纹哑光皮革", "高密精纺面料"),
+    ),
+    "新生代": Fashion(
+        ("方领短针织衫配高腰百褶中裙", "轻薄开衫叠圆领背心配直筒牛仔裤",
+         "敞领短衬衫配微阔长裤", "简洁低圆领上衣配轻盈的伞摆长裙"),
+        ("袖口用细密罗纹收边", "衣摆以轻柔弧线收束", "侧缝藏入细褶", "肩线自然落下"),
+        ("细针棉织物", "轻薄棉麻", "柔软天丝", "水洗棉布"),
+    ),
+})
 STYLE_KEYWORDS = tuple(_FASHION)
 # Standalone fixed wardrobe from the original TVC, indexed by look, never by shot position.
 ORIGINAL_STYLE = "原版汉服"
@@ -510,6 +527,8 @@ _HAIR = {
     "民国复古风": "三十年代海派造型，深侧分手推波纹短发别至耳后，眉眼精致，唇色如丝绒。",
     "科幻风": "贴头后梳直发，露出耳侧与颈部。保持真人肌肤，面部无遮挡，科技面料的反光弱于玉石。",
     "复古": "蓬松侧分波浪发收在耳后，轮廓柔和。",
+    "新潮": "湿发感利落后梳，眼尾用干净的上扬细线，耳侧与锁骨敞开，步伐果断。",
+    "新生代": "轻盈高马尾配自然裸妆，露出双耳与锁骨，步伐轻快，回眸时自然微笑。",
     "前卫": "发丝向后收紧，形成简洁的雕塑轮廓，留出耳侧与锁骨。",
     "现代": "简洁侧分长发拢到耳后，发尾自然下垂。",
 }
@@ -640,7 +659,7 @@ def _scene(look: Look, index: int, start: float, end: float, *, quick: bool, des
 
 def runway_prompt(
     order: list[int], *, duration: int = 26, ratio: str = "9:16", resolution: str = "480p",
-    styles: tuple[str, ...] = STYLE_KEYWORDS, style_revision: int = 0, native_audio: bool = False,
+    styles: tuple[str, ...] = DEFAULT_STYLES, style_revision: int = 0, native_audio: bool = False,
     model_titles: bool = False, verse_seed: int = 0, silent_audio: bool = False,
     palette: tuple[Look, ...] = PALETTE, drafts: dict[str, dict] | None = None,
 ) -> str:

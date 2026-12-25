@@ -271,6 +271,7 @@ struct TaskDeckView: View {
                             .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
                             .foregroundColor(.orange)
                             .lineLimit(1)
+                            .help(vm.pricingNotice(for: settings, job: job) ?? creditBadge)
                     }
                 }
 
@@ -375,11 +376,12 @@ struct TaskDeckView: View {
             }
             if let playable = playableVideo {
                 Divider()
-                Button("播放视频") { onPlay(row, playable) }
+                Button(job.playbackTitle) { onPlay(row, playable) }
                 if let scored = row.availableScoredVideo, scored != playable {
                     Button("播放配乐版") { onPlay(row, scored) }
                 }
                 Button("大屏放大播放") { onZoomVideo(row, playable) }
+                SocialPostMenu(vm: vm, job: row.job)
                 if !row.run.isRunway {
                     Button((job.videoReview?.isDone == true ? "AI 重新审片" : "AI 审片") + " · " + StudioAppSettings.reviewLabel) {
                         Task { await vm.reviewJobVideo(runId: row.run.id, jobId: row.job.id, force: true) }
@@ -755,7 +757,7 @@ struct TaskDeckView: View {
                 Button { onPlay(row, playable) } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "play.fill").font(.system(size: 9))
-                        Text("播放").font(.system(size: 10.5, weight: .semibold))
+                        Text(job.bilingualPlaybackPath == nil ? "播放" : "字幕版").font(.system(size: 10.5, weight: .semibold))
                     }
                     .foregroundColor(.white)
                     .padding(.horizontal, 7)
@@ -951,6 +953,7 @@ struct TaskDeckView: View {
                 }
             }
 
+            PricingNotice(text: vm.pricingNotice(for: settings, job: job))
             if row.run.isRunway {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("提示词模型  \(row.run.runwayWriterLabel)").bold()
@@ -983,6 +986,7 @@ struct TaskDeckView: View {
                     }
                     let detail = row.run.isRunway ? job.detail :
                         (job.copywriting.isEmpty ? (job.detail.isEmpty ? "暂无口播文案" : job.detail) : job.copywriting)
+                    SocialPostMenu(vm: vm, job: row.job)
                     Text(detail).font(.callout).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1026,7 +1030,7 @@ struct TaskDeckView: View {
                 }
                 Spacer()
                 if let playable = playableVideo {
-                    Button("播放") { onPlay(row, playable) }
+                    Button(job.playbackTitle) { onPlay(row, playable) }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     if row.editableVideo != nil {
@@ -1039,6 +1043,8 @@ struct TaskDeckView: View {
                         .disabled(isBusy)
                     }
                     Button("目录") { onReveal(playable) }
+                        .contextMenu { DeliveryFileActions(vm: vm, videoPath: playable) }
+                        .help("在 Finder 中显示，右键复制文件路径")
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                 } else if row.run.isScriptBatch && vm.canSubmitSingleVideo(row.job, in: row.run) {
@@ -1319,7 +1325,7 @@ struct TaskDeckView: View {
         if row.run.isHistory { return .secondary }
         if row.run.runStatus == "CANCELLED" { return .secondary }
         switch row.job.status {
-        case "done": return row.job.masterExportWarning == nil ? .green : .orange
+        case "done": return row.job.deliveryWarning == nil ? .green : .orange
         case "running", "pending": return .blue
         case "planned", "drafting": return .purple
         case "escalated", "failed": return .red

@@ -170,6 +170,16 @@ struct ContentView: View {
                 .controlSize(.small)
                 .help("打开独立 Seed Audio 1.5 视频配乐与音效工具（大模型拆解时间戳 → 声画分离 → 静音视频配乐 → 合回原语音）")
 
+                Button(action: { vm.openSubtitleRemoval() }) {
+                    Label("FFmpeg 去字幕", systemImage: "captions.bubble")
+                        .font(.caption.bold())
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.teal)
+                .controlSize(.small)
+                .disabled(vm.isPostEditing || vm.preparingEditroom || vm.postEditJobId != nil)
+                .help("本地框选修补硬字幕，或移除独立字幕轨。可导入视频，不消耗积分。")
+
                 Button(action: { vm.openColorFix(videoPath: vm.previewVideoPath ?? "") }) {
                     Label("局部改色", systemImage: "eyedropper.halffull")
                         .font(.caption.bold())
@@ -204,6 +214,18 @@ struct ContentView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(Color(NSColor.windowBackgroundColor))
+
+            if let change = vm.pricingChangeNotice {
+                HStack(spacing: 8) {
+                    Label(change, systemImage: "bell.badge").lineLimit(2)
+                    Spacer()
+                    Button("查看费率") { vm.pricingChangeNotice = nil; vm.openSettings() }
+                    Button("关闭") { vm.pricingChangeNotice = nil }
+                }
+                .font(.caption).buttonStyle(.link)
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .background(Color.orange.opacity(0.10))
+            }
 
             if let notice = vm.bannerNotice {
                 HStack(spacing: 8) {
@@ -287,6 +309,9 @@ struct ContentView: View {
         }
         .sheet(isPresented: $vm.showColorFixPlugin) {
             ColorFixPluginView(vm: vm)
+        }
+        .sheet(item: $vm.subtitleRemovalSource) { source in
+            SubtitleRemovalView(vm: vm, source: source)
         }
         .sheet(isPresented: $vm.showSettings) {
             SettingsSheet(vm: vm)

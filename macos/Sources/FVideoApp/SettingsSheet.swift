@@ -12,7 +12,7 @@ struct SettingsSheet: View {
 
     private var libtvPrimaryModels: [VideoModelSpec] {
         let libtv = vm.models.filter { $0.platform == "libtv" }
-        let primaries = libtv.filter { $0.tier == "primary" || ["seedance_2_5_flash", "magi_2", "happywan", "happywan_prime"].contains($0.id) }
+        let primaries = libtv.filter { $0.tier == "primary" || [LibTVPricing.seedance26, "seedance_2_5_flash", "magi_2", "happywan", "happywan_prime"].contains($0.id) }
         return primaries.isEmpty ? libtv : primaries
     }
 
@@ -100,11 +100,17 @@ struct SettingsSheet: View {
         for model in vm.models where model.platform == "libtv" {
             for res in model.resolutions {
                 let key = res.lowercased()
-                let val = s.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
-                rTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
+                rTexts["\(model.id)|\(key)"] = rateText(s, model: model, key: key)
             }
         }
         rateTexts = rTexts
+    }
+
+    private func rateText(_ settings: StudioAppSettings, model: VideoModelSpec, key: String) -> String {
+        guard let value = settings.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] else {
+            return ""
+        }
+        return formatNumber(value, maxDecimals: 3)
     }
 
     private func flushAllTextFieldsToDraft() {
@@ -274,8 +280,7 @@ struct SettingsSheet: View {
                         for model in vm.models where model.platform == "libtv" {
                             for res in model.resolutions {
                                 let key = res.lowercased()
-                                let val = draft.modelCreditRates[model.id]?[key] ?? model.creditsPerSec?[key] ?? 12.0
-                                rateTexts["\(model.id)|\(key)"] = formatNumber(val, maxDecimals: 3)
+                                rateTexts["\(model.id)|\(key)"] = rateText(draft, model: model, key: key)
                             }
                         }
                     }
@@ -313,13 +318,10 @@ struct SettingsSheet: View {
                         Text(res.uppercased())
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                        TextField("12", text: Binding(
+                        TextField("待核价", text: Binding(
                             get: {
                                 if let txt = rateTexts[compound] { return txt }
-                                let val = draft.modelCreditRates[model.id]?[key]
-                                    ?? model.creditsPerSec?[key]
-                                    ?? 12.0
-                                return formatNumber(val, maxDecimals: 3)
+                                return rateText(draft, model: model, key: key)
                             },
                             set: { raw in
                                 hasLocalEdits = true
@@ -340,7 +342,10 @@ struct SettingsSheet: View {
                     Text(offer == nil ? discount.label : "不带片 " + discount.label)
                         .font(.caption2)
                         .foregroundStyle(discount.automatic ? Color.green : Color.secondary)
-                    Text(discount.basis).font(.caption2).foregroundStyle(.secondary)
+                    Text(rateText(draft, model: model, key: key).isEmpty && discount.baseRate == nil
+                        && discount.discountedRate == nil ? "待核价" : discount.basis)
+                        .font(.caption2).foregroundStyle(.secondary)
+                    PricingNotice(text: vm.libtvPricing?.notice(modelId: model.id, resolution: key))
                     if let offer, let seconds = offer.billableReferenceDuration {
                         Text("带 \(LibTVReferenceVideo.durationText(seconds))片若享 \(offer.label)")
                             .font(.caption2)
@@ -372,9 +377,9 @@ struct SettingsSheet: View {
                     )
                     .font(.caption.monospacedDigit())
                 }
-                Toggle("成片后自动保存独立字幕（SRT）", isOn: $draft.autoExportSubtitles)
+                Label("每条口播视频自动保存中英字幕版和无字幕原片", systemImage: "checkmark.circle.fill")
                     .font(.caption)
-                Text("关闭后仍可下载草稿字幕。需要 1080P 无字幕底片时，在任务上点「另存 1080P」。")
+                Text("默认播放中英字幕版。原片、成片、两份独立 SRT 和发布文案保存在同一个编号文件夹。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Divider()

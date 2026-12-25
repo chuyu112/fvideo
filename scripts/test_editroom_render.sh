@@ -70,6 +70,28 @@ with tempfile.TemporaryDirectory() as tmp:
         saved = output.read_bytes()
         assert "已存在" in run(helper, "--fvideo-render", room, output, expected=1)
         assert output.read_bytes() == saved
+        if not audio:
+            english = moved / "english.srt"
+            english.write_text("1\n00:00:00,000 --> 00:00:01,000\nWWW\n\n"
+                               "2\n00:00:01,000 --> 00:00:02,000\n" + " ".join(["WWW"] * 8))
+            english_room, rendered = moved / "english.room", moved / "english.mp4"
+            run(helper, "--fvideo-project", src, english_room, "--srt-en", english)
+            run(helper, "--fvideo-render", english_room, rendered)
+
+            def line_heights(t):
+                pixels = frame(rendered, t)
+                occupied = [y for y in range(640) if max(pixels[360*y:360*(y+1)]) > 150]
+                assert occupied and occupied[-1] < 635
+                runs = []
+                for y in occupied:
+                    if not runs or y > runs[-1][-1] + 1:
+                        runs.append([])
+                    runs[-1].append(y)
+                return list(map(len, runs))
+
+            short, long = line_heights(0.5), line_heights(1.5)
+            assert len(short) == 1 and len(long) >= 2, (short, long)
+            assert all(abs(h - short[0]) <= 1 for h in long), (short, long)
         if audio:
             # A still replaces the second half. The two noise bursts in the
             # external recording must not move or disappear after insertion.

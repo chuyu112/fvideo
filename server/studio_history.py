@@ -24,7 +24,7 @@ batch_name template_id model_id llm_model llm_display reasoning_effort video_pro
 brand_brief wardrobe_mode skeleton_mode task_role_mode history_origin provenance
 """
 _JOB_TEXT = """
-region title hook copywriting video_prompt english_copywriting detail error adk_stage quality_notes
+region title hook copywriting video_prompt english_copywriting social_copy detail error adk_stage quality_notes
 template_id outfit_id outfit_name skeleton_id skeleton_name skeleton_short_tag skeleton_family
 ad_format ad_format_name act2_proof_id act2_proof_name act2_proof_family pivot_device focus_category
 role_mode narrative_mode opening_shot_id opening_shot_name topic_summary guest_copy pivot_line

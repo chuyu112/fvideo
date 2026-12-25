@@ -18,6 +18,7 @@ struct EditroomTaskOptions: View {
                 }
                 if row.availableVideo != nil {
                     Divider()
+                    Button("FFmpeg 去字幕…") { vm.openSubtitleRemoval(row: row) }
                     Menu("FVideo 工具") {
                         Button("智能字幕与双语翻译") { vm.openTaskTools(row, tab: 1) }
                         Button("语音工作台与人声分离") { vm.openTaskTools(row, tab: 2) }

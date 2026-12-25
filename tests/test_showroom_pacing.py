@@ -1,10 +1,36 @@
 """Ordinary speech budgets, independent of generation and media providers."""
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from server.studio_api import _edited_duration
 from showroom_copy.pacing import spoken_limit, spoken_range
 from showroom_copy.wording import pronunciation_issue
 from workflows import shihuaji_assets as assets
+
+
+def test_video_lab_can_load_studio_rules_by_path(tmp_path):
+    # VideoLabService launches jade_lab outside the Studio package and virtualenv.
+    python = "/usr/bin/python3" if sys.platform == "darwin" else sys.executable
+    rules = Path(__file__).resolve().parents[1] / "showroom_copy" / "wording.py"
+    probe = """
+import runpy, sys
+rules = runpy.run_path(sys.argv[1])
+assert rules["OPENING_LINE_RULE"]
+assert "showroom_copy" not in sys.modules
+limit = int(sys.argv[2])
+rules["check_capacity"]("字" * limit, 15)
+try:
+    rules["check_capacity"]("字" * (limit + 1), 15)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Video Lab missed Studio's speech limit")
+"""
+    subprocess.run([python, "-I", "-S", "-c", probe, str(rules), str(spoken_limit(15))],
+                   cwd=tmp_path, check=True, timeout=10)
 
 
 @pytest.mark.parametrize("seconds, target", [(15, (71, 75)), (20, (96, 100)), (25, (121, 125)), (30, (146, 150))])

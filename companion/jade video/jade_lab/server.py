@@ -7,7 +7,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, quote
 from lab import experiment, HERE, MEDIA, UPLOADS, LIB, NOTES, info, base, ids, source, read
-import media, reason, reports, lab, live, remix, comparison
+import media, reason, reports, lab, live, remix, comparison, wechat_download
 
 HOST = "127.0.0.1"
 PORT = 18796
@@ -226,6 +226,13 @@ class LabHandler(BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/octet-stream":
             raise ValueError("请使用文件上传入口")
         left = int(self.headers.get("Content-Length", "0"))
+        deep = query.get("gpt", ["0"])[0] == "1"
+        return self.send(self.ingest(self.rfile, left, name, realtime, deep))
+
+    @staticmethod
+    def ingest(stream, left, name, realtime, deep, download=None):
+        # Always stage a private copy. Publishing an import must not consume the CLI cache.
+        ext = Path(name).suffix.lower()
         if left <= 0 or left > LIMIT:
             raise ValueError("文件为空或超过 500 MB")
         h = hashlib.sha256()
@@ -233,7 +240,7 @@ class LabHandler(BaseHTTPRequestHandler):
             tmp = Path(dest.name)
             try:
                 while left:
-                    chunk = self.rfile.read(min(left, 1024 * 1024))
+                    chunk = stream.read(min(left, 1024 * 1024))
                     if not chunk:
                         raise ValueError("文件未传完")
                     dest.write(chunk)
@@ -245,20 +252,15 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             sha = h.hexdigest()
             k = "U" + sha[:16]
-            deep = query.get("gpt", ["0"])[0] == "1"
             with IMPORT_MUTEX:
                 for idx in [*LIB, *lab.variants()]:
                     if read(MEDIA / idx / "visual.json")["sha256"] == sha:
                         if realtime:
-                            return self.send(start_live(idx, deep))
-                        return self.send(
-                            launch(
-                                idx,
-                                "analysis",
-                                lambda update: (
-                                    deepen(idx, update) if deep and not info(idx)["analysis"] else None
-                                ),
-                            )
+                            return start_live(idx, deep)
+                        return launch(
+                            idx,
+                            "analysis",
+                            lambda update: deepen(idx, update) if deep and not info(idx)["analysis"] else None,
                         )
                 folder = UPLOADS / k
                 folder.mkdir(exist_ok=True)
@@ -283,6 +285,8 @@ class LabHandler(BaseHTTPRequestHandler):
                         target=None,
                         source_brand="",
                     )
+                    if download:
+                        meta.update(title=download.title, author=download.author or "视频号", source_url=download.source_url)
                 with GUARD:
                     pending = ("analysis", k) in LOCKED
                     if not pending and not (folder / meta["path"]).exists():
@@ -292,9 +296,29 @@ class LabHandler(BaseHTTPRequestHandler):
                     if realtime
                     else launch(k, "analysis", lambda update: process_upload(k, meta, deep, update))
                 )
-            return self.send(result)
+            return result
         finally:
             tmp.unlink(missing_ok=True)
+
+    def wechat(self, params, login):
+        if not isinstance(params, dict):
+            raise ValueError("参数格式不正确")
+        if login:
+            if params:
+                raise ValueError("登录请求不接受其他参数")
+            wechat_download.login()
+            return self.send(dict(ok=True))
+        deep = params.get("gpt", False)
+        if type(deep) is not bool or not isinstance(params.get("url"), str):
+            raise ValueError("请填写视频号链接并选择是否使用 GPT。")
+        download = wechat_download.download(params["url"], lab.DATA / "wechat", LIMIT)
+        with download.path.open("rb") as stream:
+            result = self.ingest(stream, os.fstat(stream.fileno()).st_size, download.path.name, True, deep, download)
+        try:
+            title = base(result["id"])["title"]
+        except KeyError:  # The first import is registered after media inspection.
+            title = download.title
+        return self.send(dict(result, title=title, cached=download.cached))
 
     def stream(self, key):
         with GUARD:
@@ -333,12 +357,15 @@ class LabHandler(BaseHTTPRequestHandler):
             if path in ("/api/import", "/api/live/import"):
                 return self.import_file(parse_qs(url.query), path == "/api/live/import")
             res = re.fullmatch("/api/results/([a-f0-9]{24})", path)
-            if not res and path not in ("/api/create", "/api/analyze", "/api/live/analyze", "/api/featured"):
+            wechat = path in ("/api/live/wechat", "/api/live/wechat/login")
+            if not res and not wechat and path not in ("/api/create", "/api/analyze", "/api/live/analyze", "/api/featured"):
                 raise KeyError()
             length = int(self.headers.get("Content-Length", "0"))
             if not 1 <= length <= 24000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("参数格式不正确")
             params = json.loads(self.rfile.read(length))
+            if wechat:
+                return self.wechat(params, path.endswith("/login"))
             if res:
                 return self.send(experiment(res[1], params))
             if not isinstance(params, dict) or not isinstance(params.get("id"), str):
@@ -374,6 +401,9 @@ class LabHandler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/api/events/([a-f0-9]{24})", path)
         if m:
             return self.stream(m[1])
+        m = re.fullmatch(r"/api/live/timeline/([A-Za-z0-9]+)", path)
+        if m:
+            return self.send(live.read_timeline(m[1]))
         m = re.fullmatch(r"/api/live/(export/)?([A-Za-z0-9]+)", path)
         if m:
             k = m[2]
@@ -446,6 +476,8 @@ class LabHandler(BaseHTTPRequestHandler):
             pass
         except (KeyError, FileNotFoundError):
             self.send({"error": "未找到指定资源或任务"}, 404)
+        except wechat_download.DownloadError as exc:
+            self.send({"error": str(exc)[:150], "code": exc.code}, 400)
         except (ValueError, TypeError) as exc:
             self.send({"error": str(exc)[:150]}, 400)
         except Exception:

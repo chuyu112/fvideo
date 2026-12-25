@@ -34,7 +34,9 @@ extension AppViewModel {
 
     func editroomSubtitles(for path: String, job: BatchJob, mode: EditroomSourceMode) -> (URL?, URL?) {
         let current = path == job.outputPath
-        let burned = (current && job.subtitleAssPath != nil) || job.editroomOutputPath == path
+        let burned = current
+            ? job.burnedSubtitleMode.map { $0 != "无字幕" } ?? (job.subtitleAssPath != nil || job.editroomOutputPath == path)
+            : job.editroomOutputPath == path
         guard mode == .captions || (mode == .automatic && !burned) else { return (nil, nil) }
         // An alternate score may predate a trim of the main movie.
         let pair = resolveCompanionSubtitlePaths(for: path, job: current ? job : nil)
