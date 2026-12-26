@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from transports.base import NonRetryableTransportError
-from transports.media_pool import MediaProcessPool, resolve_media_binary
+from transports.media_pool import MediaProcessPool, ffmpeg_fps_mode_args, resolve_media_binary
 
 Rect = tuple[float, float, float, float]
 
@@ -155,7 +155,7 @@ async def remove_subtitles(
         if soft:
             cmd += ["-c:v", "copy"]
         else:
-            cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-vsync", "0"]
+            cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", *ffmpeg_fps_mode_args("passthrough")]
             if meta["video_time_base"]:
                 cmd += ["-enc_time_base:v", meta["video_time_base"]]
         cmd.extend(["-c:a", "copy"] if copy_audio else ["-c:a", "aac", "-b:a", "192k"])

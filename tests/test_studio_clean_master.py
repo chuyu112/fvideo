@@ -9,7 +9,7 @@ import pytest
 
 from kernel.models import CapabilityRequest, CapabilityType
 from transports.base import NonRetryableTransportError
-from transports.media_pool import MediaPoolProvider, MediaProcessPool, resolve_media_binary
+from transports.media_pool import MediaPoolProvider, MediaProcessPool, ffmpeg_fps_mode_args, resolve_media_binary
 
 
 def _source(path: Path, size: str, audio: str = "", *, sar: str = "1", subtitles: bool = False) -> Path:
@@ -107,7 +107,7 @@ async def test_variable_frame_times_and_audio_offset_survive_rotation(tmp_path: 
     subprocess.run([
         *ffmpeg, "-f", "lavfi", "-i", "color=c=black:s=320x180:r=24:d=0.8",
         "-itsoffset", "0.15", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=0.7",
-        "-vf", "select='not(eq(mod(n,5),0))'", "-vsync", "vfr", "-pix_fmt", "yuv420p",
+        "-vf", "select='not(eq(mod(n,5),0))'", *ffmpeg_fps_mode_args("vfr"), "-pix_fmt", "yuv420p",
         "-c:v", "libx264", "-c:a", "aac", str(plain),
     ], check=True, capture_output=True)
     if b"-display_rotation" in subprocess.check_output([*ffmpeg, "-h", "full"]):

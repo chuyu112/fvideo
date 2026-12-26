@@ -8,6 +8,7 @@ import re
 import shutil
 import signal
 import struct
+import subprocess
 import unicodedata
 from bisect import bisect_left
 from functools import lru_cache
@@ -84,6 +85,8 @@ def resolve_media_binary(name: str) -> str:
     candidates = [
         env_override,
         str(Path.home() / ".local" / "bin" / name),
+        f"/opt/homebrew/opt/ffmpeg-full/bin/{name}",
+        f"/usr/local/opt/ffmpeg-full/bin/{name}",
         f"/opt/homebrew/bin/{name}",
         f"/usr/local/bin/{name}",
         shutil.which(name),
@@ -92,6 +95,29 @@ def resolve_media_binary(name: str) -> str:
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return c
     raise NonRetryableTransportError(f"Required media binary not found: {name}")
+
+
+@lru_cache(maxsize=8)
+def _ffmpeg_supports_fps_mode(binary: str) -> bool:
+    try:
+        out = subprocess.check_output(
+            [binary, "-hide_banner", "-h", "long"],
+            stderr=subprocess.STDOUT,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return b"-fps_mode" in out
+
+
+def ffmpeg_fps_mode_args(mode: str = "passthrough", binary: str | None = None) -> list[str]:
+    """Return FFmpeg frame sync flags compatible with both FFmpeg 4.x (-vsync) and 5.1+/9.x (-fps_mode)."""
+    ffmpeg = binary or resolve_media_binary("ffmpeg")
+    modern = {"0": "passthrough", "1": "cfr", "2": "vfr"}.get(mode, mode)
+    legacy = {"passthrough": "0", "cfr": "1", "vfr": "2"}.get(mode, mode)
+    if _ffmpeg_supports_fps_mode(ffmpeg):
+        return ["-fps_mode", modern]
+    return ["-vsync", legacy]
 
 
 class MediaProcessPool:
@@ -2175,7 +2201,7 @@ class MediaProcessPool:
             # No fps, -r, or -shortest. Preserve fractional frame rates and varying frame intervals.
             cmd.extend([
                 "-vf", scale, "-c:v", "libx264", "-preset", "slow", "-crf", "18",
-                "-pix_fmt", "yuv420p", "-vsync", "0",  # passthrough, including FFmpeg 4.4
+                "-pix_fmt", "yuv420p", *ffmpeg_fps_mode_args("passthrough"),
             ])
             if source["video_time_base"]:
                 cmd.extend(["-enc_time_base:v", source["video_time_base"]])
@@ -2435,7 +2461,7 @@ class MediaProcessPool:
             )
             filters = ["-filter_complex", graph, "-map", "[v]"]
         options = [
-            *filters, "-map", "0:a?", "-vsync", "0", "-c:v", "libx264", "-crf", "17", "-preset", "fast",
+            *filters, "-map", "0:a?", *ffmpeg_fps_mode_args("passthrough"), "-c:v", "libx264", "-crf", "17", "-preset", "fast",
             "-pix_fmt", fmt + "p", "-c:a", "copy", "-movflags", "+faststart",
         ]
         result = await self._render_edit([src], options, out_mp4, video=meta, audio=meta["has_audio"])
@@ -2475,7 +2501,7 @@ class MediaProcessPool:
             f"enable='gte(t,{first / 1_000_000:.6f})*lt(t,{stop / 1_000_000:.6f})',trim={limit}[v]"
         )
         options = [
-            "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", "-vsync", "0",
+            "-filter_complex", graph, "-map", "[v]", "-map", "0:a?", *ffmpeg_fps_mode_args("passthrough"),
             "-c:v", "libx264", "-preset", "fast", "-crf", "17", "-pix_fmt", "yuv420p",
             "-c:a", "copy", "-movflags", "+faststart",
         ]
@@ -4092,7 +4118,7 @@ class MediaProcessPool:
                 resolve_media_binary("ffmpeg"), "-nostdin", "-hide_banner", "-v", "error", "-xerror",
                 "-copyts", "-i", str(src.resolve()), "-map", "0:V:0", "-map", "0:a?", "-sn", "-dn",
                 "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-                "-vsync", "0", "-c:a", "copy",
+                *ffmpeg_fps_mode_args("passthrough"), "-c:a", "copy",
             ]
             if source["video_time_base"]:
                 cmd.extend(["-enc_time_base:v", source["video_time_base"]])

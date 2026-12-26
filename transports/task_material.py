@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from transports.base import NonRetryableTransportError
+from transports.media_pool import ffmpeg_fps_mode_args
 
 _EFFECTS = {
     "mono": "hue=s=0",
@@ -44,7 +45,7 @@ def effect_options(source: dict, effects: list[tuple[str, float, float]]) -> lis
         filters.append(f"{_EFFECTS[name]}:enable='between(n,{at},{at+span-1})'")
     fmt = "yuv420p" if not (source["width"] % 2 or source["height"] % 2) else "yuv444p"
     return [
-        "-map", "0:V:0", "-map", "0:a?", "-vf", ",".join(filters), "-vsync", "0",
+        "-map", "0:V:0", "-map", "0:a?", "-vf", ",".join(filters), *ffmpeg_fps_mode_args("passthrough"),
         "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-pix_fmt", fmt,
         "-c:a", "copy", "-movflags", "+faststart",
     ]
@@ -133,7 +134,7 @@ class Material:
             fmt = "yuv420" if not (source["width"] % 2 or source["height"] % 2) else "yuv444"
             filters.extend(self._picture(source, material, rate, frames, at, span, fmt))
             video = ["-map", "[v]", "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-pix_fmt", fmt + "p"]
-            video += ["-r", str(rate)] if insert else ["-vsync", "0"]
+            video += ["-r", str(rate)] if insert else ffmpeg_fps_mode_args("passthrough")
 
         use_sound = self.kind == "audio" or (
             self.mode == "insert" and self.kind == "video" and self.sound and material["has_audio"]
