@@ -111,6 +111,7 @@ from workflows.clean_script_engine import (
 )
 from workflows.delivery_names import delivery_base, version_stem
 from workflows.pronunciation import PronunciationMode, saved_mode
+from workflows.pronunciation_lexicon import reading_notes, save_note
 from workflows.shihuaji import (
     NarrativeDraftError,
     NarrativeEngine,
@@ -447,6 +448,11 @@ DIRECTOR_CHAT_SCHEMA: dict[str, Any] = {
         },
     },
 }
+
+
+class PronunciationNote(BaseModel):
+    word: str
+    pinyin: str | None  # Explicit null removes a note.
 
 
 class ProbeAudioReq(BaseModel):
@@ -1517,6 +1523,18 @@ def build_studio_router() -> APIRouter:
                 },
             ],
         }
+
+    @router.get("/pronunciation-terms")
+    async def studio_pronunciation_terms(response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return {"terms": await asyncio.to_thread(reading_notes)}
+
+    @router.put("/pronunciation-terms")
+    async def studio_save_pronunciation_term(req: PronunciationNote) -> dict:
+        try:
+            return {"terms": await asyncio.to_thread(save_note, req.word, req.pinyin)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @router.get("/skeletons")
     async def studio_get_skeletons() -> dict[str, Any]:

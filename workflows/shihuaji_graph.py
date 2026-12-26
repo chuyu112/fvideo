@@ -1187,15 +1187,22 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     final_prompt, selected=bool(active_ref), video_index=video_index,
                 )
                 job["video_prompt"] = final_prompt
-                job_profile = get_region_profile(str(job.get("region") or ""))
-                provider_prompt = prepare_prompt_for_video_provider(
-                    final_prompt,
-                    mode=saved_mode(job, ctx.state),
-                    is_cantonese=is_cantonese_profile(job_profile),
-                    expand_numbers=_arabic_digits_to_chinese,
-                )
-                if provider_prompt != final_prompt:
-                    job["provider_prompt_sent"] = provider_prompt
+                if has_cloud_ckpt:
+                    # A local lexicon edit cannot change the inputs of an already submitted node.
+                    provider_prompt = job.get("provider_prompt_sent") or final_prompt
+                else:
+                    job_profile = get_region_profile(str(job.get("region") or ""))
+                    provider_prompt = prepare_prompt_for_video_provider(
+                        final_prompt,
+                        mode=saved_mode(job, ctx.state),
+                        spoken_copy=str(job.get("copywriting") or ""),
+                        is_cantonese=is_cantonese_profile(job_profile),
+                        expand_numbers=_arabic_digits_to_chinese,
+                    )
+                    if provider_prompt != final_prompt:
+                        job["provider_prompt_sent"] = provider_prompt
+                    else:
+                        job.pop("provider_prompt_sent", None)
                 fp_src = f"{model_id}|{resolution}|{ratio}|{job_duration}|{count}|{provider_prompt}|{'|'.join(ref_files)}"
                 if active_ref:
                     fp_src += "|" + active_ref["sha256"]

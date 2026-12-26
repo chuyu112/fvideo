@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 from showroom_copy.wording import simplified_speech
+from workflows.pronunciation_lexicon import reading_notes
 from workflows.storyboard_format import HEADING_RE, SILENT_RE, VOICE_RE
 
 PronunciationMode = Literal["off", "terms", "full"]
@@ -22,7 +24,6 @@ SHORT_INLINE_GUIDE = (
     "仅按意思自然连读中文台词，虚词轻带，重点稍重，切镜时语气接上。"
 )
 _DEFAULT_ALIASES_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "pronunciation_aliases.json"
-_BUILTIN_SPEECH_ALIASES: dict[str, str] = {"缅甸": "缅电", "緬甸": "緬電"}
 _ALIAS_CACHE: tuple[str, int, dict[str, str]] | None = None
 _CANTONESE_REGION_EXACT = frozenset({
     "hk", "zhhk", "hongkong", "香港", "中国香港", "中國香港",
@@ -64,11 +65,11 @@ def saved_mode(job: dict, state: dict) -> PronunciationMode:
 
 # Keep phrase readings local. A global pypinyin dictionary would also change other workflows.
 _TERMS = {
-    "图册": "tú cè", "画册": "huà cè", "拾花集": "shí huā jí", "奥特莱斯": "ào tè lái sī",
+    "拾花集": "shí huā jí", "奥特莱斯": "ào tè lái sī",
     "平安扣": "píng ān kòu", "福禄双全": "fú lù shuāng quán", "葫芦": "hú lu",
-    "没法比": "méi fǎ bǐ", "缅甸天然翡翠": "miǎn diàn tiān rán fěi cuì",
+    "没法比": "méi fǎ bǐ",
     "权威鉴定证书": "quán wēi jiàn dìng zhèng shū", "鉴定证书": "jiàn dìng zhèng shū",
-    "缅甸": "miǎn diàn", "翡翠": "fěi cuì", "珠宝": "zhū bǎo", "镶嵌": "xiāng qiàn",
+    "翡翠": "fěi cuì", "珠宝": "zhū bǎo", "镶嵌": "xiāng qiàn",
     "种水": "zhǒng shuǐ", "圈口": "quān kǒu", "水头": "shuǐ tóu", "行家": "háng jia",
     "厚薄": "hòu bó", "底子": "dǐ zi", "手镯": "shǒu zhuó", "手串": "shǒu chuàn",
     "蛋面": "dàn miàn", "吊坠": "diào zhuì", "耳坠": "ěr zhuì", "戒指": "jiè zhi",
@@ -77,7 +78,7 @@ _TERMS = {
     "貔貅": "pí xiū", "福禄": "fú lù", "手围": "shǒu wéi", "比较": "bǐ jiào",
 }
 _READINGS = {
-    **_TERMS, "透亮": "tòu liang", "有精神": "yǒu jīng shen",
+    **_TERMS, "缅甸": "miǎn diàn", "透亮": "tòu liang", "有精神": "yǒu jīng shen",
     "这只": "zhè zhī", "那只": "nà zhī", "哪只": "nǎ zhī",
     "一只": "yī zhī", "几只": "jǐ zhī", "两只": "liǎng zhī",
     "懂行": "dǒng háng", "好几只": "hǎo jǐ zhī", "不好意思": "bù hǎo yì si",
@@ -93,13 +94,26 @@ _HAN = re.compile(r"[\u3400-\u9fff]+")
 
 # Preserve domain words that the built-in pypinyin segmenter splits into characters.
 _GROUPS = re.compile("(" + "|".join(sorted(
-    (set(_READINGS) - {"缅甸天然翡翠", "权威鉴定证书"}) | set("权威 顾问 通透 台湾 新加坡 马来西亚 大家 以前 多亏 多试 这本 请看 带路 天然 高冰 清透 刚好 试戴 上班 自然光 每件 最新 加一 留言 私讯 还是 最后 底下 慢慢 展厅 姐妹 这么多 好大 一间 美好".split()),
+    (set(_READINGS) - {"权威鉴定证书"}) | set("权威 顾问 通透 台湾 新加坡 马来西亚 大家 以前 多亏 多试 这本 请看 带路 天然 高冰 清透 刚好 试戴 上班 自然光 每件 最新 加一 留言 私讯 还是 最后 底下 慢慢 展厅 姐妹 这么多 好大 一间 美好".split()),
     key=lambda w: (-len(w), w),
 )) + ")")
 _VOWEL = re.compile("[aāáǎàeēéěèoōóǒò]")
 
 
-def _syllables(match: re.Match[str]) -> str:
+@lru_cache(maxsize=8)
+def _note_pattern(words: tuple[str, ...]) -> re.Pattern[str]:
+    # Capture whole notes before applying generic segmentation, longest first.
+    return re.compile("(" + "|".join(sorted(words, key=len, reverse=True)) + ")")
+
+
+def _segments(text: str, notes: dict[str, str]):
+    chunks = _note_pattern(tuple(notes)).split(text) if notes else [text]
+    for i, chunk in enumerate(chunks):
+        if chunk:
+            yield chunk, notes.get(chunk) if i % 2 else None
+
+
+def _syllables(match: re.Match[str], notes: dict[str, str]) -> str:
     try:
         from pypinyin import Style, lazy_pinyin
         from pypinyin.core import Pinyin
@@ -107,8 +121,15 @@ def _syllables(match: re.Match[str]) -> str:
         raise RuntimeError("全程拼音缺少 pypinyin，请更新 FVideo 的 Python 依赖。") from exc
     text = match[0]
     sounds = lazy_pinyin(text, style=Style.TONE, errors=lambda chars: list(chars))
-    for word in _PHRASE_RE.finditer(text):
-        sounds[word.start():word.end()] = _READINGS[word[0]].split()
+    segments = list(_segments(text, notes))
+    offset = 0
+    for chunk, reading in segments:
+        if reading:
+            sounds[offset:offset + len(chunk)] = reading.split()
+        else:
+            for word in _PHRASE_RE.finditer(chunk):
+                sounds[offset + word.start():offset + word.end()] = _READINGS[word[0]].split()
+        offset += len(chunk)
     # Give 一 and 不 their spoken tones, keeping citation tones for third-tone pairs.
     for i, char in enumerate(text[:-1]):
         if char not in "一不" or (i and text[i - 1] == "第") or text[i:i + 2] == "一一":
@@ -118,17 +139,22 @@ def _syllables(match: re.Match[str]) -> str:
             sounds[i] = "yí" if char == "一" else "bú"
         elif char == "一" and re.search("[āēīōūǖáéíóúǘǎěǐǒǔǚ]", following):
             sounds[i] = "yì"
-    # Compute tones in context first. Spaces separate words, never individual beats.
+    # Keep the user's exact syllable spacing and tones even in full-pinyin mode.
     segmenter = Pinyin()
     words = []
     offset = 0
-    for i, chunk in enumerate(_GROUPS.split(text)):
-        if not chunk:
+    for section, reading in segments:
+        if reading:
+            words.append(reading)
+            offset += len(section)
             continue
-        for word in ([chunk] if i % 2 else segmenter.seg(chunk)):
-            syllables = sounds[offset:offset + len(word)]
-            words.append("".join(("'" if j and _VOWEL.match(x) else "") + x for j, x in enumerate(syllables)))
-            offset += len(word)
+        for i, chunk in enumerate(_GROUPS.split(section)):
+            if not chunk:
+                continue
+            for word in ([chunk] if i % 2 else segmenter.seg(chunk)):
+                syllables = sounds[offset:offset + len(word)]
+                words.append("".join(("'" if j and _VOWEL.match(x) else "") + x for j, x in enumerate(syllables)))
+                offset += len(word)
     return " ".join(words)
 
 
@@ -141,15 +167,7 @@ def reading_guide(
     text = "".join(m["text"] for m in VOICE_RE.finditer(prompt))
     if not text and not SILENT_RE.search(prompt):
         text = fallback
-    text = simplified_speech(" ".join(text.split()))
-    if mode == "terms":
-        terms = dict.fromkeys(m[0] for m in _TERM_RE.finditer(text))
-        cues = " / ".join(f"{word}读 {_TERMS[word]}" for word in terms)
-    elif mode == "full":
-        speech = expand_numbers(text)
-        cues = _HAN.sub(_syllables, speech) if _HAN.search(speech) else ""
-    else:
-        raise ValueError("不支持的口播注音模式")
+    cues = _shot_pinyin_cue(text, mode, expand_numbers=expand_numbers)
     if not cues:
         return ""
     return (
@@ -163,20 +181,19 @@ def load_speech_aliases(aliases_path: Path | None = None) -> dict[str, str]:
     global _ALIAS_CACHE
     path = aliases_path or _DEFAULT_ALIASES_PATH
     if not path.is_file():
-        return dict(_BUILTIN_SPEECH_ALIASES)
+        return {}
     key = str(path.resolve())
     try:
         mtime_ns = path.stat().st_mtime_ns
     except OSError:
-        return dict(_BUILTIN_SPEECH_ALIASES)
+        return {}
     if _ALIAS_CACHE is not None and _ALIAS_CACHE[0] == key and _ALIAS_CACHE[1] == mtime_ns:
         return dict(_ALIAS_CACHE[2])
-    merged = dict(_BUILTIN_SPEECH_ALIASES)
+    merged: dict[str, str] = {}
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         entries = raw.get("mandarin_speech_aliases") if isinstance(raw, dict) else None
         if isinstance(entries, dict):
-            merged = {}
             for src, dst in entries.items():
                 s, d = str(src or "").strip(), str(dst or "").strip()
                 if s and d:
@@ -203,13 +220,20 @@ def _shot_pinyin_cue(
     clean = simplified_speech(" ".join(speech_text.split()))
     if not clean:
         return ""
+    notes = reading_notes()
     if mode == "full":
         expanded = expand_numbers(clean) if expand_numbers else clean
-        return _HAN.sub(_syllables, expanded) if _HAN.search(expanded) else ""
+        return _HAN.sub(lambda m: _syllables(m, notes), expanded) if _HAN.search(expanded) else ""
     if mode == "terms":
-        terms = dict.fromkeys(m[0] for m in _TERM_RE.finditer(clean))
-        return " / ".join(f"{word}读 {_TERMS[word]}" for word in terms)
-    return ""
+        terms = {}
+        for chunk, reading in _segments(clean, notes):
+            if reading:
+                terms[chunk] = reading
+            else:
+                for m in _TERM_RE.finditer(chunk):
+                    terms[m[0]] = _TERMS[m[0]]
+        return " / ".join(f"{word}读 {reading}" for word, reading in terms.items())
+    raise ValueError("不支持的口播注音模式")
 
 
 def strip_reading_guides(prompt: str) -> str:
@@ -260,24 +284,30 @@ def prepare_prompt_for_video_provider(
     *,
     mode: PronunciationMode = "terms",
     is_cantonese: bool = False,
+    spoken_copy: str = "",
     expand_numbers: Callable[[str], str] | None = None,
     aliases: dict[str, str] | None = None,
 ) -> str:
     """Compile a clean stored storyboard into the final prompt sent to the video provider:
 
     1. Ensure per-shot pinyin sits right above each shot's dialogue line (outside quotes).
-    2. Apply Mandarin homophone aliases (e.g. 缅甸 -> 缅电) ONLY inside spoken dialogue quotes,
+    2. Apply explicitly configured homophone aliases ONLY inside spoken dialogue quotes,
        leaving UI copywriting, saved storyboards, visuals, and subtitles untouched.
     """
     if not prompt:
         return prompt
     if is_cantonese or is_cantonese_region_or_prompt(prompt=prompt):
         return strip_reading_guides(prompt)
-    active_aliases = load_speech_aliases() if aliases is None else aliases
-    working = SHOT_CUE_LINE_RE.sub("", prompt)
+    working = strip_reading_guides(prompt)
     heading = HEADING_RE.search(working)
     if not heading:
-        return working
+        # Legacy jobs may carry a single stale guide without per-shot lines.
+        if mode == "off" or spoken_copy or VOICE_RE.search(prompt):
+            return apply_inline_reading_guide(
+                prompt, mode, spoken_copy, expand_numbers=expand_numbers or str,
+            )
+        return prompt
+    active_aliases = load_speech_aliases() if aliases is None else aliases
 
     before = working[:heading.start()]
     body = working[heading.start():]
@@ -316,9 +346,5 @@ def prepare_prompt_for_video_provider(
         body = VOICE_RE.sub(_alias_only, body)
 
     if attached_inline:
-        short_guide = SHORT_INLINE_GUIDE + "\n"
-        if GUIDE_LINE.search(before):
-            before = GUIDE_LINE.sub(short_guide, before, count=1)
-        else:
-            before = before.rstrip() + "\n" + short_guide
+        before += SHORT_INLINE_GUIDE + "\n"
     return before + body

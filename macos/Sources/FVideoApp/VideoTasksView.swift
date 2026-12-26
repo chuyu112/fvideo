@@ -111,7 +111,7 @@ struct JobPronunciationPicker: View {
     var body: some View {
         if let mode = row.run.editablePronunciationMode(for: row.job) {
             PronunciationPicker(
-                selection: Binding(
+                vm: vm, selection: Binding(
                     get: { mode },
                     set: { choice in
                         Task {

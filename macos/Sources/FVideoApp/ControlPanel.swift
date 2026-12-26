@@ -119,13 +119,20 @@ struct LLMModelPanel: View {
 }
 
 struct PronunciationPicker: View {
+    let vm: AppViewModel
+    @State private var showLexicon = false
     @Binding var selection: PronunciationMode
     let hint: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label("口播注音", systemImage: "character.phonetic")
-                .font(.caption.bold())
+            HStack {
+                Label("口播注音", systemImage: "character.phonetic").font(.caption.bold())
+                Spacer()
+                Button("易错词库") { showLexicon = true }
+                    .buttonStyle(.link).font(.caption)
+                    .sheet(isPresented: $showLexicon) { PronunciationLexicon(vm: vm) }
+            }
             Picker("口播注音", selection: $selection) {
                 ForEach(PronunciationMode.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
@@ -405,7 +412,7 @@ struct ControlPanel: View {
                             .foregroundStyle(.secondary)
                     } else {
                         PronunciationPicker(
-                            selection: $vm.pronunciationMode,
+                            vm: vm, selection: $vm.pronunciationMode,
                             hint: regions.contains(where: PronunciationMode.isHongKong)
                                 ? "只为普通话注音，香港粤语和字幕保持原文。"
                                 : "注音仅用于视频提示词，字幕保留原文。"

@@ -175,9 +175,9 @@ def test_full_covers_every_spoken_shot_without_adding_visual_or_silent_cues():
     from workflows.pronunciation import strip_reading_guides
     full = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
     assert strip_reading_guides(full).endswith(script)
-    assert "（本镜读音不念：qǐngkàn zhèběn fěicuì túcè。）\n花花同步對白：「請看這本翡翠圖冊。」" in full
-    assert "（本镜读音不念：miǎndiàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。）\n花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」" in full
-    assert "第2镜" not in full and "shǒuzhuó" not in full and "huàcè" not in full
+    assert "（本镜读音不念：qǐngkàn zhèběn fěicuì tú cè。）\n花花同步對白：「請看這本翡翠圖冊。」" in full
+    assert "（本镜读音不念：miǎn diàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。）\n花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」" in full
+    assert "第2镜" not in full and "shǒuzhuó" not in full and "huà cè" not in full
     assert assets.ensure_mandarin_voice(full, profile, pronunciation_mode="full") == full
     terms = assets.ensure_mandarin_voice(full, profile, pronunciation_mode="terms")
     assert "tú cè" in terms and "qǐng kàn" not in terms and "qǐngkàn" not in terms
@@ -274,9 +274,9 @@ def test_desktop_spoken_duration_and_manual_extension(desktop, monkeypatch, sele
 def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech(tmp_path):
     from workflows.pronunciation import load_speech_aliases, prepare_prompt_for_video_provider
 
-    # Built-in JSON dictionary loads 缅甸 -> 缅电
+    # Reading notes must not rewrite spoken words.
     aliases = load_speech_aliases()
-    assert aliases.get("缅甸") == "缅电" and aliases.get("緬甸") == "緬電"
+    assert "缅甸" not in aliases and "緬甸" not in aliases
 
     script = (
         "【口播语言】普通话。\n"
@@ -295,7 +295,7 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     before, shots = compiled.split("【逐镜分镜】", 1)
     assert "miǎndiàn yuántóu" not in before
     assert "各镜台词正上方括号内的拼音" in before
-    assert "（本镜读音不念：miǎndiàn yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。）\n花花画外音：「缅电源头直营，只做天然翡翠。」" in shots
+    assert "（本镜读音不念：miǎn diàn yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in shots
     assert "（本镜读音不念：shíhuājí zhūbǎo。）\n花花同步对白：「拾花集珠宝。」" in shots
     # 2. Visual descriptions & setup keep original 缅甸 (never corrupted to 缅电!)
     assert "setup：展厅展示缅甸天然翡翠原件。" in before
@@ -304,11 +304,11 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     assert prepare_prompt_for_video_provider(compiled, mode="full", is_cantonese=False) == compiled
     # 4. Terms mode attaches per-shot terms right above the shot
     compiled_terms = prepare_prompt_for_video_provider(script, mode="terms", is_cantonese=False)
-    assert "（本镜读音不念：缅甸读 miǎn diàn / 翡翠读 fěi cuì）\n花花画外音：「缅电源头直营，只做天然翡翠。」" in compiled_terms
-    # 5. Off mode still applies homophone alias inside quotes without adding pinyin cues
+    assert "（本镜读音不念：缅甸读 miǎn diàn / 翡翠读 fěi cuì）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in compiled_terms
+    # 5. Off mode keeps the spoken text and removes old guides.
     compiled_off = prepare_prompt_for_video_provider(script, mode="off", is_cantonese=False)
-    assert "（本镜读音不念：" not in compiled_off
-    assert "花花画外音：「缅电源头直营，只做天然翡翠。」" in compiled_off
+    assert GUIDE not in compiled_off and "（本镜读音不念：" not in compiled_off
+    assert "花花画外音：「缅甸源头直营，只做天然翡翠。」" in compiled_off
     # 6. Cantonese strips any Mandarin pinyin guides/cues and never applies Mandarin homophone aliases
     canto_compiled = prepare_prompt_for_video_provider(compiled, mode="full", is_cantonese=True)
     assert GUIDE not in canto_compiled and "（本镜读音不念：" not in canto_compiled and "miǎndiàn" not in canto_compiled
@@ -326,3 +326,57 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     custom.write_text('{"mandarin_speech_aliases": {"缅甸": "缅电", "拿货盘": "端货盘"}}', encoding="utf-8")
     loaded = load_speech_aliases(custom)
     assert loaded["拿货盘"] == "端货盘"
+
+
+@pytest.mark.parametrize("mode", ["terms", "full"])
+def test_lexicon_notes_separate_syllables_and_keep_spoken_text(offline_studio, mode):
+    from workflows.pronunciation import prepare_prompt_for_video_provider, strip_reading_guides
+
+    speech = "花花画外音：「画册、圖冊、緬甸天然翡翠，畫冊、图册、缅甸。」"
+    script = "【逐镜分镜】\n镜头 1（0–4 秒）：窗边。\n" + speech
+    saved = assets.ensure_mandarin_voice(script, assets.get_region_profile("tw"), pronunciation_mode=mode)
+    sent = prepare_prompt_for_video_provider(saved, mode=mode)
+    for prompt in (saved, sent):
+        assert strip_reading_guides(prompt).endswith(script)
+        assert all(cue in prompt for cue in ("huà cè", "tú cè", "miǎn diàn"))
+        assert all(joined not in prompt for joined in ("huàcè", "túcè", "miǎndiàn", "缅电", "緬電"))
+        assert prompt.count("huà cè") == (1 if mode == "terms" else 2)
+    assert prepare_prompt_for_video_provider(sent, mode="off").endswith(script)
+    assert prepare_prompt_for_video_provider(saved, is_cantonese=True).endswith(script)
+
+
+def test_local_lexicon_updates_new_and_existing_storyboards(desktop):
+    from workflows.pronunciation import prepare_prompt_for_video_provider as compile_prompt
+    from workflows.pronunciation_lexicon import _load, lexicon_path
+
+    client, _, provider = desktop
+    url = STUDIO + "/pronunciation-terms"
+    initial = client.get(url).json()["terms"]
+    assert initial == {"画册": "huà cè", "图册": "tú cè", "缅甸": "miǎn diàn"}
+    script = "【逐镜分镜】\n镜头 1（0–4 秒）：窗边。\n花花画外音：「重慶的画册。」"
+    saved = compile_prompt(script, mode="terms")
+    for reading in ("chóngqìng", "chóng", "chóng $$$", "chóng qìng qìng", "chóngqìng qìng"):
+        assert client.put(url, json={"word": "重慶", "pinyin": reading}).status_code == 422
+    assert client.put(url, json={"word": "重庆"}).status_code == 422
+    assert client.get(url).json()["terms"] == initial
+    changed = client.put(url, json={"word": "重慶", "pinyin": "chong2 qing4"}).json()["terms"]
+    assert changed["重庆"] == "chóng qìng" and lexicon_path().is_file()
+    _load.cache_clear()
+    assert client.get(url).json()["terms"] == changed
+    for mode in ("terms", "full"):
+        assert "chóng qìng" in compile_prompt(saved, mode=mode)
+    assert "重庆读 chóng qìng" in assets.ensure_mandarin_voice(script, assets.get_region_profile("sg"))
+    client.put(url, json={"word": "重庆", "pinyin": "zhòng qìng"})
+    assert "重庆读 zhòng qìng" in compile_prompt(saved, mode="terms")
+    assert client.put(url, json={"word": "重慶", "pinyin": None}).json()["terms"] == initial
+    assert compile_prompt(saved, mode="terms") == saved
+    assert provider.call_count == 0
+
+
+def test_old_prompt_uses_current_notes_even_without_shot_headings(offline_studio):
+    from workflows.pronunciation import prepare_prompt_for_video_provider
+
+    prompt = "【读音指导，不念提示】miǎndiàn huàcè túcè\n画面为展厅。"
+    sent = prepare_prompt_for_video_provider(prompt, mode="full", spoken_copy="緬甸畫冊、圖冊。")
+    assert "miǎn diàn huà cè、tú cè。" in sent and sent.endswith("画面为展厅。")
+    assert prepare_prompt_for_video_provider(sent, mode="off") == "画面为展厅。"
