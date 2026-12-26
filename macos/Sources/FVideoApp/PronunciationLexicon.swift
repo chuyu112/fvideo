@@ -1,11 +1,45 @@
 import SwiftUI
 
+struct PronunciationEntry {
+    let word: String
+    var syllables: [String]
+    var wholeReading: String
+
+    var byCharacter: Bool {
+        ["画册", "图册", "缅甸", "畫冊", "圖冊", "緬甸"].contains(word)
+    }
+
+    init(_ word: String = "", reading: String = "") {
+        self.word = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        wholeReading = reading
+        let parts = reading.split(whereSeparator: \.isWhitespace).map(String.init)
+        syllables = self.word.enumerated().map { index, _ in
+            parts.indices.contains(index) ? parts[index] : ""
+        }
+    }
+
+    var annotated: String {
+        guard byCharacter else { return "\(word)（\(wholeReading)）" }
+        return zip(word, syllables).map { "\($0)（\($1)）" }.joined()
+    }
+
+    var reading: String? {
+        if !byCharacter {
+            let value = wholeReading.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (1...24).contains(word.count) && !value.isEmpty ? value : nil
+        }
+        let parts = syllables.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard (1...24).contains(word.count), parts.count == word.count,
+              parts.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isWhitespace) }) else { return nil }
+        return parts.joined(separator: " ")
+    }
+}
+
 struct PronunciationLexicon: View {
     let vm: AppViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var notes: [String: String] = [:]
-    @State private var word = ""
-    @State private var reading = ""
+    @State private var entry = PronunciationEntry()
     @State private var query = ""
     @State private var busy = false
     @State private var error = ""
@@ -29,28 +63,52 @@ struct PronunciationLexicon: View {
             Text("普通话读音备注只写在台词上方，保留原文和字幕。简繁通用，保存后生成提示词或提交视频时生效。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                TextField("词语，如 画册", text: $word).frame(width: 145)
-                TextField("huà cè 或 hua4 ce4", text: $reading)
+                TextField("输入词语，如画册", text: Binding(
+                    get: { entry.word },
+                    set: { value in
+                        entry = PronunciationEntry(value, reading: notes[value] ?? "")
+                    }
+                ))
                 Button("保存读音") {
-                    Task { await request(["word": word, "pinyin": reading]) }
+                    guard let reading = entry.reading else { return }
+                    let change = ["word": entry.word, "pinyin": reading]
+                    Task { await request(change) }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(word.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          reading.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(entry.reading == nil)
             }
-            Text("一个字对应一个音节，用空格分开。保存同一个词会更新读音。")
+            if entry.word.count > 24 {
+                Text("每条最多 24 个汉字。").foregroundStyle(.red)
+            } else if !entry.byCharacter {
+                TextField("整词读音，如 chóng qìng 或 chong2 qing4", text: $entry.wholeReading)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 8)], spacing: 6) {
+                    ForEach(Array(entry.word.enumerated()), id: \.offset) { index, character in
+                        VStack(spacing: 4) {
+                            Text(String(character)).font(.headline)
+                            TextField("拼音", text: Binding(
+                                get: { entry.syllables.indices.contains(index) ? entry.syllables[index] : "" },
+                                set: { if entry.syllables.indices.contains(index) { entry.syllables[index] = $0 } }
+                            ))
+                            .multilineTextAlignment(.center)
+                            .accessibilityLabel("\(String(character))的读音")
+                        }
+                    }
+                }
+            }
+            Text("仅画册、图册、缅甸逐字标音。其他词按整词标音，口播自然连读。")
                 .font(.caption).foregroundStyle(.secondary)
             if !error.isEmpty { Text(error).foregroundStyle(.red).font(.callout) }
             Divider()
             TextField("搜索词语或拼音", text: $query)
             List(matches, id: \.self) { key in
                 HStack {
-                    Text(key).fontWeight(.medium).frame(width: 140, alignment: .leading)
-                    Text(notes[key] ?? "").foregroundStyle(.secondary)
+                    Text(PronunciationEntry(key, reading: notes[key] ?? "").annotated)
+                        .font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Button("编辑") {
-                        word = key
-                        reading = notes[key] ?? ""
+                        entry = PronunciationEntry(key, reading: notes[key] ?? "")
                     }
                     Button("删除", role: .destructive) { removing = key }
                 }
@@ -90,9 +148,8 @@ struct PronunciationLexicon: View {
             error = ""
             if change != nil {
                 query = ""
-                if change?["pinyin"] is String || change?["word"] as? String == word {
-                    word = ""
-                    reading = ""
+                if change?["pinyin"] is String || change?["word"] as? String == entry.word {
+                    entry = PronunciationEntry()
                 }
             }
         } catch {

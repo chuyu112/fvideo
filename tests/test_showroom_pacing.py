@@ -71,11 +71,11 @@ def test_adviser_cannot_take_over_a_tray_handoff_or_product_closeup():
     new = assets.complete_stage2_storyboard_voice(old, p, is_three_ref=False)
     handoff = new.split("镜头 1")[1].split("镜头 2")[0]
     assert "花花同步对白" in handoff and "闭唇" in handoff and "无人开口" not in handoff
-    assert "花花画外音：「再配一枚平安扣。」" in new and new.count("píng ān kòu") == 1
+    assert "花花画外音：「再配一枚平安扣。」" in new and new.count("píng'ānkòu") == 1
     assert assets.complete_stage2_storyboard_voice(new, p, is_three_ref=False) == new
     assert not assets.validate_shot_dialogue(new, "顾问按手围预算拿货盘，再配一枚平安扣。")
-    assert "píng ān" not in assets.ensure_mandarin_voice(old, assets.get_region_profile("hk"))
-    assert "píng ān" not in assets.ensure_mandarin_voice(old.replace("再配一枚平安扣", "看看手镯"), p)
+    assert "píng'ān" not in assets.ensure_mandarin_voice(old, assets.get_region_profile("hk"))
+    assert "píng'ān" not in assets.ensure_mandarin_voice(old.replace("再配一枚平安扣", "看看手镯"), p)
     assert assets.huahua_speaker_issue("", old.replace("顾问递盘", "顾问讲解种水"))
 
 
@@ -110,8 +110,8 @@ def test_japan_blessing_keeps_full_dialogue_and_reading_separate():
     line = "这只黄翡葫芦，祝你福禄双全。"
     source = f"【逐镜分镜】\n镜头 1（0–3 秒）：葫芦特写。\n花花画外音：「{line}」"
     guided = assets.ensure_mandarin_voice(source, jp)
-    assert guided.count("fú lù shuāng quán") == 1 and strip_reading_guides(guided).endswith(source)
-    assert "（本镜读音不念：葫芦读 hú lu / 福禄双全读 fú lù shuāng quán）\n花花画外音：「这只黄翡葫芦，祝你福禄双全。」" in guided
+    assert guided.count("fúlùshuāngquán") == 1 and strip_reading_guides(guided).endswith(source)
+    assert "（本镜读音不念：葫芦读 húlu / 福禄双全读 fúlùshuāngquán）\n花花画外音：「这只黄翡葫芦，祝你福禄双全。」" in guided
     assert assets.ensure_mandarin_voice(guided, jp) == guided
     assert "shuāng" not in assets.ensure_mandarin_voice(guided.replace(line, "这只葫芦。"), jp)
 

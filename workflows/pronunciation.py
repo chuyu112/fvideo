@@ -20,7 +20,7 @@ SHOT_CUE_LINE_RE = re.compile(r"(?m)^[ \t]*（本镜读音不念：[^\n]*）\n?"
 _EXTRA_PINYIN_LINE_RE = re.compile(r"(?m)^[ \t]*[（(](?:本[镜鏡])?(?:[读讀]音|注音|拼音)[不勿]?[念讀]?[：:][^)）\n]*[)）]\n?")
 _SHOT_CUE_LINE_RE = SHOT_CUE_LINE_RE
 SHORT_INLINE_GUIDE = (
-    GUIDE + "各镜台词正上方括号内的拼音只供核对本镜读音，绝不念出拼音，空格不代表停顿；"
+    GUIDE + "各镜台词正上方括号内的拼音只供核对读音，整行备注不念。标音和空格不代表停顿。"
     "仅按意思自然连读中文台词，虚词轻带，重点稍重，切镜时语气接上。"
 )
 _DEFAULT_ALIASES_PATH = Path(__file__).resolve().parent.parent / "assets_library" / "pronunciation_aliases.json"
@@ -113,6 +113,20 @@ def _segments(text: str, notes: dict[str, str]):
             yield chunk, notes.get(chunk) if i % 2 else None
 
 
+# Only these exact lexicon entries get character-level pronunciation notes.
+_CHARACTER_NOTES = frozenset({"画册", "图册", "缅甸"})
+
+
+def _joined(syllables: list[str]) -> str:
+    return "".join(("'" if j and _VOWEL.match(x) else "") + x for j, x in enumerate(syllables))
+
+
+def _annotated_note(word: str, reading: str) -> str:
+    if word not in _CHARACTER_NOTES:
+        return _joined(reading.split())
+    return "".join(f"{char}（{sound}）" for char, sound in zip(word, reading.split(), strict=True))
+
+
 def _syllables(match: re.Match[str], notes: dict[str, str]) -> str:
     try:
         from pypinyin import Style, lazy_pinyin
@@ -139,13 +153,13 @@ def _syllables(match: re.Match[str], notes: dict[str, str]) -> str:
             sounds[i] = "yí" if char == "一" else "bú"
         elif char == "一" and re.search("[āēīōūǖáéíóúǘǎěǐǒǔǚ]", following):
             sounds[i] = "yì"
-    # Keep the user's exact syllable spacing and tones even in full-pinyin mode.
+    # Read custom pronunciations in context without introducing breaks within words.
     segmenter = Pinyin()
     words = []
     offset = 0
     for section, reading in segments:
         if reading:
-            words.append(reading)
+            words.append(_annotated_note(section, reading))
             offset += len(section)
             continue
         for i, chunk in enumerate(_GROUPS.split(section)):
@@ -153,7 +167,7 @@ def _syllables(match: re.Match[str], notes: dict[str, str]) -> str:
                 continue
             for word in ([chunk] if i % 2 else segmenter.seg(chunk)):
                 syllables = sounds[offset:offset + len(word)]
-                words.append("".join(("'" if j and _VOWEL.match(x) else "") + x for j, x in enumerate(syllables)))
+                words.append(_joined(syllables))
                 offset += len(word)
     return " ".join(words)
 
@@ -171,7 +185,7 @@ def reading_guide(
     if not cues:
         return ""
     return (
-        GUIDE + "拼音只供核对读音，空格不代表停顿。只说一次中文台词，按意思自然连读，"
+        GUIDE + "拼音只供核对读音，整行备注不念。标音和空格不代表停顿，只说一次中文台词，按意思自然连读，"
         "虚词轻带，重点稍重，整句有起伏。只在意思说完时短换气，切镜时语气接上。" + cues
     )
 
@@ -232,7 +246,10 @@ def _shot_pinyin_cue(
             else:
                 for m in _TERM_RE.finditer(chunk):
                     terms[m[0]] = _TERMS[m[0]]
-        return " / ".join(f"{word}读 {reading}" for word, reading in terms.items())
+        return " / ".join(
+            _annotated_note(word, reading) if word in _CHARACTER_NOTES else f"{word}读 {_joined(reading.split())}"
+            for word, reading in terms.items()
+        )
     raise ValueError("不支持的口播注音模式")
 
 

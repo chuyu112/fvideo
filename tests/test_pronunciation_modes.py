@@ -12,8 +12,8 @@ from workflows.storyboard_format import SHOT_RE
 
 GUIDE = "【读音指导，不念提示】"
 PIVOT = "我挑了一枚平安扣。"
-PENDANT = "píng ān kòu"
-BLESSING = "fú lù shuāng quán"
+PENDANT = "píng'ānkòu"
+BLESSING = "fúlùshuāngquán"
 
 
 def _script(*, cantonese=False):
@@ -34,8 +34,6 @@ def _check_prompt(job, mode, copy, *, expected=PENDANT, cantonese=False):
         assert prompt.count(GUIDE) == 1
         before, shots = prompt.split("【逐镜分镜】", 1)
         [guide] = [line for line in before.splitlines() if line.startswith(GUIDE)]
-        if mode == "full":
-            expected = expected.replace(" ā", "'ā").replace(" ", "")
         # Top guide stays short (no wall-of-pinyin); actual pinyin sits right above each shot's dialogue outside quotes.
         assert "各镜台词正上方括号内的拼音" in guide and expected not in guide
         cue_lines = "\n".join(line for line in shots.splitlines() if line.startswith(SHOT_CUE_PREFIX))
@@ -147,7 +145,7 @@ def test_editing_one_job_leaves_its_sibling_in_full_mode(desktop):
     assert changed.status_code == 200, changed.text
     edited, untouched = client.get(url).json()["batch"]["jobs"]
     _check_prompt(edited, "off", first["copywriting"])
-    _check_prompt(untouched, "full", sibling["copywriting"], expected="xīn jiā pō")
+    _check_prompt(untouched, "full", sibling["copywriting"], expected="xīnjiāpō")
     assert untouched["video_prompt"] == sibling["video_prompt"]
     assert provider.call_count == 4
 
@@ -175,20 +173,20 @@ def test_full_covers_every_spoken_shot_without_adding_visual_or_silent_cues():
     from workflows.pronunciation import strip_reading_guides
     full = assets.ensure_mandarin_voice(script, profile, pronunciation_mode="full")
     assert strip_reading_guides(full).endswith(script)
-    assert "（本镜读音不念：qǐngkàn zhèběn fěicuì tú cè。）\n花花同步對白：「請看這本翡翠圖冊。」" in full
-    assert "（本镜读音不念：miǎn diàn tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。）\n花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」" in full
-    assert "第2镜" not in full and "shǒuzhuó" not in full and "huà cè" not in full
+    assert "（本镜读音不念：qǐngkàn zhèběn fěicuì 图（tú）册（cè）。）\n花花同步對白：「請看這本翡翠圖冊。」" in full
+    assert "（本镜读音不念：缅（miǎn）甸（diàn） tiānrán fěicuì，zhǒngshuǐ hé quānkǒu。liúyán liùliùliù。）\n花花畫外音：「緬甸天然翡翠，種水和圈口。留言666。」" in full
+    assert "第2镜" not in full and "shǒuzhuó" not in full and "画（huà）册（cè）" not in full
     assert assets.ensure_mandarin_voice(full, profile, pronunciation_mode="full") == full
     terms = assets.ensure_mandarin_voice(full, profile, pronunciation_mode="terms")
-    assert "tú cè" in terms and "qǐng kàn" not in terms and "qǐngkàn" not in terms
+    assert "图（tú）册（cè）" in terms and "qǐng kàn" not in terms and "qǐngkàn" not in terms
     assert assets.ensure_mandarin_voice(terms, profile, pronunciation_mode="off").endswith(script)
 
 
 def test_legacy_copy_and_repeated_terms():
     profile = assets.get_region_profile("sg")
     prompt = assets.ensure_mandarin_voice("画面是葫芦", profile, spoken_copy="图册、畫冊、圖冊，没法比。")
-    assert prompt.count("tú cè") == 1 and "huà cè" in prompt and "méi fǎ bǐ" in prompt
-    assert "hú lu" not in prompt
+    assert prompt.count("图（tú）册（cè）") == 1 and "画（huà）册（cè）" in prompt and "méifǎbǐ" in prompt
+    assert "húlu" not in prompt
 
 
 def test_conversation_cues_keep_words_and_replace_legacy_reading_rhythm():
@@ -295,7 +293,7 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     before, shots = compiled.split("【逐镜分镜】", 1)
     assert "miǎndiàn yuántóu" not in before
     assert "各镜台词正上方括号内的拼音" in before
-    assert "（本镜读音不念：miǎn diàn yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in shots
+    assert "（本镜读音不念：缅（miǎn）甸（diàn） yuántóu zhí yíng，zhǐ zuò tiānrán fěicuì。）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in shots
     assert "（本镜读音不念：shíhuājí zhūbǎo。）\n花花同步对白：「拾花集珠宝。」" in shots
     # 2. Visual descriptions & setup keep original 缅甸 (never corrupted to 缅电!)
     assert "setup：展厅展示缅甸天然翡翠原件。" in before
@@ -304,7 +302,7 @@ def test_provider_prompt_places_pinyin_per_shot_and_aliases_only_mandarin_speech
     assert prepare_prompt_for_video_provider(compiled, mode="full", is_cantonese=False) == compiled
     # 4. Terms mode attaches per-shot terms right above the shot
     compiled_terms = prepare_prompt_for_video_provider(script, mode="terms", is_cantonese=False)
-    assert "（本镜读音不念：缅甸读 miǎn diàn / 翡翠读 fěi cuì）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in compiled_terms
+    assert "（本镜读音不念：缅（miǎn）甸（diàn） / 翡翠读 fěicuì）\n花花画外音：「缅甸源头直营，只做天然翡翠。」" in compiled_terms
     # 5. Off mode keeps the spoken text and removes old guides.
     compiled_off = prepare_prompt_for_video_provider(script, mode="off", is_cantonese=False)
     assert GUIDE not in compiled_off and "（本镜读音不念：" not in compiled_off
@@ -338,9 +336,11 @@ def test_lexicon_notes_separate_syllables_and_keep_spoken_text(offline_studio, m
     sent = prepare_prompt_for_video_provider(saved, mode=mode)
     for prompt in (saved, sent):
         assert strip_reading_guides(prompt).endswith(script)
-        assert all(cue in prompt for cue in ("huà cè", "tú cè", "miǎn diàn"))
+        assert all(cue in prompt for cue in ("画（huà）册（cè）", "图（tú）册（cè）", "缅（miǎn）甸（diàn）"))
         assert all(joined not in prompt for joined in ("huàcè", "túcè", "miǎndiàn", "缅电", "緬電"))
-        assert prompt.count("huà cè") == (1 if mode == "terms" else 2)
+        assert all(raw not in prompt for raw in ("huà cè", "tú cè", "miǎn diàn"))
+        assert prepare_prompt_for_video_provider(prompt, mode=mode) == sent
+        assert prompt.count("画（huà）册（cè）") == (1 if mode == "terms" else 2)
     assert prepare_prompt_for_video_provider(sent, mode="off").endswith(script)
     assert prepare_prompt_for_video_provider(saved, is_cantonese=True).endswith(script)
 
@@ -364,10 +364,11 @@ def test_local_lexicon_updates_new_and_existing_storyboards(desktop):
     _load.cache_clear()
     assert client.get(url).json()["terms"] == changed
     for mode in ("terms", "full"):
-        assert "chóng qìng" in compile_prompt(saved, mode=mode)
-    assert "重庆读 chóng qìng" in assets.ensure_mandarin_voice(script, assets.get_region_profile("sg"))
+        assert "chóngqìng" in compile_prompt(saved, mode=mode)
+        assert "重（chóng）" not in compile_prompt(saved, mode=mode)
+    assert "重庆读 chóngqìng" in assets.ensure_mandarin_voice(script, assets.get_region_profile("sg"))
     client.put(url, json={"word": "重庆", "pinyin": "zhòng qìng"})
-    assert "重庆读 zhòng qìng" in compile_prompt(saved, mode="terms")
+    assert "重庆读 zhòngqìng" in compile_prompt(saved, mode="terms")
     assert client.put(url, json={"word": "重慶", "pinyin": None}).json()["terms"] == initial
     assert compile_prompt(saved, mode="terms") == saved
     assert provider.call_count == 0
@@ -378,5 +379,5 @@ def test_old_prompt_uses_current_notes_even_without_shot_headings(offline_studio
 
     prompt = "【读音指导，不念提示】miǎndiàn huàcè túcè\n画面为展厅。"
     sent = prepare_prompt_for_video_provider(prompt, mode="full", spoken_copy="緬甸畫冊、圖冊。")
-    assert "miǎn diàn huà cè、tú cè。" in sent and sent.endswith("画面为展厅。")
+    assert "缅（miǎn）甸（diàn） 画（huà）册（cè）、图（tú）册（cè）。" in sent and sent.endswith("画面为展厅。")
     assert prepare_prompt_for_video_provider(sent, mode="off") == "画面为展厅。"
