@@ -179,7 +179,7 @@ struct TaskDeckView: View {
         let isSelected = selectedTaskID == row.id
         let isHovered = hoveredID == row.id
         let playableVideo = playableVideoPath(for: job)
-        let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let errText = job.failureMessage
         let statusLabel = row.run.isHistory ? "历史" : row.statusLabel
         let artWidth = max(80, cardWidth - 18)
         let artHeight = max(108, min(158, floor(cardHeight * 0.43))) - (row.run.isRunway ? 22 : 0)
@@ -252,10 +252,15 @@ struct TaskDeckView: View {
                 }
 
                 // Row 3: Title
-                Text(job.title.isEmpty ? "正在选题…" : job.title)
-                    .font(.system(size: 12, weight: .bold))
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    if let plan = job.selectedTopic {
+                        TopicPlanView(plan: plan, compact: true)
+                    }
+                    Text(job.title.isEmpty ? "正在选题…" : job.title)
+                        .font(.system(size: 12, weight: .bold))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 // Row 4: Compact model + credit strip
                 HStack(spacing: 4) {
@@ -383,9 +388,7 @@ struct TaskDeckView: View {
                 Button("大屏放大播放") { onZoomVideo(row, playable) }
                 SocialPostMenu(vm: vm, job: row.job)
                 if !row.run.isRunway {
-                    Button((job.videoReview?.isDone == true ? "AI 重新审片" : "AI 审片") + " · " + StudioAppSettings.reviewLabel) {
-                        Task { await vm.reviewJobVideo(runId: row.run.id, jobId: row.job.id, force: true) }
-                    }
+                    VideoReviewActionButton(vm: vm, runId: row.run.id, job: job)
                 }
                 if row.editableVideo != nil {
                     Button("视频剪辑") { onOpenPostEdit(row) }.disabled(isBusy)
@@ -981,6 +984,13 @@ struct TaskDeckView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    if let plan = job.selectedTopic {
+                        TopicPlanView(plan: plan)
+                    }
+                    if let warning = job.deliveryWarning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundColor(.orange).textSelection(.enabled)
+                    }
                     if let review = job.videoReview {
                         VideoReviewReportBox(review: review, expanded: true)
                     }
@@ -989,7 +999,7 @@ struct TaskDeckView: View {
                     SocialPostMenu(vm: vm, job: row.job)
                     Text(detail).font(.callout).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let errText = job.failureMessage
                     if !errText.isEmpty && errText != detail {
                         Text(errText)
                             .font(.caption)
@@ -1099,7 +1109,7 @@ struct TaskDeckView: View {
                         TextEditor(text: binding.copywriting)
                             .disabled(isSaving)
                             .font(.callout)
-                            .frame(height: 86)
+                            .frame(height: job.copyWithoutStoryboard ? 135 : 86)
                             .padding(4)
                             .background(Color(NSColor.textBackgroundColor))
                             .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -1145,7 +1155,7 @@ struct TaskDeckView: View {
 
                 HStack(spacing: 8) {
                     Button { onSaveEdits(row) } label: {
-                        Text(isSaving ? "保存中…" : (hasCopy ? "保存并同步提示词" : "保存修改"))
+                        Text(isSaving ? "保存中…" : (hasCopy && !job.copyWithoutStoryboard ? "保存并同步提示词" : "保存修改"))
                             .font(.caption.bold())
                     }
                     .buttonStyle(.borderedProminent)
@@ -1256,14 +1266,10 @@ struct TaskDeckView: View {
         isRegenerating: Bool,
         isSaving: Bool
     ) -> some View {
-        let shortTag = job.skeletonShortTag ?? ""
-        let remix = shortTag.hasPrefix("仿创 · ")
-        let templateTitle = job.skeletonId.map {
-            "\(job.skeletonFamily ?? "")·\($0) \(job.skeletonShortTag ?? job.skeletonName ?? "")"
-        } ?? "选用叙事骨架"
-        let title = remix ? shortTag : templateTitle
+        let remix = job.isRemixCopy
+        let title = job.copyStyleTitle ?? "选用叙事骨架"
         if job.status == "done" || job.isDrafting || isBusy {
-            if remix || job.skeletonFamily != nil {
+            if job.isFreeCopy || remix || job.skeletonFamily != nil {
                 SkeletonChip(text: title, family: job.skeletonFamily ?? "")
             }
         } else if remix || job.skeletonId != nil || !vm.enabledSkeletons.isEmpty {
@@ -1271,15 +1277,17 @@ struct TaskDeckView: View {
                 if remix {
                     Button("按这条参考片重写") { onRegenerateCopy(row, job.skeletonId, false) }
                         .disabled(job.skeletonId?.isEmpty != false)
-                } else if !vm.enabledSkeletons.isEmpty {
-                    Button("随机换骨架重写") { onRegenerateCopy(row, nil, false) }
+                } else if vm.creationMode == .free || !vm.enabledSkeletons.isEmpty {
+                    Button(vm.creationMode == .free ? "自由重写文案" : "随机换骨架重写") { onRegenerateCopy(row, nil, false) }
+                }
+                if !remix && !vm.enabledSkeletons.isEmpty {
                     Menu("指定骨架重写") {
                         ForEach(vm.enabledSkeletons) { skeleton in
                             Button(skeleton.chipTitle) { onRegenerateCopy(row, skeleton.id, false) }
                         }
                     }
                 }
-                if job.guestCopy != nil || (remix && !job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                if (job.guestCopy != nil || remix || job.isFreeCopy) && !job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("按当前口播仅重出分镜") { onRegenerateCopy(row, nil, true) }
                 }
             } label: {
@@ -1304,14 +1312,7 @@ struct TaskDeckView: View {
     }
 
     private func skeletonBadgeText(_ job: BatchJob) -> String? {
-        let shortTag = job.skeletonShortTag ?? ""
-        if shortTag.hasPrefix("仿创 · ") { return shortTag }
-        if let id = job.skeletonId {
-            let fam = job.skeletonFamily.map { "\($0)·" } ?? ""
-            let tail = job.skeletonShortTag ?? job.skeletonName ?? ""
-            return "\(fam)\(id) \(tail)".trimmingCharacters(in: .whitespaces)
-        }
-        return job.outfitName
+        job.copyStyleTitle ?? job.outfitName
     }
 
     private func compactCreditLabel(_ full: String) -> String {

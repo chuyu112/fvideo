@@ -66,6 +66,7 @@ from plugins.custom.libtv_cli import (
     normalize_resolution,
     run_libtv_login,
 )
+from server.color_fix_api import register_color_fix_routes
 from server.director_tasks import (
     apply_settings,
     director_side_busy,
@@ -74,7 +75,6 @@ from server.director_tasks import (
     read_json,
     release_director_queue,
 )
-from server.color_fix_api import register_color_fix_routes
 from server.libtv_pricing import get_libtv_pricing, video_estimate
 from server.runway_api import build_runway_router
 from server.runway_tasks import RunwayTasks
@@ -82,24 +82,39 @@ from server.studio_history import history_subtitle_fallback, sync_studio_history
 from server.studio_master import save_clean_master
 from server.studio_recreate import local_copy
 from server.studio_settings import load_studio_settings, save_studio_settings
-from server.subtitle_removal_api import LABELS as REMOVAL_LABELS, RemovalOptions, removal_router
+from server.subtitle_removal_api import LABELS as REMOVAL_LABELS
+from server.subtitle_removal_api import RemovalOptions, removal_router
 from server.task_edits import (
-    burned_mode, edit_record, remember_captions, retime_captions, save_edit, save_movie, selected_job,
-    with_local_edits, with_rendered_tracks,
+    burned_mode,
+    edit_record,
+    remember_captions,
+    retime_captions,
+    save_edit,
+    save_movie,
+    selected_job,
+    staged_subtitle_export,
+    with_local_edits,
+    with_rendered_tracks,
 )
 from server.task_materials import Layer, compose, shift_captions
 from showroom_copy.language import speech_language_issue
 from showroom_copy.pacing import minimum_seconds, spoken_limit
 from showroom_copy.wording import (
-    OPENING_LINE_RULE,
-    SHOWROOM_WORDING,
-    SPEECH_SCRIPT,
     first_sentence,
     simplified_speech,
 )
 from transports.cli_runner import resolve_cli_binary
 from transports.media_pool import resolve_media_binary
-from workflows import jade_remix, libtv_reference, region_agents, studio_outfit, wardrobe_catalog
+from workflows import (
+    free_copy,
+    free_topics,
+    jade_remix,
+    libtv_reference,
+    region_agents,
+    storyboard_format,
+    studio_outfit,
+    wardrobe_catalog,
+)
 from workflows.audio_pipeline import VALID_ROUTING_MODES, run_commercial_seed_audio_pipeline
 from workflows.clean_script_engine import (
     DEFAULT_HOST_SHARE_TENTHS,
@@ -113,6 +128,7 @@ from workflows.delivery_names import delivery_base, version_stem
 from workflows.pronunciation import PronunciationMode, saved_mode
 from workflows.pronunciation_lexicon import reading_notes, save_note
 from workflows.shihuaji import (
+    SKELETON_JOB_FIELDS,
     NarrativeDraftError,
     NarrativeEngine,
     active_video_batches,
@@ -132,16 +148,14 @@ from workflows.shihuaji_assets import (
     DEFAULT_WARDROBE_MODE,
     MAX_VARIANTS_PER_REGION,
     MIN_VARIANTS_PER_REGION,
-    SHIHUAJI_BRAND_ORIGIN,
-    SHIHUAJI_SHOWROOM_RULES,
     SHOT_STORYBOARD_HEADING_RE,
+    _count_spoken_chars,
     apply_skeleton_copy_edits,
     build_wardrobe_tryon_prompt,
     calculate_stage2_timeline,
     copy_issues,
     detect_prompt_ref_slots,
     ensure_mandarin_voice,
-    _count_spoken_chars,
     get_region_profile,
     is_cantonese_profile,
     list_llm_models,
@@ -363,7 +377,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
             batch_status = "partial"
     plan_elapsed_sec = state.get("plan_elapsed_sec")
     plan_elapsed_text = format_elapsed_sec(plan_elapsed_sec) if plan_elapsed_sec is not None else None
-    pipeline_label = f"FMcore · {llm_display} · 拾花集2.1 SOP"
+    pipeline_name = "自由文案" if state.get("free_copy") else "拾花集2.1 SOP"
+    pipeline_label = f"FMcore · {llm_display} · {pipeline_name}"
     if plan_elapsed_text:
         pipeline_label += f" · 文案耗时 {plan_elapsed_text}"
 
@@ -404,6 +419,8 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         "variants_per_region": int(state.get("variants_per_region", 1)),
         "enable_portrait_check": bool(state.get("enable_portrait_check", True)),
         "concurrency": int(state.get("concurrency", 2)),
+        "free_copy": bool(state.get("free_copy")),
+        "free_copy_place": state.get("free_copy_place") or "",
         "brand_brief": str(state.get("brand_brief") or ""),
         "normalize_loudness": bool(state.get("normalize_loudness", False)),
         "skeleton_mode": state.get("skeleton_mode"),
@@ -486,6 +503,8 @@ def _reference_awaiting_recovery(state: dict) -> bool:
 
 
 class CreateBatchReq(BaseModel):
+    free_copy: bool | None = None
+    free_copy_place: str = Field(default="", max_length=96)
     references: dict[str, str] = Field(default_factory=dict)
     protagonist_wardrobe: list[dict[str, Any]] = Field(default_factory=list)
     wardrobe_mode: str = DEFAULT_WARDROBE_MODE
@@ -520,6 +539,7 @@ class CreateBatchReq(BaseModel):
 
 
 class RegenerateCopyReq(BaseModel):
+    free_copy: bool | None = None
     skeleton_id: str = ""
     only_stage2: bool = False
     title: str | None = None
@@ -573,6 +593,10 @@ class SubtitleDownloadReq(BaseModel):
     en_font_size: int = Field(10, ge=6, le=20)
     zh_y_pos: int = Field(-430, ge=-800, le=200)
     en_y_pos: int = Field(-560, ge=-850, le=100)
+
+
+class RepairDeliveryReq(BaseModel):
+    expected_output_path: str = Field(min_length=1)
 
 
 class PostEditJobReq(BaseModel):
@@ -705,9 +729,19 @@ def _invalidate_translation(job: dict[str, Any]) -> None:
     job["subtitle_zh_path"] = job["subtitle_en_path"] = None
 
 
-def _edited_duration(job: dict[str, Any], lower: int, upper: int) -> int:
-    count = _count_spoken_chars(str(job.get("copywriting") or ""))
+def _edited_duration(job: dict[str, Any], lower: int, upper: int, *, retime: bool = False) -> int:
+    text = str(job.get("copywriting") or "")
+    if job.get("skeleton_id") == "FREE":
+        text = storyboard_format.spoken_copy_text(text, str(job.get("video_prompt") or ""))
+        upper = min(upper, free_copy.MAX_SECONDS)
+        lower = max(lower, 4)
+        if retime:
+            return max(lower, free_copy.natural_duration(text, _count_spoken_chars(text), upper))
+    count = _count_spoken_chars(text)
     required = minimum_seconds(count)
+    if required > upper and job.get("skeleton_id") == "FREE":
+        # The editor can store a text-only draft. Production rechecks capacity.
+        return upper
     if required > upper:
         raise HTTPException(
             status_code=422,
@@ -1350,9 +1384,18 @@ async def submit_studio_batch(
     ):
         merged_create_refs["protagonist"] = norm_wardrobe[0]["path"]
 
+    created_at = task_created_at or _utc_now()
+    free = bool(req.free_copy and req.two_stage_copy and not req.use_fallback_planner and skeleton_pool is None)
+    if free:
+        clamped_max_dur = min(free_copy.MAX_SECONDS, clamped_max_dur)
+        clamped_min_dur = max(4, model_min_dur)
     initial_state: dict[str, Any] = {
-        "created_at": task_created_at or _utc_now(),
-        "batch_name": req.batch_name or f"拾花集2.1_{'·'.join(req.regions[:3])}",
+        "created_at": created_at,
+        "free_copy": free,
+        "free_copy_place": req.free_copy_place.strip() if free and len(req.regions) == 1 else "",
+        "local_contexts": free_copy.contexts(req.regions, req.free_copy_place, now=datetime.fromisoformat(created_at))
+        if free else {},
+        "batch_name": req.batch_name or f"{'自由文案' if free else '拾花集2.1'}_{'·'.join(req.regions[:3])}",
         "work_dir": str(work_dir),
         "outputs_dir": str(_outputs_dir()),
         "references": merged_create_refs,
@@ -1374,7 +1417,7 @@ async def submit_studio_batch(
         "reasoning_effort": req.reasoning_effort,
         "duration": clamped_max_dur,
         "min_duration": clamped_min_dur,
-        "auto_duration": req.auto_duration,
+        "auto_duration": free or req.auto_duration,
         "pronunciation_mode": req.pronunciation_mode,
         "ratio": ratio,
         "model_id": model_id,
@@ -1383,7 +1426,7 @@ async def submit_studio_batch(
         "count": max(MIN_VIDEO_COUNT, min(MAX_VIDEO_COUNT, int(req.count))),
         "enable_portrait_check": req.enable_portrait_check,
         "concurrency": max(1, min(4, req.concurrency)),
-        "brand_brief": req.brand_brief,
+        "brand_brief": "" if free else req.brand_brief,
         "normalize_loudness": req.normalize_loudness,
         "plan_only": req.plan_only,
         "require_approval": req.require_approval,
@@ -2558,7 +2601,16 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=422, detail="请至少选择 1 个目标地区")
         slots = [(region, variant) for region in regions for variant in range(1, variants + 1)]
         skeletons = [None] * len(slots)
-        if req.two_stage_copy and not req.use_fallback_planner:
+        # New Studio tasks default to free writing. Preserve explicit template settings
+        # from older clients and the pinned reference used for a remix.
+        free = req.free_copy
+        if free is None:
+            free = not (req.model_fields_set & {"skeleton_mode", "skeleton_start_index", "host_share_tenths"})
+        free = bool(free and req.two_stage_copy and not req.use_fallback_planner and req.skeleton_pool is None)
+        if free:
+            skeletons = [free_copy.skeleton() for _ in slots]
+            role_modes = [None] * len(slots)
+        elif req.two_stage_copy and not req.use_fallback_planner:
             workspace = skeleton_workspace()
             library = await asyncio.to_thread(load_skeleton_library, workspace)
             try:
@@ -2578,10 +2630,10 @@ def build_studio_router() -> APIRouter:
 
         else:
             role_modes = assign_role_modes(len(slots), req.host_share_tenths)
-        elements = assign_showroom_element_sets(len(slots), pick_count=3)
+        elements = [None] * len(slots) if free else assign_showroom_element_sets(len(slots), pick_count=3)
         group_id = uuid.uuid4().hex if variants > 1 else None
-        opening_shots = assign_opening_shots(len(slots))
-        showroom_beats = assign_showroom_beats(len(slots))
+        opening_shots = [None] * len(slots) if free else assign_opening_shots(len(slots))
+        showroom_beats = [None] * len(slots) if free else assign_showroom_beats(len(slots))
         tasks = []
         pricing = await get_libtv_pricing() if req.model_id in libtv_reference.SUPPORTED_MODELS else {}
         created_at = _utc_now()
@@ -2591,6 +2643,7 @@ def build_studio_router() -> APIRouter:
             if skeleton and skeleton.get("jadeReference"):
                 skeleton, opening_shot = jade_remix.slot(skeleton, variant, opening_shot)
             task_req = req.model_copy(update={
+                "free_copy": free, "free_copy_place": req.free_copy_place if len(regions) == 1 else "",
                 "regions": [region], "variants_per_region": 1, "concurrency": 1,
                 "wardrobe_start_index": req.wardrobe_start_index + index - 1,
             })
@@ -2633,19 +2686,29 @@ def build_studio_router() -> APIRouter:
             if job.get("status") == "done":
                 raise HTTPException(status_code=409, detail="该条文案已有成片，请保留成片后另开批次创作")
 
+            current_id = job.get("skeleton_id")
+            requested_id = req.skeleton_id.strip().upper()
+            pinned = job.get("skeleton_snapshot") or state.get("task_skeleton") or {}
+            free = current_id == "FREE"
+            if not req.only_stage2:
+                free = requested_id == "FREE" or (
+                    not requested_id and not pinned.get("jadeReference")
+                    and (free if req.free_copy is None else req.free_copy)
+                )
             workspace = skeleton_workspace()
-            library = await asyncio.to_thread(load_skeleton_library, workspace)
+            library = {"skeletons": []} if free else await asyncio.to_thread(load_skeleton_library, workspace)
             engine = NarrativeEngine(
                 ExecutionContext(run_id, "shihuaji", state, rec["budget"], rt.store, rt.executor), library, workspace,
             )
             engine.pronunciation_mode = saved_mode(job, state)
             chosen_seconds = req.duration or job.get("duration") or engine.duration
+            if free:
+                engine.max_duration = min(engine.max_duration, free_copy.MAX_SECONDS)
+                if not req.only_stage2:
+                    chosen_seconds = req.duration or engine.max_duration
             engine.duration = max(4, min(engine.max_duration, int(chosen_seconds)))
             profile = get_region_profile(job["region"])
-            current_id = job.get("skeleton_id")
-            skeletons = normalize_skeleton_items(library["skeletons"])
-            requested_id = req.skeleton_id.strip().upper()
-            pinned = job.get("skeleton_snapshot") or state.get("task_skeleton") or {}
+            skeletons = normalize_skeleton_items(library["skeletons"]) if not free else []
             reuse_reference = bool(pinned.get("jadeReference") and requested_id in ("", current_id))
             if reuse_reference:
                 requested_id = pinned["id"]
@@ -2675,7 +2738,10 @@ def build_studio_router() -> APIRouter:
                     if not 4 <= req.duration <= engine.max_duration:
                         raise ValueError(f"分镜时长须在 4–{engine.max_duration} 秒内")
                     item["duration"] = req.duration
-                item["duration"] = _edited_duration(item, 4, engine.max_duration)
+                item["duration"] = _edited_duration(
+                    item, 4, engine.max_duration,
+                    retime=req.duration is None and item["copywriting"] != job["copywriting"],
+                )
                 if item["copywriting"] != job["copywriting"]:
                     _invalidate_translation(item)
                 item["hook"] = first_sentence(item["copywriting"])
@@ -2692,6 +2758,20 @@ def build_studio_router() -> APIRouter:
                     showcase_refs=job.get("showcase_refs"),
                     showroom_elements=job.get("showroom_elements"), showroom_beat=job.get("showroom_beat"),
                 )
+            elif free:
+                place = (job.get("local_context") or {}).get("place") or state.get("free_copy_place", "")
+                context = free_copy.local_context(job["region"], place)
+                draft.update(skeleton=free_copy.skeleton(), local_context=context, role_mode=None)
+                draft["previous_subject"] = (job.get("topic_plan") or {}).get("subject") or job.get("title") or ""
+                # Rewrites use today's season. Keep manual overrides, replace a previous automatic draw.
+                original = (state.get("draft_outfits") or {}).get("r1_v1", {})
+                if not job.get("outfit_path") or original.get("outfit_path") == job.get("outfit_path"):
+                    wardrobe = {**state, "free_copy": True, "local_contexts": {job["region"]: context}}
+                    wardrobe.pop("draft_outfits", None)
+                    outfit = studio_outfit.plan_outfits(wardrobe, [job["region"]], 1).get("r1_v1")
+                    if outfit:
+                        draft.update(outfit)
+                await engine.write_copy(draft, [], checkpoint)
             else:
                 candidates = [sk for sk in skeletons if sk["id"] == requested_id] if requested_id else [
                     sk for sk in skeletons if sk["id"] != current_id
@@ -2725,13 +2805,26 @@ def build_studio_router() -> APIRouter:
                     if other["id"] != job_id and other.get("region") == job["region"] and other.get("creative_brief")
                 ]
                 await engine.write_copy(draft, other_briefs, checkpoint)
-            storyboard = await engine.write_storyboard(draft, checkpoint)
+            capacity_error = (
+                speech_capacity_issue(draft["copy"], draft["copy"]["duration"]) if free else None
+            )
+            storyboard = {"video_prompt": ""} if capacity_error else await engine.write_storyboard(draft, checkpoint)
             regen_elapsed = round(max(0.0, time.monotonic() - regen_t0), 2)
             regen_timings = dict(draft.get("timings") or {})
             regen_timings["total_sec"] = regen_elapsed
             fresh = await rt.store.get_run(run_id)
             if not fresh or fresh["updated_at"] != rec["updated_at"]:
                 raise HTTPException(status_code=409, detail="批次已更新，请刷新后重试")
+            if not req.only_stage2 and (free or current_id == "FREE"):
+                for key in SKELETON_JOB_FIELDS:
+                    job.pop(key, None)
+                job.update({key: draft.get(key) for key in studio_outfit.FIELDS})
+                if state.get("task_index"):
+                    state.update(free_copy=free, task_skeleton=draft["skeleton"], task_role_mode=draft.get("role_mode"))
+                    if free:
+                        state["local_contexts"] = {job["region"]: draft["local_context"]}
+                        if draft.get("outfit_path") and original.get("outfit_path") == job["outfit_path"]:
+                            state["draft_outfits"] = {"r1_v1": {k: draft.get(k) for k in studio_outfit.FIELDS}}
             job.update(
                 draft["copy"], **storyboard, status="planned", adk_stage="assembled",
                 progress=0, error=None, cached=False,
@@ -2755,6 +2848,11 @@ def build_studio_router() -> APIRouter:
                     if regen_breakdown else f"已重写口播与分镜（耗时 {regen_txt}）"
                 )
             quality = "2.1 分镜通过门禁" if req.only_stage2 else "多体裁口播与 2.1 分镜均通过门禁"
+            if free:
+                quality = "自由文案 · 已核对逐镜台词和时长"
+            if capacity_error:
+                job.update(detail=capacity_error, error=capacity_error, status="failed", adk_stage="failed")
+                quality = capacity_error
             job["quality_notes"] = " · ".join(filter(None, (quality, job.get("market_fit_note"))))
             if not any(other.get("status") == "done" for other in jobs):
                 state["batch_status"] = "planned"
@@ -2978,6 +3076,7 @@ def build_studio_router() -> APIRouter:
                     job["video_prompt"] = ensure_mandarin_voice(
                         job["video_prompt"], profile, pronunciation_mode=saved_mode(job, state),
                         spoken_copy=str(job.get("copywriting") or ""),
+                        free_copy=job.get("skeleton_id") == "FREE",
                     )
                 if job.get("duration") is not None:
                     clamped_jd = max(min_dur, min(max_dur, int(job["duration"])))
@@ -3141,6 +3240,30 @@ def build_studio_router() -> APIRouter:
         async with lock:
             rec, paths, cached = await save_clean_master(_rt(request).store, run_id, job_id)
         return {"ok": True, "batch": _format_batch_record(rec), "paths": paths, "cached": cached}
+
+    @router.post("/batches/{run_id}/jobs/{job_id}/repair-delivery")
+    async def studio_repair_delivery(
+        run_id: str, job_id: str, req: RepairDeliveryReq, request: Request,
+    ) -> dict[str, Any]:
+        from workflows.studio_delivery import repair_deliverables
+
+        store = _rt(request).store
+        lock = produce_locks.setdefault(run_id, asyncio.Lock())
+        if lock.locked():
+            raise HTTPException(409, "这批任务正在处理，请稍后再试")
+        async with lock:
+            rec = await edit_record(store, runway, run_id)
+            if rec["workflow"] != "shihuaji" or rec["state"].get("history_imported"):
+                raise HTTPException(409, "仅支持补齐本机生成的普通视频任务")
+            job = selected_job(rec, job_id, req.expected_output_path)
+            if (job.get("video_review") or {}).get("status") == "running":
+                raise HTTPException(409, "请等当前审片结束后再补齐交付文件")
+            try:
+                await repair_deliverables(job, rec["state"])
+            except (ValueError, OSError) as exc:
+                raise HTTPException(409, str(exc)) from exc
+            saved = await save_edit(store, runway, rec, job)
+        return {"ok": True, "batch": _format_batch_record(saved), "complete": job["delivery_status"] == "complete"}
 
     @router.post("/batches/{run_id}/jobs/{job_id}/review-video")
     async def studio_review_job_video(run_id: str, job_id: str, request: Request) -> dict[str, Any]:
@@ -3385,7 +3508,10 @@ def build_studio_router() -> APIRouter:
 
         if req.duration is not None or copy_changed:
             requested = req.duration if req.duration is not None else (job.get("duration") or cap_dur)
-            clamped_dur = _edited_duration({**job, "duration": requested}, min_dur, max_dur)
+            clamped_dur = _edited_duration(
+                {**job, "duration": requested}, min_dur, max_dur,
+                retime=copy_changed and req.duration is None and not prompt_manually_changed,
+            )
             if clamped_dur != job.get("duration"):
                 job["duration"] = clamped_dur
                 changed_fields.append("时长")
@@ -3404,7 +3530,9 @@ def build_studio_router() -> APIRouter:
             if not job.get("duration"):
                 job["duration"] = cap_dur
 
-            if not all(str(job.get(k) or "").strip() for k in ("guest_copy", "pivot_line", "spokesperson_copy")):
+            if job.get("skeleton_id") != "FREE" and not all(
+                str(job.get(k) or "").strip() for k in ("guest_copy", "pivot_line", "spokesperson_copy")
+            ):
                 g_act, p_act, s_act = split_copy_into_three_acts(str(job["copywriting"]))
                 job["guest_copy"] = g_act
                 job["pivot_line"] = p_act
@@ -3429,8 +3557,9 @@ def build_studio_router() -> APIRouter:
                 regenerated_ok = False
                 if (req.sync_mode == "rewrite" or not prompt_manually_changed) and not state.get("use_fallback_planner"):
                     workspace = skeleton_workspace()
-                    library = await asyncio.to_thread(load_skeleton_library, workspace)
                     current_sk_id = job.get("skeleton_id")
+                    library = ({"skeletons": []} if current_sk_id == "FREE"
+                               else await asyncio.to_thread(load_skeleton_library, workspace))
                     skeleton = job.get("skeleton_snapshot") or next(
                         (sk for sk in library["skeletons"] if sk["id"] == current_sk_id),
                         None,
@@ -3507,6 +3636,7 @@ def build_studio_router() -> APIRouter:
                 job["video_prompt"] = ensure_mandarin_voice(
                     job["video_prompt"], profile, pronunciation_mode=saved_mode(job, state),
                     spoken_copy=str(job.get("copywriting") or ""),
+                    free_copy=job.get("skeleton_id") == "FREE",
                 )
             issues = _review_script(job)
             job["copy_review_pending"] = bool(issues)
@@ -4106,26 +4236,32 @@ def build_studio_router() -> APIRouter:
                 label = f"已生成英文字幕（共 {len(secondary_lines or secondary_text.splitlines())} 句）"
             elif op == "export_subtitles_srt":
                 out_mp4 = Path(src_video)
-                res = await rt.executor.execute(
-                    CapabilityRequest(
-                        capability=CapabilityType.MEDIA_PROCESS,
-                        run_id=run_id,
-                        node_name=f"post.srt.{job_id}",
-                        payload={
-                            "operation": "export_bilingual_srt",
-                            "file_path": src_video,
-                            "saved_srt": saved_srt,
-                            "text": converted_zh,
-                            "zh_script": zh_script,
-                            "secondary_text": secondary_text if req.bilingual else "",
-                            "secondary_lines": secondary_lines if req.bilingual else None,
-                            "align_with_asr": req.align_with_asr,
-                        },
-                        input_files=[src_video],
-                        idempotent=False,
-                    ),
-                    budget_state={},
-                )
+                backups = _outputs_dir().parent / "字幕备份"
+                with staged_subtitle_export(src_path, req.bilingual, backups) as destinations:
+                    res = await rt.executor.execute(
+                        CapabilityRequest(
+                            capability=CapabilityType.MEDIA_PROCESS,
+                            run_id=run_id,
+                            node_name=f"post.srt.{job_id}",
+                            payload={
+                                "operation": "export_bilingual_srt",
+                                "file_path": src_video,
+                                **destinations,
+                                "saved_srt": saved_srt,
+                                "text": converted_zh,
+                                "zh_script": zh_script,
+                                "secondary_text": secondary_text if req.bilingual else "",
+                                "secondary_lines": secondary_lines if req.bilingual else None,
+                                "align_with_asr": req.align_with_asr,
+                            },
+                            input_files=[src_video],
+                            idempotent=False,
+                        ),
+                        budget_state={},
+                    )
+                res.data.update(destinations)
+                job["subtitle_revision"] = stamp
+                job["video_review"] = None
                 if res.data.get("zh_srt_path"):
                     job["subtitle_zh_path"] = str(res.data["zh_srt_path"])
                     job["subtitle_timing_source"] = res.data.get("timing_source")
@@ -5747,19 +5883,9 @@ def build_studio_router() -> APIRouter:
                 "你是 FVideo 自研多模态 FMcore 平台的首席导演对话助手"
                 "（由 FMcore ContextCompiler + 有界长期记忆 + 热切路由器驱动）。\n"
                 f"{selection}\n"
-                "【拾花集 2.1 SOP 核心规范】\n"
-                f"- 品牌来源与展厅规则：{SHIHUAJI_BRAND_ORIGIN}{SHIHUAJI_SHOWROOM_RULES}\n"
-                "- 新文案按所选地区生成。"
-                "修改已有文案时，以该任务的地区为准，校正写错的地点与面积。\n"
-                "- 品类铁律：翡翠是翡翠，玉一般是和田玉，两回事严禁混为一谈"
-                "（口播严禁出现爱玉/玉友/买玉/挑好玉/玉石）。\n"
-                f"- {SHOWROOM_WORDING}{OPENING_LINE_RULE}"
-                "句子完整连贯，每条聊透 1–2 个看点，禁止电报体；"
-                "禁用词：中国台湾/A货/溢价/评论区扣/工厂价/家人们。"
-                "结尾必带「拾花集珠宝，拾花集里，拾美好」，引导留言发最新翡翠图册/画册。\n"
-                f"- {SPEECH_SCRIPT}其他市场用中文普通话。"
-                "日本只用在日华人常说的中文生活用语，所有对白、旁白和画外音均用普通话。\n"
-                "- 文案按所选地区直接新写，不加载母版。"
+                f"{free_copy.instructions()}\n"
+                f"花花选题资料，仅供创作参考。\n{free_topics.reference_text(free_topics.references())}\n"
+                f"此刻 UTC 时间为 {_utc_now()}，按任务地点换算。\n"
                 "支持 11 个海外市场与 LibTV / 即梦 / Flova 三平台视频模型（默认最低成本配置：wan_3_0 / 9:16 / 480P / "
                 "音频开启 / 单条出片；亦支持 happywan / seedance_2_5 / flash / draft / magi_2）。\n"
                 "- 支持 FMcore 热切 Codex (gpt-6.3-astra)、AG 反重力 (agy:gemini-helium / agy:gemini-4-neon / "
@@ -5923,6 +6049,12 @@ def build_studio_router() -> APIRouter:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         known = set(CreateBatchReq.model_fields)
         payload = {key: value for key, value in merged["request"].items() if key in known}
+        if req.skeleton_mode:
+            payload["free_copy"] = False
+        elif payload.get("free_copy") is None:
+            payload["free_copy"] = not payload.get("skeleton_mode")
+        if defaults.get("regions") != payload.get("regions"):
+            payload.pop("free_copy_place", None)
         batch_req = CreateBatchReq(**payload)
         busy = await director_side_busy(rt)
         created = await submit_studio_batch(rt, batch_req, director_hold=bool(busy))

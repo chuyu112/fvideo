@@ -38,6 +38,7 @@ final class AppViewModel: ObservableObject {
     @Published var isWardrobeTargeted: Bool = false
     @Published var isGarmentDropTargeted: Bool = false
     @Published var manuallyPinnedOutfitJobIds: Set<String> = []
+    private var seasonalOutfitIDs: [String: String] = [:]
     private var wardrobeFileSnapshot: Data?
 
     @Published var narrativeSkeletons: [NarrativeSkeleton] = []
@@ -51,7 +52,16 @@ final class AppViewModel: ObservableObject {
     private var lastVerifiedPricing: LibTVPricing?
     @Published private(set) var refreshingLibTVPricing = false
     private var libtvPricingTask: Task<Void, Never>?
-    @Published var creationMode: CreationMode = .template
+    @Published var creationMode: CreationMode = ((UserDefaults.standard.object(forKey: "fvideo.freeCopy") as? Bool) ?? true) ? .free : .template {
+        didSet {
+            // Remember ordinary writing preferences independently of temporary reference selection.
+            if creationMode != .remix {
+                UserDefaults.standard.set(creationMode == .free, forKey: "fvideo.freeCopy")
+            }
+            persistSeparatedModelSelections()
+        }
+    }
+    @Published var freeCopyPlace = ""
     @Published var jadeReference: JadeReference?
     @Published var jadeReferenceLoading = false
     @Published var jadeReferenceError = ""
@@ -93,6 +103,7 @@ final class AppViewModel: ObservableObject {
     @Published var customRegions: [String] = []
     @Published var selectedRegions: Set<String> = [] {
         didSet {
+            if selectedRegions != oldValue { freeCopyPlace = "" }
             reloadRegionalSceneIndex()
             persistSeparatedModelSelections()
         }
@@ -190,6 +201,7 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var isLoadingOlderBatches = false
     @Published private(set) var recreatingHistoryJobs: Set<String> = []
     @Published private(set) var exportingCleanMasters: Set<String> = []
+    @Published private(set) var repairingDeliveryJobIds: Set<String> = []
     @Published private(set) var reviewingVideoJobIds: Set<String> = []
     private var batchRefreshID = 0
     @Published var currentBatch: BatchRecord?
@@ -889,6 +901,29 @@ final class AppViewModel: ObservableObject {
         ]
     }
 
+    var freeDurationRange: ClosedRange<Int> {
+        let model = currentModelSpec
+        return SpokenTiming.freeRange(minimum: model.minDuration, maximum: model.maxDuration)
+    }
+
+    private func copySettings(regions: [String]) -> [String: Any] {
+        if creationMode == .free {
+            let range = freeDurationRange
+            var settings: [String: Any] = [
+                "free_copy": true, "wardrobe_mode": WardrobeMode.random.rawValue,
+                "auto_duration": true, "min_duration": range.lowerBound, "duration": range.upperBound
+            ]
+            let place = freeCopyPlace.trimmingCharacters(in: .whitespacesAndNewlines)
+            if regions.count == 1 && !place.isEmpty { settings["free_copy_place"] = place }
+            return settings
+        }
+        return [
+            "auto_duration": false, "min_duration": duration, "duration": duration,
+            "free_copy": false, "skeleton_mode": skeletonMode.rawValue,
+            "host_share_tenths": hostShareTenths, "brand_brief": brandBrief
+        ]
+    }
+
     func persistSeparatedModelSelections(writeRunConfig: Bool = false) {
         let copy = liveCopySelection()
         let director = liveDirectorSelection()
@@ -911,9 +946,6 @@ final class AppViewModel: ObservableObject {
                 "regions": orderedSelectedRegions,
                 "ratio": ratio,
                 "resolution": resolution,
-                "duration": duration,
-                "min_duration": duration,
-                "auto_duration": false,
                 "pronunciation_mode": pronunciationMode.forRegions(orderedSelectedRegions).rawValue,
                 "model_id": selectedModelId,
                 "llm_model": selectedLLMModel,
@@ -923,18 +955,15 @@ final class AppViewModel: ObservableObject {
                 "enable_sound": enableSound,
                 "count": generateCount,
                 "variants_per_region": variantsPerRegion,
-                "host_share_tenths": hostShareTenths,
                 "wardrobe_mode": wardrobeMode.rawValue,
                 "wardrobe_start_index": wardrobeNextIndex,
-                "skeleton_mode": skeletonMode.rawValue,
                 "skeleton_start_index": skeletonNextIndex,
-                "brand_brief": brandBrief,
                 "enable_portrait_check": enablePortraitCheck,
                 "concurrency": concurrency,
                 "normalize_loudness": normalizeLoudness,
                 "references": refsMap,
                 "protagonist_wardrobe": wardrobePayload
-            ],
+            ].merging(copySettings(regions: orderedSelectedRegions)) { _, setting in setting },
             name: "left_panel_defaults.json"
         )
     }
@@ -2412,6 +2441,9 @@ final class AppViewModel: ObservableObject {
                 showNotice("此角色图低于 60 分，请重新生成", isError: true)
                 return
             }
+            if batch.jobs[idx].isFreeCopy && !manuallyPinnedOutfitJobIds.contains(jobId) {
+                seasonalOutfitIDs[jobId] = batch.jobs[idx].outfitId
+            }
             batch.jobs[idx].outfitId = outfit.id
             batch.jobs[idx].outfitName = outfit.name
             batch.jobs[idx].outfitPath = outfit.path
@@ -2436,7 +2468,16 @@ final class AppViewModel: ObservableObject {
             }
         } else {
             manuallyPinnedOutfitJobIds.remove(jobId)
-            applyWardrobeToCurrentBatch(onlyUnpinned: true)
+            if batch.jobs[idx].isFreeCopy, let original = seasonalOutfitIDs.removeValue(forKey: jobId),
+               let outfit = usableWardrobeOutfits.first(where: { $0.id == original }) {
+                batch.jobs[idx].outfitId = outfit.id
+                batch.jobs[idx].outfitName = outfit.name
+                batch.jobs[idx].outfitPath = outfit.path
+                currentBatch = batch
+                upsertBatch(batch)
+            } else {
+                applyWardrobeToCurrentBatch(onlyUnpinned: true)
+            }
             if let refreshed = currentBatch,
                let rIdx = refreshed.jobs.firstIndex(where: { $0.id == jobId }) {
                 let updated = refreshed.jobs[rIdx]
@@ -2497,6 +2538,9 @@ final class AppViewModel: ObservableObject {
         let targetIndices = batch.jobs.indices.filter { idx in
             let job = batch.jobs[idx]
             if job.status == "done" { return false }
+            // Wardrobe refresh must not replace the server's local-season choice with a rotation.
+            if job.isFreeCopy, let path = job.outfitPath, FileManager.default.fileExists(atPath: path),
+               !wardrobeOutfitIsBlocked(path) { return false }
             if onlyUnpinned && manuallyPinnedOutfitJobIds.contains(job.id) {
                 if let p = job.outfitPath, FileManager.default.fileExists(atPath: p), !wardrobeOutfitIsBlocked(p) {
                     return false
@@ -3314,17 +3358,12 @@ final class AppViewModel: ObservableObject {
             "protagonist_wardrobe": wardrobePayload,
             "wardrobe_mode": wardrobeMode.rawValue,
             "wardrobe_start_index": currentStartIdx,
-            "skeleton_mode": skeletonMode.rawValue,
             "regions": regions,
             "variants_per_region": variantsPerRegion,
-            "host_share_tenths": hostShareTenths,
             "template_id": "",
             "direct_load_taiwan_template": false,
             "llm_model": selectedLLMModel,
             "reasoning_effort": reasoningEffort,
-            "duration": duration,
-            "min_duration": duration,
-            "auto_duration": false,
             "pronunciation_mode": pronunciationMode.forRegions(regions).rawValue,
             "ratio": ratio,
             "model_id": selectedModelId,
@@ -3333,10 +3372,10 @@ final class AppViewModel: ObservableObject {
             "count": generateCount,
             "enable_portrait_check": enablePortraitCheck,
             "concurrency": concurrency,
-            "brand_brief": brandBrief,
             "normalize_loudness": normalizeLoudness,
             "plan_only": true
         ]
+        body.merge(copySettings(regions: regions)) { _, setting in setting }
 
         if creationMode == .remix {
             guard canCreateJadeTasks, let reference = jadeReference else {
@@ -3353,7 +3392,7 @@ final class AppViewModel: ObservableObject {
         }
 
         let rotationCount = wardrobeRotation.count
-        if wardrobeMode == .sequential && rotationCount > 1 {
+        if creationMode != .free && wardrobeMode == .sequential && rotationCount > 1 {
             wardrobeNextIndex = (currentStartIdx + regions.count * variantsPerRegion) % rotationCount
             guard saveWardrobe() else { return }
         }
@@ -3976,14 +4015,18 @@ final class AppViewModel: ObservableObject {
               let saved = batch.jobs.first(where: { $0.id == jobId }), saved.status != "done" else { return false }
         var body: [String: Any] = ["only_stage2": onlyStage2]
         if let skeletonId { body["skeleton_id"] = skeletonId }
+        let free = creationMode == .free && skeletonId == nil && !saved.isRemixCopy
         if onlyStage2 {
             body["title"] = job.title
             body["copywriting"] = job.copywriting
             if let duration = job.duration, duration != saved.duration { body["duration"] = duration }
+        } else {
+            body["free_copy"] = free
         }
         regeneratingCopyJobIds.insert(jobId)
         defer { regeneratingCopyJobIds.remove(jobId) }
-        showNotice(onlyStage2 ? "正在依口播定稿重出分镜…" : "正在按骨架重写口播及分镜…", isError: false)
+        let writing = free ? "正在自由重写口播及分镜…" : "正在按骨架重写口播及分镜…"
+        showNotice(onlyStage2 ? "正在依口播定稿重出分镜…" : writing, isError: false)
         do {
             let response = try await apiRequest(
                 method: "POST", path: "/api/v1/studio/batches/\(runId)/jobs/\(jobId)/regenerate-copy",
@@ -5307,6 +5350,9 @@ final class AppViewModel: ObservableObject {
         let titleText = job.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let copyText = job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines)
         let promptText = job.videoPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reviewFocus = job.isFreeCopy
+            ? "优先看顾客是否愿意开口，留下花花能接着聊的真实需求，其次看曝光。哪处当地生活细节或选购难处能让年纪偏大、有消费力的海外华人大姐姐认出自己？用当地通俗华语，像平常聊天。邀请回应时只用评论区留言、底下留言或扣 111、扣 888。保留原稿的表达和节奏，写法自由。"
+            : "先核对穿搭与口播、镜头动作是否一致。优先找会拍错、说不完、画面与口播矛盾或开头留不住人的具体位置。"
         var sections: [String] = [
             "【送审工作区任务】",
             "run_id: \(run.id) | job_id: \(job.id) | #\(job.index) · \(job.region) · \(durationSec)秒",
@@ -5315,7 +5361,7 @@ final class AppViewModel: ObservableObject {
             "【口播文案】\n\(copyText.isEmpty ? "（空）" : copyText)",
             "【视频提示词】\n\(promptText.isEmpty ? "（空）" : promptText)",
             """
-            请审核标题、口播和分镜。只指出一个最影响成片的问题，先核对穿搭与口播、镜头动作是否一致。优先找会拍错、说不完、画面与口播矛盾或开头留不住人的具体位置。
+            请审核标题、口播和分镜。只指出一个最影响成片的问题。\(reviewFocus)
             用三行回答，总计不超过 120 字，每行以对应标签开头。
             【关键问题】点出第几镜或哪句原话，引用最短必要片段。
             【影响】说清观众会看到或听到什么问题。
@@ -5323,7 +5369,9 @@ final class AppViewModel: ObservableObject {
             没有明显问题只回「【可以生成】」和一句根据。不要复述整篇、展开全套分镜、介绍工具或自动改稿。
             """
         ]
-        if let sk = job.skeletonId, !sk.isEmpty {
+        if job.isFreeCopy {
+            sections.insert("【自由文案】", at: 2)
+        } else if let sk = job.skeletonId, !sk.isEmpty {
             sections.insert("骨架：\(sk) \(job.skeletonName ?? "")", at: 2)
         }
         sendPiMessage(sections.joined(separator: "\n\n"))
@@ -5518,12 +5566,35 @@ final class AppViewModel: ObservableObject {
         }
     }
 
-    func reviewJobVideo(runId: String, jobId: String, force: Bool = true) async {
+    func repairDelivery(runId: String, job: BatchJob) async {
+        let key = "\(runId)/\(job.id)"
+        guard job.canRepairDelivery, let source = job.outputPath,
+              let batch = batches.first(where: { $0.id == runId }), batch.isScriptBatch else { return }
+        guard !batch.isActive, !isPostEditing else {
+            showNotice("请等当前批次或剪辑完成后再补齐。", isError: true)
+            return
+        }
+        guard repairingDeliveryJobIds.insert(key).inserted else { return }
+        defer { repairingDeliveryJobIds.remove(key) }
+        do {
+            let result = try await apiRequest(
+                method: "POST", path: "/api/v1/studio/batches/\(runId)/jobs/\(job.id)/repair-delivery",
+                body: ["expected_output_path": source], timeout: 900
+            )
+            try applyJobResponse(result, runId: runId, jobId: job.id)
+            let complete = result["complete"] as? Bool == true
+            showNotice(complete ? "已补齐原片、字幕成片、两份 SRT 和发布文案。" : "仍有文件缺失，请查看任务提示。", isError: !complete)
+        } catch {
+            showNotice("补齐交付文件失败，\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func reviewJobVideo(runId: String, jobId: String, force: Bool = true, videoPath: String? = nil) async {
         let key = "\(runId)/\(jobId)"
         guard !reviewingVideoJobIds.contains(key),
               let batch = batches.first(where: { $0.id == runId }), !batch.isRunway,
               let job = batch.jobs.first(where: { $0.id == jobId }) else { return }
-        guard let candidate = job.reviewVideoPath else {
+        guard let candidate = videoPath ?? job.reviewVideoPath, job.reviewVideoPaths.contains(candidate) else {
             showNotice("该任务暂无本地成片文件，无法审片。", isError: true)
             return
         }
@@ -5544,7 +5615,7 @@ final class AppViewModel: ObservableObject {
             guard let i = batches.firstIndex(where: { $0.id == runId }),
                   let j = batches[i].jobs.firstIndex(where: { $0.id == jobId }),
                   batches[i].jobs[j].outputPath == job.outputPath,
-                  batches[i].jobs[j].reviewVideoPath == candidate else {
+                  batches[i].jobs[j].reviewVideoPaths.contains(candidate) else {
                 showNotice("任务视频已更新，已忽略旧版本的审片结果。", isError: true)
                 return
             }
@@ -5558,7 +5629,7 @@ final class AppViewModel: ObservableObject {
             if currentBatch?.id == runId,
                let n = currentBatch?.jobs.firstIndex(where: { $0.id == jobId }),
                currentBatch?.jobs[n].outputPath == job.outputPath,
-               currentBatch?.jobs[n].reviewVideoPath == candidate {
+               currentBatch?.jobs[n].reviewVideoPaths.contains(candidate) == true {
                 currentBatch?.jobs[n].videoReview = report
             }
             if let rev = result["review"] as? [String: Any] {

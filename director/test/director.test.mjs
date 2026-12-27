@@ -10,6 +10,22 @@ import { acquireLease } from "../src/lease.mjs"
 import { sanitizeTranscript } from "../src/sanitize.mjs"
 import { createDirectorHost, visibleText } from "../src/session-host.mjs"
 import { listenDirector } from "../src/server.mjs"
+import { directorSystemPrompt } from "../src/system-prompt.mjs"
+
+test("free writing uses the same acquisition brief as Studio without imposing a script formula", () => {
+  const prompt = directorSystemPrompt()
+  const skill = fs.readFileSync(new URL("../../skills/huahua-copy/SKILL.md", import.meta.url), "utf8")
+  assert.ok(prompt.includes(skill.split("---")[2].trim()))
+  const cases = JSON.parse(fs.readFileSync(new URL("../../skills/huahua-copy/references/cases.json", import.meta.url)))
+  for (const c of cases) {
+    assert.ok(prompt.includes(c.lesson) && prompt.includes(c.signal))
+    if (!c.id.startsWith("N")) assert.ok(c.scene && prompt.includes(c.scene))
+  }
+  assert.match(prompt, /开口.*扩大曝光/)
+  assert.match(prompt, /只在公开评论区接话/)
+  assert.doesNotMatch(prompt, /主动私信/)
+  assert.doesNotMatch(prompt, /不要反问|用肯定句|name: huahua-copy/)
+})
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "fvideo-director-"))

@@ -1,7 +1,7 @@
 import Foundation
 
 enum CreationMode: String, CaseIterable {
-    case template, remix
+    case free, template, remix
 }
 
 /// A reference is a writing aid, independent from all locked production media.
@@ -57,7 +57,7 @@ struct JadeReference: Decodable {
 
 extension AppViewModel {
     var canCreateJadeTasks: Bool {
-        creationMode == .template || (!jadeReferenceLoading && jadeReferenceError.isEmpty &&
+        creationMode != .remix || (!jadeReferenceLoading && jadeReferenceError.isEmpty &&
             jadeReference != nil && !jadeAxes.isEmpty)
     }
 

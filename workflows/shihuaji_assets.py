@@ -49,7 +49,7 @@ from showroom_copy.wording import (
     simplified_speech,
     taiwan_voice_issue,
 )
-from workflows import storyboard_format
+from workflows import free_copy, storyboard_format
 from workflows.pronunciation import (
     GUIDE_LINE,
     SHOT_CUE_LINE_RE,
@@ -1290,8 +1290,9 @@ def _duration_header(duration: int) -> str:
     return f"【本条视频总时长：{duration}秒｜花花连续口播至{duration:.1f}秒，按全文均匀分配时间，最后一句随画面自然结束】"
 
 
-def sync_prompt_duration_spec(video_prompt: str, duration: int) -> str:
-    header = _duration_header(duration)
+def sync_prompt_duration_spec(video_prompt: str, duration: int, *, free_copy: bool = False) -> str:
+    simple = free_copy or re.match(r"^\s*【本条视频总时长：\d+(?:\.\d+)?秒】", video_prompt or "")
+    header = f"【本条视频总时长：{duration}秒】" if simple else _duration_header(duration)
     stripped = (video_prompt or "").strip()
     if not stripped:
         return header
@@ -1307,7 +1308,14 @@ def _target_char_range(duration: int) -> tuple[int, int]:
 def speech_capacity_issue(item: dict[str, Any], duration: int) -> str | None:
     if duration <= 0:
         return None
-    chars = _count_spoken_chars(str(item.get("copywriting") or ""))
+    text = str(item.get("copywriting") or "")
+    if item.get("skeleton_id") == "FREE":
+        text = storyboard_format.spoken_copy_text(text, str(item.get("video_prompt") or ""))
+        duration = min(duration, free_copy.MAX_SECONDS)
+        if minimum_seconds(_count_spoken_chars(text)) > duration:
+            return f"原稿已保留。按当前配音速度约需 {minimum_seconds(_count_spoken_chars(text))} 秒，超过视频时长 {duration} 秒"
+        return None
+    chars = _count_spoken_chars(text)
     limit = spoken_limit(duration)
     if chars > limit:
         return f"{duration} 秒口播最多 {limit} 个发声字，当前 {chars} 字（含品牌收尾），请精简后重写"
@@ -1490,11 +1498,18 @@ def _area_speech_example(profile: RegionProfile) -> str:
 
 
 def spoken_issue(item: dict[str, Any], profile: RegionProfile) -> str | None:
+    if item.get("skeleton_id") == "FREE":
+        return free_copy.delivery_issue(item)
     return speech_language_issue(
         str(item.get("copywriting") or combine_skeleton_copy(item)),
         str(item.get("video_prompt") or ""),
         cantonese=profile.id == "hk",
     )
+
+
+def visual_continuity_issue(prompt: str) -> str | None:
+    """Check physical constraints shared by free and scripted storyboards."""
+    return storefront_scene_issue(prompt) or wrist_accessory_issue(prompt)
 
 
 def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | None:
@@ -1504,7 +1519,7 @@ def showroom_fact_issue(item: dict[str, Any], profile: RegionProfile) -> str | N
     if issue := spoken_issue(item, profile):
         return issue
     prompt = str(item.get("video_prompt") or "")
-    if issue := storefront_scene_issue(prompt) or wrist_accessory_issue(prompt):
+    if issue := visual_continuity_issue(prompt):
         return issue
     text = "\n".join(str(item.get(field) or "") for field in ("copywriting", "hook", "title", "video_prompt"))
     location_text = re.sub(r"(?<=\d)[,，](?=\d{3}(?!\d))", "", text)
@@ -1532,6 +1547,14 @@ def copy_issues(
     chars = _count_spoken_chars(copy)
     if not chars:
         return ["口播文案须有发声字"]
+    if item.get("skeleton_id") == "FREE":
+        prompt = str(item.get("video_prompt") or "")
+        if issue := free_copy.delivery_issue(item) or visual_continuity_issue(prompt):
+            return [issue]
+        if not _count_spoken_chars(storyboard_format.spoken_copy_text(copy, prompt)):
+            return ["口播文案须有发声字"]
+        cap = max_duration or item.get("duration") or free_copy.MAX_SECONDS
+        return [issue] if (issue := speech_capacity_issue(item, int(cap))) else []
     issues = []
     if all(field in item for field in SKELETON_COPY_FIELDS):
         for field in SKELETON_COPY_FIELDS:
@@ -3528,6 +3551,11 @@ def apply_skeleton_copy_edits(item: dict[str, Any], edits: dict[str, Any]) -> di
     """Map edits in the combined editor back onto the confirmed three spoken sections."""
     updated = dict(item)
     edited = edits.get("copywriting")
+    if item.get("skeleton_id") == "FREE":
+        if isinstance(edited, str):
+            updated["copywriting"] = edited.strip()
+        updated.update(guest_copy="", pivot_line="", spokesperson_copy="")
+        return updated
     if isinstance(edited, str) and edited != str(item.get("copywriting") or ""):
         parts = [str(item.get(field) or "") for field in SKELETON_COPY_FIELDS]
         explicit_lines = [line.strip() for line in edited.strip().splitlines() if line.strip()]
@@ -3568,6 +3596,8 @@ def apply_skeleton_copy_edits(item: dict[str, Any], edits: dict[str, Any]) -> di
 
 
 def calculate_stage2_timeline(item: dict[str, Any]) -> dict[str, float]:
+    if item.get("skeleton_id") == "FREE":
+        return {}  # The shot timings are authoritative. There are no act boundaries.
     counts = [_count_spoken_chars(str(item.get(field) or "")) for field in SKELETON_COPY_FIELDS]
     if not all(counts):
         raise ValueError("三段口播均须有发声字")
@@ -3615,7 +3645,7 @@ def _has_cantonese_voice_lock(video_prompt: str) -> bool:
 
 def ensure_mandarin_voice(
     video_prompt: str, profile: RegionProfile, *,
-    pronunciation_mode: PronunciationMode = "terms", spoken_copy: str = "",
+    pronunciation_mode: PronunciationMode = "terms", spoken_copy: str = "", free_copy: bool = False,
 ) -> str:
     """Rebuild managed pronunciation cues (per-shot inline above each voice line). Keep all shot dialogue intact."""
     video_prompt = strip_reading_guides(video_prompt)
@@ -3626,6 +3656,12 @@ def ensure_mandarin_voice(
         or is_cantonese_region_or_prompt(profile.name, video_prompt)
     ):
         return video_prompt
+    if free_copy:
+        # Keep the director's language and performance. Only refresh the explicitly
+        # selected pronunciation annotations, without a showroom acting direction.
+        return apply_inline_reading_guide(
+            video_prompt, pronunciation_mode, spoken_copy, expand_numbers=_arabic_digits_to_chinese,
+        )
     if profile.id == "jp":
         video_prompt = video_prompt.replace("可适当带日本习惯用语", "可用在日华人常用的中文生活用语")
     video_prompt = video_prompt.replace(f"【口播语言】{LEGACY_MANDARIN_VOICE}", f"【口播语言】{MANDARIN_VOICE}")
@@ -4213,11 +4249,7 @@ _SHOT_NO_SPEECH_RE = storyboard_format.SILENT_RE
 _SPEECH_TIMELINE_RE = re.compile(
     r"(?im)^[ \t]*(?:[#*【\[]+[ \t]*)?(?:(?:口播|[台臺][词詞]|旁白)[时時][间間][轴軸]|(?:dialogue|voice-over|voiceover) timeline)\b"
 )
-_COPY_SPEAKER_RE = re.compile(r"(花花|富婆)\s*[：:]")
-_SUPPORTING_ROLE = (
-    r"(?:[华華]人)?(?:富婆|[顾顧]客|客人|(?:珠[宝寶]|[销銷]售)?[顾顧][问問]|[销銷]售[员員]?|"
-    r"[导導][购購]|店[员員]|服[务務][员員]|[鉴鑑]定[师師]|[镶鑲]嵌[师師]傅|配角)"
-)
+_SUPPORTING_ROLE = storyboard_format.SUPPORTING_ROLE
 _SUPPORTING_SPEECH_LABEL_RE = re.compile(
     r"(?:^|[，,。！？!?；;：:\n])\s*" + _SUPPORTING_ROLE
     + r"\s*(?P<voice>同步[对對]白|[对對]白|[画畫]外音|旁白|口播|[台臺][词詞])?"
@@ -4381,11 +4413,11 @@ def _shot_dialogue_text(text: str) -> str:
     return "".join(char for char in text if unicodedata.category(char)[0] in "LMN")
 
 
-def _spoken_turns(copy: str) -> list[tuple[str, str]]:
+def _spoken_turns(copy: str, prompt: str) -> list[tuple[str, str]]:
     turns: list[tuple[str, str]] = []
     speaker = "花花"
     start = 0
-    for match in _COPY_SPEAKER_RE.finditer(copy):
+    for match in storyboard_format.copy_speaker_pattern(prompt).finditer(copy):
         if text := copy[start:match.start()].strip():
             turns.append((speaker, text))
         speaker, start = match[1], match.end()
@@ -4435,7 +4467,7 @@ def validate_shot_dialogue(
         (role, _shot_dialogue_text("".join(text for _, text in group)))
         for role, group in itertools.groupby(spoken, key=lambda turn: turn[0])
     ]
-    expected = [(role, _shot_dialogue_text(text)) for role, text in _spoken_turns(copy)]
+    expected = [(role, _shot_dialogue_text(text)) for role, text in _spoken_turns(copy, prompt)]
     return [] if actual and actual == expected else ["各镜台词合起来须和定稿逐字一致，保持顺序与说话人，不漏句、不重复"]
 
 
@@ -4447,7 +4479,7 @@ def replace_shot_dialogue(prompt: str, copy: str) -> str | None:
         return None
     lines = itertools.groupby(_SHOT_SPEECH_RE.finditer(prompt, heading.end()), key=lambda line: line["speaker"])
     groups = [(role, list(group)) for role, group in lines]
-    turns = _spoken_turns(copy)
+    turns = _spoken_turns(copy, prompt)
     if [role for role, _ in groups] != [role for role, _ in turns]:
         return None
     replacements: list[tuple[int, int, str]] = []

@@ -14,7 +14,7 @@ from fastapi import FastAPI
 
 from kernel.store import StateStore
 from server import runway_api, studio_api
-from server.runway_tasks import RunwayTasks
+from server.runway_tasks import SLOT_COUNT, RunwayTasks, _index
 from tests.test_runway_api import URL, approval, wait_for_result
 
 
@@ -81,6 +81,11 @@ async def test_running_done_cached_and_reopened(store):
         assert restored["jobs"][0]["cached"] and restored["status"] == "done"
     runway_api.generate.assert_awaited_once()
     runway_api.finish.assert_called_once()
+
+
+def test_every_group_and_take_has_a_distinct_delivery_number():
+    numbers = {_index(slot, take) for slot in range(1, SLOT_COUNT + 1) for take in range(1, 11)}
+    assert len(numbers) == 10 * SLOT_COUNT and all(1 <= n <= 999 for n in numbers)
 
 
 @pytest.mark.parametrize("slot", [1, 3, 8])
@@ -301,7 +306,8 @@ async def test_parallel_takes_are_isolated_and_retry_only_missing_outputs(store)
                     await asyncio.sleep(0.01)
             assert len(set(calls)) == 3
             cards = (await http.get("/batches")).json()["batches"]
-            jobs = {card["jobs"][0]["index"]: card["jobs"][0] for card in cards}
+            jobs = {card["jobs"][0]["variant"]: card["jobs"][0] for card in cards}
+            assert {job["index"] for job in jobs.values()} == {1, 102, 103}
             assert {i: j["status"] for i, j in jobs.items()} == {1: "running", 2: "failed", 3: "done"}
             assert jobs[2]["error"] == "单条失败" and Path(jobs[3]["output_path"]).is_file()
             assert (await http.post(URL + "/generate", json=payload)).status_code == 409

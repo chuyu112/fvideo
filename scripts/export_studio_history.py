@@ -12,7 +12,6 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing
-from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -20,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from server.studio_history import _SUBTITLES, _batch  # noqa: E402
+from server.studio_history import _SUBTITLES, _batch, _time  # noqa: E402
 from workflows.studio_subtitles import download_subtitles  # noqa: E402
 
 SYNC = "studio_sync.jsonl"
@@ -42,11 +41,6 @@ def _clean(value):
     if isinstance(value, list):
         return [_clean(v) for v in value]
     return _SECRET.sub("[已移除]", value) if isinstance(value, str) else value
-
-
-def _time(text):
-    stamp = datetime.fromisoformat(text)
-    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
 def _line(value):
@@ -123,25 +117,66 @@ def _asset_resolver(root, archive, warnings):
     return resolve
 
 
-def _links(resolve, rid, state, job):
+def _links(resolve, rid, state, job, previous=None):
     jid = job["id"]
     label = f"{rid}/{jid}/"
-    refs = {}
+    products = job.get("showcase_refs") or []
+    # A same-version repair can fill missing slots but must keep verified links
+    # from the original export, even if those files are unavailable locally.
+    result = dict(previous) if previous else dict(
+        run_id=rid, job_id=jid, references={}, outfit=None, showcase_refs=[],
+        expected_outfit=bool(job.get("outfit_id") or job.get("outfit_path")), expected_showcase=len(products),
+    )
+    refs = dict(result.get("references") or {})
     locked = {r["slot"]: r for r in state.get("locked_refs") or []}
     for slot in ("protagonist", "storefront", "lobby", "reference_audio"):
+        if refs.get(slot):
+            continue
         entry = locked.get(slot, {})
         src = entry.get("path") or entry.get("original_path") or (state.get("references") or {}).get(slot)
         if src and (spec := resolve(src, label + slot, entry.get("sha256"), slot == "reference_audio")):
             refs[slot] = spec
-    outfit = resolve(job["outfit_path"], label + "outfit") if job.get("outfit_path") else None
-    products = job.get("showcase_refs") or []
+    if refs:
+        result["references"] = refs
+    if not result.get("outfit") and job.get("outfit_path"):
+        if outfit := resolve(job["outfit_path"], label + "outfit"):
+            result["outfit"] = outfit
+    prior = result.get("showcase_refs") or []
+    if len(prior) >= len(products) or result.get("expected_showcase", len(products)) != len(products):
+        return result
     links = []
     for i, product in enumerate(products, 1):
         spec = resolve(product.get("path"), label + f"showcase_{i}", product.get("sha256"))
         if spec:
             links.append(dict(spec, id=_clean(product.get("id")), title=_clean(product.get("title"))))
-    return dict(run_id=rid, job_id=jid, references=refs, outfit=outfit, showcase_refs=links,
-                expected_outfit=bool(job.get("outfit_id") or job.get("outfit_path")), expected_showcase=len(products))
+    if len(links) > len(prior) and all(item in links for item in prior):
+        result["showcase_refs"] = links
+    return result
+
+
+def _backfill(old, state):
+    """Only add newly supported metadata to an otherwise matching snapshot."""
+    prior = old["state"]
+    jobs = {job["id"]: job for job in prior["jobs"]}
+    if jobs.keys() != {job["id"] for job in state["jobs"]}:
+        return None
+    pairs = [(prior, state, ("free_copy", "free_copy_place", "pronunciation_mode"))]
+    for job in state["jobs"]:
+        saved = jobs[job["id"]]
+        if any(saved.get(k) != job.get(k) for k in (
+            "region", "title", "copywriting", "video_prompt", "duration", "skeleton_id", "outfit_id",
+        )):
+            return None
+        pairs.append((saved, job, ("topic_plan", "local_context", "pronunciation_mode")))
+    changed = False
+    for saved, source, keys in pairs:
+        for key in keys:
+            if key in source and key in saved and source[key] != saved[key]:
+                return None
+            if key in source and key not in saved:
+                saved[key] = source[key]
+                changed = True
+    return changed
 
 
 def _captions(root, rid, raw, job, state, files):
@@ -203,8 +238,15 @@ def export_history(db: Path, archive: Path, *, root: Path = ROOT, write: bool = 
     before = {name: _read(archive / name) for name in (SYNC, ASSETS)}
     tasks = _index(before[SYNC], ("run_id",))
     links = _index(before[ASSETS], ("run_id", "job_id"))
-    files, resolve = {}, None
+    files, resolver = {}, None
     report = dict(inserted=0, updated=0, skipped=0, subtitles=0, missing_assets=[], write=write)
+
+    def resolve(*args):
+        nonlocal resolver
+        if resolver is None:
+            resolver = _asset_resolver(root, archive, report["missing_assets"])
+        return resolver(*args)
+
     with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         for rec in conn.execute("""
@@ -223,7 +265,8 @@ def export_history(db: Path, archive: Path, *, root: Path = ROOT, write: bool = 
                 continue
             rid = row["run_id"]
             old = json.loads(tasks[rid,]) if (rid,) in tasks else None
-            if old and (_time(row["updated_at"]) <= _time(old["updated_at"])
+            previous_stamp = _time(old.get("updated_at") or old["created_at"]) if old else None
+            if old and (_time(row["updated_at"]) < previous_stamp
                         or _time(row["created_at"]) != _time(old["created_at"])
                         or not {j["id"] for j in old["state"]["jobs"]} <= {j["id"] for j in jobs}):
                 report["skipped"] += 1
@@ -232,7 +275,23 @@ def export_history(db: Path, archive: Path, *, root: Path = ROOT, write: bool = 
             for key in ("history_imported", "history_run_status", "history_status", "outputs_dir", "provenance"):
                 state.pop(key, None)
             state["history_origin"] = old["state"].get("history_origin", "studio") if old else "studio"
-            resolve = resolve or _asset_resolver(root, archive, report["missing_assets"])
+            if old and _time(row["updated_at"]) == previous_stamp:
+                changed = _backfill(old, state)
+                if changed is None:
+                    report["skipped"] += 1
+                    continue
+                if changed:
+                    tasks[rid,] = _line(old)
+                for source in jobs:
+                    key = (rid, source["id"])
+                    prior = json.loads(links[key]) if key in links else None
+                    repaired = _links(resolve, rid, raw, source, previous=prior)
+                    if repaired != prior and (prior or repaired["references"] or repaired["outfit"]
+                                               or repaired["expected_outfit"] or repaired["expected_showcase"]):
+                        links[key] = _line(repaired)
+                        changed = True
+                report["updated" if changed else "skipped"] += 1
+                continue
             for source, job in zip(jobs, state["jobs"], strict=True):
                 job.pop("history_imported", None)
                 job.pop("history_status", None)

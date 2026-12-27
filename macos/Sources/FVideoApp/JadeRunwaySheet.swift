@@ -52,6 +52,7 @@ struct RunwayProject: Decodable {
     let duration: Int
     let grayVideoPath: String?
     let takeCount, completedCount: Int?
+    let missingFiles: [String]?
     let scoringPrompt, sourcePrompt: String?
     let pinGreen: Bool
     let styleRevision: Int
@@ -66,6 +67,7 @@ struct RunwayProject: Decodable {
         case silentAudio = "silent_audio", nativeAudio = "native_audio", modelTitles = "model_titles"
         case pinGreen = "pin_green", styleRevision = "style_revision", slotTimings = "slot_timings"
         case takeCount = "take_count", completedCount = "completed_count"
+        case missingFiles = "missing_files"
         case writer, promptRevision = "prompt_revision"
         case styles, styleKeywords = "style_keywords", originalStyle = "original_style"
         case scoringPrompt = "scoring_prompt", sourcePrompt = "source_prompt"
@@ -89,6 +91,7 @@ struct RunwayProject: Decodable {
     var movableCount: Int { order.count - (pinGreen ? 1 : 0) }
     var running: Bool { status == "running" }
     var existingCount: Int { takeCount ?? 1 }
+    var needsRestore: Bool { missingFiles?.isEmpty == false }
     var ready: Bool { status == "ready" && !finalPath.isEmpty }
     var isOriginal: Bool { originalStyle.map { styles == [$0] } ?? false }
     var customStyles: [String] { styles.filter { $0 != originalStyle && !styleKeywords.contains($0) } }
@@ -100,7 +103,7 @@ struct RunwayProject: Decodable {
         return musicPath.isEmpty ? "缺少 look2 音轨" : URL(fileURLWithPath: musicPath).lastPathComponent
     }
     var canGenerate: Bool {
-        !prompt.isEmpty && !staleReference && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
+        !needsRestore && !prompt.isEmpty && !staleReference && ((nativeAudio || silentAudio) ? [referencePath] : [referencePath, musicPath]).allSatisfy {
             !$0.isEmpty && FileManager.default.isReadableFile(atPath: $0)
         }
     }
@@ -149,7 +152,9 @@ struct RunwayApproval: Identifiable {
         return existing
     }
 
-    var newCount: Int { count - extendFrom }
+    var newCount: Int {
+        project.status == "failed" ? max(0, count - (project.completedCount ?? 0)) : count - extendFrom
+    }
 
     var payload: [String: Any] {
         var payload = project.parameters
@@ -600,7 +605,8 @@ private struct RunwaySlotEditor: View {
                         Text("\(count) 条").tag(count)
                     }
                 }
-                .disabled(project.takeCount == nil || slot.plan(project).localExport || project.status == "disconnected")
+                .disabled(project.takeCount == nil || slot.plan(project).localExport ||
+                          project.status == "disconnected" || project.status == "failed")
                 .help("同组各条用同一份提示词独立生成。调高条数可追加，切换后期字幕时保留原条数。")
             }
             .frame(width: 80)
@@ -1208,16 +1214,17 @@ private struct RunwaySlotEditor: View {
             if job.extendFrom > 0 { return "同款补到 \(job.count) 条" }
             return job.count > 1 ? "换款拍 \(job.count) 条" : "换款再拍"
         }
-        if project.status == "failed" { return "按原款重试" }
+        if project.status == "failed" { return "按原款重试 \(job.newCount) 条" }
         return job.count > 1 ? "生成 \(job.count) 条整片" : "生成 \(project.duration) 秒整片"
     }
 
     private func controls(_ project: RunwayProject) -> some View {
         let job = slot.plan(project)
         return HStack(spacing: 14) {
-            titlePicker(project).disabled(project.running)
+            titlePicker(project).disabled(project.running || project.status == "failed")
             Spacer()
-            if (!project.running || job.extendFrom > 0) && project.status != "disconnected" && !job.localExport {
+            if (!project.running || job.extendFrom > 0) && project.status != "disconnected" &&
+                !project.needsRestore && !job.localExport {
                 Text(vm.runwayEstimate(project, count: job.newCount))
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     .multilineTextAlignment(.trailing).lineLimit(2)
@@ -1232,6 +1239,19 @@ private struct RunwaySlotEditor: View {
                 }
             } else if project.status == "disconnected" {
                 Button("重新连接原任务") { slot.submit("/reconnect", [:]) }
+                    .buttonStyle(.borderedProminent)
+            } else if let paths = project.missingFiles, let first = paths.first {
+                Text("可用 \(project.completedCount ?? 0)/\(project.existingCount) 条")
+                Button("打开原目录") {
+                    let folder = URL(fileURLWithPath: first).deletingLastPathComponent()
+                    let root = URL(fileURLWithPath: project.outputDir)
+                    NSWorkspace.shared.open(FileManager.default.fileExists(atPath: folder.path) ? folder : root)
+                }.help(first)
+                Button("复制原路径") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string)
+                }.help(paths.joined(separator: "\n"))
+                Button("放回后复查") { slot.refreshID += 1 }
                     .buttonStyle(.borderedProminent)
             } else {
                 if !project.finalPath.isEmpty {
@@ -1259,7 +1279,8 @@ private struct RunwaySlotEditor: View {
         let provider = project.spec?.platformLabel ?? ""
         return VStack(alignment: .leading, spacing: 15) {
             HStack {
-                Text(job.extendFrom > 0 ? "第 \(job.slot) 组追加 \(job.newCount) 条，共 \(job.count) 条"
+                Text(project.status == "failed" ? "第 \(job.slot) 组按原款重试 \(job.newCount) 条，共 \(job.count) 条"
+                     : job.extendFrom > 0 ? "第 \(job.slot) 组追加 \(job.newCount) 条，共 \(job.count) 条"
                      : "第 \(job.slot) 组生成 \(job.count) 条 · 每条 \(project.duration) 秒").font(.title2.weight(.semibold))
                 Text(project.styleLabel).font(.headline).foregroundStyle(.secondary)
             }
@@ -1285,7 +1306,9 @@ private struct RunwaySlotEditor: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(vm.runwayEstimate(project, count: job.newCount)).fontWeight(.medium)
-                    if job.extendFrom > 0 {
+                    if project.status == "failed" {
+                        Text("保留已完成的 \(project.completedCount ?? 0) 条，仅估算待重试的 \(job.newCount) 条。").font(.callout)
+                    } else if job.extendFrom > 0 {
                         Text("已有 \(job.extendFrom) 条，费用只估算本次追加的 \(job.newCount) 条。").font(.callout)
                     } else if job.count > 1 {
                         Text("同一提示词，独立出片。费用按全部 \(job.count) 条估算。").font(.callout)

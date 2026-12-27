@@ -75,7 +75,8 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
         warnings.append(f"当前模型支持的画幅或分辨率已变，已调整为 {ratio}、{resolution}")
     job = {k: original[k] for k in (
         "title", "hook", "copywriting", "english_copywriting", "social_copy", "video_prompt", "adk_stage",
-        "skeleton_id", "skeleton_name", "skeleton_family", "skeleton_short_tag", "skeleton_snapshot",
+        "skeleton_id", "skeleton_name", "skeleton_family", "skeleton_short_tag", "skeleton_snapshot", "local_context",
+        "topic_plan", "topic_summary",
         "template_id", "role_mode", "opening_shot_id", "opening_shot_name", "is_three_ref", "opening_shot",
         "guest_copy", "pivot_line", "spokesperson_copy", "cta_keyword", "focus_category", "showroom_beat",
     ) if k in original}
@@ -107,14 +108,18 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
                            path=str(path), original_path=str(path)))
     outfit = _resolve(root, links.get("outfit"))
     if outfit and allowed_protagonist(str(outfit), ratings):
-        job.update(outfit_path=str(outfit), outfit_id=original.get("outfit_id"), outfit_name=original.get("outfit_name"))
+        job.update(
+            outfit_path=str(outfit), outfit_id=original.get("outfit_id"), outfit_name=original.get("outfit_name"),
+        )
     elif links.get("expected_outfit") or original.get("outfit_id"):
         warnings.append("原穿搭不可用，请重新选择穿搭")
     products = []
     for entry in links.get("showcase_refs") or []:
         product = _resolve(root, entry)
         if product and not entry.get("changed"):
-            products.append(dict(id=entry.get("id"), title=entry.get("title"), path=str(product), sha256=entry["sha256"]))
+            products.append(dict(
+                id=entry.get("id"), title=entry.get("title"), path=str(product), sha256=entry["sha256"],
+            ))
     if len(products) != links.get("expected_showcase", len(products)):
         raise ValueError("原任务的货品图不齐或校验未通过，请先同步货品素材，避免引用错位")
     job["showcase_refs"] = products
@@ -133,6 +138,9 @@ def local_copy(root: Path, source_run: str, state: dict, original: dict, new_id:
     for k in ("llm_model", "reasoning_effort", "llm_display", "brand_brief", "two_stage_copy", "host_share_tenths"):
         if k in state:
             draft[k] = state[k]
+    if job.get("skeleton_id") == "FREE" or (state.get("free_copy") and not job.get("skeleton_id")):
+        place = (job.get("local_context") or {}).get("place") or state.get("free_copy_place") or ""
+        draft.update(free_copy=True, free_copy_place=place, auto_duration=True)
     if duration == seconds:
         draft["recreated_from"]["script_sha256"] = replay_signature(job)
         notice = "沿用历史原稿，可能包含旧版站位、短开头或门头画面。修改稿件后将按当前规则检查。"

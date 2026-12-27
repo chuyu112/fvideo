@@ -65,6 +65,7 @@ def test_director_task_api_uses_live_files_and_queues(tmp_path: Path, monkeypatc
         json.dumps(
             {
                 "regions": ["台湾"],
+                "free_copy_place": "台北",
                 "ratio": "9:16",
                 "resolution": "480P",
                 "model_id": DEFAULT_VIDEO_MODEL_ID,
@@ -104,6 +105,7 @@ def test_director_task_api_uses_live_files_and_queues(tmp_path: Path, monkeypatc
         run_id = first.json()["run_id"]
         batch = client.get(f"/api/v1/studio/batches/{run_id}").json()["batch"]
         assert batch["ratio"] == "9:16"
+        assert batch["free_copy"] and not batch["free_copy_place"]
         assert batch["llm_model"] == "grok:grok-4.6"
         assert "排队" in first.json()["queue_policy"]
 

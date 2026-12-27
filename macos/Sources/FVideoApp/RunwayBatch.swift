@@ -116,20 +116,21 @@ final class RunwaySlot: ObservableObject, Identifiable {
                     continue
                 }
                 guard !Task.isCancelled, revision == refreshID, activity.isEmpty, pendingWrite == nil else { return }
-                if project == nil || state.takeCount == nil {
+                if project == nil || state.takeCount == nil || state.status == "failed" {
                     takeCount = state.existingCount
                 } else if state.running {
                     takeCount = max(takeCount, state.existingCount)
                 }
-                if project == nil || project?.modelTitles != state.modelTitles || state.running {
+                if project == nil || project?.modelTitles != state.modelTitles || state.running || state.status == "failed" {
                     postTitles = state.titles
                 }
                 if project?.prompt != state.prompt { copied = false }
                 let finished = project?.running == true && (!state.running || project?.completedCount != state.completedCount)
+                let availabilityChanged = (project?.missingFiles ?? []) != (state.missingFiles ?? [])
                 writer = state.writer
                 writeProblem = ""
                 project = state
-                if finished { await vm.loadBatches() }
+                if finished || availabilityChanged { await vm.loadBatches() }
                 if !state.running { return }
                 try await Task.sleep(nanoseconds: 3_000_000_000)
             } while !Task.isCancelled
@@ -174,6 +175,10 @@ final class RunwaySlot: ObservableObject, Identifiable {
             }
             do {
                 let state = try await request(suffix, payload)
+                if state.status == "failed" {
+                    takeCount = state.existingCount
+                    postTitles = state.titles
+                }
                 if suffix == "/generate" { switchedFromModelTitles = false }
                 if clearKeywords { keywords = "" }
                 project = state
@@ -257,7 +262,7 @@ extension RunwaySlot {
         case "running": return "生成中"
         case "ready": return "已完成"
         case "disconnected": return "需重新连接"
-        case "failed": return "生成失败，请单独重试"
+        case "failed": return project.needsRestore ? "请恢复缺失文件" : "生成失败，请单独重试"
         case "idle": break
         default: return "请刷新状态"
         }
@@ -275,6 +280,7 @@ extension RunwaySlot {
               (1...10).contains(job.count), job.count == takeCount, job.project.takeCount == current.takeCount,
               (job.count == 1 || current.takeCount != nil), !current.running || job.extendFrom > 0,
               current.status != "disconnected", current.titles == job.project.titles,
+              current.status != "failed" || (job.count == current.existingCount && job.project.completedCount == current.completedCount),
               !job.localExport || job.count == current.existingCount,
               activity.isEmpty, problem.isEmpty, current.canGenerate, !vm.waitingForPrice(current.model)
         else { return false }

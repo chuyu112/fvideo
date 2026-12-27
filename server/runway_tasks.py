@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import stat
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
@@ -33,8 +34,17 @@ def _read(path: Path) -> dict:
 
 
 def _index(slot: int, take_index: int) -> int:
-    # Keep single-take slot numbers and the original editor's 1–10 numbering.
-    return slot if take_index == 1 else (slot - 1) * 10 + take_index
+    # Keep 001–008 for single takes. Further takes encode slot + two-digit
+    # position (102, 103, ... 810), outside the old 001–080 range.
+    return slot if take_index == 1 else slot * 100 + take_index
+
+
+def has_video(path: Path) -> bool:
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0
 
 
 def _suffix(slot: int) -> str:
@@ -112,6 +122,9 @@ class RunwayTasks:
         # existed before numbered exports, so never let another slot claim its file.
         numbered = f"{slot:03d}_{base.stem}_无字幕"
         candidates = [current]
+        if take_index > 1:
+            previous = f"{(slot - 1) * 10 + take_index:03d}_TVC_{base.stem}"
+            candidates.append(self.output / previous / (previous + DELIVERY_SUFFIXES["video_path"]))
         if slot == 1:
             if titles and not model_titles:
                 candidates.extend(base.with_stem(base.stem + suffix) for suffix in ("_封面版", "_校时"))
@@ -120,7 +133,12 @@ class RunwayTasks:
         if slot == 1:
             candidates.append(base)
         for path in candidates:
-            if path.is_file() and path.stat().st_size:
+            if has_video(path):
+                return path
+        # A moved file can leave its folder and sidecars behind. Point recovery
+        # back to the exact older folder instead of suggesting a new filename.
+        for path in candidates:
+            if path.parent != self.output and path.parent.is_dir():
                 return path
         return current if new or slot != 1 else base
 
@@ -173,7 +191,7 @@ class RunwayTasks:
             if "writer" not in row:
                 row.update(_legacy_source(work, row, saved))
             if row["status"] == "running":
-                if dest.is_file() and dest.stat().st_size:
+                if has_video(dest):
                     row.update(status="done", error="")
                 else:
                     row.update(status="failed", error=INTERRUPTED)
@@ -208,7 +226,7 @@ class RunwayTasks:
         """Look up the original delivery only. A later edit belongs solely to its own task."""
         for candidate in (slot, *(i for i in range(1, SLOT_COUNT + 1) if i != slot)):
             path = self.destination(key, titles, model_titles, slot=candidate, take_index=take_index)
-            if path.is_file() and path.stat().st_size:
+            if has_video(path):
                 return path, self.records.get(_task_id(key, titles, candidate), {})
         return None
 
@@ -274,6 +292,10 @@ class RunwayTasks:
         return self.destination(row["key"], row["titles"], row.get("model_titles", False), slot=row["slot"],
                                 take_index=row.get("take_index", 1), new=new)
 
+    def playback_path(self, row: dict) -> Path:
+        edited = (row.get("edit") or {}).get("output_path")
+        return Path(edited) if edited else self.export_path(row, new=True)
+
     def finish(self, run_id: str, state: dict) -> None:
         status = {"ready": "done", "disconnected": "disconnected"}.get(state["status"], "failed")
         row = self.records[run_id]
@@ -304,14 +326,12 @@ class RunwayTasks:
             raise HTTPException(404, "未找到 TVC 任务")
         spec = LIBTV_MODELS[row["model"]]
         work = self.jobs / row["key"]
-        dest = self.export_path(row)
+        dest = self.playback_path(row)
         edit = row.get("edit") or {}
-        if edit.get("output_path"):
-            dest = Path(edit["output_path"])
         record = _read(work / f"{spec['platform']}.json")
         status, error = row["status"], row.get("error", "")
-        if status == "done" and not (dest.is_file() and dest.stat().st_size):
-            status, error = "failed", "本地成片已移动或删除"
+        if status == "done" and not has_video(dest):
+            status, error = "failed", f"本地成片缺失或为空，请将文件放回原位后刷新。{dest}"
         try:
             prompt = (work / "prompt.txt").read_text(encoding="utf-8")
         except (OSError, UnicodeError):
@@ -326,12 +346,13 @@ class RunwayTasks:
                 detail += f" · {progress}%"
         else:
             detail = error or ("已复用本地成片" if row.get("cached") else "生成完成")
-        title = f"东方霓裳 · 翡翠共赏 · {_variant(row['titles'], row.get('model_titles', False))}"
+        take_index = row.get("take_index", 1)
+        title = (f"第 {row['slot']} 组 · 第 {take_index} 条 · 东方霓裳 · 翡翠共赏 · "
+                 f"{_variant(row['titles'], row.get('model_titles', False))}")
         audio = "静音" if row.get("silent_audio") else "模型原声" if row["native_audio"] else "原版音乐"
         if edit.get("output_path") and edit.get("output_path") != edit.get("original_output_path"):
             audio = f"剪辑版 · 原片{audio}"
         shown = progress if status in ("running", "disconnected") and isinstance(progress, int) else 0
-        take_index = row.get("take_index", 1)
         job = dict(id=run_id, index=_index(row["slot"], take_index), region="TVC", variant=take_index,
                    title=title, duration=row["duration"],
                    hook="", copywriting="", video_prompt=prompt, status=status,

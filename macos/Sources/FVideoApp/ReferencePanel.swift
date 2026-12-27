@@ -128,58 +128,13 @@ private struct WardrobePanelCard: View {
                 .padding(.vertical, 3)
                 .background(.quaternary, in: Capsule())
 
-            // Mode Switcher Row: 顺序轮换 vs 随机穿搭
-            HStack(spacing: 6) {
-                Picker("", selection: Binding(
-                    get: { vm.wardrobeMode },
-                    set: { vm.setWardrobeMode($0) }
-                )) {
-                    ForEach(WardrobeMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-
-                if vm.wardrobeOutfits.count >= 2 {
-                    if vm.wardrobeMode == .random {
-                        Button(action: { vm.reshuffleWardrobeForCurrentBatch() }) {
-                            HStack(spacing: 3) {
-                                Image(systemName: "shuffle")
-                                    .font(.system(size: 10, weight: .bold))
-                                Text("重抽")
-                                    .font(.system(size: 10, weight: .semibold))
-                            }
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3.5)
-                            .background(Color.purple.opacity(0.14))
-                            .foregroundColor(.purple)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(vm.isRunningADK)
-                        .help("为当前未生成队列重新随机分配花花穿搭")
-                    } else {
-                        Button(action: {
-                            if vm.wardrobeNextIndex != 0 {
-                                vm.setWardrobeStartIndex(0)
-                            } else {
-                                vm.openWardrobeManagerList()
-                            }
-                        }) {
-                            Text(vm.nextWardrobeDisplayIndex.map { "下套#\($0 + 1)" } ?? "暂无可用")
-                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3.5)
-                                .background(Color.accentColor.opacity(0.13))
-                                .foregroundColor(.accentColor)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        .buttonStyle(.plain)
-                        .help(vm.wardrobeNextIndex != 0 ? "点击重置顺序从 #1 开始" : "点击管理穿搭顺序")
-                    }
-                }
+            if vm.creationMode == .free {
+                Label("按地点和当地季节自动选穿搭，可在任务中更换。", systemImage: "tshirt")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                rotationControls
             }
 
             // Outfit Strip / Multi-file Drop Zone
@@ -216,7 +171,7 @@ private struct WardrobePanelCard: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 8) {
                                 ForEach(Array(vm.wardrobeOutfits.enumerated()), id: \.element.id) { idx, outfit in
-                                    let isNext = vm.wardrobeMode == .sequential
+                                    let isNext = vm.creationMode != .free && vm.wardrobeMode == .sequential
                                         && vm.wardrobeOutfits.count > 1
                                         && outfit.id == vm.nextWardrobeOutfitID
                                     WardrobeThumbTile(
@@ -261,19 +216,19 @@ private struct WardrobePanelCard: View {
                         }
                         .frame(height: 98)
                         .onAppear {
-                            if vm.wardrobeMode == .sequential, let nextId = vm.nextWardrobeOutfitID {
+                            if vm.creationMode != .free, vm.wardrobeMode == .sequential, let nextId = vm.nextWardrobeOutfitID {
                                 proxy.scrollTo(nextId, anchor: .leading)
                             }
                         }
                         .onChange(of: vm.nextWardrobeOutfitID) { nextId in
-                            if vm.wardrobeMode == .sequential, let nextId {
+                            if vm.creationMode != .free, vm.wardrobeMode == .sequential, let nextId {
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     proxy.scrollTo(nextId, anchor: .leading)
                                 }
                             }
                         }
                         .onChange(of: vm.wardrobeMode) { mode in
-                            if mode == .sequential, let nextId = vm.nextWardrobeOutfitID {
+                            if vm.creationMode != .free, mode == .sequential, let nextId = vm.nextWardrobeOutfitID {
                                 withAnimation(.easeInOut(duration: 0.25)) {
                                     proxy.scrollTo(nextId, anchor: .leading)
                                 }
@@ -292,7 +247,7 @@ private struct WardrobePanelCard: View {
             }
 
             HStack {
-                Text("图1 · 每条视频自动切换 1 套穿搭 · 支持 Seedream AI 换装")
+                Text(vm.creationMode == .free ? "图1 · 使用衣柜中现有的可用穿搭" : "图1 · 每条视频自动切换 1 套穿搭 · 支持 Seedream AI 换装")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
                     .lineLimit(1)
@@ -302,6 +257,62 @@ private struct WardrobePanelCard: View {
         .padding(8)
         .background(Color(NSColor.textBackgroundColor).opacity(0.55))
         .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var rotationControls: some View {
+        // Mode Switcher Row: 顺序轮换 vs 随机穿搭
+        HStack(spacing: 6) {
+            Picker("", selection: Binding(
+                get: { vm.wardrobeMode },
+                set: { vm.setWardrobeMode($0) }
+            )) {
+                ForEach(WardrobeMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+
+            if vm.wardrobeOutfits.count >= 2 {
+                if vm.wardrobeMode == .random {
+                    Button(action: { vm.reshuffleWardrobeForCurrentBatch() }) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "shuffle")
+                                .font(.system(size: 10, weight: .bold))
+                            Text("重抽")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(Color.purple.opacity(0.14))
+                        .foregroundColor(.purple)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(vm.isRunningADK)
+                    .help("为当前未生成队列重新随机分配花花穿搭")
+                } else {
+                    Button(action: {
+                        if vm.wardrobeNextIndex != 0 {
+                            vm.setWardrobeStartIndex(0)
+                        } else {
+                            vm.openWardrobeManagerList()
+                        }
+                    }) {
+                        Text(vm.nextWardrobeDisplayIndex.map { "下套#\($0 + 1)" } ?? "暂无可用")
+                            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                            .background(Color.accentColor.opacity(0.13))
+                            .foregroundColor(.accentColor)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help(vm.wardrobeNextIndex != 0 ? "点击重置顺序从 #1 开始" : "点击管理穿搭顺序")
+                }
+            }
+        }
     }
 
     private func openWardrobePicker() {

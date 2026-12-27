@@ -350,3 +350,134 @@ async def test_two_failed_attempts_across_slots_share_one_limit_after_restart(st
         assert (await submit(reopened, changed)).status_code == 200
         assert (await settled(reopened, 3))["status"] == "ready"
         assert runway_api.generate.await_count == 3
+
+
+@pytest.mark.parametrize("failed_index", [1, 2])
+async def test_retry_after_template_upgrade_only_submits_failed_take(store, monkeypatch, failed_index):
+    results = [Path("first.mp4"), Path("second.mp4")]
+    results[failed_index - 1] = RuntimeError("模拟单条失败")
+    runway_api.generate.side_effect = [*results, Path("retried.mp4")]
+    async with studio(store) as http:
+        first = await choose(http, 1)
+        assert (await submit(http, first, count=2)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 1
+        before = await rows(http)
+        done = next(row for row in before.values() if row["status"] == "done")
+        failed = next(row for row in before.values() if row["status"] == "failed")
+        original = Path(done["jobs"][0]["output_path"])
+        original.write_bytes(b"must survive")
+    monkeypatch.setattr(runway_api, "runway_prompt", lambda *a, **kw: "新版模板")
+    async with studio(store) as http:
+        retry = await preview(http, 1)
+        assert retry["status"] == "failed" and retry["prompt"] == first["prompt"]
+        assert (await submit(http, retry, count=1)).status_code == 409
+        assert (await submit(http, retry, count=3)).status_code == 409
+        assert (await submit(http, retry, count=2)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 2
+        after = await rows(http)
+        assert {n: row["id"] for n, row in before.items()} == {n: row["id"] for n, row in after.items()}
+        assert after[done["jobs"][0]["index"]] == done
+        assert original.read_bytes() == b"must survive"
+    assert runway_api.generate.await_count == 3
+    assert runway_api.generate.await_args.kwargs["cache_key"] in failed["id"]
+    assert runway_api.generate.await_args.kwargs["prompt"] == first["prompt"]
+
+
+@pytest.mark.parametrize("damage", ["prompt drift", "missing record", "missing prompt"])
+async def test_retry_blocks_incomplete_or_different_paid_identity(store, damage):
+    runway_api.generate.side_effect = [Path("ok.mp4"), RuntimeError("模拟失败")]
+    async with studio(store) as http:
+        first = await choose(http, 1)
+        assert (await submit(http, first, count=2)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 1
+    jobs = Path(first["output_dir"]) / "jobs"
+    if damage == "missing record":
+        next(jobs.glob("*/task_*.json")).unlink()
+    else:
+        for prompt in jobs.glob("*/prompt.txt"):
+            if damage == "prompt drift":
+                prompt.write_text("不再匹配已确认的原始任务")
+            else:
+                prompt.unlink()
+    async with studio(store) as http:
+        assert (await submit(http, first, count=2)).status_code == 409
+    assert runway_api.generate.await_count == 2
+
+
+@pytest.mark.parametrize("missing_index, empty", [(1, False), (2, False), (2, True)])
+async def test_lost_take_is_rechecked_without_regeneration(store, missing_index, empty):
+    async with studio(store) as http:
+        first = await choose(http, 1)
+        assert (await submit(http, first, count=2)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 2
+        cards = await rows(http)
+        missing = next(row for row in cards.values() if row["jobs"][0]["variant"] == missing_index)
+        original = Path(missing["jobs"][0]["output_path"])
+        moved = original.rename(original.with_suffix(".moved"))
+        if empty:
+            original.touch()
+        assert (await submit(http, first, count=3, extend_from=2)).status_code == 409
+    async with studio(store) as http:
+        status = await preview(http, 1)
+        assert status["status"] == "failed" and not status["final_path"]
+        assert status["take_count"] == 2 and status["completed_count"] == 1
+        assert status["missing_files"] == [str(original)]
+        assert (await rows(http))[missing["jobs"][0]["index"]]["status"] == "failed"
+        assert (await submit(http, status, count=2)).status_code == 409
+        assert (await submit(http, status, count=3, extend_from=2)).status_code == 409
+        moved.replace(original)
+        restored = await preview(http, 1)
+        assert restored["status"] == "ready" and restored["completed_count"] == 2
+        assert not restored["missing_files"] and (await rows(http)) == cards
+        assert (await submit(http, restored, count=3, extend_from=2)).status_code == 200
+        assert (await settled(http, 1))["completed_count"] == 3
+    assert runway_api.generate.await_count == 3
+
+
+async def test_group_and_take_numbers_distinguish_simultaneous_slots_and_reopen_legacy_path(store):
+    async with studio(store) as http:
+        first, second = await choose(http, 1), await choose(http, 2)
+        assert (await submit(http, first, count=2)).status_code == 200
+        assert (await submit(http, second)).status_code == 200
+        await settled(http, 1)
+        await settled(http, 2)
+        records = await rows(http)
+        assert set(records) == {1, 102, 2}
+        assert "第 1 组 · 第 2 条" in records[102]["jobs"][0]["title"]
+        assert "第 2 组 · 第 1 条" in records[2]["jobs"][0]["title"]
+        video = Path(records[102]["jobs"][0]["output_path"])
+        assert video.name.startswith("102_TVC_")
+        legacy_dir = video.parent.with_name("002_" + video.parent.name[4:])
+        video.parent.rename(legacy_dir)
+        legacy = (legacy_dir / video.name).rename(legacy_dir / ("002_" + video.name[4:]))
+    async with studio(store) as http:
+        assert (await preview(http, 1))["completed_count"] == 2
+        assert (await rows(http))[102]["jobs"][0]["output_path"] == str(legacy)
+        assert (await submit(http, first, count=2)).json()["status"] == "ready"
+        assert legacy.is_file() and not video.exists()
+        moved = legacy.rename(legacy.with_suffix(".moved"))
+        assert (await preview(http, 1))["missing_files"] == [str(legacy)]
+        moved.replace(legacy)
+        assert (await preview(http, 1))["completed_count"] == 2
+    assert runway_api.generate.await_count == 3
+
+
+async def test_group_tracks_editor_playback_file_even_when_original_survives(store, tmp_path):
+    async with studio(store) as http:
+        first = await choose(http, 1)
+        assert (await submit(http, first)).status_code == 200
+        original = Path((await settled(http, 1))["final_path"])
+        row = (await rows(http))[1]
+    edited = tmp_path / "edited.mp4"
+    tasks = runway_api.RunwayTasks(Path(first["output_dir"]))
+    tasks.save_edit(row["id"], {"output_path": str(edited), "original_output_path": str(original)})
+    async with studio(store) as http:
+        status = await preview(http, 1)
+        assert status["missing_files"] == [str(edited)] and status["completed_count"] == 0
+        assert (await rows(http))[1]["status"] == "failed"
+        assert (await submit(http, first)).status_code == 409
+        edited.write_bytes(b"edited")
+        assert (await preview(http, 1))["final_path"] == str(edited)
+        assert (await rows(http))[1]["jobs"][0]["output_path"] == str(edited)
+        assert original.read_bytes() == b"done"
+    runway_api.generate.assert_awaited_once()

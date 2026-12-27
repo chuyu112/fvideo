@@ -38,8 +38,22 @@ final class SocialPostFileTests: XCTestCase {
         XCTAssertEqual(job.preferredPlaybackPath, source.path)
         job.subtitleTracks = [SubtitleDelivery(videoPath: source.path, savedMoviePath: movie.path)]
         XCTAssertEqual(job.preferredPlaybackPath, movie.path)
+        XCTAssertEqual(job.reviewVideoPaths, [movie.path, score.path, source.path])
+        XCTAssertEqual(job.reviewTitle(for: source.path), "审无字幕原片")
+        XCTAssertEqual(job.reviewTitle(for: movie.path), "审中英字幕成片")
+        job.videoReview = try JSONDecoder().decode(VideoReviewReport.self, from: JSONSerialization.data(
+            withJSONObject: ["status": "done", "video_path": movie.path]))
+        XCTAssertTrue(job.videoReview?.isDone == true)
+        job.subtitleTracks?[0].socialCopyError = "缺少发布文案"
+        XCTAssertEqual(job.displayStatus, "交付未齐")
+        XCTAssertTrue(job.canRepairDelivery)
+        XCTAssertEqual(job.deliveryWarning, "缺少发布文案")
+        job.subtitleTracks?[0].deliveryError = "目录保存失败"
+        XCTAssertTrue(job.deliveryWarning?.contains("目录保存失败") == true)
         job.originalOutputPath = source.path
         job.outputPath = other.path
+        XCTAssertNil(job.videoReview)
+        XCTAssertFalse(job.canRepairDelivery)
         XCTAssertEqual(job.preferredPlaybackPath, other.path)
         XCTAssertFalse(job.matchesPreviewPath(movie.path))
     }

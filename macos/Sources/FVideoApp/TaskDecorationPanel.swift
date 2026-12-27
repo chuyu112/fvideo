@@ -17,7 +17,7 @@ struct TaskDecorationPanel: View {
 
     private static let labels: [StickerArt] = [
         .label("今日上新", .jade), .label("限时优惠", .red), .label("进店试戴", .gold),
-        .label("实物实拍", .gold), .label("私信咨询", .jade), .label("点击关注", .red)
+        .label("实物实拍", .gold), .label("底下留言", .jade), .label("点击关注", .red)
     ]
     private static let marks: [StickerArt] = [.arrow, .ring, .focus, .sparkles]
     private static let effects = [

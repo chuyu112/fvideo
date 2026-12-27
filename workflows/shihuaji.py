@@ -27,7 +27,7 @@ from showroom_copy.wording import (
     pronunciation_issue,
     wording_issue,
 )
-from workflows import studio_outfit
+from workflows import free_copy, free_topics, storyboard_format, studio_outfit
 from workflows.clean_script_engine import (
     assign_opening_shots,
     assign_role_modes,
@@ -76,16 +76,19 @@ from workflows.shihuaji_assets import (
     showroom_fact_issue,
     skeleton_brief_summary,
     skeleton_workspace,
+    speech_capacity_issue,
     spoken_issue,
     storyboard_conciseness_issue,
     storyboard_time_issue,
     storyboard_voice_and_pacing_issue,
     sync_prompt_duration_spec,
     validate_shot_dialogue,
+    visual_continuity_issue,
 )
 from workflows.storyboard_format import normalize_storyboard, render_storyboard
 
 SKELETON_JOB_FIELDS = (
+    "topic_plan", "topic_summary", "local_context",
     "skeleton_id", "skeleton_name", "skeleton_short_tag", "skeleton_family", "ad_format", "ad_format_name",
     "act2_proof_id", "act2_proof_name", "act2_proof_family",
     "pivot_device", "focus_category", "role_mode",
@@ -172,7 +175,7 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         storyboard = draft.get("storyboard") or {}
         draft_error = draft.get("draft_error")
         if stopped and not storyboard:
-            attempt = draft.get("stage2" if copy else "stage1") or {}
+            attempt = draft.get("stage2" if copy else "stage1" if topic else "topic_attempt") or {}
             draft_error = draft_error or attempt.get("feedback")
         skeleton = draft["skeleton"]
         brief = topic.get("creative_brief") or {}
@@ -181,7 +184,7 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
         total_txt = format_elapsed_sec(timings.get("total_sec"))
         if not topic:
             stage = "failed"
-            detail = "文案未完成，可指定骨架重写"
+            detail = "选题未完成，可重写文案" if skeleton["id"] == "FREE" else "文案未完成，可指定骨架重写"
         elif storyboard:
             stage = "prompt_ready"
             detail = (
@@ -203,15 +206,18 @@ def narrative_job_preview(run_id: str, state: dict[str, Any], *, stopped: bool =
                 job.update(status="failed", detail="视频生成已中断，可单独重试", error="视频生成已中断")
             jobs.append(job)
             continue
-        metadata = {**copy, **storyboard}
+        metadata = {**topic, **copy, **storyboard}
         jobs.append({
             **{k: draft.get(k) for k in studio_outfit.FIELDS},
             **{key: metadata[key] for key in SKELETON_JOB_FIELDS if key in metadata},
             "id": job_id, "index": index,
-            "region": draft["region"], "variant": state.get("task_variant") or draft["variant"], "title": topic.get("title", ""),
+            "region": draft["region"], "variant": state.get("task_variant") or draft["variant"],
+            "title": copy.get("title") or topic.get("title", ""),
             "creative_brief": brief, "duration": copy.get("duration") or state.get("duration"),
             "skeleton_snapshot": skeleton, "role_mode": draft.get("role_mode"),
-            "topic_summary": " · ".join(str(brief[key]) for key in ("scene", "trigger") if brief.get(key)),
+            "topic_summary": metadata.get("topic_summary") or " · ".join(
+                str(brief[key]) for key in ("scene", "trigger") if brief.get(key)
+            ),
             "hook": copy.get("hook", ""), "copywriting": copy.get("copywriting", ""),
             "video_prompt": storyboard.get("video_prompt", ""),
             "status": ("planned" if storyboard else "failed") if stopped or draft_error else "drafting",
@@ -303,7 +309,7 @@ async def track_opening(
 ) -> AsyncIterator[str | None]:
     """Serialize only the check and save, never the model call. Failed rewrites keep the original key."""
     group = state.get("copy_group_id")
-    if not group:
+    if not group or job.get("skeleton_id") == "FREE":
         yield None
         return
     group_key = f"{group}:{job['region']}"
@@ -388,6 +394,7 @@ class NarrativeEngine:
         accept: Callable[[dict[str, Any]], Awaitable[str | None]] | None = None,
         max_attempts: int = 2,
         outfit: dict | None = None,
+        free: bool = False,
     ) -> dict[str, Any]:
         limit = max(1, int(max_attempts))
         while int(attempt_state.get("failures", 0)) < limit:
@@ -405,7 +412,8 @@ class NarrativeEngine:
             if outfit:
                 payload["prompt"] += studio_outfit.outfit_instruction(outfit)
                 path = Path(outfit.get("outfit_path") or "")
-                if self.provider == "codex.local" and path.is_file() and path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                if (self.provider == "codex.local" and path.is_file()
+                        and path.suffix.lower() in {".png", ".jpg", ".jpeg"}):
                     input_files = [str(path)]
                     payload["image_inputs"] = input_files
                     payload["prompt"] += "\n附图是花花。"
@@ -433,10 +441,11 @@ class NarrativeEngine:
                     raise ValueError("模型未返回有效结果")
                 item = dict(result.data)
                 issues = validate(item)
-                if issue := draft_wording_issue(item):
-                    issues.append(issue)
-                if item.get("copywriting") and (issue := opening_issue(item["copywriting"])):
-                    issues.append(issue)
+                if not free:
+                    if issue := draft_wording_issue(item):
+                        issues.append(issue)
+                    if item.get("copywriting") and (issue := opening_issue(item["copywriting"])):
+                        issues.append(issue)
                 if not issues and accept and (issue := await accept(item)):
                     issues.append(issue)
                 if not issues:
@@ -487,6 +496,133 @@ class NarrativeEngine:
         await checkpoint()
         return topic
 
+    async def _free_topic(
+        self, draft: dict[str, Any], context: dict[str, str], limit: int, checkpoint: Checkpoint,
+    ) -> dict[str, Any]:
+        if (draft.get("topic") or {}).get("topic_plan"):
+            return draft["topic"]["topic_plan"]
+        started = time.monotonic()
+        slot = f"{self.ctx.run_id}:{draft['key']}"
+        recent, plan = await free_topics.load_history(
+            self.ctx.store, slot, previous=draft.get("previous_subject", ""),
+        )
+        if plan is None:
+            cases = free_topics.references()
+            variant = self.ctx.state.get("task_variant") or draft["variant"]
+
+            async def accept(result: dict[str, Any]) -> str | None:
+                return await free_topics.reserve(
+                    self.ctx.store, slot, result, cases, recent, region_id=context.get("region_id", ""),
+                )
+
+            result = await self._stage(
+                f"topic_{draft['key']}", f"自动选题（{context['place']}）", free_topics.TOPIC_SCHEMA,
+                lambda feedback: free_topics.prompt(
+                    context, cases, recent, variant=variant, ceiling=limit, feedback=feedback,
+                ),
+                lambda item: free_topics.validate(item, cases),
+                draft.setdefault("topic_attempt", {}), checkpoint, accept=accept, free=True,
+            )
+            plan = result["plan"]
+        draft["topic"] = {
+            "title": plan["subject"], "topic_plan": plan, "topic_summary": plan["reason"], "local_context": context,
+        }
+        _record_draft_timing(draft, "topic_sec", time.monotonic() - started)
+        await checkpoint()
+        return plan
+
+    async def _free_text(self, draft: dict[str, Any], checkpoint: Checkpoint) -> dict[str, Any]:
+        if "copy" in draft:
+            return draft["copy"]
+        region = draft["region"]
+        context = draft.get("local_context") or (draft.get("topic") or {}).get("local_context")
+        context = context or self.ctx.state.get("local_contexts", {}).get(region)
+        if not context:
+            context = free_copy.local_context(region, self.ctx.state.get("free_copy_place", ""))
+        limit = min(free_copy.MAX_SECONDS, self.max_duration, self.duration)
+        plan = await self._free_topic(draft, context, limit, checkpoint)
+
+        def check(result: dict[str, Any]) -> list[str]:
+            text = storyboard_format.spoken_copy_text(str(result.get("copywriting") or ""))
+            if issue := free_copy.channel_issue(result.get("title"), result.get("copywriting")):
+                return [issue]
+            count = _count_spoken_chars(text)
+            if not count:
+                return ["请给出可朗读的文案正文"]
+            if minimum_seconds(count) > limit and not draft["stage1"].get("failures"):
+                return [f"按自然语速会超过 {limit} 秒，请精简，给停顿和画面留时间。"]
+            return []
+
+        t0 = time.monotonic()
+        result = await self._stage(
+            f"copy_{draft['key']}", f"自由文案（{context['place']}）", free_copy.COPY_SCHEMA,
+            lambda feedback: free_copy.prompt(context, feedback, ceiling=limit, plan=plan), check,
+            draft.setdefault("stage1", {}), checkpoint, free=True,
+        )
+        text = result["copywriting"].strip()
+        spoken = storyboard_format.spoken_copy_text(text)
+        draft["copy"] = {
+            "topic_plan": plan, "topic_summary": plan["reason"],
+            "title": result["title"].strip(), "copywriting": text, "hook": first_sentence(spoken),
+            "duration": free_copy.natural_duration(spoken, _count_spoken_chars(spoken), limit),
+            "region": region, "variant": draft["variant"], "local_context": context,
+            "skeleton_id": "FREE", "skeleton_name": "自由文案", "skeleton_snapshot": free_copy.skeleton(),
+            "skeleton_short_tag": "自由文案", "skeleton_family": "free", "role_mode": None,
+            "guest_copy": "", "pivot_line": "", "spokesperson_copy": "",
+            "creative_brief": {}, "cta_keyword": "", "english_copywriting": "",
+        }
+        _record_draft_timing(draft, "copy_sec", time.monotonic() - t0)
+        await checkpoint()
+        return draft["copy"]
+
+    async def _free_storyboard(self, draft: dict[str, Any], checkpoint: Checkpoint) -> dict[str, Any]:
+        if "storyboard" in draft:
+            return draft["storyboard"]
+        item = draft["copy"]
+        duration = int(item["duration"])
+        if not item.get("local_context"):
+            item["local_context"] = free_copy.local_context(draft["region"], self.ctx.state.get("free_copy_place", ""))
+        if issue := free_copy.delivery_issue({**item, "video_prompt": ""}):
+            raise NarrativeDraftError(issue)
+        # Preserve the last draft for editing if it still cannot fit.
+        if issue := speech_capacity_issue(item, duration):
+            raise NarrativeDraftError(issue)
+        copy = item["copywriting"]
+        profile = get_region_profile(draft["region"])
+
+        def check(result: dict[str, Any]) -> list[str]:
+            raw = render_storyboard(result.get("video_prompt") or "", duration=duration, free_copy=True)
+            if issue := free_copy.channel_issue(raw):
+                return [issue]
+            raw = free_copy.ensure_heart_shot(raw)
+            if issue := visual_continuity_issue(raw):
+                return [issue]
+            if errors := validate_shot_dialogue(raw, copy):
+                return errors
+            if issue := storyboard_time_issue(raw, duration):
+                return [issue]
+            if errors := studio_outfit.outfit_issues({**draft, "skeleton_id": "FREE", "video_prompt": raw}):
+                return errors
+            result["video_prompt"] = ensure_mandarin_voice(
+                raw, profile, pronunciation_mode=item.get("pronunciation_mode", self.pronunciation_mode),
+                spoken_copy=copy, free_copy=True,
+            )
+            return []
+
+        t0 = time.monotonic()
+        result = await self._stage(
+            f"prompt_{draft['key']}", f"自由分镜（{profile.name}）", storyboard_format.FREE_STORYBOARD_SCHEMA,
+            lambda feedback: free_copy.storyboard_prompt(item, self.ratio, feedback), check,
+            draft.setdefault("stage2", {}), checkpoint, outfit=draft, free=True,
+        )
+        _record_draft_timing(draft, "storyboard_sec", time.monotonic() - t0)
+        draft["storyboard"] = {
+            "video_prompt": sync_prompt_duration_spec(result["video_prompt"], duration, free_copy=True),
+            "storyboard_timeline": {}, "is_three_ref": self.is_three_ref,
+        }
+        await checkpoint()
+        return draft["storyboard"]
+
     async def write_copy(
         self,
         draft: dict[str, Any],
@@ -494,6 +630,8 @@ class NarrativeEngine:
         checkpoint: Callable[[], Awaitable[None]],
     ) -> dict[str, Any]:
         skeleton = draft["skeleton"]
+        if skeleton["id"] == "FREE":
+            return await self._free_text(draft, checkpoint)
         profile = studio_outfit.writing_profile(get_region_profile(draft["region"]), draft)
         if "copy" not in draft:
             topic = draft.get("topic")
@@ -501,7 +639,9 @@ class NarrativeEngine:
                 load_recent_skeleton_history, skeleton["id"], workspace_dir=self.workspace,
             )
             t0 = time.monotonic()
-            draft_seed = sum(ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}")
+            draft_seed = sum(
+                ord(ch) for ch in f"{self.ctx.run_id}:{draft['key']}:{profile.id}:{skeleton.get('id', '')}"
+            )
             cap = self.duration
             if cap > 8 and draft.get("opening_shot") and topic is None:
                 draft["opening_shot"] = template_opening(skeleton, draft["opening_shot"])
@@ -532,7 +672,9 @@ class NarrativeEngine:
                 issues = copy_issues(review, profile, role_mode=role, max_duration=self.max_duration)
                 if issue := pronunciation_issue(merged["copywriting"]):
                     issues.append(issue)
-                issues.extend(studio_outfit.outfit_issues({**merged, **{k: draft.get(k) for k in studio_outfit.FIELDS}}))
+                issues.extend(studio_outfit.outfit_issues({
+                    **merged, **{k: draft.get(k) for k in studio_outfit.FIELDS},
+                }))
                 if skeleton.get("jadeReference"):
                     from workflows import jade_remix
                     issues.extend(jade_remix.copy_feedback(skeleton["jadeReference"], merged, cap))
@@ -626,7 +768,11 @@ class NarrativeEngine:
         mode = item.get("pronunciation_mode", self.pronunciation_mode)
         for key in studio_outfit.FIELDS:
             draft.setdefault(key, item.get(key))
-        if conflicts := studio_outfit.outfit_issues({**item, **{k: draft.get(k) for k in studio_outfit.FIELDS}, "video_prompt": ""}):
+        if item.get("skeleton_id") == "FREE":
+            return await self._free_storyboard(draft, checkpoint)
+        if conflicts := studio_outfit.outfit_issues({
+            **item, **{k: draft.get(k) for k in studio_outfit.FIELDS}, "video_prompt": "",
+        }):
             raise NarrativeDraftError(conflicts[0])
         # The old shot directions are being replaced and must not veto a corrected script.
         if issue := draft_wording_issue({**item, "video_prompt": ""}):
@@ -836,7 +982,10 @@ async def plan_narrative_batch(
     started = time.monotonic()
     state = ctx.state
     workspace = skeleton_workspace()
-    library = state.get("skeleton_library_snapshot") or await asyncio.to_thread(load_skeleton_library, workspace)
+    free = bool(state.get("free_copy"))
+    library = {} if free else (
+        state.get("skeleton_library_snapshot") or await asyncio.to_thread(load_skeleton_library, workspace)
+    )
     engine = NarrativeEngine(ctx, library, workspace)
     profiles: list[RegionProfile] = [get_region_profile(region) for region in regions]
     slots = [(region_idx, profile, variant) for region_idx, profile in enumerate(profiles)
@@ -853,6 +1002,14 @@ async def plan_narrative_batch(
             )
             await ctx.store.emit_trace(ctx.run_id, "plan_progress", node_name="draft_and_gate_regions")
 
+    if free and "skeleton_drafts" not in state:
+        state["skeleton_drafts"] = [
+            {"key": f"r{i + 1}_v{v}", "skeleton": free_copy.skeleton(), "region": profile.name,
+             "variant": v, "region_index": i, "role_mode": None,
+             "local_context": (state.get("local_contexts") or {}).get(regions[i])}
+            for i, profile, v in slots
+        ]
+        await checkpoint()
     if "skeleton_drafts" not in state:
         mode = normalize_skeleton_mode(state.get("skeleton_mode") or library["mode"])
         pool = state.get("skeleton_pool")
@@ -937,7 +1094,9 @@ async def plan_narrative_batch(
     try:
         async with asyncio.TaskGroup() as group:
             if state.get("plan_only") and not state.get("require_approval"):
-                active_video_batches[ctx.run_id] = ParallelVideoProduction(ctx, group, produce, checkpoint, planning=True)
+                active_video_batches[ctx.run_id] = ParallelVideoProduction(
+                    ctx, group, produce, checkpoint, planning=True,
+                )
             for wave_idx, wave in enumerate(waves, start=1):
                 if len(waves) > 1:
                     await ctx.store.emit_trace(
@@ -966,7 +1125,7 @@ async def plan_narrative_batch(
     succeeded_count = sum(
         1 for draft in drafts if "copy" in draft and "storyboard" in draft and not draft.get("draft_error")
     )
-    if succeeded_count == 0:
+    if succeeded_count == 0 and not (free and any(d.get("copy") for d in drafts)):
         if first_exc is not None:
             raise first_exc
         first_err = next((str(draft["draft_error"]) for draft in drafts if draft.get("draft_error")), "")
@@ -982,6 +1141,7 @@ async def plan_narrative_batch(
             copy_part = draft.get("copy") or {}
             err_msg = str(draft.get("draft_error") or "文案或分镜未完成")
             item_payload = {
+                **{k: topic[k] for k in ("topic_plan", "topic_summary", "local_context") if k in topic},
                 **copy_part,
                 "job_id": narrative_job_id(ctx.run_id, draft),
                 "region": draft["region"],
@@ -1015,6 +1175,6 @@ async def plan_narrative_batch(
         buckets[draft["region_index"]].append(item_payload)
     # The completed draft and timeline now travel with the normal persisted jobs.
     return [
-        (profile.name, items, "多体裁口播与 2.1 分镜均通过门禁")
+        (profile.name, items, "自由文案 · 已核对逐镜台词和时长" if free else "多体裁口播与 2.1 分镜均通过门禁")
         for i, (profile, items) in enumerate(zip(profiles, buckets, strict=True))
     ]

@@ -10,18 +10,24 @@ struct CreationModePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Label("创作模式", systemImage: "wand.and.stars")
-                    .font(.headline)
-                    .fixedSize()
-                Spacer(minLength: 0)
-                Picker("创作模式", selection: $vm.creationMode) {
-                    Text("模板创作").tag(CreationMode.template)
-                    Text("爆款仿创").tag(CreationMode.remix)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
+            Label("创作模式", systemImage: "wand.and.stars")
+                .font(.headline)
+            Picker("创作模式", selection: $vm.creationMode) {
+                Text("自由文案").tag(CreationMode.free)
+                Text("模板创作").tag(CreationMode.template)
+                Text("爆款仿创").tag(CreationMode.remix)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+
+            if vm.creationMode == .free {
+                Label("只选地点，自动选题写文案", systemImage: "lightbulb")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text("写稿前会多调用一轮模型，结合参考案例、当地时节和近期选题挑选新角度。可在任务里查看选题依据。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if vm.creationMode == .remix {

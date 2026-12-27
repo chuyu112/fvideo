@@ -36,7 +36,7 @@ from plugins.custom.libtv_cli import (
 from server.libtv_pricing import effective_offer, get_libtv_pricing, settle_credits, video_estimate
 from server.studio_settings import load_studio_settings
 from showroom_copy.language import contains_kana
-from workflows import libtv_reference, studio_outfit
+from workflows import free_copy, libtv_reference, studio_outfit
 from workflows.pronunciation import prepare_prompt_for_video_provider, saved_mode
 from workflows.region_agents import get_region_agent
 from workflows.shihuaji import (
@@ -264,6 +264,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
         preferred_provider, runtime_model, runtime_effort, llm_label = resolve_llm_route(llm_model, reasoning_effort)
         ctx.state["llm_display"] = llm_label
 
+        if ctx.state.get("free_copy") and not ctx.state.get("local_contexts"):
+            ctx.state["local_contexts"] = free_copy.contexts(regions, ctx.state.get("free_copy_place", ""))
         outfits = studio_outfit.plan_outfits(ctx.state, regions, variants)
         draft_sem = asyncio.Semaphore(4)
 
@@ -499,6 +501,10 @@ def build_shihuaji_graph() -> WorkflowGraph:
                 else:
                     job_status = "pending"
                     job_detail = "正在提交 LibTV 生视频…"
+                if item.get("skeleton_id") == "FREE":
+                    job_detail = job_detail.replace("FMcore 2.1 SOP 文案", "自由文案")
+                    if is_draft_failed and item.get("copywriting"):
+                        job_detail = f"文案已保留，分镜待处理。{draft_err}"
                 job_profile = get_region_profile(item.get("region") or rname)
                 mode = "off" if is_cantonese_profile(job_profile) else ctx.state.get("pronunciation_mode", "terms")
                 prompt = str(item.get("video_prompt") or "")
@@ -506,6 +512,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                     prompt = ensure_mandarin_voice(
                         prompt, job_profile,
                         pronunciation_mode=mode, spoken_copy=str(item.get("copywriting") or ""),
+                        free_copy=item.get("skeleton_id") == "FREE",
                     )
                 jobs.append(
                     {
@@ -675,12 +682,13 @@ def build_shihuaji_graph() -> WorkflowGraph:
             if job.get("status") != "done":
                 profile = get_region_profile(job["region"])
                 if issue := spoken_issue(job, profile):
-                    job.update(status="failed", error=issue, detail="口播语言与目标受众不符")
+                    job.update(status="failed", error=issue, detail=issue)
                     continue
                 if not job.get("task_id") and not unchanged_replay(ctx.state, job):
                     job["video_prompt"] = ensure_mandarin_voice(
                         str(job.get("video_prompt") or ""), profile, pronunciation_mode=saved_mode(job, ctx.state),
                         spoken_copy=str(job.get("copywriting") or ""),
+                        free_copy=job.get("skeleton_id") == "FREE",
                     )
             valid_jobs.append(job)
         if len(valid_jobs) != len(jobs):
@@ -839,6 +847,8 @@ def build_shihuaji_graph() -> WorkflowGraph:
             reg_offset = 0
             for rid, reg_jobs in by_reg.items():
                 reg_pool = get_region_agent(rid).filter_wardrobe_outfits(wardrobe_refs)
+                if reg_jobs[0].get("skeleton_id") == "FREE" and reg_jobs[0].get("local_context"):
+                    reg_pool = studio_outfit.seasonal_pool(reg_pool, reg_jobs[0]["local_context"])
                 auto_assigned = select_wardrobe_outfits(
                     reg_pool,
                     len(reg_jobs),
@@ -1095,11 +1105,14 @@ def build_shihuaji_graph() -> WorkflowGraph:
 
             raw_job_dur = int(job.get("duration") or batch_duration)
             job_duration = max(model_min_dur, min(model_max_dur, raw_job_dur))
+            if job.get("skeleton_id") == "FREE":
+                job_duration = min(job_duration, free_copy.MAX_SECONDS)
             job["duration"] = job_duration
             replay = unchanged_replay(ctx.state, job)
             final_prompt = libtv_reference.clean_prompt(job["video_prompt"]) if replay else normalize_prompt_audio_mentions(
                 sync_prompt_duration_spec(
                     libtv_reference.clean_prompt(str(job.get("video_prompt") or "")), job_duration,
+                    free_copy=job.get("skeleton_id") == "FREE",
                 ),
                 model_id,
             )
@@ -1149,7 +1162,9 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         await checkpoint()
                         return
                     # Guard older and edited drafts too, without changing the identity of a submitted node.
-                    if not (job.get("node_fp") or job.get("node_id") or job.get("task_id")):
+                    if job.get("skeleton_id") != "FREE" and not (
+                        job.get("node_fp") or job.get("node_id") or job.get("task_id")
+                    ):
                         final_prompt = job["video_prompt"] = ensure_storefront_space(final_prompt)
                 # The offer may expire while assets upload or this job waits for a slot.
                 # A previously submitted node must keep its original inputs on recovery.
@@ -1468,7 +1483,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                 )
                                 schedule_review = any(p in rev_snap.providers for p in rev_chain)
                                 if schedule_review:
-                                    _rev_source = review_source(job, produced_path)
+                                    _rev_source = review_source(job)
                                     schedule_review = _rev_source is not None
                             except Exception:
                                 schedule_review = False
@@ -1477,7 +1492,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                                 "status": "running",
                                 "reviewer_model": rev_model,
                                 "reviewer_label": rev_label,
-                                "video_path": produced_path,
+                                "video_path": _rev_source.path,
                             }
 
                         job["status"] = "done"
@@ -1491,7 +1506,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             _rev_run_id = ctx.run_id
                             _rev_job_id = str(job["id"])
                             _rev_job_snapshot = dict(job)
-                            _rev_video_path = produced_path
+                            _rev_video_path = _rev_source.path
                             _rev_copy_llm = str(ctx.state.get("llm_model") or "")
                             _rev_enable_sound = enable_sound
                             _rev_override = rev_override

@@ -1325,6 +1325,7 @@ enum SubtitleScript {
 
 struct VideoReviewReport: Codable, Equatable {
     var videoPath: String?
+    var videoVersion: String?
     var status: String?
     var verdict: String?
     var overallScore: Int?
@@ -1371,6 +1372,7 @@ struct VideoReviewReport: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case status, verdict, summary, highlights, error
         case videoPath = "video_path"
+        case videoVersion = "video_version"
         case overallScore = "overall_score"
         case visualScore = "visual_score"
         case audioScore = "audio_score"
@@ -1418,6 +1420,11 @@ enum PronunciationMode: String, CaseIterable {
 enum SpokenTiming {
     static let charactersPerSecond = 5
 
+    static func freeRange(minimum: Int, maximum: Int) -> ClosedRange<Int> {
+        let upper = min(30, maximum)
+        return min(upper, max(4, minimum))...upper
+    }
+
     static func count(_ text: String) -> Int {
         text.unicodeScalars.reduce(into: 0) { count, scalar in
             switch scalar.value {
@@ -1442,11 +1449,24 @@ struct SubtitleDelivery: Codable, Equatable {
     var savedMoviePath: String?
     var movieError: String?
     var subtitleError: String?
+    var deliveryError: String?
+    var socialCopyError: String?
 
     enum CodingKeys: String, CodingKey {
         case videoPath = "video_path", savedMoviePath = "saved_movie_path"
         case movieError = "movie_error", subtitleError = "subtitle_error"
+        case deliveryError = "delivery_error", socialCopyError = "social_copy_error"
     }
+}
+
+/// A draft may already have a subject while the writer is still working.
+struct CopyTopicPlan: Codable, Equatable {
+    let subject: String?
+    let audience: String?
+    let reason: String?
+    let reply: String?
+    let reference: String?
+    let alternatives: [String]?
 }
 
 struct BatchJob: Identifiable, Codable, Equatable {
@@ -1498,7 +1518,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
             guard let report = storedVideoReview else { return nil }
             // An old, unversioned report must not certify a newly returned cut.
             if prefersEditedReview { return report.videoPath == outputPath ? report : nil }
-            if let path = report.videoPath, path != outputPath && path != scoredVideoPath { return nil }
+            if let path = report.videoPath, !reviewVideoPaths.contains(path) { return nil }
+            if report.videoPath == nil && (outputPath != originalOutputPath && originalOutputPath != nil
+                || recordedBilingualPath != nil) { return nil }
             return report
         }
         set { storedVideoReview = newValue }
@@ -1516,6 +1538,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var skeletonFamily: String?
     var pivotDevice: String?
     var topicSummary: String?
+    var topicPlan: CopyTopicPlan?
     var guestCopy: String?
     var pivotLine: String?
     var spokespersonCopy: String?
@@ -1546,15 +1569,42 @@ struct BatchJob: Identifiable, Codable, Equatable {
     }
 
     var isDrafting: Bool { status == "drafting" }
+    var isFreeCopy: Bool { skeletonId == "FREE" }
+    var selectedTopic: CopyTopicPlan? {
+        guard isFreeCopy, let topicPlan,
+              let subject = topicPlan.subject, !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+        return topicPlan
+    }
+    var isRemixCopy: Bool { skeletonShortTag?.hasPrefix("仿创 · ") == true }
+    var copyStyleTitle: String? {
+        if isFreeCopy { return "自由文案" }
+        if isRemixCopy { return skeletonShortTag }
+        guard let id = skeletonId else { return nil }
+        let family = skeletonFamily.map { "\($0)·" } ?? ""
+        return "\(family)\(id) \(skeletonShortTag ?? skeletonName ?? "")".trimmingCharacters(in: .whitespaces)
+    }
+    var copyWithoutStoryboard: Bool {
+        isFreeCopy && !hasVideoPrompt && !copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    var failureMessage: String {
+        let message = (error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return status == "failed" && copyWithoutStoryboard && message.isEmpty ? detail : message
+    }
     var subtitleExportWarning: String? {
         guard status == "done", let tracks = subtitleTracks else { return nil }
-        for (index, track) in tracks.enumerated() {
-            if let reason = track.movieError ?? track.subtitleError {
-                let prefix = tracks.count > 1 ? "第\(index + 1)条 · " : ""
-                return prefix + reason
-            }
+        let issues = tracks.enumerated().compactMap { index, track -> String? in
+            let reasons = [track.deliveryError, track.socialCopyError, track.subtitleError, track.movieError]
+                .compactMap { $0 }.filter { !$0.isEmpty }
+            guard !reasons.isEmpty else { return nil }
+            return (tracks.count > 1 ? "第\(index + 1)条 · " : "") + reasons.joined(separator: " · ")
         }
-        return nil
+        return issues.isEmpty ? nil : issues.joined(separator: "\n")
+    }
+    var canRepairDelivery: Bool {
+        guard historyImported != true, subtitleExportWarning != nil, let source = outputPath,
+              originalOutputPath == nil || originalOutputPath == source else { return false }
+        return subtitleTracks?.first?.videoPath == source && (outputPaths?.first ?? source) == source
     }
     var deliveryWarning: String? { subtitleExportWarning ?? masterExportWarning }
     var masterExportWarning: String? {
@@ -1563,17 +1613,35 @@ struct BatchJob: Identifiable, Codable, Equatable {
         return "1080P 底片另存失败。\(detail)"
     }
     private var prefersEditedReview: Bool {
-        guard let edited = editroomOutputPath, !edited.isEmpty, let output = outputPath else { return false }
-        return output == edited || output != originalOutputPath
+        guard let output = outputPath else { return false }
+        if let original = originalOutputPath, !original.isEmpty, output != original { return true }
+        return output == editroomOutputPath
     }
 
-    /// A prior score is still playable, but cannot stand in for an Editroom cut.
-    var reviewVideoPath: String? {
-        let candidates = prefersEditedReview ? [outputPath] : [scoredVideoPath, outputPath]
-        return candidates.compactMap { $0 }.first { path in
-            guard !path.isEmpty, let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return false }
-            return attrs[.type] as? FileAttributeType == .typeRegular && ((attrs[.size] as? NSNumber)?.intValue ?? 0) > 0
+    private var recordedBilingualPath: String? {
+        guard let movie = bilingualPlaybackPath else { return nil }
+        if let tracks = subtitleTracks, !tracks.isEmpty {
+            return tracks.first(where: { $0.videoPath == outputPath })?.savedMoviePath == movie ? movie : nil
         }
+        return savedMoviePath == movie ? movie : nil
+    }
+    var reviewVideoPaths: [String] {
+        let candidates = prefersEditedReview ? [outputPath] : [recordedBilingualPath, scoredVideoPath, outputPath]
+        var paths: [String] = []
+        for case let path? in candidates where !paths.contains(path) && path.hasPrefix("/") {
+            if DeliveryFiles.existing(URL(fileURLWithPath: path)) != nil { paths.append(path) }
+        }
+        return paths
+    }
+    var reviewVideoPath: String? { reviewVideoPaths.first }
+
+    func reviewTitle(for path: String) -> String {
+        if path == recordedBilingualPath { return "审中英字幕成片" }
+        if path == scoredVideoPath { return "审配乐版" }
+        if path == outputPath && DeliveryFiles.pairedMovie(for: URL(fileURLWithPath: path)) != nil {
+            return "审无字幕原片"
+        }
+        return "审当前视频"
     }
 
     var isScored: Bool {
@@ -1592,6 +1660,9 @@ struct BatchJob: Identifiable, Codable, Equatable {
         if copyReviewPending == true && status != "done" { return "文案待复核" }
         switch status {
         case "done":
+            if subtitleTracks?.contains(where: { $0.deliveryError != nil || $0.socialCopyError != nil }) == true {
+                return "交付未齐"
+            }
             if subtitleExportWarning != nil { return "字幕版未完成" }
             if masterExportWarning != nil { return "底片异常" }
             return cached ? "已命中缓存" : "已完成"
@@ -1608,7 +1679,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
             }
         case "planned": return "分镜就绪"
         case "escalated": return "重试已用完"
-        case "failed": return "失败"
+        case "failed": return copyWithoutStoryboard ? "文案已保留" : "失败"
         default: return status
         }
     }
@@ -1655,6 +1726,7 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case skeletonFamily = "skeleton_family"
         case pivotDevice = "pivot_device"
         case topicSummary = "topic_summary"
+        case topicPlan = "topic_plan"
         case guestCopy = "guest_copy"
         case pivotLine = "pivot_line"
         case spokespersonCopy = "spokesperson_copy"

@@ -32,7 +32,7 @@ struct LLMModelPanel: View {
                 Label("文案导演模型 & 推理深度", systemImage: "brain.head.profile")
                     .font(.headline)
                 Spacer()
-                Text("拾花集 2.1 SOP")
+                Text(vm.creationMode == .free ? "自由文案" : "拾花集 2.1 SOP")
                     .font(.system(size: 10, weight: .bold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -107,9 +107,12 @@ struct LLMModelPanel: View {
                     .foregroundColor(.secondary)
             }
 
-            Text("自动检查首句地区、口播身份、字数和逐镜台词")
+            Text(vm.creationMode == .free
+                 ? "翡翠 · 海外华人大姐姐\n优先让顾客在评论区说出需求，其次看曝光。\n花花的穿搭会跟随当地时节。"
+                 : "自动检查首句地区、口播身份、字数和逐镜台词")
                 .font(.caption2)
                 .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(12)
         .background(Color(NSColor.controlBackgroundColor))
@@ -154,9 +157,10 @@ struct SpokenDurationPicker: View {
     let minimum: Int
     let maximum: Int
     var characters: Int? = nil
+    var freeCopy = false
 
     var body: some View {
-        let required = SpokenTiming.minimumSeconds(characters ?? 0)
+        let required = freeCopy ? 0 : SpokenTiming.minimumSeconds(characters ?? 0)
         let lower = min(maximum, max(minimum, required))
         let current = min(maximum, max(lower, seconds))
         let value = Binding(get: { current }, set: { seconds = min(maximum, max(lower, $0)) })
@@ -189,7 +193,7 @@ struct ControlPanel: View {
     @ObservedObject var vm: AppViewModel
 
     private var estimatedDuration: Int {
-        vm.duration
+        vm.creationMode == .free ? vm.freeDurationRange.upperBound : vm.duration
     }
 
     private var creditEstimate: some View {
@@ -204,7 +208,8 @@ struct ControlPanel: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: "bitcoinsign.circle.fill").foregroundStyle(.orange)
-                Text("预估 \(duration) 秒" + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
+                Text((vm.creationMode == .free ? "按上限 \(duration) 秒估算" : "预估 \(duration) 秒")
+                     + (vm.generateCount > 1 ? " × \(vm.generateCount) 条" : ""))
                 if let estimate {
                     Text(String(format: "%g 积分 · ¥%.2f", estimate.credits, estimate.credits * price))
                         .fontWeight(.semibold)
@@ -262,7 +267,8 @@ struct ControlPanel: View {
             // 1. Region Selection
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("目标地区（多选批量 · 前3秒强标识）", systemImage: "globe.asia.australia.fill")
+                    Label(vm.creationMode == .free ? "地点（可多选）" : "目标地区（多选批量 · 前3秒强标识）",
+                          systemImage: "globe.asia.australia.fill")
                         .font(.headline)
                     Spacer()
                     Button("全选") {
@@ -305,6 +311,12 @@ struct ControlPanel: View {
                         .onSubmit { vm.addCustomRegion() }
                     Button("添加") { vm.addCustomRegion() }
                         .controlSize(.small)
+                }
+                if vm.creationMode == .free, vm.orderedSelectedRegions.count == 1 {
+                    TextField("具体地点（可选，如奥克兰）", text: $vm.freeCopyPlace)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.caption)
+                        .onSubmit { vm.persistSeparatedModelSelections() }
                 }
             }
             .padding(12)
@@ -386,8 +398,14 @@ struct ControlPanel: View {
                     }
                 }
 
-                SpokenDurationPicker(seconds: $vm.duration, minimum: max(4, vm.currentModelSpec.minDuration),
-                                     maximum: vm.currentModelSpec.maxDuration)
+                if vm.creationMode == .free {
+                    Label("按内容自动定长，最多 \(estimatedDuration) 秒", systemImage: "timer")
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    SpokenDurationPicker(seconds: $vm.duration, minimum: max(4, vm.currentModelSpec.minDuration),
+                                         maximum: vm.currentModelSpec.maxDuration)
+                }
 
                 // Enable Sound (mirrors LibTV 开启 / 关闭 when supported)
                 if vm.currentModelSpec.supportsSoundToggle {
@@ -465,46 +483,48 @@ struct ControlPanel: View {
                         .foregroundColor(.secondary)
                 }
 
-                // Host vs Visitor Perspective Ratio (1:9 ~ 9:1, default 5:5)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text("花花视角比例（主理人 : 访客）")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        Text("主理人 \(vm.hostShareTenths) : 访客 \(10 - vm.hostShareTenths)")
-                            .font(.caption.bold().monospacedDigit())
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.purple.opacity(0.14))
-                            .foregroundColor(.purple)
-                            .clipShape(Capsule())
-                    }
-
-                    Slider(
-                        value: Binding(
-                            get: { Double(vm.hostShareTenths) },
-                            set: { vm.hostShareTenths = min(9, max(1, Int($0.rounded()))) }
-                        ),
-                        in: 1...9,
-                        step: 1
-                    )
-
-                    HStack {
-                        ForEach([1, 3, 5, 7, 9], id: \.self) { h in
-                            Button("\(h):\(10 - h)") {
-                                vm.hostShareTenths = h
-                            }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10, weight: vm.hostShareTenths == h ? .bold : .regular))
-                            .foregroundColor(vm.hostShareTenths == h ? .purple : .secondary)
-                            if h != 9 { Spacer() }
+                if vm.creationMode != .free {
+                    // Host vs Visitor Perspective Ratio (1:9 ~ 9:1, default 5:5)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text("花花视角比例（主理人 : 访客）")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text("主理人 \(vm.hostShareTenths) : 访客 \(10 - vm.hostShareTenths)")
+                                .font(.caption.bold().monospacedDigit())
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.purple.opacity(0.14))
+                                .foregroundColor(.purple)
+                                .clipShape(Capsule())
                         }
-                    }
 
-                    Text("默认 5:5 随机混搭；两视角均可展示展厅与 2–3 张货品参考图同框")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
+                        Slider(
+                            value: Binding(
+                                get: { Double(vm.hostShareTenths) },
+                                set: { vm.hostShareTenths = min(9, max(1, Int($0.rounded()))) }
+                            ),
+                            in: 1...9,
+                            step: 1
+                        )
+
+                        HStack {
+                            ForEach([1, 3, 5, 7, 9], id: \.self) { h in
+                                Button("\(h):\(10 - h)") {
+                                    vm.hostShareTenths = h
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: vm.hostShareTenths == h ? .bold : .regular))
+                                .foregroundColor(vm.hostShareTenths == h ? .purple : .secondary)
+                                if h != 9 { Spacer() }
+                            }
+                        }
+
+                        Text("默认 5:5 随机混搭；两视角均可展示展厅与 2–3 张货品参考图同框")
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
                 }
 
                 Divider()
@@ -520,17 +540,19 @@ struct ControlPanel: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("补充卖点 / 主推翡翠品类（可选；留空默认按拾花集 2.1 SOP 全品类直出）")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    TextEditor(text: $vm.brandBrief)
-                        .font(.callout)
-                        .frame(height: 62)
-                        .padding(4)
-                        .background(Color(NSColor.textBackgroundColor))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                if vm.creationMode != .free {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("补充卖点 / 主推翡翠品类（可选；留空默认按拾花集 2.1 SOP 全品类直出）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextEditor(text: $vm.brandBrief)
+                            .font(.callout)
+                            .frame(height: 62)
+                            .padding(4)
+                            .background(Color(NSColor.textBackgroundColor))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary.opacity(0.12), lineWidth: 1))
+                    }
                 }
 
                 let totalCount = vm.orderedSelectedRegions.count * vm.variantsPerRegion

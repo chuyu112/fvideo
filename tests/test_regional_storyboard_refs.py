@@ -9,7 +9,9 @@ from workflows import shihuaji_assets as assets
 from workflows.clean_script_engine import OPENING_SHOT_SKELETONS
 
 
-def test_japan_prompt_names_the_protagonist_without_restyling_her():
+def test_japan_prompt_names_the_protagonist_without_restyling_her(monkeypatch):
+    # Match the empty showcase_refs below. A random mannequin's sweater is not Huahua's wardrobe.
+    monkeypatch.setattr(assets, "select_showcase_shots", lambda **kwargs: [])
     profile = assets.get_region_profile("jp")
     prompt = assets.build_stage2_storyboard_prompt(
         profile=profile, skeleton={}, model_name="Seedance 2.5 Flash", ratio="9:16",

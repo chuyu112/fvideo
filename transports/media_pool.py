@@ -3655,9 +3655,11 @@ class MediaProcessPool:
         include_ass: bool = True,
     ) -> dict[str, str]:
         """Build editable SRTs and a styled ASS in memory without rendering or translating."""
+        from workflows.storyboard_format import spoken_copy_text
+
         pool = MediaProcessPool
         zh_script = pool.subtitle_script_for_region(region, zh_script)
-        text = re.sub(r"(?:花花|富婆)\s*[:：]\s*", "", zh_text or "").strip()
+        text = spoken_copy_text(zh_text or "", video_prompt).strip()
         zh = pool._read_srt_segments(zh_srt)
         en = pool._read_srt_segments(en_srt)
         if not zh:

@@ -36,8 +36,10 @@ func previewReference(_ prompt: String, prefix: String?) -> (lead: String, body:
     return (lead.trimmingCharacters(in: .newlines), parts.body)
 }
 
-func syncDurationLineInPrompt(_ prompt: String, duration: Int) -> String {
-    let header = "【本条视频总时长：\(duration)秒｜花花连续口播至\(duration).0秒，按全文均匀分配时间，最后一句随画面自然结束】"
+func syncDurationLineInPrompt(_ prompt: String, duration: Int, freeCopy: Bool = false) -> String {
+    let header = freeCopy
+        ? "【本条视频总时长：\(duration)秒】"
+        : "【本条视频总时长：\(duration)秒｜花花连续口播至\(duration).0秒，按全文均匀分配时间，最后一句随画面自然结束】"
     let parts = durationParts(prompt)
     return parts.body.isEmpty ? parts.lead : "\(parts.lead)\(header)\n\(parts.body)"
 }
@@ -51,15 +53,17 @@ struct JobSpeechTiming: View {
     private func setSeconds(_ value: Int) {
         var updated = job
         updated.duration = value
-        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: value)
+        updated.videoPrompt = syncDurationLineInPrompt(updated.videoPrompt, duration: value, freeCopy: updated.isFreeCopy)
         job = updated
     }
 
     var body: some View {
         let count = SpokenTiming.count(job.copywriting)
+        let range = job.isFreeCopy ? SpokenTiming.freeRange(minimum: minimum, maximum: maximum) : minimum...maximum
         SpokenDurationPicker(seconds: Binding(get: { seconds }, set: setSeconds),
-                             minimum: minimum, maximum: maximum, characters: count)
+                             minimum: range.lowerBound, maximum: range.upperBound, characters: count, freeCopy: job.isFreeCopy)
             .onChange(of: count) { newCount in
+                guard !job.isFreeCopy else { return }
                 let required = SpokenTiming.minimumSeconds(newCount)
                 if required > seconds && required <= maximum { setSeconds(required) }
             }
@@ -197,7 +201,7 @@ struct VideoTasksView: View {
             if updated.duration != submitted.duration {
                 draft.duration = updated.duration
                 if let duration = updated.duration {
-                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration)
+                    draft.videoPrompt = syncDurationLineInPrompt(draft.videoPrompt, duration: duration, freeCopy: draft.isFreeCopy)
                 }
             }
             let pending = TaskEdit(original: saved, updated: draft)
@@ -461,9 +465,14 @@ struct VideoTasksView: View {
                             .lineLimit(1)
                             .help("\(curTitle)\n服装风格  \(row.run.runwayStyleDetails)")
                     } else {
-                        Text(curTitle.isEmpty ? "正在选题" : curTitle)
-                            .lineLimit(1)
-                            .help(curTitle)
+                        HStack(spacing: 3) {
+                            if let plan = row.job.selectedTopic {
+                                TopicPlanView(plan: plan, compact: true)
+                            }
+                            Text(curTitle.isEmpty ? "正在选题" : curTitle)
+                                .lineLimit(1)
+                                .help(curTitle)
+                        }
                     }
                 }.width(min: 112, ideal: 210)
                 TableColumn("状态") { row in
@@ -629,8 +638,9 @@ struct VideoTasksView: View {
 
     private func commitSave(_ row: TaskRow, syncPrompt: Bool, syncMode: String = "inplace") {
         let draft = editableJob(row)
+        let sync = syncPrompt && (syncMode == "rewrite" || !draft.copyWithoutStoryboard)
         Task {
-            let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: syncPrompt, syncMode: syncMode)
+            let ok = await vm.saveJobEdits(runId: row.run.id, job: draft, syncPrompt: sync, syncMode: syncMode)
             finishEdit(row, submitted: draft, succeeded: ok)
         }
     }
@@ -770,6 +780,9 @@ struct VideoTasksView: View {
             }
             .font(.caption)
             .foregroundColor(.secondary)
+            if let plan = job.selectedTopic {
+                TopicPlanView(plan: plan)
+            }
             if row.run.isRunway {
                 let note = job.status == "failed" ? (job.error ?? job.detail) : (row.run.adkPipeline ?? "")
                 if !note.isEmpty {
@@ -939,6 +952,7 @@ struct VideoTasksView: View {
             wardrobeOutfits: vm.wardrobeOutfits,
             isOutfitBlocked: { vm.wardrobeOutfitIsBlocked($0.path) },
             skeletons: vm.enabledSkeletons,
+            freeRewrite: vm.creationMode == .free,
             isRegenerating: vm.regeneratingCopyJobIds.contains(row.id),
             isSaving: vm.savingJobIds.contains(row.id),
             hasUnsavedChanges: hasUnsavedEdits(row),
@@ -1188,6 +1202,7 @@ private struct JobCardView: View {
     let wardrobeOutfits: [WardrobeOutfit]
     let isOutfitBlocked: (WardrobeOutfit) -> Bool
     let skeletons: [NarrativeSkeleton]
+    let freeRewrite: Bool
     let isRegenerating: Bool
     let isSaving: Bool
     let hasUnsavedChanges: Bool
@@ -1216,14 +1231,10 @@ private struct JobCardView: View {
     let onRegenerateCopy: (String?, Bool) -> Void
 
     @ViewBuilder private var skeletonMenu: some View {
-        let shortTag = job.skeletonShortTag ?? ""
-        let remix = shortTag.hasPrefix("仿创 · ")
-        let templateTitle = job.skeletonId.map {
-            "\(job.skeletonFamily ?? "")·\($0) \(job.skeletonShortTag ?? job.skeletonName ?? "")"
-        } ?? "选用叙事骨架"
-        let title = remix ? shortTag : templateTitle
+        let remix = job.isRemixCopy
+        let title = job.copyStyleTitle ?? "选用叙事骨架"
         if job.status == "done" || job.isDrafting || isBusy {
-            if remix || job.skeletonFamily != nil {
+            if job.isFreeCopy || remix || job.skeletonFamily != nil {
                 SkeletonChip(text: title, family: job.skeletonFamily ?? "")
                     .fixedSize(horizontal: remix, vertical: false)
             }
@@ -1232,15 +1243,17 @@ private struct JobCardView: View {
                 if remix {
                     Button("按这条参考片重写") { onRegenerateCopy(job.skeletonId, false) }
                         .disabled(job.skeletonId?.isEmpty != false)
-                } else if !skeletons.isEmpty {
-                    Button("随机换骨架重写") { onRegenerateCopy(nil, false) }
+                } else if freeRewrite || !skeletons.isEmpty {
+                    Button(freeRewrite ? "自由重写文案" : "随机换骨架重写") { onRegenerateCopy(nil, false) }
+                }
+                if !remix && !skeletons.isEmpty {
                     Menu("指定骨架重写") {
                         ForEach(skeletons) { skeleton in
                             Button(skeleton.chipTitle) { onRegenerateCopy(skeleton.id, false) }
                         }
                     }
                 }
-                if job.guestCopy != nil || (remix && !job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                if (job.guestCopy != nil || remix || job.isFreeCopy) && !job.copywriting.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button("按当前口播仅重出分镜") { onRegenerateCopy(nil, true) }
                 }
             } label: {
@@ -1450,11 +1463,15 @@ private struct JobCardView: View {
                 Label(referenceSnapshot, systemImage: "film").font(.caption).foregroundStyle(.secondary)
             }
             if let referenceEstimate { referenceEstimate }
+            if let plan = job.selectedTopic {
+                TopicPlanView(plan: plan)
+            }
             if !job.copywriting.isEmpty {
                 Text(job.copywriting)
                     .font(.callout)
+                    .textSelection(.enabled)
                     .lineLimit(isExpanded ? nil : 2)
-            } else if let topic = job.topicSummary, !topic.isEmpty {
+            } else if job.selectedTopic == nil, let topic = job.topicSummary, !topic.isEmpty {
                 Text(topic)
                     .font(.callout)
                     .lineLimit(2)
@@ -1521,7 +1538,7 @@ private struct JobCardView: View {
                     .lineLimit(isExpanded ? nil : 2)
                     .help(warning)
             }
-            let errText = (job.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let errText = job.failureMessage
             let hasGateWarning = job.gateCheck?.passed == false
             if !errText.isEmpty || hasGateWarning {
                 HStack(spacing: 8) {
@@ -1529,7 +1546,8 @@ private struct JobCardView: View {
                         Text(errText)
                             .font(.caption)
                             .foregroundColor(.red)
-                            .lineLimit(2)
+                            .lineLimit(isExpanded ? nil : 2)
+                            .help(errText)
                     }
                     Spacer()
                     if hasGateWarning {
@@ -1575,15 +1593,15 @@ private struct JobCardView: View {
                     .help("把本条任务的标题、文案和提示词发到右侧导演台审核，可给建议或直接修改")
                 }
 
-                if !job.videoPrompt.isEmpty {
+                if !job.videoPrompt.isEmpty || job.copyWithoutStoryboard {
                     Button(action: {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(previewPrompt, forType: .string)
+                        NSPasteboard.general.setString(job.copyWithoutStoryboard ? job.copywriting : previewPrompt, forType: .string)
                     }) {
                         HStack(spacing: 3) {
                             Image(systemName: "doc.on.doc")
                                 .font(.system(size: 10.5, weight: .medium))
-                            Text(job.isDrafting ? "复制提示词" : "复制")
+                            Text(job.copyWithoutStoryboard ? "复制文案" : (job.isDrafting ? "复制提示词" : "复制"))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .lineLimit(1)
                         }
@@ -1705,7 +1723,7 @@ private struct JobCardView: View {
                     Text("口播文案（可直接修改）").font(.caption.bold()).foregroundColor(.secondary)
                     JobSpeechTiming(job: $job, seconds: effectiveDuration, minimum: minDuration, maximum: maxDuration)
                         .disabled(isSaving)
-                    if let guest = job.guestCopy, let pivot = job.pivotLine, let spokesperson = job.spokespersonCopy {
+                    if !job.isFreeCopy, let guest = job.guestCopy, let pivot = job.pivotLine, let spokesperson = job.spokespersonCopy {
                         VStack(alignment: .leading, spacing: 4) {
                             copySegment("第一段 · 开场", guest)
                             copySegment("第二段 · 实力与货品", pivot)
@@ -1716,7 +1734,7 @@ private struct JobCardView: View {
                         .disabled(isSaving)
                         .help("直接编辑完整口播文案")
                         .font(.callout)
-                        .frame(height: 76)
+                        .frame(height: job.copyWithoutStoryboard ? 135 : 76)
                         .padding(4)
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -1727,7 +1745,7 @@ private struct JobCardView: View {
                         Text("视频提示词（\(previewPrompt.count) 字 · 可直接修改）")
                             .font(.caption.bold())
                             .foregroundColor(.secondary)
-                        if hasCopyChanges {
+                        if hasCopyChanges && !job.copyWithoutStoryboard {
                             Text("文案已改 · 点保存或生视频自动同步")
                                 .font(.system(size: 10, weight: .semibold))
                                 .padding(.horizontal, 6)
@@ -1752,6 +1770,7 @@ private struct JobCardView: View {
                         .background(Color(NSColor.textBackgroundColor))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
 
+                    let syncOnSave = hasCopyChanges && !job.copyWithoutStoryboard
                     HStack(spacing: 8) {
                         Button(action: onSaveEdits) {
                             HStack(spacing: 4) {
@@ -1762,8 +1781,8 @@ private struct JobCardView: View {
                                         .font(.system(size: 11, weight: .semibold))
                                 }
                                 Text(isSaving
-                                     ? (hasCopyChanges ? "同步提示词中…" : "保存中…")
-                                     : (hasCopyChanges ? "保存并同步提示词" : "保存修改"))
+                                     ? (syncOnSave ? "同步提示词中…" : "保存中…")
+                                     : (syncOnSave ? "保存并同步提示词" : "保存修改"))
                                     .font(.caption.bold())
                             }
                         }
@@ -1842,29 +1861,46 @@ struct VideoReviewActionButton: View {
     var compact = false
 
     var body: some View {
-        if job.reviewVideoPath != nil {
-            let key = "\(runId)/\(job.id)"
-            let busy = vm.reviewingVideoJobIds.contains(key) || job.videoReview?.status == "running"
-            let hasReview = job.videoReview?.isDone == true
-            Button {
-                Task { await vm.reviewJobVideo(runId: runId, jobId: job.id, force: true) }
-            } label: {
-                HStack(spacing: 4) {
-                    if busy {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: hasReview ? "checkmark.shield.fill" : "eye.circle")
-                            .font(.system(size: compact ? 10 : 11, weight: .semibold))
-                    }
-                    Text((busy ? "审片中" : (hasReview ? "重审" : "AI 审片")) + " · " + StudioAppSettings.reviewLabel)
-                        .font(compact ? .system(size: 10, weight: .semibold) : .caption.bold())
-                }
+        let key = "\(runId)/\(job.id)"
+        let reviewing = vm.reviewingVideoJobIds.contains(key) || job.videoReview?.status == "running"
+        let repairing = vm.repairingDeliveryJobIds.contains(key)
+        let choices = job.reviewVideoPaths
+        if job.canRepairDelivery {
+            Button(repairing ? "补齐中…" : "补齐交付文件") {
+                Task { await vm.repairDelivery(runId: runId, job: job) }
             }
             .controlSize(.small)
-            .fixedSize()
-            .disabled(busy)
-            .help("GPT-6.3 Astra · Max 检查抽帧、语音转写、音频指标及字幕。原声音色和口型需人工复核。")
+            .disabled(reviewing || repairing)
+            .help("只用本机原片补齐文件，保留已有文件，不重新生成视频")
         }
+        if let first = choices.first {
+            let title = (reviewing ? "审片中" : (job.videoReview?.isDone == true ? "重审" : "AI 审片"))
+                + " · " + StudioAppSettings.reviewLabel
+            let icon = job.videoReview?.isDone == true ? "checkmark.shield.fill" : "eye.circle"
+            Group {
+                if choices.count > 1 {
+                    Menu {
+                        ForEach(choices, id: \.self) { path in
+                            Button(job.reviewTitle(for: path)) { review(path) }
+                                .help(URL(fileURLWithPath: path).lastPathComponent)
+                        }
+                    } label: {
+                        Label(title, systemImage: icon)
+                    }
+                } else {
+                    Button { review(first) } label: { Label(title, systemImage: icon) }
+                }
+            }
+            .font(compact ? .system(size: 10, weight: .semibold) : .caption.bold())
+            .controlSize(.small)
+            .fixedSize()
+            .disabled(reviewing || repairing)
+            .help("检查选定版本的抽帧、语音转写、音频指标及字幕。原声音色和口型需人工复核。")
+        }
+    }
+
+    private func review(_ path: String) {
+        Task { await vm.reviewJobVideo(runId: runId, jobId: job.id, videoPath: path) }
     }
 }
 
@@ -1919,6 +1955,12 @@ struct VideoReviewReportBox: View {
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                 }
+            }
+
+            if let path = review.videoPath {
+                Text("\(review.videoVersion ?? "受审文件") · \(URL(fileURLWithPath: path).lastPathComponent)")
+                    .font(.caption2).foregroundColor(.secondary).lineLimit(1)
+                    .truncationMode(.middle).help(path).textSelection(.enabled)
             }
 
             if review.isError, let err = review.error, !err.isEmpty {

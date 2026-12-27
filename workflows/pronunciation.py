@@ -10,7 +10,7 @@ from typing import Literal
 
 from showroom_copy.wording import simplified_speech
 from workflows.pronunciation_lexicon import reading_notes
-from workflows.storyboard_format import HEADING_RE, SILENT_RE, VOICE_RE
+from workflows.storyboard_format import HEADING_RE, SILENT_RE, VOICE_RE, spoken_copy_text
 
 PronunciationMode = Literal["off", "terms", "full"]
 GUIDE = "【读音指导，不念提示】"
@@ -180,7 +180,7 @@ def reading_guide(
     # A cut may fall mid-sentence. Keep the phonetic reference continuous across cuts.
     text = "".join(m["text"] for m in VOICE_RE.finditer(prompt))
     if not text and not SILENT_RE.search(prompt):
-        text = fallback
+        text = spoken_copy_text(fallback)
     cues = _shot_pinyin_cue(text, mode, expand_numbers=expand_numbers)
     if not cues:
         return ""

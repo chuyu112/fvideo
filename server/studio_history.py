@@ -8,7 +8,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -21,7 +21,7 @@ _PROJECT = Path(__file__).resolve().parents[1]
 _SUBTITLES = {"subtitle_zh_path": ".srt", "subtitle_en_path": ".srt", "subtitle_ass_path": ".ass"}
 _STATE_TEXT = """
 batch_name template_id model_id llm_model llm_display reasoning_effort video_provider ratio resolution
-brand_brief wardrobe_mode skeleton_mode task_role_mode history_origin provenance
+brand_brief wardrobe_mode skeleton_mode task_role_mode history_origin provenance free_copy_place pronunciation_mode
 """
 _JOB_TEXT = """
 region title hook copywriting video_prompt english_copywriting social_copy detail error adk_stage quality_notes
@@ -29,7 +29,12 @@ template_id outfit_id outfit_name skeleton_id skeleton_name skeleton_short_tag s
 ad_format ad_format_name act2_proof_id act2_proof_name act2_proof_family pivot_device focus_category
 role_mode narrative_mode opening_shot_id opening_shot_name topic_summary guest_copy pivot_line
 spokesperson_copy cta_keyword market_fit_note subtitle_timing_source credits_source credits_discount_source
+pronunciation_mode
 """
+_PLANNING_TEXT = {
+    "local_context": ("place", "region_id", "date", "season", "timezone", "time"),
+    "topic_plan": ("subject", "audience", "reason", "reply", "reference_id", "reference"),
+}
 # Only descriptive planning metadata can cross the archive boundary.
 _PRIVATE_KEY = re.compile(
     r"path|file|url|uri|folder|directory|token|password|credential|api_?key|secret|auth|cookie|"
@@ -52,6 +57,11 @@ def _identifier(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,255}", value):
         raise ValueError("invalid Studio identifier")
     return value
+
+
+def _time(text: str) -> datetime:
+    stamp = datetime.fromisoformat(text)
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
 def _metadata(value: Any) -> Any:
@@ -80,6 +90,8 @@ def _fields(
             if isinstance(value, int) and not -(2**63) <= value < 2**63:
                 raise ValueError("integer out of range")
             result[key] = _metadata(value) if isinstance(value, dict) else value
+    if result.get("pronunciation_mode") not in ("off", "terms", "full"):
+        result.pop("pronunciation_mode", None)
     return result
 
 
@@ -109,6 +121,15 @@ def _job(raw: dict, root: Path, index: int, state: dict) -> dict:
         objects="skeleton_snapshot creative_brief opening_shot showroom_beat storyboard_timeline stage_timings",
         numbers="copy_elapsed_sec credits_used credits_discount cost_cny credits_reference_seconds",
     )
+    for key, fields in _PLANNING_TEXT.items():
+        source = raw.get(key)
+        if not isinstance(source, dict):
+            continue
+        plan = {k: source[k] for k in fields if isinstance(source.get(k), str)}
+        if key == "topic_plan" and isinstance(source.get("alternatives"), list):
+            plan["alternatives"] = [v for v in source["alternatives"] if isinstance(v, str)]
+        if plan:
+            job[key] = _metadata(plan)
     status = raw.get("status") or "done"
     job.update(
         id=_identifier(raw["id"]), history_imported=True, history_status=status,
@@ -139,10 +160,12 @@ def _batch(row: dict, root: Path) -> tuple[str, str, str, str, dict]:
         raw, text=_STATE_TEXT, numbers="plan_elapsed_sec",
         integers=("task_index task_variant duration min_duration count concurrency "
                   "variants_per_region host_share_tenths"),
-        flags=("auto_duration enable_sound enable_portrait_check normalize_loudness "
+        flags=("auto_duration enable_sound enable_portrait_check normalize_loudness free_copy "
                "two_stage_copy direct_load_taiwan_template"),
         objects="task_skeleton task_opening_shot task_showroom_beat",
     )
+    if "free_copy_place" in state:
+        state["free_copy_place"] = _metadata(state["free_copy_place"])
     regions = raw.get("regions") or []
     if not isinstance(regions, list) or not all(isinstance(v, str) for v in regions):
         raise ValueError("invalid regions")
@@ -221,7 +244,8 @@ async def _merge(store: StateStore, rows: list[tuple]) -> dict:
                 old = present.get(row[0])
                 if old is None:
                     counts["inserted"] += 1
-                elif not old[-1] or old[-1] != _digest(old[4]):
+                elif (not old[-1] or old[-1] != _digest(old[4])
+                      or _time(old[2]) != _time(row[2]) or _time(old[3]) > _time(row[3])):
                     counts["local"] += 1
                     continue
                 elif old[:-1] == row:

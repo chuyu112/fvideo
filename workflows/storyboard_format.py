@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from copy import deepcopy
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -15,11 +16,56 @@ SHOT_RE = re.compile(
     rf"(?m)^[ \t]*(?:[-*#]+[ \t]*)?[镜鏡][头頭][ \t]*(?P<number>\d+)[ \t]*"
     rf"(?:[（(\[][ \t]*{TIME_RANGE}[ \t]*[）)\]][ \t]*)?[：:][ \t]*(?=\S)"
 )
+_NAME = r"(?:[\u3400-\u9fff]{1,4}[A-Za-z0-9]?|[A-Za-z][A-Za-z0-9]{0,7})"
+_VOICE_KIND = r"(?:同步[对對]白|[画畫]外音|旁白)"
+_SILENT_LABEL = r"[无無][台臺][词詞]"
+# Keep production notes out of the speaker namespace, including when a note
+# precedes a quoted example of dialogue.
+_SPEAKER = (
+    r"(?!(?:[画畫]面|[镜鏡][头頭]|[导導]演|[读讀]音|拼音|注音|[语語][气氣]|[声聲]音|[台臺][词詞]|"
+    rf"{_VOICE_KIND}|[对對]白|配音|口播|字幕|[动動]作|[场場]景|提示|指[导導]|[说說]明|[备備]注|"
+    r"音[乐樂]|音效|BGM|SFX|[标標][题題]|文案))"
+    + _NAME
+)
 VOICE_RE = re.compile(
-    r"(?m)^[ \t]*(?P<speaker>花花|富婆)[ \t]*(?:同步[对對]白|[画畫]外音|旁白)"
+    rf"(?m)^[ \t]*(?P<speaker>{_SPEAKER})[ \t]*{_VOICE_KIND}"
     r'[ \t]*[：:][ \t]*[「“"](?P<text>[^\n]+)[」”"][ \t]*$'
 )
-SILENT_RE = re.compile(r"(?m)^[ \t]*[无無][台臺][词詞][。.]?[ \t]*$")
+SILENT_RE = re.compile(rf"(?m)^[ \t]*{_SILENT_LABEL}[。.]?[ \t]*$")
+
+SUPPORTING_ROLE = (
+    r"(?:[华華]人)?(?:富婆|[顾顧]客|客人|(?:珠[宝寶]|[销銷]售)?[顾顧][问問]|[销銷]售[员員]?|"
+    r"[导導][购購]|店[员員]|服[务務][员員]|[鉴鑑]定[师師]|[镶鑲]嵌[师師]傅|配角)"
+)
+_KNOWN_ROLE = rf"(?:花花|姐姐|同事|[妈媽][妈媽]|女[儿兒]|{SUPPORTING_ROLE})[A-Za-z0-9]?"
+
+
+def _speaker_labels(roles: str) -> re.Pattern[str]:
+    return re.compile(
+        # Existing two-person scripts also put 富婆 and 花花 in the middle of lines.
+        r"(?m)(?:^[ \t]*|(?<=[。！？!?…」” \t])(?=(?:花花|富婆)[ \t]*[：:]))"
+        r"(?!\S{1,4}\d[：:]\d\d|https?://)"
+        rf"({roles})[ \t]*[：:][ \t]*"
+    )
+
+
+COPY_SPEAKER_RE = _speaker_labels(_KNOWN_ROLE)
+
+
+def copy_speaker_pattern(video_prompt: str = "") -> re.Pattern[str]:
+    """Only add names from structured voice lines, never from prose like 你看：."""
+    if not video_prompt:
+        return COPY_SPEAKER_RE
+    prompt = normalize_storyboard(video_prompt, infer_heading=True)
+    names = {m["speaker"] for m in VOICE_RE.finditer(prompt)}
+    extra = sorted(name for name in names if not re.fullmatch(_KNOWN_ROLE, name))
+    return _speaker_labels("|".join([_KNOWN_ROLE, *map(re.escape, extra)])) if extra else COPY_SPEAKER_RE
+
+
+def spoken_copy_text(text: str, video_prompt: str = "") -> str:
+    """Return the original spoken text without structural speaker tags."""
+    return copy_speaker_pattern(video_prompt).sub("", text)
+
 
 # Structured calls only need to supply each cut once. The public job/video_prompt stays a string.
 _VOICES = ("花花同步对白", "花花画外音", "无台词")
@@ -58,7 +104,18 @@ STORYBOARD_SCHEMA: dict[str, Any] = {
 }
 
 
-def render_storyboard(value: str | dict[str, Any], *, duration: int | None = None) -> str:
+FREE_STORYBOARD_SCHEMA = deepcopy(STORYBOARD_SCHEMA)
+_free_shots = FREE_STORYBOARD_SCHEMA["properties"]["video_prompt"]["anyOf"][0]["properties"]["shots"]
+_free_shots["minItems"] = 1
+_free_shots["items"]["properties"]["voice"] = {
+    "type": "string",
+    "pattern": rf"^(?:{_NAME}{_VOICE_KIND}|{_SILENT_LABEL})$",
+}
+
+
+def render_storyboard(
+    value: str | dict[str, Any], *, duration: int | None = None, free_copy: bool = False,
+) -> str:
     """Render without inventing, merging or dropping dialogue, shots, or time windows."""
     if isinstance(value, str):
         value = value.strip()
@@ -69,7 +126,8 @@ def render_storyboard(value: str | dict[str, Any], *, duration: int | None = Non
             value = json.loads(value)
         except ValueError as exc:
             raise ValueError("未能读取分镜列表，请返回完整的分镜对象。") from exc
-    if not isinstance(value, dict) or not Draft202012Validator(STORYBOARD_SCHEMA).is_valid({"video_prompt": value}):
+    schema = FREE_STORYBOARD_SCHEMA if free_copy else STORYBOARD_SCHEMA
+    if not isinstance(value, dict) or not Draft202012Validator(schema).is_valid({"video_prompt": value}):
         raise ValueError("分镜字段不完整，请逐镜填写结束秒数、画面、说话方式和台词。")
     setup = value["setup"].strip()
     if not setup or _SECTION_RE.search(setup) or _SHOT_START.search(setup):
@@ -86,13 +144,16 @@ def render_storyboard(value: str | dict[str, Any], *, duration: int | None = Non
         picture = shot["visual"].strip()
         voice = shot["voice"]
         line = " ".join(shot["speech"].splitlines()).strip()
-        if voice == "无台词" and _SILENCE.fullmatch(line):
+        silent = bool(SILENT_RE.fullmatch(voice))
+        if silent and _SILENCE.fullmatch(line):
             line = ""
         if not picture or _SHOT_START.search(picture) or _VOICE_START.search(picture):
             raise ValueError(f"镜头 {i} 的 visual 只写画面和动作，台词单独放到 speech。")
-        if voice not in _VOICES or (voice == "无台词") != (not line):
+        if silent != (not line):
             raise ValueError(f"镜头 {i} 的说话方式和台词不匹配，无台词镜头请把台词留空。")
         audio = f"{voice}：「{line}」" if line else "无台词"
+        if not silent and not VOICE_RE.fullmatch(audio):
+            raise ValueError(f"镜头 {i} 请用人物名标注说话人。")
         parts.append(f"镜头 {i}（{start}–{float(end)} 秒）：{picture}\n{audio}")
         start = float(end)
     return "\n\n".join(parts)
@@ -114,16 +175,16 @@ _LEADING_TIME = re.compile(
     rf"(?P<end>{_STAMP})\s*(?:秒|s)?(?=$|[\s、，,:：。|｜】\]）)*_])", re.I
 )
 _INLINE_AUDIO = re.compile(
-    r"(?<=[。！？；;｜|])\s*(?=(?:花花|富婆)\s*(?:同步[对對]白|[画畫]外音|旁白)\s*[：:]|[无無][台臺][词詞]。?$)"
+    rf"(?<=[。！？；;｜|])\s*(?={_SPEAKER}\s*{_VOICE_KIND}\s*[：:]|{_SILENT_LABEL}。?$)"
 )
 _INTRO_NOTE = re.compile(r"^(?:全片(?:[说說]明|[设設]定)|[说說]明|[备備]注|注)[：:]")
 _VOICE_START = re.compile(
-    r"(?m)^[ \t#>*_•-]*(?:[台臺][词詞][ \t：:]*)?[【（(]?(花花|富婆)[ \t（(]*"
-    r"(同步[对對]白|[画畫]外音|旁白)[】）)*_ \t]*[：:][ \t*_]*"
+    rf"(?m)^[ \t#>*_•-]*(?:[台臺][词詞][ \t：:]*)?[【（(]?({_SPEAKER})[ \t（(]*"
+    rf"({_VOICE_KIND})[】）)*_ \t]*[：:][ \t*_]*"
 )
 _SILENCE = re.compile(r"(?:[台臺][词詞]\s*[：:]\s*)?[无無](?:[台臺][词詞]|口播)[。.]?")
 _EXTRA_LABEL = re.compile(
-    r"(?m)^[ \t#>*_•-]*(?:花花|富婆)?(?:同步[对對]白|[画畫]外音|旁白|[台臺][词詞]|口播)\s*[：:]"
+    rf"(?m)^[ \t#>*_•-]*(?:{_SPEAKER})?(?:{_VOICE_KIND}|[台臺][词詞]|口播)\s*[：:]"
 )
 
 

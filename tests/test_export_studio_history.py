@@ -2,12 +2,14 @@
 
 import hashlib
 import json
+import shutil
 import sqlite3
 
 import pytest
 
 from kernel.store import StateStore
 from scripts import export_studio_history as export
+from server import studio_recreate
 from server.studio_history import sync_studio_history
 
 CREATED = "2026-12-01T04:00:00Z"
@@ -137,3 +139,126 @@ async def test_only_authentic_tracked_or_mapped_assets_and_local_subtitles(sandb
     job = json.loads((archive / export.SYNC).read_text())["state"]["jobs"][0]
     assert "00:00:02,000 -->" in (archive / job["subtitle_zh_path"]).read_text()
     assert not list(archive.rglob("*.png"))
+
+
+@pytest.fixture
+def local_refs(sandbox, monkeypatch):
+    root, _, _ = sandbox
+    monkeypatch.setattr(studio_recreate, "load_ratings", lambda: {})
+    refs = root / "assets_library/refs"
+    refs.mkdir(parents=True)
+    for name in ("protagonist.png", "storefront.png", "lobby.png", "reference_audio.mp3"):
+        (refs / name).write_bytes(name.encode())
+    return refs
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_free_plan_roundtrip_and_same_version_backfill(sandbox, local_refs, legacy):
+    root, db, archive = sandbox
+    target = StateStore(root / "other.db")
+    await target.init()
+    row = task()
+    state = row["state"]
+    job = state["jobs"][0]
+    job.update(skeleton_id="FREE", topic_summary="同一预算能试多款")
+    if legacy:
+        add(db, row)
+        export.export_history(db, archive, root=root, write=True)
+        assert (await sync_studio_history(target, archive))["inserted"] == 1
+    context = dict(
+        place="台北大安区", region_id="tw", date="2026-12-01", time="12:05", timezone="Asia/Taipei", season="冬季",
+    )
+    topic = dict(subject="试戴", reason=job["topic_summary"], alternatives=["现场定制", "选圈口"], reference_id="TW10")
+    state.update(free_copy=True, free_copy_place=context["place"], pronunciation_mode="terms")
+    job.update(local_context=dict(context, path="/private/HIDDEN"), pronunciation_mode="full",
+               topic_plan=dict(topic, token="HIDDEN", private_note="HIDDEN"))
+    add(db, row)
+    result = export.export_history(db, archive, root=root, write=True)
+    assert "HIDDEN" not in (archive / export.SYNC).read_text()
+    action = "updated" if legacy else "inserted"
+    assert result[action] == 1 and result["subtitles"] == (0 if legacy else 3)
+    assert (await sync_studio_history(target, archive))[action] == 1
+    saved = (await target.get_run("shj_new"))["state"]
+    assert saved["free_copy"] and saved["pronunciation_mode"] == "terms"
+    original = saved["jobs"][0]
+    draft, _ = studio_recreate.local_copy(root, "shj_new", saved, original, "copy")
+    assert draft["free_copy"] and draft["free_copy_place"] == context["place"]
+    assert draft["pronunciation_mode"] == draft["jobs"][0]["pronunciation_mode"] == "full"
+    assert draft["jobs"][0]["topic_plan"] == topic and draft["jobs"][0]["local_context"] == context
+    fallback = {k: v for k, v in original.items() if k not in {"local_context", "pronunciation_mode"}}
+    draft, _ = studio_recreate.local_copy(root, "shj_new", saved, fallback, "fallback")
+    assert draft["free_copy_place"] == context["place"] and draft["pronunciation_mode"] == "terms"
+    assert export.export_history(db, archive, root=root, write=True)["skipped"] == 1
+
+
+async def test_recheck_missing_assets_without_overwriting_existing_links(sandbox, local_refs, monkeypatch):
+    root, db, archive = sandbox
+    staged = {}
+    monkeypatch.setattr(export, "_tracked", lambda root: staged)
+
+    def track(path):
+        blob = path.read_bytes()
+        staged[path.relative_to(root).as_posix()] = hashlib.sha1(f"blob {len(blob)}\0".encode() + blob).hexdigest()
+
+    storefront = local_refs / "taipei.png"
+    storefront.write_bytes(b"taipei")
+    outfit = local_refs / "outfit.png"
+    outfit.write_bytes(b"outfit")
+    first, second = local_refs / "a.png", local_refs / "b.png"
+    first.write_bytes(b"first")
+    second.write_bytes(b"second")
+    track(second)
+    lobby = local_refs / "lobby.png"
+    track(lobby)
+    row = task(references={"lobby": str(lobby), "storefront": str(storefront)})
+    row["state"]["jobs"][0].update(
+        outfit_path=str(outfit), showcase_refs=[dict(path=str(first), id="a"), dict(path=str(second), id="b")],
+    )
+    add(db, row)
+    for _ in range(2):
+        result = export.export_history(db, archive, root=root, write=True)
+        assert result["missing_assets"] == [f"shj_new/job_1/{k}" for k in ("storefront", "outfit", "showcase_1")]
+    original = (archive / export.SYNC).read_bytes()
+    before = json.loads((archive / export.ASSETS).read_text())["references"]
+    assert set(before) == {"lobby"}
+    track(storefront)
+    track(outfit)
+    track(first)
+    lobby.write_bytes(b"changed")
+    track(lobby)
+    preview = export.export_history(db, archive, root=root)
+    assert preview["updated"] == 1 and not preview["missing_assets"]
+    assert json.loads((archive / export.ASSETS).read_text())["references"] == before
+    result = export.export_history(db, archive, root=root, write=True)
+    assert result["updated"] == 1 and not result["subtitles"] and not result["missing_assets"]
+    assert (archive / export.SYNC).read_bytes() == original
+    repaired = json.loads((archive / export.ASSETS).read_text())
+    assert repaired["outfit"]["sha256"] == hashlib.sha256(outfit.read_bytes()).hexdigest()
+    refs = repaired["references"]
+    assert refs["lobby"] == before["lobby"]
+    assert refs["storefront"]["sha256"] == hashlib.sha256(storefront.read_bytes()).hexdigest()
+    assert export.export_history(db, archive, root=root, write=True)["skipped"] == 1
+    peer = root.parent / "peer"
+    shutil.copytree(archive, peer / "archive/fvideo_history")
+    shutil.copytree(root / "assets_library", peer / "assets_library")
+    target = StateStore(peer / "other.db")
+    await target.init()
+    await sync_studio_history(target, peer / "archive/fvideo_history")
+    saved = (await target.get_run("shj_new"))["state"]
+    draft, _ = studio_recreate.local_copy(peer, "shj_new", saved, saved["jobs"][0], "copy")
+    assert draft["references"]["storefront"] == str(peer / storefront.relative_to(root))
+    assert [v["id"] for v in draft["jobs"][0]["showcase_refs"]] == ["a", "b"]
+
+
+async def test_same_timestamp_different_scripts_do_not_mix(sandbox, local_refs):
+    root, db, archive = sandbox
+    row = task()
+    add(db, row)
+    export.export_history(db, archive, root=root, write=True)
+    before = [(archive / name).read_bytes() for name in (export.SYNC, export.ASSETS)]
+    row["state"].update(free_copy=True, references={"storefront": str(local_refs / "storefront.png")})
+    row["state"]["jobs"][0].update(copywriting="另一份文案")
+    add(db, row)
+    result = export.export_history(db, archive, root=root, write=True)
+    assert result["skipped"] == 1 and not result["missing_assets"]
+    assert [(archive / name).read_bytes() for name in (export.SYNC, export.ASSETS)] == before

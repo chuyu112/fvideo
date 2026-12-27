@@ -17,6 +17,7 @@ from kernel.guard import GuardedExecutor
 from kernel.models import CapabilityRequest, CapabilityType
 from server.studio_settings import VIDEO_REVIEW_EFFORT, VIDEO_REVIEW_MODEL
 from transports.media_pool import MediaProcessPool, resolve_media_binary
+from workflows.delivery_names import DELIVERY_SUFFIXES, companion_path
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +28,40 @@ class ReviewSource:
     revision: tuple[int, int, int, int]
 
 
+def _bilingual_delivery(job: dict) -> str | None:
+    output = job.get("output_path")
+    if not output or job.get("original_output_path") not in (None, "", output):
+        return None
+    tracks = job.get("subtitle_tracks") or []
+    track = next((t for t in tracks if t.get("video_path") == output), None)
+    if tracks and (not track or track.get("movie_error") or track.get("subtitle_error")):
+        return None
+    saved = (track or job).get("saved_movie_path")
+    # Only the automatic companion of this take. A separate manual save is not a review candidate.
+    if saved and saved == str(companion_path(Path(output), "saved_movie_path")):
+        return saved
+    return None
+
+
+def _review_version(job: dict, path: str) -> str:
+    if path == _bilingual_delivery(job):
+        return "中英字幕成片"
+    if path == job.get("scored_video_path"):
+        return "配乐版"
+    if path == job.get("editroom_output_path"):
+        return "Editroom 剪辑版"
+    if path == job.get("output_path") and path.endswith(DELIVERY_SUFFIXES["video_path"]):
+        return "无字幕原片"
+    return "当前视频"
+
+
 def review_source(job: dict, requested: str = "") -> ReviewSource | None:
     """A previous scored version is not a substitute for a returned Editroom cut."""
     output, edited = job.get("output_path"), job.get("editroom_output_path")
-    if edited and output and (output == edited or output != job.get("original_output_path")):
+    if output and (output == edited or job.get("original_output_path") not in (None, "", output)):
         choices = [output]
     else:
-        choices = [job.get("scored_video_path"), output]
+        choices = [_bilingual_delivery(job), job.get("scored_video_path"), output]
     for path in choices:
         if not path or (requested and path != requested):
             continue
@@ -57,7 +85,8 @@ async def current_review_job(store, run_id: str, snapshot: dict, source: ReviewS
         if not record or record["workflow"] != "shihuaji" or record["state"].get("history_imported"):
             raise ReviewSuperseded
         job = next((j for j in record["state"].get("jobs") or [] if j.get("id") == snapshot["id"]), None)
-        keys = ("output_path", "video_review", "subtitle_zh_path", "subtitle_en_path", "subtitle_ass_path")
+        keys = ("output_path", "video_review", "subtitle_zh_path", "subtitle_en_path", "subtitle_ass_path",
+                "subtitle_revision", "subtitle_tracks", "saved_movie_path", "editroom_output_path", "scored_video_path")
         if (not job or any(job.get(key) != snapshot.get(key) for key in keys)
                 or review_source(job, source.path) != source):
             raise ReviewSuperseded
@@ -377,6 +406,8 @@ async def review_generated_video(
         outfit_name=str(job.get("outfit_name") or ""),
         subtitle_files=subtitle_files,
     )
+    version = _review_version(job, str(vpath))
+    prompt += f"\n受审版本为{version}。外挂字幕只供核对内容和时间，画面有无压字、遮挡和字号须以该视频抽帧为准。"
     file_sig = _file_sha256_prefix(vpath)
     sub_sigs = {k: _file_sha256_prefix(Path(p)) for k, p in subtitle_files.items()}
     with TemporaryDirectory(prefix="fvideo-review-") as tmp:
@@ -463,6 +494,7 @@ async def review_generated_video(
         "review_mode": "sampled_frames_transcript_metrics",
         "reviewer_label": display_label,
         "video_path": str(vpath),
+        "video_version": version,
         "video_sha16": file_sig,
         "subtitle_files": subtitle_files,
         "reviewed_at": datetime.now(timezone.utc).isoformat(),

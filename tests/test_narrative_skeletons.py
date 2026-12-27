@@ -842,6 +842,7 @@ async def test_nine_ready_videos_allow_concurrent_single_submissions(
 
         monkeypatch.setattr(rt.executor, "execute", mock_media)
         response = await client.post(f"{STUDIO}/{'tasks' if independent else 'batches'}", json={
+            "free_copy": False,
             "regions": ["sg"], "variants_per_region": 9, "plan_only": True, "references": refs,
             "normalize_loudness": False, "concurrency": 2,
         })
@@ -1143,7 +1144,19 @@ def test_batch_runs_concurrently_with_distinct_scripts_and_selected_effort(
         db_path=tmp_path / "runs.db", registry_path=registry,
         memory_dir=tmp_path / "memory", custom_plugins_dir=None, enable_heartbeat=False,
     )
-    mock = _mock_narrative(delay_sec=0.012, provider="agy.neon4")
+    mock = _mock_narrative(provider="agy.neon4")
+    respond = mock.response_factory
+    started = asyncio.Event()
+
+    async def concurrent_writer(req: CapabilityRequest) -> CapabilityResult:
+        # Wait for overlapping writers instead of assuming SQLite finishes within 12 ms.
+        if req.node_name.startswith("copy_") and not started.is_set():
+            if mock.in_flight == 3:
+                started.set()
+            await asyncio.wait_for(started.wait(), timeout=3)
+        return await respond(req)
+
+    mock.response_factory = concurrent_writer
     with TestClient(app) as client:
         runtime = app.state.runtime
         runtime.router.register_provider("agy.neon4", mock)
@@ -1196,6 +1209,7 @@ def test_repeated_opening_rewrites_only_the_duplicate(
     with TestClient(app) as client:
         app.state.runtime.router.register_provider("agy.neon4", mock)
         result = client.post(f"{STUDIO}/{endpoint}", json={
+            "free_copy": False,
             "regions": ["sg"], "variants_per_region": 2, "auto_duration": False, "duration": 26,
         })
         assert result.status_code == 200, result.text

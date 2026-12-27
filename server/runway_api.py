@@ -27,7 +27,7 @@ from plugins.custom.libtv_cli import (
     normalize_ratio,
     normalize_resolution,
 )
-from server.runway_tasks import INTERRUPTED, SLOT_COUNT, RunwayTasks
+from server.runway_tasks import INTERRUPTED, SLOT_COUNT, RunwayTasks, has_video
 from server.runway_writer import InvalidDraft, write_directions
 from workflows import libtv_reference
 from workflows.runway_libtv import PendingLibTV, generate, recover_libtv
@@ -192,7 +192,10 @@ def _source_prompt(output: Path, file: str) -> tuple[str, str]:
     paths = list(jobs.glob(match[1] + "*/prompt.txt"))
     if (len(paths) == 1 and paths[0].resolve().is_relative_to(jobs.resolve())
             and re.fullmatch("[0-9a-f]{64}", paths[0].parent.name)):
-        return paths[0].parent.name, paths[0].read_text(encoding="utf-8")
+        try:
+            return paths[0].parent.name, paths[0].read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            pass
     return "", ""
 
 
@@ -269,29 +272,40 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         active[run_id] = worker
         worker.add_done_callback(lambda done: active.pop(run_id, None) if active.get(run_id) is done else None)
 
-    def current_rows() -> list[dict]:
-        ids = state.get("run_ids") or [state.get("run_id")]
-        return [tasks.records[rid] for rid in ids if rid in tasks.records and tasks.records[rid]["slot"] == slot]
+    def current_ids() -> list[str]:
+        return state.get("run_ids") or ([state["run_id"]] if state.get("run_id") else [])
 
-    def summarize() -> None:
-        # Only the editor aggregates status. The task list uses each take's own file.
+    def current_rows() -> list[dict]:
+        return [
+            tasks.records[rid] for rid in current_ids() if rid in tasks.records and tasks.records[rid]["slot"] == slot
+        ]
+
+    def summarize() -> list[str]:
+        # A moved file changes local availability, never the paid take's saved status.
         rows = current_rows()
         if not rows:
-            return
+            return []
         failed = [r for r in rows if r["status"] == "failed"]
+        paths = {r.get("take_index", 1): tasks.playback_path(r) for r in rows if r["status"] == "done"}
+        missing = {index: path for index, path in paths.items() if not has_video(path)}
         statuses = {r["status"] for r in rows}
         if "running" in statuses:
             state.update(status="running", final_path="", error="")
         elif "disconnected" in statuses:
             state.update(status="disconnected", final_path="", error="")
+        elif missing:
+            numbers = "、".join(str(i) for i in missing)
+            state.update(status="failed", final_path="",
+                         error=f"第 {slot} 组第 {numbers} 条成片缺失或为空，请放回原位后复查。不会重新付费生成。")
         elif failed:
             reason = failed[0].get("error") or "TVC 生成失败"
             if len(rows) > 1:
                 reason = f"{len(failed)}/{len(rows)} 条未完成，已完成的可在视频任务中播放。{reason}"
             state.update(status="failed", error=reason, final_path="")
         else:
-            path = tasks.export_path(rows[0])
+            path = paths[rows[0].get("take_index", 1)]
             state.update(status="ready", final_path=str(path), error="")
+        return [str(path) for path in missing.values()]
 
     def complete(run_id: str, status: str, error: str = "") -> None:
         tasks.finish(run_id, {"status": status, "error": error})
@@ -364,7 +378,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         for row, prompt in matches:
             rid = row["run_id"]
             dest = tasks.export_path(row)
-            if dest.is_file() and dest.stat().st_size:
+            if has_video(dest):
                 tasks.finish(rid, dict(status="ready", error=""))
             else:
                 tasks.resume(rid)
@@ -452,36 +466,56 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             raise HTTPException(422, problem)
         styles = tuple(state["styles"])
         revision = state["style_revision"]
-        prompt = runway_prompt(
-            state["order"], duration=settings["duration"], ratio=settings["ratio"], resolution=settings["resolution"],
-            styles=styles, style_revision=revision, native_audio=state["native_audio"],
-            silent_audio=state["silent_audio"],
-            model_titles=state["model_titles"], verse_seed=state["verse_seed"],
-            palette=palette(), drafts=state["drafts"],
-        )
-        if state["final_path"] and not Path(state["final_path"]).is_file():
-            state.update(final_path="", status="idle")
-            state.pop("run_ids", None)
-            state.pop("run_id", None)
-        if state["final_path"] and state["titles"] and not state["model_titles"]:
+        rows = current_rows()
+        missing = summarize()
+        if not rows and state["final_path"] and state["titles"] and not state["model_titles"]:
             base = Path(state["final_path"])
             cover = base.with_stem(base.stem.removesuffix("_校时") + "_封面版")
-            if cover.is_file() and cover.stat().st_size:
+            if has_video(cover):
                 state["final_path"] = str(cover)
-        source_key, source_prompt = _source_prompt(output, state["final_path"])
-        # A local title toggle must keep the approved generation key after template upgrades.
-        if state["status"] in ("running", "disconnected") and state.get("run_id") in tasks.records:
-            saved_work = output / "jobs" / tasks.records[state["run_id"]]["key"]
-            prompt = (saved_work / "prompt.txt").read_text(encoding="utf-8")
-        if source_prompt and state["status"] == "ready":
+        if not rows and state["final_path"] and not has_video(Path(state["final_path"])):
+            missing = [state["final_path"]]
+            problem = "旧版成片缺失或为空，请放回原位后复查。不会重新付费生成。"
+        # Replays, retries and additional takes refer to the exact approved prompt.
+        # Updating the template must only affect new drafts.
+        prompt = source_key = source_prompt = ""
+        if rows:
+            for row in rows:
+                try:
+                    prompt = (tasks.jobs / row["key"] / "prompt.txt").read_text(encoding="utf-8")
+                except (OSError, UnicodeError):
+                    continue
+                if prompt:
+                    break
+            if state["status"] == "ready":
+                source_key, source_prompt = rows[0]["key"], prompt
+        elif state["status"] == "ready" and not missing:
+            source_key, source_prompt = _source_prompt(output, state["final_path"])
             prompt = source_prompt
-        rows = current_rows()
+        elif state["status"] == "idle":
+            prompt = runway_prompt(
+                state["order"], duration=settings["duration"], ratio=settings["ratio"],
+                resolution=settings["resolution"],
+                styles=styles, style_revision=revision, native_audio=state["native_audio"],
+                silent_audio=state["silent_audio"],
+                model_titles=state["model_titles"], verse_seed=state["verse_seed"],
+                palette=palette(), drafts=state["drafts"],
+            )
+        incomplete = len(rows) != len(current_ids())
+        if incomplete or not prompt:
+            problem = problem or "原任务或提示词记录不完整，请先恢复原始记录，已阻止重复提交。"
+            prompt = ""
+        if for_submit and (missing or problem):
+            raise HTTPException(409, problem or state["error"] or "本地成片缺失，请放回原位后复查。")
+        count = len(current_ids()) or 1
+        completed = sum(r["status"] == "done" for r in rows) if current_ids() else int(state["status"] == "ready")
         return {
             "slot": slot,
-            "take_count": len(rows) or 1, "completed_count": sum(r["status"] == "done" for r in rows),
+            "take_count": count, "completed_count": max(0, completed - len(missing)), "missing_files": missing,
             "source_prompt": source_prompt,
             "scoring_prompt": scoring_prompt(source_prompt, settings["duration"]) if source_prompt else "",
             **{k: state[k] for k in ("order", "status", "final_path", "pin_green", "titles")},
+            **({"status": "failed", "final_path": ""} if incomplete or (missing and not rows) else {}),
             **settings, "models": list(LIBTV_MODELS.values()),
             "gray_video_path": "",
             **({"_source_key": source_key} if for_submit else {}),
@@ -638,7 +672,11 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         if not req.confirmed:
             raise HTTPException(403, f"请确认本次付费生成 {req.count} 条 {req.duration} 秒视频。")
         ensure_idle(extending=bool(req.extend_from))
-        previous = current_rows() if req.extend_from else []
+        data = snapshot(response, for_submit=True)
+        previous = current_rows()
+        retrying = state["status"] == "failed"
+        if retrying and (req.count != len(previous) or req.titles != state["titles"]):
+            raise HTTPException(409, "按原款重试须保留原条数和字幕模式，请刷新后再试。")
         if req.extend_from and (
             req.extend_from != len(previous) or req.count <= req.extend_from
             or state["status"] not in ("ready", "running") or req.titles != state["titles"]
@@ -657,7 +695,6 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             raise HTTPException(409, "模型或视频参数已变更，请刷新预览后再确认。")
         if req.model_titles and req.titles:
             raise HTTPException(422, "模型直出字幕时不能再叠加后期字幕。")
-        data = snapshot(response, for_submit=True)
         limit = LIBTV_MODELS[req.model]["prompt_limit"]
         if len(data["prompt"]) > limit:
             raise HTTPException(422, f"提示词超过模型上限 {limit} 字，请精简风格描述。")
@@ -681,16 +718,24 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
             key = data["_source_key"] if legacy else hashlib.sha256(
                 json.dumps(inputs, ensure_ascii=False).encode()
             ).hexdigest()
-            if index <= req.extend_from:
-                if previous[index - 1]["key"] != key:
-                    raise HTTPException(409, "当前提示词与原任务不符，请刷新后再追加。")
-                continue
+            if index <= len(previous):
+                row = previous[index - 1]
+                if (row["key"] != key or row.get("take_index", 1) != index
+                        or (retrying and row["titles"] != req.titles)):
+                    raise HTTPException(409, "当前提示词或条号与原任务不符，已阻止重复提交。")
+                if index <= req.extend_from or (retrying and row["status"] == "done"):
+                    continue
+                if retrying and row["status"] != "failed":
+                    raise HTTPException(409, "原任务尚未结束，请先刷新状态。")
             if owner := tasks.active_slot(key):
-                raise HTTPException(409, f"第 {owner} 条正使用相同提示词生成，请换款或等它完成后复用。")
+                raise HTTPException(409, f"第 {owner} 组正使用相同提示词生成，请换款或等它完成后复用。")
             dest = tasks.destination(key, req.titles, req.model_titles, new=True, slot=slot, take_index=index)
             cached = tasks.cached_export(key, req.titles, req.model_titles, slot, take_index=index)
+            if not cached and any(r["key"] == key and r["titles"] == req.titles and r["status"] == "done"
+                                  for r in tasks.records.values()):
+                raise HTTPException(409, "已生成的原片缺失或为空，请恢复原文件，已阻止重复提交。")
             blocked = not cached and tasks.failure_count(key) >= 2
-            plans.append((key, dest, cached, blocked))
+            plans.append((key, dest, cached, blocked, index))
         if all(plan[3] for plan in plans):
             raise HTTPException(409, "同一生成任务已连续失败两次，请先检查 LibTV 画布。")
 
@@ -700,7 +745,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
         tasks.checking.update({key: slot for key, *_ in plans})
         checking_audio = True
         try:
-            for _, dest, cached, _ in plans:
+            for _, dest, cached, _, _ in plans:
                 if cached:
                     source, _ = cached
                     if bgm:
@@ -716,7 +761,7 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
                 tasks.checking.pop(key, None)
             checking_audio = False
 
-        if req.extend_from and state["status"] not in ("ready", "running"):
+        if summarize() or (req.extend_from and state["status"] not in ("ready", "running")):
             raise HTTPException(409, "原任务状态已改变，请刷新后再追加。")
         executor = request.app.state.runtime.executor
         options = render_options()
@@ -748,12 +793,13 @@ def _slot_router(root: Path, output: Path, tasks: RunwayTasks, slot: int,
                 state["failures"].pop(key, None)
                 complete(run_id, "ready")
 
-        ids = [row["run_id"] for row in previous]
+        ids = list(current_ids()) if retrying or req.extend_from else []
         pending = []
-        for index, (key, dest, cached, blocked) in enumerate(plans, req.extend_from + 1):
+        for key, dest, cached, blocked, index in plans:
             run_id = tasks.start(key, dict(data, take_index=index), req.titles,
                                  cached=bool(cached), source=cached[1] if cached else None)
-            ids.append(run_id)
+            if not retrying:
+                ids.append(run_id)
             if blocked:
                 tasks.finish(run_id, dict(status="failed", error="该条已连续失败两次，请检查平台记录。"))
             elif cached:

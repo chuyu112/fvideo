@@ -109,3 +109,21 @@ async def test_new_delivery_remuxes_mov_and_burns_both_real_tracks(source, tmp_p
     assert len(list(src.parent.iterdir())) == 5
     assert _text_bands(src, 1.0) == []
     assert len(_text_bands(Path(job["saved_movie_path"]), 1.0)) >= 2
+
+
+async def test_repair_from_cache_creates_five_files_and_visible_captions(source, tmp_path):
+    from workflows.studio_delivery import repair_deliverables
+
+    folder = tmp_path / "delivery"
+    original = source.read_bytes()
+    job = dict(index=1, region="台湾", title="挑翡翠", id="local", duration=2, status="done",
+               copywriting="翡翠手镯", english_copywriting="JADE", social_copy="你會選哪一隻翡翠手鐲？",
+               output_path=str(source), output_paths=[str(source)],
+               subtitle_tracks=[{"video_path": str(source), "delivery_error": "分文件夹保存失败"}])
+    await repair_deliverables(job, {"outputs_dir": str(folder)})
+    assert job["delivery_status"] == "complete"
+    raw, movie = Path(job["output_path"]), Path(job["saved_movie_path"])
+    assert raw.read_bytes() == source.read_bytes() == original
+    assert len(list(raw.parent.iterdir())) == 5
+    assert not _text_bands(raw, 1)
+    assert len(_text_bands(movie, 1)) >= 2

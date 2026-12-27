@@ -12,7 +12,7 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai"
 import { piThinkingLevel } from "./cli-args.mjs"
 import { runCliModel } from "./cli-model.mjs"
 import { sanitizeTranscript } from "./sanitize.mjs"
-import { DIRECTOR_SYSTEM_PROMPT } from "./system-prompt.mjs"
+import { directorSystemPrompt } from "./system-prompt.mjs"
 import { createDirectorTools } from "./tools.mjs"
 
 const EMPTY_USAGE = Object.freeze({
@@ -235,7 +235,7 @@ export class DirectorHost {
       noPromptTemplates: true,
       noThemes: true,
       noContextFiles: true,
-      systemPrompt: DIRECTOR_SYSTEM_PROMPT,
+      systemPrompt: directorSystemPrompt(),
     })
     await resourceLoader.reload()
     const runtime = this.createRuntime(model)
@@ -309,7 +309,7 @@ export class DirectorHost {
         description: tool.description || "",
       }))
       const runtimeSystemPrompt = [
-        DIRECTOR_SYSTEM_PROMPT,
+        directorSystemPrompt(),
         "",
         "# 本轮导演台实时身份（系统注入，不要猜测）",
         `- 右侧导演台当前实际运行的模型：${this.modelId}，推理档：${this.effort}。`,

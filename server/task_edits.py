@@ -11,15 +11,17 @@ import re
 import shutil
 import stat
 from collections.abc import Callable
+from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 
 from fastapi import HTTPException
 
 from kernel.models import RunStatus
 from server.runway_tasks import RunwayTasks
-from workflows.delivery_names import delivery_base, version_stem
+from workflows.delivery_names import companion_path, delivery_base, version_stem
 from workflows.social_post import write_post
 
 _HISTORY_EDITS = "studio.history_edits"
@@ -433,3 +435,55 @@ def retime_captions(job: dict, state: dict, destination: str, spans: list) -> No
     job["subtitle_ass_path"] = None
     if not job.get("subtitle_zh_path"):
         job["subtitle_timing_source"] = None
+
+
+@contextmanager
+def staged_subtitle_export(video: Path, bilingual: bool, backup_root: Path):
+    """Keep the Finder filenames stable and back up changed sidecars outside the delivery."""
+    from transports.media_pool import MediaProcessPool as Media
+
+    langs = ("zh", "en") if bilingual else ("zh",)
+    targets = {f"{lang}_srt_path": companion_path(video, f"subtitle_{lang}_path") for lang in langs}
+    if not any(os.path.lexists(p) for p in targets.values()) and targets["zh_srt_path"].stem == video.stem + "_zh":
+        # The legacy flat exporter already writes these exact names.
+        yield {key: str(p) for key, p in targets.items()}
+        return
+    with TemporaryDirectory(dir=video.parent, prefix=".srt-") as tmp:
+        staged = {key: Path(tmp) / p.name for key, p in targets.items()}
+        paths = {key: str(p) for key, p in staged.items()}
+        yield paths
+        try:
+            changed = {}
+            originals = {}
+            for key, target in targets.items():
+                new = staged[key]
+                if new.is_symlink() or not new.is_file() or not Media._read_srt_segments(new.read_text("utf-8-sig")):
+                    raise HTTPException(502, "字幕导出不完整，已保留原字幕")
+                if os.path.lexists(target):
+                    if target.is_symlink() or not target.is_file():
+                        raise HTTPException(409, "字幕路径被占用，未覆盖")
+                    if target.read_bytes() == new.read_bytes():
+                        continue
+                    originals[target] = Path(tmp) / ("old-" + target.name)
+                    shutil.copyfile(target, originals[target])
+                changed[target] = new
+            if originals:
+                backup_root.mkdir(parents=True, exist_ok=True)
+                backup = Path(mkdtemp(dir=backup_root, prefix=datetime.now().strftime("%Y%m%d-%H%M%S-")))
+                for dest, old in originals.items():
+                    shutil.copyfile(old, backup / dest.name)
+            installed = []
+            try:
+                for dest, new in changed.items():
+                    os.replace(new, dest)
+                    installed.append(dest)
+            except OSError:
+                for dest in installed:
+                    if dest in originals:
+                        os.replace(originals[dest], dest)
+                    else:
+                        dest.unlink(missing_ok=True)
+                raise
+            paths.update({key: str(p) for key, p in targets.items()})
+        except OSError as exc:
+            raise HTTPException(409, "字幕保存失败，请检查文件权限与磁盘空间") from exc

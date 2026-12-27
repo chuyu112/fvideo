@@ -120,6 +120,18 @@ async def test_same_id_local_run_and_manually_changed_import_survive(store, arch
     assert (await store.get_run("updated"))["state"]["jobs"][0]["copywriting"] == "第二版"
 
 
+async def test_older_snapshot_and_reused_run_id_do_not_replace_import(store, archive):
+    original = record()
+    write(archive, original)
+    assert (await history.sync_studio_history(store, archive))["inserted"] == 1
+    saved = await store.get_run("shj_old")
+    for row in (dict(record(), updated_at="2026-12-05T16:59:00+08:00"), record(day=6)):
+        row["state"]["jobs"][0]["copywriting"] = "不应该覆盖"
+        write(archive, row)
+        assert (await history.sync_studio_history(store, archive))["local"] == 1
+        assert await store.get_run("shj_old") == saved
+
+
 async def test_only_app_db_by_default_and_skip_same_stat_concurrently(store, archive, tmp_path, monkeypatch):
     assert (await history.sync_studio_history(store))["skipped"]
     assert (await history.sync_studio_history(store, archive))["skipped"]
