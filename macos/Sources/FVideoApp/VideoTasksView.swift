@@ -223,12 +223,22 @@ struct VideoTasksView: View {
         VStack(spacing: 10) {
             HStack {
                 Text("视频任务").font(.headline)
+                Button {
+                    Task { await vm.loadBatches(manual: true) }
+                } label: {
+                    Label(vm.isRefreshingTasks ? "刷新中…" : "刷新任务", systemImage: "arrow.clockwise")
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .keyboardShortcut("r", modifiers: .command)
+                .help("读取最新视频任务，包括 kkcircle 提交的任务（⌘R）")
+                .disabled(vm.isRefreshingTasks || vm.isLoadingOlderBatches)
                 if vm.hasOlderBatches {
                     Button(vm.isLoadingOlderBatches ? "加载中…" : "加载更早任务") {
                         Task { await vm.loadBatches(older: true) }
                     }
                     .controlSize(.small)
-                    .disabled(vm.isLoadingOlderBatches)
+                    .disabled(vm.isLoadingOlderBatches || vm.isRefreshingTasks)
                 }
                 Spacer()
                 if vm.preparingEditroom { ProgressView().controlSize(.small) }
@@ -281,6 +291,10 @@ struct VideoTasksView: View {
                 }
                 displayModeMigrated = true
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard vm.health.adkReady, !hasActiveTasks else { return }
+            Task { await vm.loadBatches() }
         }
         .task(id: hasActiveTasks) {
             guard hasActiveTasks else { return }

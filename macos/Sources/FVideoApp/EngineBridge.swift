@@ -199,6 +199,7 @@ final class AppViewModel: ObservableObject {
     @Published var batches: [BatchRecord] = []
     @Published private(set) var hasOlderBatches = false
     @Published private(set) var isLoadingOlderBatches = false
+    @Published private(set) var isRefreshingTasks = false
     @Published private(set) var recreatingHistoryJobs: Set<String> = []
     @Published private(set) var exportingCleanMasters: Set<String> = []
     @Published private(set) var repairingDeliveryJobIds: Set<String> = []
@@ -2861,6 +2862,16 @@ final class AppViewModel: ObservableObject {
         let ts = (ev["ts"] as? String) ?? ""
         let detail = (ev["detail"] as? [String: Any]) ?? [:]
 
+        // A task submitted through the Studio API may be new to this window.
+        // Fetch only its row. Do not select it or change the editor's draft.
+        if VideoTaskRefresh.needsSnapshot(
+            event: eventType, runID: runId, node: nodeName,
+            known: batches.contains(where: { $0.id == runId })
+        ) {
+            await refreshBatch(runId: runId)
+            return
+        }
+
         switch eventType {
         case "studio_stage":
             if let msg = detail["message"] as? String {
@@ -3195,10 +3206,14 @@ final class AppViewModel: ObservableObject {
 
     // MARK: - Microkernel Batch Production
 
-    func loadBatches(older: Bool = false) async {
-        guard !isLoadingOlderBatches, !older || hasOlderBatches else { return }
+    func loadBatches(older: Bool = false, manual: Bool = false) async {
+        guard !isLoadingOlderBatches, !isRefreshingTasks, !older || hasOlderBatches else { return }
+        if manual { isRefreshingTasks = true }
         if older { isLoadingOlderBatches = true }
-        defer { if older { isLoadingOlderBatches = false } }
+        defer {
+            if manual { isRefreshingTasks = false }
+            if older { isLoadingOlderBatches = false }
+        }
         batchRefreshID += 1
         let refreshID = batchRefreshID
         let previous = batches
@@ -3213,7 +3228,7 @@ final class AppViewModel: ObservableObject {
                 let obj = try await apiRequest(method: "GET", path: "/api/v1/studio/batches", query: [
                     URLQueryItem(name: "limit", value: String(pageSize)),
                     URLQueryItem(name: "offset", value: String(offset))
-                ])
+                ], timeout: 20)
                 guard refreshID == batchRefreshID, !Task.isCancelled else { return }
                 guard let raw = obj["batches"] else { throw URLError(.cannotParseResponse) }
                 let data = try JSONSerialization.data(withJSONObject: raw)
@@ -3265,7 +3280,13 @@ final class AppViewModel: ObservableObject {
             } else if activeRunId == nil {
                 isRunningADK = false
             }
+            if manual {
+                let total = decoded.reduce(0) { $0 + $1.jobs.count }
+                showNotice("视频任务已刷新，当前列表共 \(total) 条", isError: false)
+            }
         } catch {
+            guard refreshID == batchRefreshID, !Task.isCancelled else { return }
+            if manual { showNotice("刷新任务失败，已保留原列表。\(error.localizedDescription)", isError: true) }
             if older { showNotice("加载更早的任务失败：\(error.localizedDescription)", isError: true) }
         }
     }
