@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
 import re
@@ -28,6 +29,7 @@ LIBTV_CLOUD_RECOVERY_TIMEOUT_SEC = 3600.0
 LIBTV_VIDEO_DOWNLOAD_TIMEOUT_SEC = 240.0
 LIBTV_LIVE_CHECK_DELAY_SEC = 60.0
 LIBTV_LIVE_CHECK_INTERVAL_SEC = 20.0
+LIBTV_STALE_PROGRESS_SEC = 300.0
 
 DEFAULT_IMAGE_MODEL_ID = "general_pro"
 DEFAULT_IMAGE_RATIO = "auto"
@@ -1156,6 +1158,68 @@ class LibTvCliTimeoutError(RetryableTransportError):
     """The local CLI stopped waiting, without a terminal cloud result."""
 
 
+class LibTvUnacceptedError(LibTvCliTimeoutError):
+    """Two successful reads found no receipt or output on the original node."""
+
+
+class LibTvWritebackError(LibTvCliTimeoutError):
+    """The CLI lost its connection while handling a run. Never repeat --run."""
+    def __init__(self, message: str, task_id: str = ""):
+        super().__init__(message)
+        self.task_id = task_id
+
+
+def _is_interrupted_run(message: str) -> bool:
+    return bool(re.search(
+        r"nodesBatch.*(?:写回失败|timeout)|画布写回失败|ECONNRESET|ETIMEDOUT|fetch failed|"
+        r"network socket disconnected|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|request fail: timeout|API 请求超时|轮询超时|连接中断",
+        message, re.I,
+    )) and not re.search(r"业务失败|\bstatus=[346]\b|不符合平台规则", message)
+
+
+_canvas_visits: dict[str, float] = {}
+
+
+async def _sync_canvas(project_id: str, cwd: str | Path) -> bool:
+    """Let the signed-in web client refresh a stale canvas. No direct platform API or credentials."""
+    if sys.platform != "darwin" or not re.fullmatch(r"[0-9a-f]{32}", project_id):
+        return False
+    # Concurrent videos can share a project. Reserve the visit before awaiting I/O.
+    now = time.monotonic()
+    for key, started in list(_canvas_visits.items()):
+        if now - started >= LIBTV_STALE_PROGRESS_SEC:
+            del _canvas_visits[key]
+    if project_id in _canvas_visits:
+        return True
+    _canvas_visits[project_id] = now
+    opened = False
+    try:
+        listing = await run_libtv_cli(["project", "list", "-s", "100"], cwd=cwd, timeout_sec=30)
+        matches = [item for item in listing["projectMetaList"] if item.get("uuid") == project_id]
+        if len(matches) != 1:
+            return False
+        space = str(matches[0].get("projectSpaceId") or "")
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", space):
+            return False
+        url = f"https://www.libtv.com/canvas?spaceId={space}&projectId={project_id}"
+        args = ["-g"]
+        if Path("/Applications/Google Chrome.app").is_dir():
+            args.extend(["-b", "com.google.Chrome"])
+        proc = await asyncio.create_subprocess_exec(
+            "/usr/bin/open", *args, url, stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+        opened = await asyncio.wait_for(proc.wait(), 10) == 0
+        return opened
+    except (OSError, TimeoutError, KeyError, TypeError, AttributeError,
+            RetryableTransportError, NonRetryableTransportError):
+        logging.getLogger(__name__).warning("LibTV 画布同步暂不可用，继续只读核对原节点")
+        return False
+    finally:
+        if not opened:
+            _canvas_visits.pop(project_id, None)
+
+
 async def _download_watermark_args(cwd: str | Path) -> list[str]:
     """Newer CLI versions require the download flag to match the active account."""
     help_text = await run_libtv_cli(["download", "--help"], cwd=cwd, expect_json=False, timeout_sec=10)
@@ -1215,9 +1279,12 @@ async def run_libtv_cli(
     stderr = stderr_b.decode("utf-8", errors="replace")
     if proc.returncode != 0:
         msg = safe_error(stderr or stdout)
-        if "--run" in args and "轮询超时" in stderr:
-            # A timed-out local poll says nothing about the cloud task's final state.
-            raise LibTvCliTimeoutError("LibTV CLI 等待超时，保留原节点并查询云端状态")
+        if "--run" in args and (_is_interrupted_run(stderr or stdout) or re.search(r"\bstatus=[346]\b", stderr)):
+            # Preserve only the receipt, before safe_error truncates the CLI progress lines.
+            receipt = re.search(r"\[run\]\s+task=([a-zA-Z0-9_-]+)", stderr + "\n" + stdout)
+            if "轮询超时" in stderr:
+                msg = "LibTV CLI 等待超时，保留原节点并查询云端状态"
+            raise LibTvWritebackError(msg, receipt[1] if receipt else "")
         if any(tok in msg.lower() for tok in ("401", "10001", "未登录", "未授权", "未授權", "登录", "unauthorized")):
             raise NonRetryableTransportError(f"LibTV 登录态已过期或未授权，请点击右上角「登录 LibTV」完成授权：{msg}")
         raise RetryableTransportError(msg or f"LibTV CLI 退出码 {proc.returncode}")
@@ -1514,6 +1581,9 @@ async def _poll_existing_libtv_node(
     timeout_sec: float = 600.0,
     poll_interval_sec: float = 6.0,
     submitted: bool = False,
+    checkpoint: Path | None = None,
+    expected_task: str = "",
+    count: int = 1,
 ) -> tuple[str, dict[str, Any]]:
     """
     Read-only cloud status check/poll for an already-created LibTV node (0 credits).
@@ -1523,6 +1593,17 @@ async def _poll_existing_libtv_node(
       - ("not_started", detail) when node exists but has never been submitted for run
     """
     deadline = time.monotonic() + max(30.0, timeout_sec)
+    failed_reads = empty_reads = sync_attempts = 0
+    synced = False
+    record = _read_ckpt(checkpoint) or {}
+    if record and (record.get("node_id") != node_id or record.get("project_id") != project_id):
+        raise NonRetryableTransportError("LibTV 原节点记录不匹配，已停止同步")
+    if expected_task and record.get("task_id") and expected_task != record["task_id"]:
+        raise NonRetryableTransportError("LibTV 受理号不匹配，已停止同步")
+    expected_task = expected_task or str(record.get("task_id") or "")
+    if submitted and record:
+        record.update(recovering=True, task_id=expected_task)
+        _write_ckpt(checkpoint, record)
     while True:
         try:
             detail = await run_libtv_cli(
@@ -1531,19 +1612,53 @@ async def _poll_existing_libtv_node(
                 expect_json=True,
                 timeout_sec=30.0,
             )
-        except RetryableTransportError:
+        except (RetryableTransportError, TimeoutError):
             detail = None
-        if isinstance(detail, dict) and isinstance(detail.get("data"), dict):
+        if (not isinstance(detail, dict) or not isinstance(detail.get("data"), dict)
+                or not isinstance(detail["data"].get("taskInfo") or {}, dict)):
+            failed_reads += 1
+            if failed_reads >= 2:
+                raise LibTvCliTimeoutError("LibTV 原节点连续查询失败，已保留记录，未重新生成")
+        else:
+            failed_reads = 0
             data_obj = detail["data"]
             task_info = data_obj.get("taskInfo") or {}
+            current = str(task_info.get("taskId") or "").strip()
+            if ((detail.get("nodeKey") or detail.get("id") or node_id) != node_id
+                    or detail.get("projectUuid", project_id) != project_id
+                    or (detail.get("nodeType") or data_obj.get("type") or "video") != "video"
+                    or (expected_task and current and expected_task != current)):
+                raise NonRetryableTransportError("LibTV 返回的任务与原节点不一致，已阻止错误关联")
+            if current and record.get("previous_task_id") == current:
+                raise NonRetryableTransportError("LibTV 补交后仍返回旧任务号，已停止重复提交")
+            if current and not expected_task:
+                expected_task = current
+                if record:
+                    record.update(task_id=current, recovering=True)
+                    _write_ckpt(checkpoint, record)
             status_val = task_info.get("status")
-            has_media_url = bool(data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl"))
-            if str(status_val) == "2" and has_media_url:
+            urls = data_obj.get("url") or data_obj.get("urls") or data_obj.get("videoUrl") or []
+            if isinstance(urls, str):
+                urls = [urls]
+            ready = {url.strip() for url in urls if isinstance(url, str) and url.strip()}
+            if (str(status_val) == "2" and not task_info.get("loading")
+                    and len(ready) >= count and (not expected_task or current == expected_task)):
                 return ("done", detail)
             if str(status_val) in {"3", "4"} or (str(status_val) == "6" and task_info.get("loading") is False):
                 return ("failed", detail)
             if not submitted and not task_info.get("taskId") and not task_info.get("loading") and status_val is None:
                 return ("not_started", detail)
+            if not expected_task and status_val is None and not task_info.get("loading") and not urls:
+                empty_reads += 1
+                if empty_reads >= 2:
+                    raise LibTvUnacceptedError("LibTV 尚无受理记录，已保留原节点")
+            else:
+                empty_reads = 0
+            # A dead CLI writer cannot update the canvas even if the render succeeds.
+            # Only an accepted, still-unresolved task needs a background canvas visit.
+            if expected_task and not synced and sync_attempts < 2:
+                sync_attempts += 1
+                synced = await _sync_canvas(project_id, cwd)
         if time.monotonic() >= deadline:
             raise LibTvCliTimeoutError(f"LibTV 云端尚未返回成片（>{int(timeout_sec)}s），已保留原节点 {node_id}")
         await asyncio.sleep(poll_interval_sec)
@@ -1560,11 +1675,15 @@ def _release_writer(task: asyncio.Task) -> None:
         task.exception()  # An error after a verified result must not trigger a second submission.
 
 
-async def _observe_video_result(node_id: str, project_id: str, cwd: Path, count: int) -> dict | None:
+async def _observe_video_result(node_id: str, project_id: str, cwd: Path, count: int,
+                                checkpoint: Path | None = None) -> dict | None:
     """Only accept a complete result from the exact submitted video node; never run it."""
     await asyncio.sleep(LIBTV_LIVE_CHECK_DELAY_SEC)
     task_id = ""
-    failed_reads = 0
+    failed_reads = sync_attempts = 0
+    synced = False
+    last_progress = None
+    changed = time.monotonic()
     while True:
         try:
             detail = await run_libtv_cli(["node", node_id, "-p", project_id], cwd=cwd, timeout_sec=30.0)
@@ -1589,7 +1708,12 @@ async def _observe_video_result(node_id: str, project_id: str, cwd: Path, count:
             current = str(info.get("taskId") or "").strip()
             if task_id and current and current != task_id:
                 return None
-            task_id = task_id or current
+            if current and not task_id:
+                task_id = current
+                record = _read_ckpt(checkpoint) or {}
+                if record.get("node_id") == node_id and record.get("project_id") == project_id:
+                    record.update(task_id=current)
+                    _write_ckpt(checkpoint, record)
             if current and str(info.get("status")) == "2" and not info.get("loading"):
                 urls = data.get("url") or data.get("urls") or data.get("videoUrl")
                 if isinstance(urls, str):
@@ -1598,17 +1722,31 @@ async def _observe_video_result(node_id: str, project_id: str, cwd: Path, count:
                     ready = {u.strip() for u in urls if isinstance(u, str) and u.strip()}
                     if len(ready) >= count:
                         return detail
+            progress = (current, str(info.get("status")), info.get("progressPercent"))
+            if progress != last_progress:
+                last_progress, changed = progress, time.monotonic()
+            elif (current and progress[1] in {"0", "1", "2"} and not synced and sync_attempts < 2
+                  and time.monotonic() - changed >= LIBTV_STALE_PROGRESS_SEC):
+                # Even a live writer can be stuck waiting for a stale canvas.
+                sync_attempts += 1
+                synced = await _sync_canvas(project_id, cwd)
+                if synced:
+                    record = _read_ckpt(checkpoint) or {}
+                    if record.get("node_id") == node_id and record.get("task_id") == current:
+                        record.update(recovering=True)
+                        _write_ckpt(checkpoint, record)
         await asyncio.sleep(LIBTV_LIVE_CHECK_INTERVAL_SEC)
 
 
-async def _run_video_node(node_id: str, project_id: str, cwd: Path, count: int) -> dict:
+async def _run_video_node(node_id: str, project_id: str, cwd: Path, count: int,
+                          checkpoint: Path | None = None) -> dict:
     """Run once. Either the writer exits or its completed canvas content becomes readable first."""
     writer = asyncio.create_task(run_libtv_cli(
         ["node", node_id, "-p", project_id, "--run"], cwd=cwd, expect_json=True, timeout_sec=None,
     ))
     _live_writers.add(writer)
     writer.add_done_callback(_release_writer)
-    observer = asyncio.create_task(_observe_video_result(node_id, project_id, cwd, count))
+    observer = asyncio.create_task(_observe_video_result(node_id, project_id, cwd, count, checkpoint))
     try:
         await asyncio.wait({writer, observer}, return_when=asyncio.FIRST_COMPLETED)
         if writer.done():
@@ -1619,6 +1757,98 @@ async def _run_video_node(node_id: str, project_id: str, cwd: Path, count: int) 
     finally:
         observer.cancel()
         await asyncio.gather(observer, return_exceptions=True)
+
+
+async def _confirm_missing_video(node: str, project: str, work: Path, checkpoint: Path,
+                                 create_args: list[str], failed_task: str) -> bool:
+    """Recheck the exact, freshly created node. Uncertainty never permits another charge."""
+    if failed_task:
+        await _sync_canvas(project, work)
+        await asyncio.sleep(10)
+    detail = await run_libtv_cli(["node", node, "-p", project], cwd=work, timeout_sec=30)
+    if (detail.get("nodeKey") != node or detail.get("nodeType") != "video"
+            or detail.get("projectUuid", project) != project or detail.get("name") != create_args[2]):
+        return False
+    data = detail.get("data") or {}
+    info = data.get("taskInfo") or {}
+    if (info.get("loading") or any(data.get(k) for k in ("url", "urls", "videoUrl"))
+            or str(info.get("taskId") or "") != failed_task):
+        return False
+    if failed_task:
+        if info.get("loading") is not False or str(info.get("status")) not in {"3", "4"}:
+            return False
+        reason = str(info.get("failedReason") or info.get("errorMsg") or "")
+        if re.search(r"审核|合规|违规|规则|敏感|安全|版权|拒绝|余额|积分|取消|停止|参数|403|policy|moderation|cancel|blocked", reason, re.I):
+            return False
+    elif info.get("status") is not None:
+        return False
+    # A person could have changed the node on the canvas while the CLI was offline.
+    params = data.get("params") or {}
+    settings = params.get("settings") or {}
+    if str(params.get("prompt") or "").split() != create_args[create_args.index("--prompt") + 1].split():
+        return False
+    refs = [create_args[i + 1] for i, arg in enumerate(create_args) if arg == "--left"]
+    order = params.get("mixedListOrder") or [item.get("nodeId") for item in params.get("mixedList") or []]
+    if not refs or refs != order:
+        return False
+    for i, arg in enumerate(create_args):
+        if arg == "-s":
+            key, value = create_args[i+1].split("=", 1)
+            if str(params.get(key, settings.get(key))) != value:
+                return False
+    record = _read_ckpt(checkpoint) or {}
+    if (record.get("node_id") != node or record.get("project_id") != project
+            or record.get("replacement_attempted") or record.get("cloud_completed")
+            or record.get("task_id") not in (None, "", failed_task)):
+        return False
+    record.update(replacement_attempted=True, previous_task_id=failed_task,
+                  task_id="", recovering=False, updated_at=time.time())
+    _write_ckpt(checkpoint, record)
+    return _read_ckpt(checkpoint) == record
+
+
+async def _submit_video(node: str, project: str, work: Path, count: int, checkpoint: Path | None,
+                        replacement_args: list[str] | None, timeout: float) -> dict:
+    # Only a fresh Studio submission can make up one missing result. Resuming an
+    # old checkpoint, a second interruption, or a failed download is read-only.
+    previous_task = ""
+    for attempt in range(2):
+        missing = False
+        can_replace = attempt == 0 and bool(replacement_args) and checkpoint is not None
+        try:
+            result = await _run_video_node(node, project, work, count, checkpoint)
+        except RetryableTransportError as exc:
+            terminal = re.search(r"\bstatus=[346]\b", str(exc))
+            if not terminal and not isinstance(exc, (LibTvCliTimeoutError, LibTvWritebackError)) and not _is_interrupted_run(str(exc)):
+                raise
+            try:
+                _, result = await _poll_existing_libtv_node(
+                    node, project, work, timeout_sec=timeout, submitted=True,
+                    checkpoint=checkpoint, count=count, expected_task=getattr(exc, "task_id", ""),
+                )
+            except LibTvUnacceptedError:
+                # A lost response after sending a request may still incur a charge.
+                if not can_replace or terminal or not re.search(
+                    r"before secure TLS connection was established|ENOTFOUND|ECONNREFUSED|EAI_AGAIN", str(exc), re.I
+                ):
+                    raise
+                result, missing = {}, True
+        info = (result.get("data") or {}).get("taskInfo") or {}
+        task = str(result.get("taskId") or info.get("taskId") or "")
+        status = str(result.get("status", info.get("status")))
+        if previous_task and task == previous_task:
+            raise NonRetryableTransportError("LibTV 补交后仍返回旧任务号，已停止重复提交")
+        if not missing and (not can_replace or not task or status not in {"3", "4"}):
+            return result
+        if not await _confirm_missing_video(node, project, work, checkpoint, replacement_args, task):
+            # A receipt or result could arrive during the final check. Resume that node only.
+            _, found = await _poll_existing_libtv_node(
+                node, project, work, timeout_sec=timeout, submitted=True, checkpoint=checkpoint,
+                count=count, expected_task=task,
+            )
+            return found
+        previous_task = task
+    raise AssertionError("unexpected LibTV attempt")
 
 
 class LibTvCliProvider(BaseProvider):
@@ -2098,6 +2328,7 @@ class LibTvCliProvider(BaseProvider):
                 else:
                     matched_ckpt_file = None
 
+            replacement_args = None
             run_res: dict[str, Any] | None = None
             if chunk_node_id and not cloud_completed:
                 cloud_state, cloud_detail = await _poll_existing_libtv_node(
@@ -2106,6 +2337,7 @@ class LibTvCliProvider(BaseProvider):
                     work_dir,
                     timeout_sec=recovery_timeout,
                     submitted=submitted,
+                    checkpoint=matched_ckpt_file, expected_task=saved_task_id, count=chunk_count,
                 )
                 # A terminal failure on a submitted node is not permission to bill
                 # for another render. Handle it just like a failed --run below.
@@ -2130,7 +2362,8 @@ class LibTvCliProvider(BaseProvider):
                         project_id,
                         work_dir,
                         timeout_sec=recovery_timeout,
-                        submitted=True,
+                        submitted=True, count=chunk_count,
+                        expected_task=str(((cloud_lookup_detail or {}).get("data", {}).get("taskInfo") or {}).get("taskId") or ""),
                     )
 
             if not chunk_node_id:
@@ -2180,6 +2413,9 @@ class LibTvCliProvider(BaseProvider):
                     else:
                         raise
                 if not chunk_node_id:
+                    if (payload.get("replace_missing_once") is True and requested_count == 1
+                            and ckpt_file and not dest_path.exists() and not matched_ckpt_file):
+                        replacement_args = create_args
                     chunk_node_id = str(created.get("newNodeKey") or "")
                     if not chunk_node_id:
                         raise RetryableTransportError(f"LibTV 第 {c_idx}/{len(chunks)} 批未返回有效视频节点 ID")
@@ -2222,25 +2458,9 @@ class LibTvCliProvider(BaseProvider):
                         "updated_at": time.time(),
                     },
                 )
-                try:
-                    run_res = await _run_video_node(chunk_node_id, project_id, work_dir, chunk_count)
-                except LibTvCliTimeoutError:
-                    _, run_res = await _poll_existing_libtv_node(
-                        chunk_node_id,
-                        project_id,
-                        work_dir,
-                        timeout_sec=recovery_timeout,
-                        submitted=True,
-                    )
-                except RetryableTransportError as exc:
-                    if re.search(r"\bstatus=[346]\b", str(exc)):
-                        _clear_ckpt(ckpt_file)
-                        if matched_ckpt_file is not None and matched_ckpt_file != ckpt_file:
-                            _clear_ckpt(matched_ckpt_file)
-                        reason = await fetch_libtv_node_failure_reason(chunk_node_id, project_id, work_dir)
-                        if reason:
-                            raise NonRetryableTransportError(f"LibTV {spec['name']} 生成失败：{reason}") from exc
-                    raise
+                run_res = await _submit_video(
+                    chunk_node_id, project_id, work_dir, chunk_count, ckpt_file, replacement_args, recovery_timeout,
+                )
             run_res = run_res or {}
             task_info = (run_res.get("data") or {}).get("taskInfo") or {}
             chunk_task_id = str(run_res.get("taskId") or task_info.get("taskId") or saved_task_id)

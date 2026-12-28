@@ -1486,6 +1486,13 @@ struct BatchJob: Identifiable, Codable, Equatable {
     var videoPrompt: String
     var pronunciationMode: String?
     var cloudCompleted: Bool?
+    var cloudRecovering: Bool?
+    var taskOrigin: String?
+
+    func labeledTitle(_ text: String) -> String {
+        guard let origin = taskOrigin, !origin.isEmpty else { return text }
+        return "\(origin) · \(text)"
+    }
     var status: String
     var progress: Int
     var cached: Bool
@@ -1592,14 +1599,24 @@ struct BatchJob: Identifiable, Codable, Equatable {
         return status == "failed" && copyWithoutStoryboard && message.isEmpty ? detail : message
     }
     var subtitleExportWarning: String? {
-        guard status == "done", let tracks = subtitleTracks else { return nil }
+        guard status == "done" else { return nil }
+        let tracks = subtitleTracks ?? []
         let issues = tracks.enumerated().compactMap { index, track -> String? in
             let reasons = [track.deliveryError, track.socialCopyError, track.subtitleError, track.movieError]
                 .compactMap { $0 }.filter { !$0.isEmpty }
             guard !reasons.isEmpty else { return nil }
             return (tracks.count > 1 ? "第\(index + 1)条 · " : "") + reasons.joined(separator: " · ")
         }
-        return issues.isEmpty ? nil : issues.joined(separator: "\n")
+        if !issues.isEmpty { return issues.joined(separator: "\n") }
+        // Only paired automatic exports require a bilingual movie. Plain
+        // clips, imported history and separate edits may have no subtitle job.
+        if let path = outputPath, path.hasPrefix("/"), historyImported != true,
+           originalOutputPath == nil || originalOutputPath == path,
+           DeliveryFiles.pairedMovie(for: URL(fileURLWithPath: path, isDirectory: false)) != nil,
+           bilingualPlaybackPath == nil {
+            return "未找到本条视频的非空中英字幕版，可播放原片。"
+        }
+        return nil
     }
     var canRepairDelivery: Bool {
         guard historyImported != true, subtitleExportWarning != nil, let source = outputPath,
@@ -1663,11 +1680,13 @@ struct BatchJob: Identifiable, Codable, Equatable {
             if subtitleTracks?.contains(where: { $0.deliveryError != nil || $0.socialCopyError != nil }) == true {
                 return "交付未齐"
             }
-            if subtitleExportWarning != nil { return "字幕版未完成" }
+            if subtitleExportWarning != nil { return "字幕版未完整" }
             if masterExportWarning != nil { return "底片异常" }
-            return cached ? "已命中缓存" : "已完成"
+            return "已完成"
         case "running":
             if cloudCompleted == true { return "已生成 · 下载中" }
+            if cloudRecovering == true { return "同步原任务中" }
+            if detail.contains("已补交一次") { return "已补交 · 生成中" }
             return progress > 0 ? "生视频 \(progress)%" : "生视频中"
         case "pending": return detail.contains("同步参考素材") ? "上传素材中" : "等待生视频"
         case "drafting":
@@ -1692,6 +1711,8 @@ struct BatchJob: Identifiable, Codable, Equatable {
         case videoPrompt = "video_prompt"
         case pronunciationMode = "pronunciation_mode"
         case cloudCompleted = "cloud_completed"
+        case cloudRecovering = "cloud_recovering"
+        case taskOrigin = "task_origin"
         case outputPath = "output_path"
         case savedMoviePath = "saved_movie_path"
         case subtitleTracks = "subtitle_tracks"

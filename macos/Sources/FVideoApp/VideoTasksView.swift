@@ -386,7 +386,7 @@ struct VideoTasksView: View {
                 let isScoredPlay = (matchedRow?.job.scoredVideoPath == zPath)
                 ExpandedVideoPlayerSheet(
                     url: URL(fileURLWithPath: zPath),
-                    title: matchedRow.map { "#\($0.job.index) · \($0.job.region) · \($0.job.title)" } ?? URL(fileURLWithPath: zPath).lastPathComponent,
+                    title: matchedRow.map { "#\($0.job.index) · \($0.job.region) · \($0.job.labeledTitle($0.job.title))" } ?? URL(fileURLWithPath: zPath).lastPathComponent,
                     videoParams: matchedRow.map { $0.run.videoParamSummary(durationOverride: $0.job.duration) } ?? "",
                     copyModel: matchedRow?.run.copyModelSummary ?? "",
                     isScoredVersion: isScoredPlay,
@@ -483,9 +483,9 @@ struct VideoTasksView: View {
                             if let plan = row.job.selectedTopic {
                                 TopicPlanView(plan: plan, compact: true)
                             }
-                            Text(curTitle.isEmpty ? "正在选题" : curTitle)
+                            Text(row.job.labeledTitle(curTitle.isEmpty ? "正在选题" : curTitle))
                                 .lineLimit(1)
-                                .help(curTitle)
+                                .help(row.job.labeledTitle(curTitle))
                         }
                     }
                 }.width(min: 112, ideal: 210)
@@ -759,7 +759,7 @@ struct VideoTasksView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text("#\(job.index) · \(job.region)").font(.caption.bold()).foregroundColor(.accentColor)
-                Text(job.title.isEmpty ? "未命名任务" : job.title).font(.subheadline.bold()).lineLimit(1)
+                Text(job.labeledTitle(job.title.isEmpty ? "未命名任务" : job.title)).font(.subheadline.bold()).lineLimit(1)
                 Spacer()
                 if row.run.isRunway, let video {
                     runwayPlayButton(row, video)
@@ -1299,6 +1299,14 @@ private struct JobCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
+                Text(isStopped ? "已停止" : job.displayStatus)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(statusColor.opacity(0.16))
+                    .foregroundColor(statusColor)
+                    .clipShape(Capsule())
+                    .fixedSize()
                 Text("#\(job.index)")
                     .font(.caption.monospacedDigit().bold())
                     .foregroundColor(.secondary)
@@ -1318,7 +1326,7 @@ private struct JobCardView: View {
                         .foregroundColor(.purple)
                         .clipShape(Capsule())
                 }
-                Text(job.title.isEmpty ? "正在选题" : job.title)
+                Text(job.labeledTitle(job.title.isEmpty ? "正在选题" : job.title))
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
@@ -1339,13 +1347,6 @@ private struct JobCardView: View {
                         .clipShape(Capsule())
                         .help(job.scoredVideoPath ?? job.outputPath ?? "已通过 Seed Audio 1.5 配乐")
                 }
-                Text(isStopped ? "已停止" : job.displayStatus)
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(statusColor.opacity(0.16))
-                    .foregroundColor(statusColor)
-                    .clipShape(Capsule())
                 if let onStop {
                     Button("停止", action: onStop).buttonStyle(.link)
                 }

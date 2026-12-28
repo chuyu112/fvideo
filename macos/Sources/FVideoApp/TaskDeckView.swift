@@ -256,7 +256,7 @@ struct TaskDeckView: View {
                     if let plan = job.selectedTopic {
                         TopicPlanView(plan: plan, compact: true)
                     }
-                    Text(job.title.isEmpty ? "正在选题…" : job.title)
+                    Text(job.labeledTitle(job.title.isEmpty ? "正在选题…" : job.title))
                         .font(.system(size: 12, weight: .bold))
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -760,7 +760,7 @@ struct TaskDeckView: View {
                 Button { onPlay(row, playable) } label: {
                     HStack(spacing: 3) {
                         Image(systemName: "play.fill").font(.system(size: 9))
-                        Text(job.bilingualPlaybackPath == nil ? "播放" : "字幕版").font(.system(size: 10.5, weight: .semibold))
+                        Text(job.playbackTitle).font(.system(size: 10.5, weight: .semibold))
                     }
                     .foregroundColor(.white)
                     .padding(.horizontal, 7)
@@ -912,7 +912,7 @@ struct TaskDeckView: View {
 
             tileArtwork(row: row, job: job, playableVideo: playableVideo, accent: accent, height: 196)
 
-            Text(job.title.isEmpty ? "正在选题…" : job.title)
+            Text(job.labeledTitle(job.title.isEmpty ? "正在选题…" : job.title))
                 .font(.title3.bold())
                 .lineLimit(2)
 

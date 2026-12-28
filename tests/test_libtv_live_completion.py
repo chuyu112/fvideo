@@ -151,3 +151,164 @@ def test_studio_shows_download_only_for_the_completed_job(tmp_path):
     for patch in [{"project_id": "other"}, {"job_id": "other"}, {"cloud_completed": False}]:
         marker.write_text(json.dumps({**record, **patch}))
         assert "cloud_completed" not in _prompt_preview(job, state)
+
+
+async def test_writeback_timeout_recovers_exact_canvas_once(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    project = "a" * 32
+    calls = []
+    read = ["node", "render", "-p", project]
+    run = [*read, "--run"]
+    launch = AsyncMock()
+    launch.return_value.wait = AsyncMock(return_value=0)
+    monkeypatch.setattr(cli, "_canvas_visits", {})
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.asyncio, "create_subprocess_exec", launch)
+    poll = cli._poll_existing_libtv_node
+
+    async def quick(*args, **kw):
+        return await poll(*args, **kw, poll_interval_sec=0)
+
+    async def fake(args, **kwargs):
+        calls.append(args)
+        if args[:2] == ["node", "list"]:
+            return {"nodes": []}
+        if args[:2] == ["node", "create"]:
+            return {"newNodeKey": "render"}
+        if args == run:
+            raise cli.RetryableTransportError("nodesBatch 写回失败 [-1]: request fail: timeout 30000ms")
+        if args == read:
+            if calls.count(read) < 3:
+                return _node(status=1, urls=(), loading=True)
+            return _node()
+        if args == ["project", "list", "-s", "100"]:
+            return {"projectMetaList": [{"uuid": "other", "projectSpaceId": 42},
+                                         {"uuid": project, "projectSpaceId": 123}]}
+        assert args[:5] == ["download", "-n", "render", "-p", project]
+        (Path(args[6]) / "clip.mp4").write_bytes(b"downloaded")
+        return ""
+
+    monkeypatch.setattr(cli, "_poll_existing_libtv_node", quick)
+    monkeypatch.setattr(cli, "run_libtv_cli", fake)
+    request = CapabilityRequest(
+        capability=CapabilityType.VIDEO_GENERATE, run_id="trial", node_name="video", payload={
+            "project_id": project, "work_dir": str(tmp_path), "checkpoint_key": "trial",
+            "model_id": "wan_3_0", "prompt": "test", "duration": 10, "ref_node_keys": ["img"],
+        },
+    )
+    result = await asyncio.wait_for(cli.LibTvCliProvider().invoke(request), timeout=2)
+    assert result.data["task_id"] == "task1"
+    assert Path(result.data["output_path"]).read_bytes() == b"downloaded"
+    assert calls.count(run) == 1 and sum(a[0] == "download" for a in calls) == 1
+    assert await cli._sync_canvas(project, tmp_path)
+    launch.assert_awaited_once()
+    assert launch.await_args.args[:2] == ("/usr/bin/open", "-g")
+    assert launch.await_args.args[-1] == f"https://www.libtv.com/canvas?spaceId=123&projectId={project}"
+
+
+async def test_stale_progress_keeps_receipt_and_opens_once(immediate, monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    ckpt = tmp_path / "ckpt_stale_c1.json"
+    cli._write_ckpt(ckpt, {"project_id": "project", "node_id": "render", "submitted": True})
+    stale = _node(status=1, urls=(), loading=True)
+    sync = AsyncMock(return_value=True)
+    monkeypatch.setattr(cli, "_sync_canvas", sync)
+    monkeypatch.setattr(cli, "LIBTV_STALE_PROGRESS_SEC", 0)
+    monkeypatch.setattr(cli, "run_libtv_cli", AsyncMock(side_effect=[stale, stale, stale, _node()]))
+    result = await cli._observe_video_result("render", "project", tmp_path, 1, ckpt)
+    assert result == _node()
+    sync.assert_awaited_once_with("project", tmp_path)
+    record = cli._read_ckpt(ckpt)
+    assert record["task_id"] == "task1" and record["recovering"]
+
+
+async def test_unconfirmed_and_mismatched_nodes_never_open_or_download(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+
+    empty = _node(task="", status=None, urls=())
+    calls = AsyncMock(side_effect=[empty, empty, _node(task="other")])
+    sync = AsyncMock()
+    monkeypatch.setattr(cli, "_sync_canvas", sync)
+    monkeypatch.setattr(cli, "run_libtv_cli", calls)
+    with pytest.raises(cli.LibTvCliTimeoutError, match="尚无受理"):
+        await cli._poll_existing_libtv_node("render", "project", tmp_path, submitted=True, poll_interval_sec=0)
+    with pytest.raises(cli.NonRetryableTransportError, match="不一致"):
+        await cli._poll_existing_libtv_node("render", "project", tmp_path, submitted=True, expected_task="task1")
+    assert calls.await_count == 3 and all(call.args[0] == READ for call in calls.await_args_list)
+    sync.assert_not_awaited()
+    assert not cli._is_interrupted_run("API 业务失败 [403]: 不符合平台规则")
+
+
+async def test_run_error_keeps_receipt_before_truncation(monkeypatch, tmp_path):
+    from unittest.mock import AsyncMock
+    proc = AsyncMock()
+    proc.returncode = 1
+    proc.communicate.return_value = (b"", ("[run] task=40123456\n" + "x"*900
+                                          + " nodesBatch 写回失败 [-1]: request fail: timeout 30000ms").encode())
+    monkeypatch.setattr(cli, "resolve_libtv_binary", lambda: "fake")
+    monkeypatch.setattr(cli.asyncio, "create_subprocess_exec", AsyncMock(return_value=proc))
+    with pytest.raises(cli.LibTvWritebackError) as error:
+        await cli.run_libtv_cli(RUN, cwd=tmp_path)
+    assert error.value.task_id == "40123456"
+
+
+def test_studio_recovery_is_scoped_to_job(tmp_path):
+    from server.studio_api import _prompt_preview
+    root = tmp_path / "libtv_work"
+    root.mkdir()
+    state = {"work_dir": str(tmp_path), "task_index": 1, "libtv_project_id": "ours", "model_id": "seedance_2_5_flash"}
+    job = {"id": "waiting", "status": "running", "region": "台湾"}
+    record = {"job_id": "waiting", "node_id": "n1", "project_id": "ours", "recovering": True}
+    (root / "ckpt_abcd_c1.json").write_text(json.dumps(record))
+    assert _prompt_preview(job, state)["cloud_recovering"]
+    assert not _prompt_preview({**job, "id": "other"}, state).get("cloud_recovering")
+
+
+@pytest.mark.parametrize("failure", ["tls", "terminal", "policy", "late", "ambiguous", "twice"])
+async def test_studio_replaces_only_confirmed_missing_video_once(monkeypatch, tmp_path, failure):
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(cli.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(cli, "_sync_canvas", AsyncMock(return_value=True))
+    ckpt = tmp_path / "ckpt_mock_c1.json"
+    cli._write_ckpt(ckpt, {"project_id": "project", "node_id": "render", "submitted": True})
+    create = ["node", "create", "trial", "--prompt", "sample", "-s", "count=1", "--left", "img"]
+    interrupted = cli.LibTvWritebackError("network socket disconnected before secure TLS connection was established")
+    terminal = failure in ("terminal", "policy")
+    first = _node(task="old", status=3, urls=()) if terminal else interrupted
+    if failure == "policy":
+        first["data"]["taskInfo"]["failedReason"] = "不符合平台规则"
+    if failure == "ambiguous":
+        first = cli.LibTvCliTimeoutError("unknown")
+    render = AsyncMock(side_effect=[first, interrupted if failure == "twice" else {"status": 2, "taskId": "new"}])
+    monkeypatch.setattr(cli, "_run_video_node", render)
+    reads = 0
+
+    async def read(args, **kwargs):
+        nonlocal reads
+        assert args == READ
+        reads += 1
+        if failure == "late" and reads >= 3:
+            return _node()
+        node = first if terminal else _node(task="", status=None, urls=())
+        node["name"] = "trial"
+        node["data"]["params"] = {"prompt": "sample", "count": 1, "mixedListOrder": ["img"]}
+        return node
+
+    monkeypatch.setattr(cli, "run_libtv_cli", read)
+    call = cli._submit_video("render", "project", tmp_path, 1, ckpt, create, 60)
+    if failure in ("ambiguous", "twice"):
+        with pytest.raises(cli.LibTvUnacceptedError):
+            await call
+    else:
+        result = await call
+        if failure == "late":
+            assert result == _node()
+        elif failure == "policy":
+            assert result["data"]["taskInfo"]["status"] == 3
+        else:
+            assert result["taskId"] == "new"
+    replaced = failure in ("tls", "terminal", "twice")
+    assert render.await_count == (2 if replaced else 1)
+    assert bool(cli._read_ckpt(ckpt).get("replacement_attempted")) == replaced

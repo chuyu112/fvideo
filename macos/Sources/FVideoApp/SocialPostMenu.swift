@@ -75,7 +75,7 @@ extension BatchJob {
     }
 
     var preferredPlaybackPath: String? { bilingualPlaybackPath ?? outputPath }
-    var playbackTitle: String { bilingualPlaybackPath == nil ? "播放" : "播放字幕版" }
+    var playbackTitle: String { "播放" }
 
     func matchesPreviewPath(_ path: String) -> Bool {
         outputPath == path || scoredVideoPath == path ||

@@ -16,3 +16,7 @@
 - `workflows/__init__.py` 注册拾花集量产（`shihuaji`）、重配 BGM/音效（`bgm`）、中文翻配（`dub`）和视频广播剧（`drama`）。外部工具适配在 `plugins/custom/`，FFmpeg 媒体处理和交付检查在 `transports/media_pool.py`。
 - 共享参考和衣橱在 `assets_library/`，本地成片在 `workspace/fvideo_app/outputs/`，运行时记忆在 `data/memory/`。
 - 本机已有 `FVideo.app`、`.venv-platform/bin/python`（Python 3.12）、`ffmpeg`、`ffprobe`、Codex、`agy`、即梦、LibTV 和 Flova CLI。2026-12-05 的目录检查未验证账号授权或真实生成。
+
+## 2026-12-27 视频任务播放和状态
+
+视频任务按钮统一显示「播放」。任务左上角显示状态，正常成片为「已完成」，字幕版异常或应有的字幕成片缺失、为空时显示「字幕版未完整」。底片异常单独标示。Swift 33 项测试通过，已签名构建并重新打开，核对了正常卡片的按钮和状态。

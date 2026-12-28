@@ -91,7 +91,8 @@ async def recover_libtv(
     if "gray_sha256" in inputs:
         refs.append(state["gray_node"])
     deadline = asyncio.get_running_loop().time() + timeout
-    failed_reads = 0
+    failed_reads = sync_attempts = 0
+    synced = False
     while True:
         try:
             result = await libtv_cli.run_libtv_cli(["node", node, "-p", project], cwd=work, timeout_sec=30)
@@ -122,6 +123,9 @@ async def recover_libtv(
             _save(record, state)
             if status == "2" and (data.get("url") or data.get("urls") or data.get("videoUrl")):
                 break
+            if task_id and not synced and sync_attempts < 2:
+                sync_attempts += 1
+                synced = await libtv_cli._sync_canvas(project, work)
         if asyncio.get_running_loop().time() >= deadline:
             raise PendingLibTV("LibTV 云端仍未返回成片，已保留原节点，未重新提交。")
         await asyncio.sleep(interval)

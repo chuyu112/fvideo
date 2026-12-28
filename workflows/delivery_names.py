@@ -41,7 +41,8 @@ def delivery_base(job: dict, original: Path | None = None) -> str:
     title = str(job.get("title") or (original.stem if original else "")).strip().removesuffix(ORIGINAL)
     if region and title.startswith(region):
         title = title[len(region):].lstrip(" _·｜|-")
-    label = "_".join(part for part in (region, title) if part)
+    origin = job.get("task_origin") or ""
+    label = "_".join(part for part in (origin, region, title) if part)
     label = re.sub(r'[\x00-\x1f/\\:*?"<>|]+', "_", label).strip(" ._")[:36] or "视频"
     return f"{number:03d}_{label}"
 

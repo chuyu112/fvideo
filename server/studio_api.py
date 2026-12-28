@@ -30,6 +30,7 @@ from weakref import WeakValueDictionary
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from workflows.task_origin import task_origin
 from kernel.graph import ExecutionContext
 from kernel.models import CanonicalMessage, CapabilityRequest, CapabilityType, RunStatus
 from plugins.custom.flova_cli import (
@@ -297,6 +298,9 @@ def _prompt_preview(job: dict, state: dict) -> dict:
 
     job = dict(job, pronunciation_mode=saved_mode(job, state))
     job.pop("draft_subtitles", None)
+    if "before secure TLS connection was established" in str(job.get("error") or ""):
+        job["error"] = "连接 LibTV 时网络中断，请核对原任务的受理状态。"
+
     # The official CLI records cloud completion before starting the separate download.
     # Expose that interval without changing persisted job state or polling LibTV from the UI.
     if (job.get("status") == "running" and state.get("task_index") and state.get("work_dir")
@@ -310,6 +314,11 @@ def _prompt_preview(job: dict, state: dict) -> dict:
             if node and node.get("cloud_completed"):
                 job["cloud_completed"] = True
                 job["detail"] = "LibTV 已生成，正在下载成片"
+            elif node and node.get("recovering"):
+                job["cloud_recovering"] = True
+                job["detail"] = "正在核对 LibTV 原任务，有成片将直接下载"
+            elif node and node.get("replacement_attempted"):
+                job["detail"] = "原任务未出片，已补交一次，正在跟踪补交结果"
         except OSError:
             pass  # The download may have just removed its checkpoint.
     region = str(job.get("region") or next(iter(state.get("regions") or []), ""))
@@ -375,6 +384,9 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
         if batch_status == "failed" and any(job["video_prompt"] for job in jobs):
             batch_status = "partial"
+    origin = task_origin(run_rec["run_id"], state)
+    if origin:
+        jobs = [dict(job, task_origin=origin) for job in jobs]
     plan_elapsed_sec = state.get("plan_elapsed_sec")
     plan_elapsed_text = format_elapsed_sec(plan_elapsed_sec) if plan_elapsed_sec is not None else None
     pipeline_name = "自由文案" if state.get("free_copy") else "拾花集2.1 SOP"

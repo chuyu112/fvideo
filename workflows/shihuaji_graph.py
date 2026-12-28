@@ -79,6 +79,7 @@ from workflows.shihuaji_assets import (
     validate_sop_item,
     wrist_accessory_issue,
 )
+from workflows.task_origin import task_origin
 from workflows.studio_delivery import export_deliverables, publish_original
 from workflows.studio_subtitles import prepare_subtitles
 from workflows.wardrobe_quality import allowed_protagonist, load_ratings
@@ -1029,6 +1030,11 @@ def build_shihuaji_graph() -> WorkflowGraph:
             await ctx.store.emit_trace(ctx.run_id, "studio_stage", node_name="produce_videos.cover",
                                        detail={"message": warning})
 
+        origin = await asyncio.to_thread(task_origin, ctx.run_id, ctx.state)
+        if origin:
+            for job in jobs:
+                job["task_origin"] = origin
+
         # Jobs dispatched together share one read-only account check. Long queues
         # recheck before later submissions, including after an offer has expired.
         async def _run_one_job(job: dict[str, Any]) -> None:
@@ -1268,6 +1274,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                         "count": count,
                         "enable_portrait_check": enable_portrait_check,
                         "checkpoint_key": job_fp,
+                        "replace_missing_once": video_provider == "libtv.cli" and not resuming and count == 1,
                         "job_id": str(job.get("id") or ""),
                         "single_job_work_dir": bool(ctx.state.get("task_index")),
                         "existing_node_id": (
@@ -1289,7 +1296,7 @@ def build_shihuaji_graph() -> WorkflowGraph:
                             payload=video_payload,
                             # A queue row ID is bookkeeping, not a generation parameter.
                             cache_key_payload={
-                                **{k: v for k, v in video_payload.items() if k != "job_id"},
+                                **{k: v for k, v in video_payload.items() if k not in {"job_id", "replace_missing_once"}},
                                 "output_path": str(outputs_dir / out_mp4.name),
                             },
                             input_files=ref_files,
