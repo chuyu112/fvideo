@@ -210,7 +210,7 @@ concurrency_limits:
   agy.hydrogen: 10
   agy.carbon: 10
   agy.orchestrator: 10
-  grok.build: 2
+  grok.build: 10
   kimi.k2: 20
   kimi.vision: 6
   glm.4: 20
