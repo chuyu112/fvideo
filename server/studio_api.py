@@ -384,7 +384,7 @@ def _format_batch_record(run_rec: dict[str, Any]) -> dict[str, Any]:
         jobs = narrative_job_preview(run_rec["run_id"], state, stopped=batch_status == "failed")
         if batch_status == "failed" and any(job["video_prompt"] for job in jobs):
             batch_status = "partial"
-    origin = task_origin(run_rec["run_id"], state)
+    origin = task_origin(run_rec["run_id"], state, display=True)
     if origin:
         jobs = [dict(job, task_origin=origin) for job in jobs]
     plan_elapsed_sec = state.get("plan_elapsed_sec")

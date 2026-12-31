@@ -1766,3 +1766,4 @@ volumes:
   - 挂载 LibTV Remote MCP（`https://mcp.liblib.tv/mcp`）
   - 挂载即梦 CLI（Seed Audio 1.5）、Flova 自定义插件、本地 FFmpeg 进程池与交付体检门
   - 落地三条业务流水线：`workflows/bgm_graph.py` $\rightarrow$ `workflows/dub_graph.py` $\rightarrow$ `workflows/drama_graph.py`
+Fcircle 闭环任务的 Studio 列表和详情用 task_origin(..., display=True) 读取已核验相册归属。生成、导出命名与历史来源始终使用原任务。禁止用当前 USB 通道或地区猜测旧片归属。
